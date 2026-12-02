@@ -78,6 +78,8 @@ html[data-season] .nav-float-pill {
     pointer-events: none;
     contain: strict;
 }
+/* Halloween's moon and bats fly in front of the page but under the nav (z-30), sheets and dialogs (z-50 and up). */
+.season-backdrop.season-front { z-index: 25; }
 
 /* Snow (winter): 30 soft flakes in three depths. Far flakes are small, faint and slow; near ones are big, softer at the
    edge and faster, so the scene has depth. The flake falls while its ::before sways, so each one drifts on its own

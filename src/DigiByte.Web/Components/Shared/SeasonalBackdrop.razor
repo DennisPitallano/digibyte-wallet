@@ -74,21 +74,28 @@
                 break;
 
             case "halloween":
-                <span class="season-moon"><span class="moon-cloud"></span></span>
                 <span class="season-fog"></span>
-                @foreach (var b in Bats)
-                {
-                    <span class="bat depth-@b.Depth" style="--x:@(b.X)%;--y:@(b.Y)%;--s:@(b.Size)px;--t:@(b.Seconds)s;--d:-@(b.Delay)s;--flap:@(b.Flap)ms">
-                        <svg viewBox="0 0 64 32">
-                            <path class="bat-wing bat-wing-l" d="M30 14C24 6 14 4 2 8c5 1 7 4 7 7 3-2 6-1 7 2 2-2 5-2 7 1 2-1 5-1 7 0Z" />
-                            <path class="bat-wing bat-wing-r" d="M34 14c6-8 16-10 28-6-5 1-7 4-7 7-3-2-6-1-7 2-2-2-5-2-7 1-2-1-5-1-7 0Z" />
-                            <path class="bat-body" d="M32 9c-1.2 0-2 .8-2.4 1.8l-1-2.3-.4 3.6c-.6 1.4-.8 3.2-.2 5.2.8 2.6 2.4 4.2 4 4.2s3.2-1.6 4-4.2c.6-2 .4-3.8-.2-5.2l-.4-3.6-1 2.3C34 9.8 33.2 9 32 9Z" />
-                        </svg>
-                    </span>
-                }
                 break;
         }
     </div>
+    @if (season.Id == "halloween")
+    {
+        @* The moon and bats fly in front of the page, under sheets, dialogs and the nav; they still never take a tap.
+           Being a .season-backdrop too, they freeze and hide under the same rules as the layer behind. *@
+        <div class="season-backdrop season-front" aria-hidden="true">
+            <span class="season-moon"><span class="moon-cloud"></span></span>
+            @foreach (var b in Bats)
+            {
+                <span class="bat depth-@b.Depth" style="--x:@(b.X)%;--y:@(b.Y)%;--s:@(b.Size)px;--t:@(b.Seconds)s;--d:-@(b.Delay)s;--flap:@(b.Flap)ms">
+                    <svg viewBox="0 0 64 32">
+                        <path class="bat-wing bat-wing-l" d="M30 14C24 6 14 4 2 8c5 1 7 4 7 7 3-2 6-1 7 2 2-2 5-2 7 1 2-1 5-1 7 0Z" />
+                        <path class="bat-wing bat-wing-r" d="M34 14c6-8 16-10 28-6-5 1-7 4-7 7-3-2-6-1-7 2-2-2-5-2-7 1-2-1-5-1-7 0Z" />
+                        <path class="bat-body" d="M32 9c-1.2 0-2 .8-2.4 1.8l-1-2.3-.4 3.6c-.6 1.4-.8 3.2-.2 5.2.8 2.6 2.4 4.2 4 4.2s3.2-1.6 4-4.2c.6-2 .4-3.8-.2-5.2l-.4-3.6-1 2.3C34 9.8 33.2 9 32 9Z" />
+                    </svg>
+                </span>
+            }
+        </div>
+    }
 }
 
 @code {
