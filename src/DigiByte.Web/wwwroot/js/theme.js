@@ -139,6 +139,66 @@ window.seasonManager = {
         var memory = navigator.deviceMemory || 8;
         if (cores <= 4 && memory <= 2) root.setAttribute('data-season-still', '');
         this._setPaused();
+        document.addEventListener('pointerdown', this._onTap.bind(this), { passive: true, capture: true });
+    },
+
+    // Winter touches (spec 037): a tap on a dressed button shakes snow off it; a tap on a Christmas light that is not
+    // on a control swings that bulb and runs a flash down the string. Purely visual: never prevents or changes the tap,
+    // and does nothing under reduced motion, on a low-power device or on a calm screen.
+    _onTap(e) {
+        var root = document.documentElement;
+        if (root.getAttribute('data-season') !== 'winter') return;
+        if (root.hasAttribute('data-season-calm') || root.hasAttribute('data-season-still') || this.reducedMotion()) return;
+        var target = e.target;
+        if (!target || !target.closest) return;
+        var cta = target.closest('.btn-primary, .nav-float-scan');
+        if (cta) {
+            if (cta.matches(':disabled, [aria-disabled="true"], .is-loading, [aria-busy="true"]')) return;
+            var box = (cta.querySelector('.nav-float-scan-disc') || cta).getBoundingClientRect();
+            this._puff(Math.min(Math.max(e.clientX, box.left + 12), box.right - 12), box.top + 2);
+            return;
+        }
+        if (target.closest('a, button, input, textarea, select, label, summary, [role="button"], [contenteditable]')) return;
+        this._flashBulbAt(e.clientX, e.clientY);
+    },
+
+    _puff(x, y) {
+        var puff = document.createElement('span');
+        puff.className = 'season-puff';
+        puff.setAttribute('aria-hidden', 'true');
+        puff.style.left = x + 'px';
+        puff.style.top = y + 'px';
+        for (var i = 0; i < 6; i++) {
+            var flake = document.createElement('i');
+            flake.style.setProperty('--dx', Math.round((i - 2.5) * 7 + (Math.random() * 6 - 3)) + 'px');
+            flake.style.setProperty('--dy', Math.round(8 + Math.random() * 12) + 'px');
+            flake.style.animationDelay = (i * 15) + 'ms';
+            puff.appendChild(flake);
+        }
+        document.body.appendChild(puff);
+        setTimeout(function () { puff.remove(); }, 900);
+    },
+
+    _flashBulbAt(x, y) {
+        var bulbs = document.querySelectorAll('.xmas-bulb');
+        var hit = -1, best = 16;
+        for (var i = 0; i < bulbs.length; i++) {
+            var r = bulbs[i].getBoundingClientRect();
+            var d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+            if (d < best) { best = d; hit = i; }
+        }
+        if (hit < 0) return;
+        bulbs[hit].classList.remove('is-swing');
+        void bulbs[hit].offsetWidth; // restart the swing on a second tap
+        bulbs[hit].classList.add('is-swing');
+        for (var j = Math.max(0, hit - 4); j <= Math.min(bulbs.length - 1, hit + 4); j++) {
+            bulbs[j].style.setProperty('--chase', (Math.abs(j - hit) * 80) + 'ms');
+            bulbs[j].classList.add('is-flash');
+        }
+        clearTimeout(this._flashTimer);
+        this._flashTimer = setTimeout(function () {
+            for (var k = 0; k < bulbs.length; k++) bulbs[k].classList.remove('is-flash', 'is-swing');
+        }, 1100);
     }
 };
 

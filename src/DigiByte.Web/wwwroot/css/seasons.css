@@ -22,8 +22,9 @@ html[data-season] .season-card::after {
     content: "";
     position: absolute;
     inset: 0 0 auto 0;
-    height: 12px;
+    height: var(--season-card-edge-h, 12px);
     background: var(--season-card-edge);
+    filter: var(--season-card-edge-shadow, none);
     pointer-events: none;
     z-index: 1;
 }
@@ -317,10 +318,11 @@ html[data-season-calm] .season-moment {
 
 html[data-season="winter"] {
     --season-bg: linear-gradient(180deg, #e8f1fc 0%, #f4f8fd 38%, #f8fafc 100%);
-    /* Fresh snow lying along the top of the card. */
-    --season-card-edge:
-        radial-gradient(circle at 11px -2px, #ffffff 0 8px, transparent 8.5px) 0 0 / 22px 12px repeat-x,
-        radial-gradient(circle at 5px -4px, #f1f6fc 0 7px, transparent 7.5px) 8px 0 / 30px 12px repeat-x;
+    /* Fresh snow lying along the top of the card: an uneven lower edge, shaded underneath, with icicles hanging off it.
+       The same drift as the buttons, seen from the front. The tile repeats seamlessly. */
+    --season-card-edge: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 18'%3E%3Cdefs%3E%3ClinearGradient id='s' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.55' stop-color='%23f6f9fe'/%3E%3Cstop offset='1' stop-color='%23d3e1f2'/%3E%3C/linearGradient%3E%3ClinearGradient id='i' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='1' stop-color='%23cfe3f7' stop-opacity='.7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23i)' d='M17 8.6l1.5 8 1.7-8.4ZM46 9.6l1 5 1.2-5.2ZM82 8.4l1.3 8.6 1.7-8.8ZM103 7.8l.9 4.8 1.1-4.9Z'/%3E%3Cpath fill='url(%23s)' d='M0 0H120V7C112 9 106 6.5 98 8.5 90 10.5 84 7 76 8.8 68 10.6 60 7.2 52 9 44 11 36 7.4 28 9.2 20 11 12 7.5 0 7Z'/%3E%3C/svg%3E") 0 0 / 120px 18px repeat-x;
+    --season-card-edge-h: 18px;
+    --season-card-edge-shadow: drop-shadow(0 1.5px 1.5px rgba(2, 12, 30, 0.35));
     --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.45), 0 8px 22px -6px rgba(225, 29, 72, 0.35);
     --season-nav-accent: #e11d48;
 }
@@ -921,6 +923,89 @@ html[data-season="winter"] .nav-float-scan-disc::after {
     filter: drop-shadow(0 1px 1px rgba(15, 45, 95, 0.3));
 }
 html[data-season="winter"] .nav-float-scan-disc::after { left: 9px; right: 9px; top: -9px; background-position: -22px 0; }
+
+/* Snow settled along the top of the floating nav bar, tapering off before its rounded ends. The Scan disc (positioned,
+   later in the tree) sits on top of it, wearing its own cap. */
+html[data-season="winter"] .nav-float::before {
+    content: "";
+    position: absolute;
+    top: -9px;
+    left: 26px;
+    right: 26px;
+    height: 21px;
+    pointer-events: none;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 21'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.65' stop-color='%23f5f9fe'/%3E%3Cstop offset='1' stop-color='%23d5e2f2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23g)' d='M0 16V11C8 9 14 8 22 10C30 8 38 7.5 46 9.5C54 8 62 9 70 10.5C80 8.5 92 8 100 10C108 9 114 9.5 120 11V16C110 16.6 100 15.6 90 16.4 80 17 70 15.8 60 16.5 50 17 40 15.8 30 16.6 20 17 10 15.8 0 16Z'/%3E%3Cpath fill='%23fff' d='M38 16c.3 2.6.9 4 1.5 4s1.2-1.4 1.5-4ZM96 16c.2 2 .7 3 1.2 3s1-1 1.2-3Z'/%3E%3C/svg%3E") 0 0 / 120px 21px repeat-x;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+    filter: drop-shadow(0 1px 1px rgba(15, 45, 95, 0.3));
+}
+/* The desktop rail stands upright: only its top cap gets snow. */
+@media (min-width: 1024px) {
+    html[data-season="winter"] .nav-float-live::before { left: 10px; right: 10px; }
+}
+html[data-season-calm][data-season] .nav-float::before { content: none; }
+
+/* A tap on a dressed button shakes a little snow off it (theme.js adds .season-puff at the tap). */
+.season-puff {
+    position: fixed;
+    z-index: 300;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+}
+.season-puff i {
+    position: absolute;
+    left: -2.5px;
+    top: -2.5px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: radial-gradient(circle, #ffffff 0 45%, rgba(214, 230, 248, 0.9) 60%, rgba(214, 230, 248, 0) 72%);
+    animation: snow-puff 0.75s cubic-bezier(0.2, 0.7, 0.4, 1) both;
+}
+.season-puff i:nth-child(2n) { width: 3.5px; height: 3.5px; }
+@keyframes snow-puff {
+    0%   { transform: translate(0, 0) scale(0.6); opacity: 1; }
+    40%  { transform: translate(var(--dx), calc(var(--dy) * -1)) scale(1); opacity: 1; }
+    100% { transform: translate(calc(var(--dx) * 1.5), 16px) scale(0.8); opacity: 0; }
+}
+
+/* Tap a bulb: it swings on its socket and a flash runs down the string either side (theme.js adds the classes). */
+.xmas-bulb.is-swing { animation: bulb-swing 1s ease-out; }
+.xmas-bulb.is-flash .xmas-bulb-halo { animation: xmas-flash 0.65s ease-out var(--chase, 0ms) both; }
+.xmas-bulb.is-flash .xmas-bulb-glass::after { animation: none; opacity: 0; }
+@keyframes bulb-swing {
+    0%   { transform: rotate(var(--rot)); }
+    20%  { transform: rotate(calc(var(--rot) + 16deg)); }
+    45%  { transform: rotate(calc(var(--rot) - 10deg)); }
+    70%  { transform: rotate(calc(var(--rot) + 5deg)); }
+    100% { transform: rotate(var(--rot)); }
+}
+@keyframes xmas-flash {
+    0%   { transform: scale(1); opacity: 1; }
+    30%  { transform: scale(1.9); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* Daylight bulbs: on the pale page the glow alone is lost, so the glass is deeper and casts a small shadow, and the
+   halo carries more colour. */
+html:not(.dark) .xmas-bulb-halo {
+    opacity: 1;
+    background: radial-gradient(circle, color-mix(in srgb, var(--c) 70%, transparent) 0%, color-mix(in srgb, var(--c) 26%, transparent) 34%, transparent 62%);
+}
+html:not(.dark) .xmas-bulb-glass {
+    background:
+        radial-gradient(circle at 32% 26%, rgba(255, 255, 255, 0.95) 0 9%, rgba(255, 255, 255, 0) 22%),
+        radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--c) 55%, #fff) 0%, var(--c) 45%, color-mix(in srgb, var(--c) 50%, #000) 100%);
+    box-shadow: 0 2px 3px rgba(15, 23, 42, 0.28), inset 0 -2px 3px color-mix(in srgb, var(--c) 55%, #000);
+}
+/* The warm white bulbs need an edge to read against white. */
+html:not(.dark) .xmas-bulb:nth-of-type(5n) .xmas-bulb-glass { box-shadow: 0 2px 3px rgba(15, 23, 42, 0.3), inset 0 0 0 0.75px rgba(180, 130, 40, 0.55), inset 0 -2px 3px rgba(200, 150, 50, 0.5); }
+
+@media (prefers-reduced-motion: reduce) {
+    .season-puff { display: none; }
+    .xmas-bulb.is-swing, .xmas-bulb.is-flash .xmas-bulb-halo { animation: none !important; }
+}
 
 /* New Year: gold glitter, a gold sheen sweeping across now and then, and a twinkling star on the corner. */
 html[data-season="newyear"] {
