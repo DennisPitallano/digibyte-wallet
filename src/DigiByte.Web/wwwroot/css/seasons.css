@@ -727,8 +727,9 @@ html.dark[data-season="lunar"] {
     inset: 0 0 auto 0;
     display: flex;
     justify-content: space-between;
-    /* Kept to the right: page titles sit on the left of the first row. */
-    padding: 0 4% 0 46%;
+    /* Kept to the middle of the top row: page titles sit on its left and header buttons (Export CSV, Add) on its
+       right, and neither should have a lantern behind it. */
+    padding: 0 27% 0 40%;
 }
 .lantern {
     position: relative;
@@ -742,9 +743,7 @@ html.dark[data-season="lunar"] {
 }
 .lantern:nth-child(2n) { margin-top: 7px; }
 .lantern:nth-child(3)  { margin-top: 3px; }
-/* The lanterns get a strip of their own above the page, so they never sit behind a title or a header button (the
-   backdrop stays put while the page scrolls; cards then pass in front of them). */
-html[data-season="lunar"] #main-content.safe-area-top { padding-top: calc(1rem + 34px + env(safe-area-inset-top, 0px)); }
+
 .lantern::before {
     content: "";
     position: absolute;
