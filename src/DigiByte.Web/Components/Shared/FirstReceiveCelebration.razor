@@ -70,7 +70,7 @@
             @if (Baku.Mode == BakuMode.Full && BakuCatalog.Find("receive.first") is { } line)
             {
                 <div class="celebrate-baku baku-celebrate" data-testid="first-receive-mascot">
-                    <img src="@BakuCatalog.PosePath(line.PoseId)" alt="" class="w-10 flex-shrink-0 object-contain select-none" draggable="false" />
+                    <BakuImage Pose="@line.PoseId" Class="w-10 flex-shrink-0" Lazy="false" />
                     <p>@line.Body</p>
                 </div>
             }

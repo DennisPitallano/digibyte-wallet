@@ -1,0 +1,53 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+
+@* The one way to draw Baku (spec 037 US3, contracts/baku-image.md). In a season, greeting, idea and celebrating show
+   Baku in costume; every other pose, guard poses and warnings stay everyday. Decorative: the message text carries the
+   meaning. The everyday image always sizes the box, so switching the season or the theme never moves the layout; a
+   costumed render is the same canvas plus 20 % room on top for hats, drawn from the bottom and overflowing upwards. *@
+<span class="baku-image @Class" aria-hidden="true">
+    @if (look.IsFull)
+    {
+        <img class="baku-image-sizer" src="@look.EverydaySrc" alt="" decoding="async" draggable="false" />
+        <img class="baku-image-full" src="@look.Src" alt="" loading="@(Lazy ? "lazy" : "eager")" decoding="async"
+             draggable="false" @onerror="OnFullError" />
+    }
+    else
+    {
+        <img src="@look.Src" alt="" loading="@(Lazy ? "lazy" : "eager")" decoding="async" draggable="false"
+             @onerror="OnError" />
+    }
+</span>
+
+@code {
+    /// <summary>A pose id from <c>images/mascot/poses/</c>.</summary>
+    [Parameter, EditorRequired] public string Pose { get; set; } = "";
+
+    /// <summary>Size and spacing classes for the box (what used to go on the <c>img</c>).</summary>
+    [Parameter] public string? Class { get; set; }
+
+    /// <summary>Never costumed: warnings and the warning dialog (FR-015c).</summary>
+    [Parameter] public bool ForceEveryday { get; set; }
+
+    [Parameter] public bool Lazy { get; set; } = true;
+
+    /// <summary>The everyday image failed to load. Callers keep their own fallback (for example text only).</summary>
+    [Parameter] public EventCallback OnImageError { get; set; }
+
+    // Once a costume fails it stays everyday for this component's life, so it is never half-drawn (FR-015b).
+    private bool costumeFailed;
+
+    private BakuLook look => costumeFailed
+        ? BakuLook.Everyday(Pose)
+        : BakuOutfitResolver.Resolve(Pose, Seasons.Active, Seasons.Enabled, ForceEveryday);
+
+    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnFullError() => costumeFailed = true;
+
+    private Task OnError() => OnImageError.InvokeAsync();
+
+    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
+}

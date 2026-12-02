@@ -22,7 +22,7 @@
 <div class="dn flex flex-col gap-4">
     @* Hero: Baku reads the situation out loud. *@
     <header class="dn-card dn-hero dn-rise" style="--i:0">
-        <img class="dn-baku" src="@BakuCatalog.PosePath(overall.Pose)" alt="" decoding="async" draggable="false" />
+        <BakuImage Pose="@overall.Pose" Class="dn-baku" Lazy="false" />
         <div class="dn-bubble">
             <span class="dn-kicker">Baku · @(Public ? "network watch" : "node watch")</span>
             <p class="dn-say" @key="overall.Say">@overall.Say</p>

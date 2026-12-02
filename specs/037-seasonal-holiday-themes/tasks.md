@@ -159,32 +159,32 @@
 
 **Independent Test**: quickstart.md rows 6, 7 and 8.
 
-- [ ] T027 [P] [US3] Write `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` per contracts/baku-image.md:
+- [X] T027 [P] [US3] Write `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` per contracts/baku-image.md:
   - Each guard pose gives `Everyday` in every season.
   - greeting, idea and celebrating give `Full` for winter, with path `images/seasons/winter/baku-{pose}.webp`.
   - welcome, thinking, approve, open-arms, no-funds and support give `Everyday` for winter.
   - Themes off, no active season, or `forceEveryday` give `Everyday`.
   - An unknown pose gives `Everyday`.
   - A test asserts every season's `FullPoses` is exactly {greeting, idea, celebrating}, and that each of those images exists under `wwwroot/images/seasons/`.
-- [ ] T028 [US3] Implement `src/DigiByte.Web/Services/Seasons/BakuOutfitResolver.cs` and the `BakuLook` cases (`Everyday`, `Full`) with the four ordered rules in contracts/baku-image.md. Make T027 pass.
+- [X] T028 [US3] Implement `src/DigiByte.Web/Services/Seasons/BakuOutfitResolver.cs` and the `BakuLook` cases (`Everyday`, `Full`) with the four ordered rules in contracts/baku-image.md. Make T027 pass.
 - [X] T029 [P] [US3] Create the winter Baku art per contracts/seasonal-assets.md: `images/seasons/winter/baku-greeting.webp`, `baku-idea.webp` and `baku-celebrating.webp`, re-rendered in costume (Gemini, from `tools/seasonal-art/PROMPTS.md`) and framed by `tools/seasonal-art/import_renders.py`: "The matching `images/mascot/poses/{pose}.webp` canvas, plus 20 % empty room on top for hats. At most 60 KB".
 - [X] T030 [US3] Give every season `BakuOutfit.Standard` in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`.
-- [ ] T031 [US3] Create `src/DigiByte.Web/Components/Shared/BakuImage.razor` per contracts/baku-image.md:
+- [X] T031 [US3] Create `src/DigiByte.Web/Components/Shared/BakuImage.razor` per contracts/baku-image.md:
   - Parameters `Pose`, `Class`, `ForceEveryday`, `Interactive` and `Lazy`.
   - An outer `<span class="baku-image" aria-hidden="true">`.
   - A `Full` image is bottom-aligned in the everyday box, with its 20 % top room overflowing upwards.
   - Any `onerror` in a Full look switches the component to `Everyday` permanently.
   - The same box size in every case.
   - It re-renders on `SeasonalThemeService.OnChanged`.
-- [ ] T032 [US3] Replace the raw `<img src="@BakuCatalog.PosePath(...)">` with `<BakuImage>` in:
+- [X] T032 [US3] Replace the raw `<img src="@BakuCatalog.PosePath(...)">` with `<BakuImage>` in:
   - `Components/Shared/BakuMessage.razor`: pass `ForceEveryday` when `Severity >= Warning`, and keep the existing image-failure fallback for the everyday image.
   - `Components/Shared/BakuWarningDialog.razor`: always `ForceEveryday`.
   - `Components/Shared/FirstReceiveCelebration.razor`
   - `Components/Shared/TxSuccessOverlay.razor`
   - `Components/Shared/SourceStatusCards.razor`
   - `Pages/Settings.razor` (line ~428)
-- [ ] T033 [P] [US3] Add `.baku-image` rules to `src/DigiByte.Web/wwwroot/css/seasons.css`: a relative box with the everyday aspect ratio and visible overflow, a bottom-aligned full image, and `object-fit: contain` matching the old `<img>` classes.
-- [ ] T034 [US3] Validate quickstart.md rows 6, 7 and 8 in the preview: the costumed images line up with the everyday poses, and hats aren't clipped by the screens' containers.
+- [X] T033 [P] [US3] Add `.baku-image` rules to `src/DigiByte.Web/wwwroot/css/seasons.css`: a relative box with the everyday aspect ratio and visible overflow, a bottom-aligned full image, and `object-fit: contain` matching the old `<img>` classes.
+- [X] T034 [US3] Validate quickstart.md rows 6, 7 and 8 in the preview: the costumed images line up with the everyday poses, and hats aren't clipped by the screens' containers.
 
 **Checkpoint**: Drop 1's Baku is in costume. US1, US2 and US3 are complete.
 

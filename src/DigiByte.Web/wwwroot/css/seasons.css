@@ -153,3 +153,30 @@ html:not(.dark)[data-season="winter"] .season-particle {
 /* Valentine: hearts drift upwards. Halloween: bats drift down slowly. (US6 refines these.) */
 html[data-season="valentine"] .season-particle { animation-direction: reverse; }
 html[data-season="halloween"] .season-particle { animation-duration: calc(var(--t) * 1.4); }
+
+/* =====================================================================================================================
+   Baku's image box (<BakuImage>, contracts/baku-image.md). The everyday pose sizes the box in every case. A costumed
+   render is the same canvas plus 20 % room on top, so it is drawn 120 % tall from the bottom: Baku's body lands exactly
+   where the everyday pose puts it, and the hat rises above the box. Overflow stays visible for that reason.
+   ===================================================================================================================== */
+
+.baku-image {
+    position: relative;
+    display: block;
+    overflow: visible;
+    user-select: none;
+}
+.baku-image > img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: bottom center;
+}
+.baku-image > .baku-image-sizer { visibility: hidden; }
+.baku-image > .baku-image-full {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 120%;
+}

@@ -22,9 +22,8 @@
         @if (showImage)
         {
             @* Decorative: the title and body carry the meaning. *@
-            <img src="@BakuCatalog.PosePath(message.PoseId)" alt="" loading="lazy" decoding="async"
-                 class="baku-pose @imgSize flex-shrink-0 object-contain select-none" draggable="false"
-                 @onerror="OnImageError" />
+            <BakuImage Pose="@message.PoseId" Class="@($"baku-pose {imgSize} flex-shrink-0")" ForceEveryday="isAlert"
+                       OnImageError="OnImageError" />
         }
         @* Speech bubble: Baku talks, with a small tail pointing at him (no tail when he is hidden). *@
         <div class="baku-bubble @(showImage ? "baku-bubble-tail" : "") min-w-0 flex-1 flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 shadow-sm @tone">
