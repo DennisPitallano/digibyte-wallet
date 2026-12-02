@@ -736,13 +736,12 @@ html.dark[data-season="lunar"] {
     display: flex;
     flex-direction: column;
     align-items: center;
-    margin-top: 0;
-    scale: 0.85;
+    margin-top: 10px;
     transform-origin: 50% -40px;
     animation: lantern-sway 5s ease-in-out calc(var(--i) * -1.1s) infinite;
 }
-.lantern:nth-child(2n) { margin-top: 7px; }
-.lantern:nth-child(3)  { margin-top: 3px; }
+.lantern:nth-child(2n) { margin-top: 22px; }
+.lantern:nth-child(3)  { margin-top: 15px; }
 
 .lantern::before {
     content: "";
