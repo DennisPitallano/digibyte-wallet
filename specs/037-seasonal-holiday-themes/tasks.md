@@ -134,6 +134,7 @@
 - [X] T021 [US1] Implement the greeting in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`: build and `Register` the `BakuMessage` "`season.greeting.{season}.{yyyy}`", severity `Tip`, from `LocalizationService`, and re-register on language change. Make T020 pass.
 - [X] T022 [US1] In `src/DigiByte.Web/Pages/Home.razor`, on a funded Home, show `<BakuMessage MessageId="@Seasons.HomeNoteId">` in place of `home.tip` when `HomeNoteId` is not null. Keep `home.empty` for empty wallets (spec 025 FR-005).
 - [ ] T023 [US1] Validate quickstart.md rows 1, 2, 9, 10, 11 and 16 in the browser preview. Fix any contrast failure by adjusting only the season tokens.
+  - 2026-12-03: rows 1, 2, 9 (Unlock, Receive QR, QR scanner) and 11 (hidden state simulated) pass. Rows 10 (reduced motion) and 16 (offline) still need a device or devtools emulation the preview lacks.
 
 **Checkpoint**: The winter look is live for anyone with the default setting. This is the MVP.
 
@@ -209,7 +210,7 @@
   - It's null when that day's tip is dismissed, when Baku isn't Full, or when themes are off.
   - On 2026-12-25 it falls back to the greeting rule.
 - [X] T039 [US5] Implement the countdown in `SeasonalThemeService.HomeNoteId` and the message registration in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`, so T038 passes. No Home change is needed beyond T022.
-- [ ] T040 [US5] Validate quickstart.md rows 13, 14 and 15 in the preview.
+- [X] T040 [US5] Validate quickstart.md rows 13, 14 and 15 in the preview.
 
 **Checkpoint**: Drop 1 is complete (US1, US2, US3 and US5). Release it by about 12 Dec (SC-010).
 
@@ -243,6 +244,7 @@
 - [X] T050 [US4] Snow globe: in `BakuImage.razor`, when `Interactive`, count taps. Five within 3 s, while the active season is `winter` and the 10 s cooldown has passed, add `baku-snowglobe` for 2.5 s (a frost sparkle under reduced motion). Add the swirl keyframes to `seasons.css`. Add an `Interactive` parameter to `Components/Shared/BakuMessage.razor` (default false) that is passed on to its `<BakuImage>`, then set `Interactive="true"` on the Baku messages in `Pages/Home.razor` and `Pages/Welcome.razor`.
 - [X] T051 [US4] Add strings to both locale files: `season.newyear.title`, `season.birthday.banner`, and `season.newyear.greeting.*` and `season.birthday.greeting.*`.
 - [ ] T052 [US4] Validate quickstart.md rows 12 and 17–23 in the preview, including the first-receive case (row 18) where spec 025's celebration must win.
+  - 2026-12-03: rows 12, 20 and 21 pass in the preview; row 18 is covered by `TheFirstPayment_OnGiftDay_IsCelebrated_NotGiftWrapped`. Row 20 found that opening the app locked spent the fireworks on the lock screen; fixed in `SeasonMomentHost`. Rows 17 and 23 (a real payment), 19 (midnight rollover) and 22 (reduced motion) remain.
 
 **Checkpoint**: Drop 2 is complete. Release it by about 22 Dec (SC-010).
 

@@ -4,6 +4,7 @@
 @inject SoundService Sounds
 @inject LocalizationService L
 @inject NavigationManager Nav
+@inject WalletService WalletService
 
 @* One-time seasonal moments that cover the screen (spec 037 US4, FR-019), each once a year (SeasonMoments.Due):
    - New Year: fireworks, when the clock passes midnight into 1 January with the app open, or on the first visit that day.
@@ -105,6 +106,9 @@
         try
         {
             try { if (await JS.InvokeAsync<bool>("seasonManager.isCalm")) return; } catch { return; }
+            // Opening the app renders "/" for a moment before the lock screen takes over, so a wallet that is still
+            // locked waits too; the move to Home after unlocking checks again.
+            if (!WalletService.IsUnlocked && await WalletService.HasWalletAsync()) return;
             if (!await Seasons.TryClaimMomentAsync(key)) return;
             kind = SeasonMoments.Kind(key);
             try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = false; }
