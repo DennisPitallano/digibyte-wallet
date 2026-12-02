@@ -86,12 +86,14 @@ html.dark .season-lights {
     --bulb: #e11d48;
     width: 6px;
     height: 9px;
-    margin-top: calc(6px + (var(--i) * 7 % 5) * 1.5px);
+    margin-top: 6px;
     border-radius: 50% 50% 45% 45%;
     background: var(--bulb);
     box-shadow: 0 0 6px 1px var(--bulb);
     animation: season-twinkle 3.2s ease-in-out calc(var(--i) * -0.7s) infinite;
 }
+.season-bulb:nth-child(3n + 2) { margin-top: 9px; }
+.season-bulb:nth-child(3n) { margin-top: 11px; }
 .season-bulb:nth-child(4n + 2) { --bulb: #f5b83d; }
 .season-bulb:nth-child(4n + 3) { --bulb: #22c55e; }
 .season-bulb:nth-child(4n + 4) { --bulb: #38bdf8; }
@@ -151,8 +153,34 @@ html:not(.dark)[data-season="winter"] .season-particle {
 }
 
 /* Valentine: hearts drift upwards. Halloween: bats drift down slowly. (US6 refines these.) */
-html[data-season="valentine"] .season-particle { animation-direction: reverse; }
-html[data-season="halloween"] .season-particle { animation-duration: calc(var(--t) * 1.4); }
+/* Valentine: hearts rise with a gentle sway and never turn over. */
+html[data-season="valentine"] .season-particle {
+    top: auto;
+    bottom: -32px;
+    animation-name: season-rise;
+}
+@keyframes season-rise {
+    0%   { transform: translate3d(0, 0, 0) rotate(-8deg); }
+    25%  { transform: translate3d(var(--sway), -27dvh, 0) rotate(8deg); }
+    50%  { transform: translate3d(0, -54dvh, 0) rotate(-8deg); }
+    75%  { transform: translate3d(calc(var(--sway) * -1), -81dvh, 0) rotate(8deg); }
+    100% { transform: translate3d(0, calc(-100dvh - 64px), 0) rotate(-8deg); }
+}
+
+/* Halloween: bats drift down slowly across the sky, flapping. */
+html[data-season="halloween"] .season-particle {
+    animation-name: season-flutter;
+    animation-duration: calc(var(--t) * 1.4);
+}
+@keyframes season-flutter {
+    0%   { transform: translate3d(0, 0, 0) scaleX(1); }
+    10%  { transform: translate3d(calc(var(--sway) * 0.4), 10dvh, 0) scaleX(0.55); }
+    20%  { transform: translate3d(calc(var(--sway) * 0.8), 20dvh, 0) scaleX(1); }
+    40%  { transform: translate3d(var(--sway), 40dvh, 0) scaleX(0.55); }
+    60%  { transform: translate3d(0, 60dvh, 0) scaleX(1); }
+    80%  { transform: translate3d(calc(var(--sway) * -1), 80dvh, 0) scaleX(0.55); }
+    100% { transform: translate3d(0, calc(100dvh + 64px), 0) scaleX(1); }
+}
 
 /* =====================================================================================================================
    Baku's image box (<BakuImage>, contracts/baku-image.md). The everyday pose sizes the box in every case. A costumed
@@ -434,3 +462,136 @@ html.dark[data-season="birthday"] {
 }
 .baku-image .globe-flake:nth-child(3n) { width: 6px; height: 6px; }
 .baku-image .globe-flake:nth-child(4n + 1) { top: 60%; }
+
+/* =====================================================================================================================
+   Lunar New Year (7 days from the new moon; dates from SeasonCalendar.LunarNewYear): red and gold, swaying lanterns.
+   ===================================================================================================================== */
+
+html[data-season="lunar"] {
+    --season-bg: linear-gradient(180deg, #fdecec 0%, #fdf6ee 45%, #f8fafc 100%);
+    --season-card-edge:
+        linear-gradient(90deg, #b91c1c, #f5b83d 50%, #b91c1c) 0 0 / 100% 3px no-repeat,
+        radial-gradient(circle at 6px 3px, #f5b83d 0 2px, transparent 2.5px) 0 3px / 24px 8px repeat-x;
+    --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.5), 0 8px 22px -6px rgba(185, 28, 28, 0.45);
+    --season-nav-accent: #dc2626;
+}
+html.dark[data-season="lunar"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #4a0d12 0%, rgba(26, 6, 10, 0) 70%),
+        linear-gradient(180deg, #2a0a10 0%, #170710 60%, #0c0410 100%);
+    --season-nav-accent: #f5b83d;
+}
+
+.season-lanterns {
+    position: absolute;
+    inset: 0 0 auto 0;
+    display: flex;
+    justify-content: space-between;
+    /* Kept to the right: page titles sit on the left of the first row. */
+    padding: 0 5% 0 46%;
+}
+.season-lantern {
+    position: relative;
+    width: 18px;
+    height: 21px;
+    margin-top: 8px;
+    border-radius: 45%;
+    background:
+        linear-gradient(90deg, transparent 30%, rgba(0, 0, 0, 0.12) 31% 33%, transparent 34% 66%, rgba(0, 0, 0, 0.12) 67% 69%, transparent 70%),
+        radial-gradient(circle at 50% 40%, #f87171, #b91c1c 70%);
+    box-shadow: 0 0 14px rgba(248, 113, 113, 0.45);
+    transform-origin: 50% -10px;
+    animation: lantern-sway 4.5s ease-in-out calc(var(--i) * -0.9s) infinite;
+}
+.season-lantern::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    width: 1px;
+    height: 60px;
+    background: rgba(245, 184, 61, 0.7);
+}
+.season-lantern::after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: -3px;
+    height: 4px;
+    border-radius: 2px;
+    background: #f5b83d;
+    box-shadow: 0 24px 0 #f5b83d;
+}
+.season-lantern-tassel {
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    width: 3px;
+    height: 10px;
+    margin: 3px 0 0 -1.5px;
+    border-radius: 0 0 2px 2px;
+    background: #f5b83d;
+}
+.season-lantern:nth-child(2n) { margin-top: 18px; }
+.season-lantern:nth-child(3) { margin-top: 12px; }
+@keyframes lantern-sway {
+    0%, 100% { transform: rotate(-5deg); }
+    50%      { transform: rotate(5deg); }
+}
+
+/* =====================================================================================================================
+   Valentine's (12–14 Feb): soft rose, hearts drifting up.
+   ===================================================================================================================== */
+
+html[data-season="valentine"] {
+    --season-bg: linear-gradient(180deg, #fde8ef 0%, #fdf3f6 45%, #f8fafc 100%);
+    --season-card-edge:
+        radial-gradient(circle at 7px 6px, #fb7185 0 3.5px, transparent 4px) 0 0 / 26px 12px repeat-x,
+        radial-gradient(circle at 13px 6px, #fb7185 0 3.5px, transparent 4px) 0 0 / 26px 12px repeat-x;
+    --season-cta-glow: 0 0 0 1px rgba(251, 113, 133, 0.5), 0 8px 22px -6px rgba(225, 29, 72, 0.4);
+    --season-nav-accent: #e11d48;
+}
+html.dark[data-season="valentine"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #4c1030 0%, rgba(24, 6, 22, 0) 70%),
+        linear-gradient(180deg, #2a0a22 0%, #1a0718 60%, #0e0410 100%);
+    --season-nav-accent: #fb7185;
+}
+
+/* =====================================================================================================================
+   Halloween (25–31 Oct): moonlit night, small bats drifting down.
+   ===================================================================================================================== */
+
+html[data-season="halloween"] {
+    --season-bg: linear-gradient(180deg, #f3ecfb 0%, #fbf4ec 50%, #f8fafc 100%);
+    --season-card-edge: linear-gradient(90deg, #f97316, #a855f7 50%, #f97316) 0 0 / 100% 3px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(249, 115, 22, 0.5), 0 8px 22px -6px rgba(168, 85, 247, 0.45);
+    --season-nav-accent: #ea580c;
+}
+html.dark[data-season="halloween"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #2e1450 0%, rgba(14, 6, 26, 0) 70%),
+        linear-gradient(180deg, #1b0c30 0%, #110820 60%, #080411 100%);
+    --season-nav-accent: #fb923c;
+}
+
+.season-moon {
+    position: absolute;
+    top: 28px;
+    right: 9%;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, #fffbeb, #fde68a 60%, #f59e0b);
+    box-shadow: 0 0 30px 8px rgba(253, 230, 138, 0.35);
+    opacity: 0.9;
+}
+html:not(.dark)[data-season="halloween"] .season-moon { opacity: 0.55; }
+html:not(.dark)[data-season="valentine"] .season-particle,
+html:not(.dark)[data-season="halloween"] .season-particle { opacity: 0.6; }
+/* Bats are dark: a faint moonlit rim keeps them visible on the night sky. */
+html.dark[data-season="halloween"] .season-particle {
+    opacity: 0.9;
+    filter: drop-shadow(0 0 1.5px rgba(253, 230, 138, 0.75)) drop-shadow(0 0 5px rgba(168, 85, 247, 0.5));
+}

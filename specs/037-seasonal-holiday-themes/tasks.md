@@ -255,10 +255,10 @@
 **Independent Test**: quickstart.md row 24.
 
 - [X] T053 [P] [US6] Create the art for `images/seasons/lunar/` (Tang jacket and cap), `images/seasons/valentine/` (heart vest and top hat) and `images/seasons/halloween/` (witch hat and cape) per contracts/seasonal-assets.md: three full costumed renders each, made like T029, plus the valentine and halloween particles (`tools/seasonal-art/make_particles.py`). "Total new art per season: at most 400 KB".
-- [ ] T054 [US6] Fill the lunar, valentine and halloween `BakuOutfit` entries and their placements in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`, and extend `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` to cover all six seasons' `FullPoses`.
-- [ ] T055 [P] [US6] Add tokens for the three seasons (light and dark) and their backdrop animations (swaying lanterns, floating hearts, small bats) to `src/DigiByte.Web/wwwroot/css/seasons.css`, with the four pause conditions.
-- [ ] T056 [P] [US6] Add `season.{lunar,valentine,halloween}.greeting.title` and `.body` to both locale files.
-- [ ] T057 [US6] Validate quickstart.md row 24, then rows 6–8 for each new season.
+- [X] T054 [US6] Fill the lunar, valentine and halloween `BakuOutfit` entries and their placements in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`, and extend `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` to cover all six seasons' `FullPoses`.
+- [X] T055 [P] [US6] Add tokens for the three seasons (light and dark) and their backdrop animations (swaying lanterns, floating hearts, small bats) to `src/DigiByte.Web/wwwroot/css/seasons.css`, with the four pause conditions.
+- [X] T056 [P] [US6] Add `season.{lunar,valentine,halloween}.greeting.title` and `.body` to both locale files.
+- [X] T057 [US6] Validate quickstart.md row 24, then rows 6–8 for each new season.
 
 **Checkpoint**: All six seasons are live. Release before Lunar New Year 2027 (6 Feb).
 

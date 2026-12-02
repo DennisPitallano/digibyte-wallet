@@ -16,6 +16,20 @@
                      style="--x:@(p.X)%;--s:@(p.Size)px;--t:@(p.Seconds)s;--d:-@(p.Delay)s;--sway:@(p.Sway)px" />
             }
         }
+        @if (season.Id == "lunar")
+        {
+            @* Red-and-gold lanterns hanging from the top, swaying gently. *@
+            <div class="season-lanterns">
+                @for (var i = 0; i < LanternCount; i++)
+                {
+                    <span class="season-lantern" style="--i:@i"><span class="season-lantern-tassel"></span></span>
+                }
+            </div>
+        }
+        @if (season.Id == "halloween")
+        {
+            <span class="season-moon"></span>
+        }
         @if (season.Id == "winter")
         {
             <div class="season-lights">
@@ -33,6 +47,7 @@
     private static readonly HashSet<string> ParticleSeasons = ["winter", "valentine", "halloween"];
 
     private const int LightCount = 11;
+    private const int LanternCount = 5;
 
     private readonly record struct Particle(int X, int Size, int Seconds, int Delay, int Sway);
 
