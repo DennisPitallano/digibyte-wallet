@@ -1,11 +1,12 @@
 @implements IDisposable
 @inject SeasonalThemeService Seasons
+@inject IJSRuntime JS
 
 @* The one way to draw Baku (spec 037 US3, contracts/baku-image.md). In a season, greeting, idea and celebrating show
    Baku in costume; every other pose, guard poses and warnings stay everyday. Decorative: the message text carries the
    meaning. The everyday image always sizes the box, so switching the season or the theme never moves the layout; a
    costumed render is the same canvas plus 20 % room on top for hats, drawn from the bottom and overflowing upwards. *@
-<span class="baku-image @Class" aria-hidden="true">
+<span class="baku-image @Class @globeClass" aria-hidden="true" @onclick="OnTapAsync">
     @if (look.IsFull)
     {
         <img class="baku-image-sizer" src="@look.EverydaySrc" alt="" decoding="async" draggable="false" />
@@ -16,6 +17,13 @@
     {
         <img src="@look.Src" alt="" loading="@(Lazy ? "lazy" : "eager")" decoding="async" draggable="false"
              @onerror="OnError" />
+    }
+    @if (globeClass == "baku-snowglobe")
+    {
+        @for (var i = 0; i < 12; i++)
+        {
+            <span class="globe-flake" style="--i:@i"></span>
+        }
     }
 </span>
 
@@ -30,6 +38,9 @@
     [Parameter] public bool ForceEveryday { get; set; }
 
     [Parameter] public bool Lazy { get; set; } = true;
+
+    /// <summary>The snow-globe easter egg (winter): five taps within 3 s swirl snow around Baku. Home and Welcome only.</summary>
+    [Parameter] public bool Interactive { get; set; }
 
     /// <summary>The everyday image failed to load. Callers keep their own fallback (for example text only).</summary>
     [Parameter] public EventCallback OnImageError { get; set; }
@@ -46,6 +57,31 @@
     private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
 
     private void OnFullError() => costumeFailed = true;
+
+    // Snow globe: taps never move focus or do anything else; a 10 s cooldown in memory (data-model.md).
+    private readonly Queue<DateTime> taps = new();
+    private DateTime globeUntil = DateTime.MinValue;
+    private string? globeClass;
+
+    private async Task OnTapAsync()
+    {
+        if (!Interactive || Seasons.Active?.Id != "winter") return;
+        var now = DateTime.UtcNow;
+        if (now < globeUntil.AddSeconds(10)) return;
+        taps.Enqueue(now);
+        while (taps.Count > 0 && now - taps.Peek() > TimeSpan.FromSeconds(3)) taps.Dequeue();
+        if (taps.Count < 5) return;
+        taps.Clear();
+
+        bool still;
+        try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = true; }
+        var length = still ? 1500 : 2500;
+        globeUntil = now.AddMilliseconds(length);
+        globeClass = still ? "baku-frost" : "baku-snowglobe";
+        StateHasChanged();
+        await Task.Delay(length);
+        globeClass = null;
+    }
 
     private Task OnError() => OnImageError.InvokeAsync();
 

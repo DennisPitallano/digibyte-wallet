@@ -21,10 +21,25 @@
             _ => "m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"
         };
 
-        <div role="@(t.Type == ToastType.Error ? "alert" : "status")" class="slide-up @bgClass text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto">
-            <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" d="@iconPath" />
-            </svg>
+        var gift = t.Style == ToastStyle.Gift;
+        @* A gift (24–25 December, spec 037 FR-018): the box unwraps into the same text. A tap opens it at once. *@
+        <div role="@(t.Type == ToastType.Error ? "alert" : "status")"
+             class="slide-up @(gift ? "gift-toast" : bgClass) @(gift && opened.Contains(t.Id) ? "is-open" : "") text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto"
+             @onclick="() => { if (gift) opened.Add(t.Id); }">
+            @if (gift)
+            {
+                <span class="gift-box" aria-hidden="true">
+                    <span class="gift-body"></span>
+                    <span class="gift-lid"></span>
+                    <span class="gift-burst"></span>
+                </span>
+            }
+            else
+            {
+                <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="@iconPath" />
+                </svg>
+            }
             @if (t.OnTap is { } tap)
             {
                 <button type="button" class="text-sm font-medium flex-1 text-left underline-offset-2 hover:underline" data-testid="toast-action"
@@ -32,7 +47,7 @@
             }
             else
             {
-                <p class="text-sm font-medium flex-1">@t.Message</p>
+                <p class="text-sm font-medium flex-1 @(gift ? "gift-text" : "")">@t.Message</p>
             }
             <button class="text-white/70 hover:text-white" aria-label="@L.T("banner.toast.dismiss")" @onclick="() => Notifications.Dismiss(t.Id)">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -46,6 +61,9 @@
 @code {
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    // Gifts the person tapped open, so they skip the rest of the unwrap.
+    private readonly HashSet<string> opened = [];
 
     protected override void OnInitialized() => Notifications.OnChange += StateHasChanged;
     public void Dispose() => Notifications.OnChange -= StateHasChanged;

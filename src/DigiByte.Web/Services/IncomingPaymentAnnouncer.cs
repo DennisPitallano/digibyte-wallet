@@ -11,7 +11,10 @@ namespace DigiByte.Web.Services;
 /// from saved history that did not have the payment yet, and the same notice came back on each visit
 /// (spec 025, FR-022, FR-026).
 /// </summary>
-public sealed class IncomingPaymentAnnouncer(NotificationService notifications, IJSRuntime js, SoundService? sounds = null)
+/// <param name="isGiftDay">True on 24–25 December while seasonal themes are on (spec 037 FR-018): the notice arrives
+/// gift-wrapped. Only how it looks changes; the text and the once-per-payment rule stay the same.</param>
+public sealed class IncomingPaymentAnnouncer(NotificationService notifications, IJSRuntime js, SoundService? sounds = null,
+    Func<bool>? isGiftDay = null)
 {
     private string? _walletId;
     // Transaction IDs already seen for the wallet; null until the first list (saved or from the network) has been recorded.
@@ -57,7 +60,7 @@ public sealed class IncomingPaymentAnnouncer(NotificationService notifications, 
             : arrived.Count == 1
                 ? $"+{arrived[0].AmountDgb:0.########} DGB received"
                 : $"{arrived.Count} payments received, +{arrived.Sum(t => t.AmountDgb):0.########} DGB";
-        notifications.Success(message);
+        notifications.Success(message, isGiftDay?.Invoke() == true ? ToastStyle.Gift : ToastStyle.Default);
         try { await js.InvokeVoidAsync("domHelpers.haptic", new[] { 15, 40, 25 }); } catch { }
         if (sounds is not null) await sounds.PlayAsync(Sound.Receive);
     }

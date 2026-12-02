@@ -59,6 +59,8 @@
                 }
             </div>
 
+            <SeasonalBanner />
+
             @* Balance Card Stack *@
             <div class="relative">
             @if (allWallets.Count > 1)
@@ -421,7 +423,7 @@
                 {
                     @* Nothing here yet: the address to share is the next step (spec 025, FR-003). The mascot's message is the
                        only explanatory copy; the empty state stands on its own when the mascot is off or the tip was dismissed. *@
-                    <BakuMessage MessageId="home.empty" Class="mb-3" />
+                    <BakuMessage MessageId="home.empty" Class="mb-3" Interactive="true" />
                     @* A wallet brought onto this device that a completed load found empty: offer the wider search (spec 027).
                        Only in this branch, so it cannot appear before a load has completed. *@
                     <SearchFurtherOffer WalletId="@ActiveWalletId" WalletType="@WalletService.ActiveWallet?.WalletType"
@@ -435,7 +437,7 @@
                    only: an empty wallet keeps its "how to receive" message (spec 025 FR-005). *@
                 @if (Seasons.HomeNoteId is { } seasonNote)
                 {
-                    <BakuMessage MessageId="@seasonNote" Class="mb-3" />
+                    <BakuMessage MessageId="@seasonNote" Class="mb-3" Interactive="true" />
                 }
                 <div id="tx-list" class="overflow-y-auto thin-scrollbar flex flex-col gap-0.5 rounded-xl">
                     <Virtualize Items="@transactions" Context="tx" OverscanCount="5">

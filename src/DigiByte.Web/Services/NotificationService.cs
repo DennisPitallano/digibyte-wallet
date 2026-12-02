@@ -11,7 +11,8 @@ public class NotificationService
     public event Action? OnChange;
 
     /// <param name="onTap">Optional: tapping the message does this and dismisses it (spec 036, FR-012).</param>
-    public void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000, Action? onTap = null)
+    public void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000, Action? onTap = null,
+        ToastStyle style = ToastStyle.Default)
     {
         // The same message is never stacked: a repeat while it is still on screen is dropped.
         if (_active.Any(t => t.Message == message && t.Type == type)) return;
@@ -24,6 +25,7 @@ public class NotificationService
             CreatedAt = DateTime.Now,
             DurationMs = durationMs,
             OnTap = onTap,
+            Style = style,
         };
 
         _active.Add(toast);
@@ -45,7 +47,9 @@ public class NotificationService
     /// </summary>
     public void Sticky(string message, ToastType type = ToastType.Error) => Show(message, type, 0);
 
-    public void Success(string message) => Show(message, ToastType.Success);
+    /// <param name="style">How it is drawn. <see cref="ToastStyle.Gift"/> unwraps first, so it stays a little longer.</param>
+    public void Success(string message, ToastStyle style = ToastStyle.Default) =>
+        Show(message, ToastType.Success, style == ToastStyle.Gift ? 4500 : 3000, style: style);
     public void Error(string message) => Show(message, ToastType.Error, 5000);
     public void Warning(string message) => Show(message, ToastType.Warning, 4000);
     public void Info(string message) => Show(message, ToastType.Info);
@@ -67,6 +71,16 @@ public class ToastNotification
 
     /// <summary>What tapping the message does, if anything.</summary>
     public Action? OnTap { get; init; }
+
+    public ToastStyle Style { get; init; } = ToastStyle.Default;
+}
+
+/// <summary>How a toast is drawn. The message text is the same in every style.</summary>
+public enum ToastStyle
+{
+    Default,
+    /// <summary>A wrapped gift that unwraps into the message (spec 037 FR-018, 24–25 December).</summary>
+    Gift,
 }
 
 public enum ToastType

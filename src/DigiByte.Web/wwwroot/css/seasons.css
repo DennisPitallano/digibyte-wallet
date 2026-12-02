@@ -180,3 +180,257 @@ html[data-season="halloween"] .season-particle { animation-duration: calc(var(--
     bottom: 0;
     height: 120%;
 }
+
+/* =====================================================================================================================
+   Gift-wrapped payment notice (24–25 December, FR-018). The text is in the page from the start, so screen readers
+   announce it at once; the box shakes, its lid pops off and the text slides in. A tap (.is-open) or reduced motion
+   shows it already open. Not a .season-moment: a payment notice must still show on a calm screen.
+   ===================================================================================================================== */
+
+.gift-toast { background: linear-gradient(135deg, #be123c 0%, #9f1239 45%, #166534 100%); cursor: pointer; }
+
+.gift-box {
+    position: relative;
+    flex-shrink: 0;
+    width: 28px;
+    height: 28px;
+    animation: gift-shake 0.5s ease-in-out 0.15s 2 both;
+}
+.gift-body {
+    position: absolute;
+    left: 3px;
+    bottom: 1px;
+    width: 22px;
+    height: 16px;
+    border-radius: 3px;
+    background: linear-gradient(90deg, transparent 8px, #fef3c7 8px 14px, transparent 14px), #f5b83d;
+}
+.gift-lid {
+    position: absolute;
+    left: 1px;
+    top: 6px;
+    width: 26px;
+    height: 7px;
+    border-radius: 2px;
+    background: linear-gradient(90deg, transparent 10px, #fef3c7 10px 16px, transparent 16px), #fcd34d;
+    transform-origin: 20% 100%;
+    animation: gift-lid-off 0.45s cubic-bezier(0.3, 0.6, 0.4, 1) 1.1s forwards;
+}
+.gift-lid::before,
+.gift-lid::after {
+    content: "";
+    position: absolute;
+    top: -6px;
+    width: 8px;
+    height: 7px;
+    border: 2px solid #fef3c7;
+    border-radius: 50% 50% 0 50%;
+}
+.gift-lid::before { left: 5px; transform: rotate(20deg); }
+.gift-lid::after { right: 5px; transform: scaleX(-1) rotate(20deg); }
+.gift-burst {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(254, 243, 199, 0.95) 0 2px, transparent 3px) 0 0 / 9px 9px;
+    opacity: 0;
+    animation: gift-burst 0.6s ease-out 1.2s;
+}
+.gift-text { animation: gift-reveal 0.35s ease-out 1.25s backwards; }
+
+@keyframes gift-shake {
+    0%, 100% { transform: rotate(0); }
+    25%      { transform: rotate(-10deg); }
+    75%      { transform: rotate(10deg); }
+}
+@keyframes gift-lid-off {
+    to { transform: translate(-4px, -16px) rotate(-35deg); opacity: 0; }
+}
+@keyframes gift-burst {
+    0%   { opacity: 1; transform: scale(0.4); }
+    100% { opacity: 0; transform: scale(1.4); }
+}
+@keyframes gift-reveal {
+    from { opacity: 0; transform: translateX(-8px); }
+}
+
+.gift-toast.is-open *,
+.gift-toast.is-open .gift-lid { animation: none !important; }
+.gift-toast.is-open .gift-lid { opacity: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+    .gift-toast * { animation: none !important; }
+    .gift-toast .gift-lid { opacity: 0; }
+}
+
+/* =====================================================================================================================
+   New Year fireworks (31 Dec → 1 Jan, FR-019): about 3.5 s of bursts over a night sky, Baku celebrating in the middle.
+   .is-still is the reduced-motion version: the same card, no bursts.
+   ===================================================================================================================== */
+
+.fireworks-moment {
+    position: fixed;
+    inset: 0;
+    z-index: 400;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(120% 80% at 50% 10%, rgba(13, 45, 99, 0.92), rgba(1, 8, 24, 0.96));
+    cursor: pointer;
+    outline: none;
+    animation: moment-in 0.3s ease-out both;
+}
+.fireworks { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.firework {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: 0;
+    height: 0;
+}
+.firework-ray {
+    position: absolute;
+    left: -2px;
+    top: 0;
+    width: 4px;
+    height: 46px;
+    border-radius: 2px;
+    background: linear-gradient(to top, transparent, var(--c));
+    transform-origin: 2px 0;
+    transform: rotate(var(--r)) scaleY(0);
+    opacity: 0;
+    animation: firework-burst 1.3s cubic-bezier(0.2, 0.7, 0.3, 1) var(--delay) both;
+}
+@keyframes firework-burst {
+    0%   { transform: rotate(var(--r)) translateY(0) scaleY(0.1); opacity: 1; }
+    45%  { transform: rotate(var(--r)) translateY(18px) scaleY(1); opacity: 1; }
+    100% { transform: rotate(var(--r)) translateY(46px) scaleY(0.2); opacity: 0; }
+}
+@keyframes moment-in { from { opacity: 0; } }
+
+.fireworks-card {
+    position: relative;
+    text-align: center;
+    padding: 1.5rem 2rem 1.25rem;
+    animation: fireworks-card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.2s both;
+}
+.fireworks-title { margin-top: 0.75rem; font-size: 1.375rem; font-weight: 800; color: #ffffff; }
+.fireworks-year {
+    font-size: 2.75rem;
+    font-weight: 900;
+    line-height: 1.1;
+    letter-spacing: 0.04em;
+    background: linear-gradient(180deg, #fde68a, #f5b83d 60%, #b45309);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+@keyframes fireworks-card-in { from { transform: scale(0.85); opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+    .fireworks-moment, .fireworks-card { animation: none !important; }
+}
+
+/* =====================================================================================================================
+   New Year (31 Dec – 2 Jan): midnight sky with a gold sparkle. DigiByte's birthday (10 Jan): a party in DigiByte blue.
+   ===================================================================================================================== */
+
+html[data-season="newyear"] {
+    --season-bg: linear-gradient(180deg, #eef2fb 0%, #f8f6ee 55%, #f8fafc 100%);
+    --season-card-edge: linear-gradient(90deg, transparent, #f5b83d 20%, #fde68a 50%, #f5b83d 80%, transparent) 0 0 / 100% 3px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.55), 0 8px 22px -6px rgba(245, 184, 61, 0.45);
+    --season-nav-accent: #d97706;
+}
+html.dark[data-season="newyear"] {
+    --season-bg:
+        radial-gradient(2px 2px at 20% 12%, rgba(253, 230, 138, 0.8), transparent 60%),
+        radial-gradient(1.5px 1.5px at 70% 8%, rgba(255, 255, 255, 0.7), transparent 60%),
+        radial-gradient(1.5px 1.5px at 85% 22%, rgba(253, 230, 138, 0.6), transparent 60%),
+        radial-gradient(120% 55% at 50% 0%, #1a1f4d 0%, rgba(6, 10, 32, 0) 70%),
+        linear-gradient(180deg, #080d2b 0%, #050a22 60%, #030617 100%);
+    --season-nav-accent: #f5b83d;
+}
+
+html[data-season="birthday"] {
+    --season-bg: linear-gradient(180deg, #e6f0ff 0%, #f4f8ff 45%, #f8fafc 100%);
+    --season-card-edge:
+        linear-gradient(90deg, #3b82f6 0 20%, #f5b83d 20% 40%, #fb7185 40% 60%, #22c55e 60% 80%, #a78bfa 80%) 0 0 / 100% 4px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(59, 130, 246, 0.45), 0 8px 22px -6px rgba(0, 102, 255, 0.45);
+    --season-nav-accent: #0066ff;
+}
+html.dark[data-season="birthday"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #0a3a8a 0%, rgba(3, 22, 51, 0) 70%),
+        linear-gradient(180deg, #03205a 0%, #021437 60%, #010b20 100%);
+    --season-nav-accent: #60a5fa;
+}
+
+/* DigiByte's birthday banner on Home, and its one-time confetti (FR-020). */
+.birthday-banner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(59, 130, 246, 0.35);
+    background: linear-gradient(90deg, rgba(59, 130, 246, 0.12), rgba(245, 184, 61, 0.14));
+}
+.birthday-cake { font-size: 1.25rem; line-height: 1; }
+.confetti {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    height: 220px;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 20; /* over the wallet card below the banner */
+}
+.confetti-bit {
+    position: absolute;
+    top: -10px;
+    left: calc(var(--i) * 4.1% + 1%);
+    width: 6px;
+    height: 10px;
+    border-radius: 1px;
+    background: #3b82f6;
+    animation: confetti-fall 2.4s cubic-bezier(0.3, 0.5, 0.6, 1) calc(var(--i) * 17ms) both;
+}
+.confetti-bit:nth-child(4n + 1) { background: #f5b83d; }
+.confetti-bit:nth-child(4n + 2) { background: #fb7185; }
+.confetti-bit:nth-child(4n + 3) { background: #22c55e; }
+.confetti-bit:nth-child(3n) { width: 8px; height: 6px; }
+@keyframes confetti-fall {
+    0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(230px) rotate(540deg); opacity: 0; }
+}
+
+/* Snow globe (winter easter egg): 12 flakes swirl around Baku for 2.5 s. Reduced motion: a still frost glow. */
+.baku-image .globe-flake {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    width: 4px;
+    height: 4px;
+    margin: -2px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 4px rgba(147, 197, 253, 0.9);
+    pointer-events: none;
+    animation: globe-swirl 2.1s ease-in-out calc(var(--i) * 0.033s) both;
+}
+@keyframes globe-swirl {
+    0%   { transform: rotate(calc(var(--i) * 47deg)) translateX(calc(8px + var(--i) * 2px)); opacity: 0; }
+    15%  { opacity: 1; }
+    70%  { opacity: 1; }
+    100% { transform: rotate(calc(var(--i) * 47deg + 420deg)) translateX(calc(30px + var(--i) * 3px)) translateY(calc(var(--i) * 4px)); opacity: 0; }
+}
+.baku-image.baku-frost {
+    filter: drop-shadow(0 0 6px rgba(224, 242, 254, 0.95)) drop-shadow(0 0 14px rgba(147, 197, 253, 0.8));
+}
+@media (prefers-reduced-motion: reduce) {
+    .baku-image .globe-flake { display: none; }
+}
+.baku-image .globe-flake:nth-child(3n) { width: 6px; height: 6px; }
+.baku-image .globe-flake:nth-child(4n + 1) { top: 60%; }

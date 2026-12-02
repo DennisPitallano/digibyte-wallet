@@ -78,6 +78,18 @@ window.seasonManager = {
         document.documentElement.toggleAttribute('data-season-calm', this._calmCount > 0);
     },
 
+    // A moment overlay takes focus while it shows and gives it back where it was (FR-019).
+    _savedFocus: null,
+    focusMoment(el) {
+        this._savedFocus = document.activeElement;
+        if (el) el.focus({ preventScroll: true });
+    },
+    restoreFocus() {
+        var el = this._savedFocus;
+        this._savedFocus = null;
+        if (el && document.contains(el) && el.focus) el.focus({ preventScroll: true });
+    },
+
     reducedMotion() {
         return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     },

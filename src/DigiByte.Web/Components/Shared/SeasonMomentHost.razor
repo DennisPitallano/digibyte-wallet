@@ -1,0 +1,107 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+@inject IJSRuntime JS
+@inject SoundService Sounds
+@inject LocalizationService L
+
+@* One-time seasonal moments that cover the screen (spec 037 US4). Today: the New Year fireworks, once a year, when
+   the clock passes midnight into 1 January with the app open or when it is first opened or brought back that day.
+   About 3.5 s; a tap or Escape ends it. Under reduced motion, a still card that closes after 3 s (FR-019). *@
+@if (showing)
+{
+    <div @ref="overlayRef" class="season-moment fireworks-moment @(still ? "is-still" : "")" role="dialog" aria-modal="true"
+         aria-labelledby="newyear-title" tabindex="-1" @onclick="CloseAsync" @onkeydown="OnKeyDown">
+        @if (!still)
+        {
+            <div class="fireworks" aria-hidden="true">
+                @for (var b = 0; b < Bursts.Length; b++)
+                {
+                    var burst = Bursts[b];
+                    <span class="firework" style="--x:@(burst.X)%;--y:@(burst.Y)%;--c:@burst.Color;--delay:@(burst.Delay)ms">
+                        @for (var r = 0; r < 12; r++)
+                        {
+                            <span class="firework-ray" style="--r:@(r * 30)deg"></span>
+                        }
+                    </span>
+                }
+            </div>
+        }
+        <div class="fireworks-card">
+            <BakuImage Pose="celebrating" Class="w-28 mx-auto" Lazy="false" />
+            <p id="newyear-title" class="fireworks-title">@L.T("season.newyear.title")</p>
+            <p class="fireworks-year">@Seasons.Today.Year</p>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly record struct Burst(int X, int Y, string Color, int Delay);
+
+    // Five bursts across the top half, in DigiByte blue, gold, white, sky and rose.
+    private static readonly Burst[] Bursts =
+    [
+        new(22, 24, "#3b82f6", 0), new(74, 18, "#f5b83d", 450), new(50, 34, "#f8fafc", 900),
+        new(30, 46, "#38bdf8", 1400), new(70, 42, "#fb7185", 1850),
+    ];
+
+    private bool showing;
+    private bool still;
+    private bool checking;
+    private ElementReference overlayRef;
+    private bool focusPending;
+    private CancellationTokenSource? closeTimer;
+
+    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await CheckAsync(); // the service may have started before this component
+        if (focusPending)
+        {
+            focusPending = false;
+            try { await JS.InvokeVoidAsync("seasonManager.focusMoment", overlayRef); } catch { }
+        }
+    }
+
+    private void OnSeasonChanged() => InvokeAsync(CheckAsync);
+
+    private async Task CheckAsync()
+    {
+        if (showing || checking) return;
+        if (Seasons.Active?.Id != "newyear" || Seasons.Today is not { Month: 1, Day: 1 } today) return;
+        checking = true;
+        try
+        {
+            if (!await Seasons.TryClaimMomentAsync($"newyear:{today.Year}")) return;
+            try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = false; }
+            showing = true;
+            focusPending = true;
+            StateHasChanged();
+            _ = Sounds.PlayAsync(Sound.Receive);
+            closeTimer = new CancellationTokenSource();
+            var token = closeTimer.Token;
+            _ = Task.Delay(still ? 3000 : 3600, token).ContinueWith(t =>
+            {
+                if (!t.IsCanceled) InvokeAsync(CloseAsync);
+            }, TaskScheduler.Default);
+        }
+        finally { checking = false; }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!showing) return;
+        closeTimer?.Cancel();
+        showing = false;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("seasonManager.restoreFocus"); } catch { }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key is "Escape" or "Enter" or " " ? CloseAsync() : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        Seasons.OnChanged -= OnSeasonChanged;
+        closeTimer?.Cancel();
+    }
+}

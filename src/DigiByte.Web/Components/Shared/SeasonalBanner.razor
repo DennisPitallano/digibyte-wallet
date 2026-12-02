@@ -1,0 +1,50 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+@inject IJSRuntime JS
+@inject LocalizationService L
+
+@* DigiByte's birthday on Home (spec 037 FR-020): "DigiByte turns 13 today" all day on 10 January, counted from the
+   genesis block (10 January 2014). Confetti falls once that year, and never under reduced motion. *@
+@if (Seasons.Active?.Id == "birthday")
+{
+    <div class="birthday-banner mb-3" role="status" data-testid="birthday-banner">
+        <span class="birthday-cake" aria-hidden="true">🎂</span>
+        <p class="text-sm font-bold text-slate-900 dark:text-white">@L.T("season.birthday.banner", SeasonCalendar.DigiByteAge(Seasons.Today))</p>
+        @if (confetti)
+        {
+            <div class="season-moment confetti" aria-hidden="true">
+                @for (var i = 0; i < 24; i++)
+                {
+                    <span class="confetti-bit" style="--i:@i"></span>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private bool confetti;
+    private bool checkedYear;
+
+    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+
+    protected override Task OnAfterRenderAsync(bool firstRender) => CheckConfettiAsync();
+
+    private void OnSeasonChanged() => InvokeAsync(async () => { StateHasChanged(); await CheckConfettiAsync(); });
+
+    private async Task CheckConfettiAsync()
+    {
+        if (checkedYear || Seasons.Active?.Id != "birthday") return;
+        checkedYear = true;
+        bool still;
+        try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = true; }
+        if (still || !await Seasons.TryClaimMomentAsync($"birthday:{Seasons.Today.Year}")) return;
+        confetti = true;
+        StateHasChanged();
+        await Task.Delay(3200);
+        confetti = false;
+        StateHasChanged();
+    }
+
+    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
+}

@@ -36,6 +36,21 @@ public class IncomingPaymentAnnouncerTests
         return (new IncomingPaymentAnnouncer(toasts, new NullJs()), toasts, shown);
     }
 
+    /// <summary>Spec 037 FR-018: on 24–25 December the notice is gift-wrapped; only the look changes.</summary>
+    [Theory]
+    [InlineData(true, ToastStyle.Gift)]
+    [InlineData(false, ToastStyle.Default)]
+    public async Task OnAGiftDay_TheNoticeIsGiftWrapped_WithTheSameText(bool giftDay, ToastStyle expected)
+    {
+        var toasts = new NotificationService();
+        var announcer = new IncomingPaymentAnnouncer(toasts, new NullJs(), isGiftDay: () => giftDay);
+        await announcer.AnnounceAsync("w", [Tx("old", 50)], hideAmounts: false);
+        await announcer.AnnounceAsync("w", [Tx("new"), Tx("old", 50)], hideAmounts: false);
+        var toast = Assert.Single(toasts.Active);
+        Assert.Equal(expected, toast.Style);
+        Assert.Equal("+10 DGB received", toast.Message);
+    }
+
     [Fact]
     public async Task APayment_IsAnnouncedOnce()
     {

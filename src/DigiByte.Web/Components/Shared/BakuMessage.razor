@@ -22,7 +22,7 @@
         @if (showImage)
         {
             @* Decorative: the title and body carry the meaning. *@
-            <BakuImage Pose="@message.PoseId" Class="@($"baku-pose {imgSize} flex-shrink-0")" ForceEveryday="isAlert"
+            <BakuImage Pose="@message.PoseId" Class="@($"baku-pose {imgSize} flex-shrink-0")" ForceEveryday="isAlert" Interactive="Interactive"
                        OnImageError="OnImageError" />
         }
         @* Speech bubble: Baku talks, with a small tail pointing at him (no tail when he is hidden). *@
@@ -53,6 +53,9 @@
 
     /// <summary>Bigger pose, for a hero spot such as the welcome screen.</summary>
     [Parameter] public bool Large { get; set; }
+
+    /// <summary>Lets the snow-globe easter egg play on this Baku (spec 037; Home and Welcome only).</summary>
+    [Parameter] public bool Interactive { get; set; }
 
     /// <summary>Optional extra classes (spacing).</summary>
     [Parameter] public string? Class { get; set; }
