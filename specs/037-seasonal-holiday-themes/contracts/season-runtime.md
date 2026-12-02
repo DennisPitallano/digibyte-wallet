@@ -60,7 +60,8 @@ Reduced motion comes from the CSS media query, not from an attribute.
 ## CSS contract (`wwwroot/css/seasons.css`)
 
 - Season rules only use selectors under `html[data-season="…"]`, so removing the attribute restores the everyday look.
-- Season rules may set only these tokens: `--season-bg`, `--season-card-edge`, `--season-cta-glow` and `--season-nav-accent`. They may also style `.season-backdrop *`, `.season-moment *` and `.baku-image *`.
+- Season rules may set only these tokens: `--season-bg`, `--season-card-edge`, `--season-cta-glow`, `--season-nav-accent`, and the call-to-action dressing `--season-cta-deco` / `--season-cta-deco-disc` (each with `-pos`, `-size` and `-repeat` lists, layered over the brand blue of `.btn-primary` and the Scan disc). They may also style `.season-backdrop *`, `.season-moment *`, `.baku-image *` and the call-to-action toppers: `.btn-primary::after`, `.nav-float-scan-disc::after`, and `.btn-primary::before` only while the button is not loading (the spinner owns it then).
+- The call to action keeps the brand blue (red already means danger). Decoration sits at the ends, corners and top edge, so white on the label keeps at least 4.5:1. Under `[data-season-calm]` the dressing is removed entirely: a confirmation or a secret shows a plain button.
 - They MUST NOT change `color`, `font-*` or `opacity` on any text, input, QR or alert element.
 - Every `@keyframes` used by a season MUST be disabled under `@media (prefers-reduced-motion: reduce)`, `[data-season-paused]`, `[data-season-calm]` and `[data-season-still]`.
 

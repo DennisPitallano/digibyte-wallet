@@ -11,8 +11,7 @@ src/DigiByte.Web/wwwroot/images/seasons/
     ├── baku-idea.webp                # full costumed pose
     ├── baku-celebrating.webp         # full costumed pose
     ├── backdrop-light.webp           # optional, static background texture, light appearance
-    ├── backdrop-dark.webp            # optional, static background texture, dark appearance
-    └── particle.webp                 # optional, sprite for the moving layer (snowflake, heart, bat)
+    └── backdrop-dark.webp            # optional, static background texture, dark appearance
 ```
 
 ## Rules
@@ -36,4 +35,4 @@ src/DigiByte.Web/wwwroot/images/seasons/
 
 ## Drop 1 minimum (winter)
 
-The three full costumed poses and `particle.webp` (a snowflake). Backdrops are optional: without them, the CSS gradient plus snowfall is the theme.
+The three full costumed poses. Backdrops are optional: without them, the CSS gradient plus the moving layer is the theme. The moving layer (lights, snow, hearts, bats, lanterns, moon) is drawn in CSS and inline SVG in `SeasonalBackdrop.razor`, so it needs no image files.

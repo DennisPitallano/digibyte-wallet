@@ -1,77 +1,205 @@
 @implements IDisposable
 @inject SeasonalThemeService Seasons
 
-@* The season's moving layer behind the page (spec 037 FR-010): falling particles and, in winter, a string of lights.
-   Decorative only: hidden from screen readers, never takes a tap, and seasons.css freezes it under reduced motion,
-   on low-power devices and while the app is hidden, and removes it while a calm screen is open (FR-011, FR-014). *@
+@* The season's layer behind the page (spec 037 FR-010): string lights and snow in winter, lanterns at Lunar New Year,
+   hearts at Valentine's, a moon, fog and bats at Halloween. Decorative only: hidden from screen readers, never takes a
+   tap. seasons.css freezes it under reduced motion, on low-power devices and while the app is hidden, and removes it
+   while a calm screen is open (FR-011, FR-014). Everything is drawn with CSS and inline SVG: no extra downloads. *@
 @if (Seasons.Active is { } season)
 {
     <div class="season-backdrop" aria-hidden="true">
-        @if (ParticleSeasons.Contains(season.Id))
+        @switch (season.Id)
         {
-            var src = $"{season.ArtFolder}particle.webp";
-            @foreach (var p in Particles)
-            {
-                <img class="season-particle" src="@src" alt="" decoding="async" draggable="false"
-                     style="--x:@(p.X)%;--s:@(p.Size)px;--t:@(p.Seconds)s;--d:-@(p.Delay)s;--sway:@(p.Sway)px" />
-            }
-        }
-        @if (season.Id == "lunar")
-        {
-            @* Red-and-gold lanterns hanging from the top, swaying gently. *@
-            <div class="season-lanterns">
-                @for (var i = 0; i < LanternCount; i++)
+            case "winter":
+                @foreach (var f in Snow)
                 {
-                    <span class="season-lantern" style="--i:@i"><span class="season-lantern-tassel"></span></span>
+                    <span class="snowflake depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
                 }
-            </div>
-        }
-        @if (season.Id == "halloween")
-        {
-            <span class="season-moon"></span>
-        }
-        @if (season.Id == "winter")
-        {
-            <div class="season-lights">
-                @for (var i = 0; i < LightCount; i++)
+                <div class="xmas-lights">
+                    <svg class="xmas-wire" viewBox="0 0 100 30" preserveAspectRatio="none">
+                        <path class="xmas-wire-main" d="@WirePath" />
+                        <path class="xmas-wire-twist" d="@WirePath" />
+                    </svg>
+                    @foreach (var b in Bulbs)
+                    {
+                        <span class="xmas-bulb" style="left:@(b.X)%;top:@(b.Y)px;--rot:@(b.Rotation)deg;--c:@b.Color;--tw:@(b.Twinkle)s;--td:-@(b.Delay)s">
+                            <span class="xmas-bulb-halo"></span>
+                            <span class="xmas-bulb-glass"></span>
+                        </span>
+                    }
+                </div>
+                break;
+
+            case "lunar":
+                <div class="season-lanterns">
+                    @for (var i = 0; i < LanternCount; i++)
+                    {
+                        <span class="lantern" style="--i:@i">
+                            <span class="lantern-glow"></span>
+                            <span class="lantern-cap lantern-cap-top"></span>
+                            <span class="lantern-body"><span class="lantern-ribs"></span></span>
+                            <span class="lantern-cap lantern-cap-bottom"></span>
+                            <span class="lantern-tassel"></span>
+                        </span>
+                    }
+                </div>
+                break;
+
+            case "valentine":
+                <svg class="season-defs" width="0" height="0">
+                    <defs>
+                        <radialGradient id="heart-fill" cx="35%" cy="30%" r="80%">
+                            <stop offset="0" stop-color="#ffb3c4" />
+                            <stop offset="0.35" stop-color="#f43f5e" />
+                            <stop offset="0.8" stop-color="#be123c" />
+                            <stop offset="1" stop-color="#881337" />
+                        </radialGradient>
+                        <path id="heart-shape" d="M16 28.5C9 23.3 1.5 17.6 1.5 9.8 1.5 5.2 5 1.5 9.4 1.5c2.8 0 5.2 1.5 6.6 3.8 1.4-2.3 3.8-3.8 6.6-3.8 4.4 0 7.9 3.7 7.9 8.3 0 7.8-7.5 13.5-14.5 18.7Z" />
+                    </defs>
+                </svg>
+                @foreach (var h in Hearts)
                 {
-                    <span class="season-bulb" style="--i:@i"></span>
+                    <span class="heart-float depth-@h.Depth" style="--x:@(h.X)%;--s:@(h.Size)px;--t:@(h.Seconds)s;--d:-@(h.Delay)s;--sway:@(h.Sway)px">
+                        <svg viewBox="0 0 32 30">
+                            <use href="#heart-shape" fill="url(#heart-fill)" />
+                            <ellipse cx="10" cy="8" rx="4.2" ry="2.6" transform="rotate(-35 10 8)" fill="#fff" opacity="0.55" />
+                        </svg>
+                    </span>
                 }
-            </div>
+                break;
+
+            case "halloween":
+                <span class="season-moon"><span class="moon-cloud"></span></span>
+                <span class="season-fog"></span>
+                @foreach (var b in Bats)
+                {
+                    <span class="bat depth-@b.Depth" style="--x:@(b.X)%;--y:@(b.Y)%;--s:@(b.Size)px;--t:@(b.Seconds)s;--d:-@(b.Delay)s;--flap:@(b.Flap)ms">
+                        <svg viewBox="0 0 64 32">
+                            <path class="bat-wing bat-wing-l" d="M30 14C24 6 14 4 2 8c5 1 7 4 7 7 3-2 6-1 7 2 2-2 5-2 7 1 2-1 5-1 7 0Z" />
+                            <path class="bat-wing bat-wing-r" d="M34 14c6-8 16-10 28-6-5 1-7 4-7 7-3-2-6-1-7 2-2-2-5-2-7 1-2-1-5-1-7 0Z" />
+                            <path class="bat-body" d="M32 9c-1.2 0-2 .8-2.4 1.8l-1-2.3-.4 3.6c-.6 1.4-.8 3.2-.2 5.2.8 2.6 2.4 4.2 4 4.2s3.2-1.6 4-4.2c.6-2 .4-3.8-.2-5.2l-.4-3.6-1 2.3C34 9.8 33.2 9 32 9Z" />
+                        </svg>
+                    </span>
+                }
+                break;
         }
     </div>
 }
 
 @code {
-    /// <summary>Seasons that have a particle image (contracts/seasonal-assets.md).</summary>
-    private static readonly HashSet<string> ParticleSeasons = ["winter", "valentine", "halloween"];
-
-    private const int LightCount = 11;
     private const int LanternCount = 5;
 
-    private readonly record struct Particle(int X, int Size, int Seconds, int Delay, int Sway);
+    private readonly record struct Flake(int X, int Size, int Seconds, int Delay, int Sway, int Depth);
+    private readonly record struct Bulb(double X, double Y, double Rotation, string Color, double Twinkle, double Delay);
+    private readonly record struct BatSpec(int X, int Y, int Size, int Seconds, int Delay, int Flap, int Depth);
 
-    /// <summary>24 particles (at most 30, FR-012) in a fixed pattern, so every device and every visit looks the same,
-    /// and the frozen version is a pleasant scatter rather than a clump.</summary>
-    private static readonly Particle[] Particles = BuildParticles();
+    // Three swags of wire hanging from the top edge, in viewBox units (x in %, y in px).
+    private const double SwagTop = 2, SwagControl = 26;
+    private static readonly double[] SwagEdges = [0, 100.0 / 3, 200.0 / 3, 100];
+    private static readonly string WirePath = BuildWire();
 
-    private static Particle[] BuildParticles()
+    // Classic C9 colours: red, amber, green, blue, warm white.
+    private static readonly string[] BulbColours = ["#ff3b30", "#ffb020", "#2ecc71", "#3b82f6", "#fff1c1"];
+
+    private static readonly Flake[] Snow = BuildSnow();
+    private static readonly Bulb[] Bulbs = BuildBulbs();
+    private static readonly Flake[] Hearts = BuildHearts();
+    private static readonly BatSpec[] Bats = BuildBats();
+
+    private static string BuildWire()
     {
-        var list = new Particle[24];
-        uint seed = 0x2026_1225;
-        int Next(int min, int max)
+        var sb = new System.Text.StringBuilder(FormattableString.Invariant($"M0,{SwagTop}"));
+        for (var i = 0; i < 3; i++)
         {
-            seed = seed * 1664525 + 1013904223;
-            return min + (int)(seed >> 8) % (max - min + 1);
+            var mid = (SwagEdges[i] + SwagEdges[i + 1]) / 2;
+            sb.Append(FormattableString.Invariant($" Q{mid:0.##},{SwagControl} {SwagEdges[i + 1]:0.##},{SwagTop}"));
         }
+        return sb.ToString();
+    }
+
+    private static Bulb[] BuildBulbs()
+    {
+        // Seven bulbs per swag, clipped to the wire along its curve and tilted with it, as real sockets hang.
+        var rng = new Lcg(0x2026_1224);
+        var list = new List<Bulb>();
+        var n = 0;
+        for (var s = 0; s < 3; s++)
+        {
+            double x0 = SwagEdges[s], x1 = SwagEdges[s + 1], cx = (x0 + x1) / 2;
+            for (var k = 0; k < 7; k++)
+            {
+                var t = 0.08 + k * (0.84 / 6);
+                var x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+                var y = (1 - t) * (1 - t) * SwagTop + 2 * (1 - t) * t * SwagControl + t * t * SwagTop;
+                // Slope at a typical 420 px width (1 % ≈ 4.2 px); bulbs follow about half of it.
+                var dx = (2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx)) * 4.2;
+                var dy = 2 * (1 - t) * (SwagControl - SwagTop) + 2 * t * (SwagTop - SwagControl);
+                var rotation = Math.Atan2(dy, dx) * 180 / Math.PI * 0.55 + rng.Next(-6, 6);
+                list.Add(new Bulb(Math.Round(x, 2), Math.Round(y, 1), Math.Round(rotation, 1),
+                    BulbColours[n++ % BulbColours.Length], rng.Next(26, 52) / 10.0, rng.Next(0, 40) / 10.0));
+            }
+        }
+        return [.. list];
+    }
+
+    /// <summary>30 soft flakes (FR-012) in three depths: far ones small, faint and slow, near ones big, soft and fast.</summary>
+    private static Flake[] BuildSnow()
+    {
+        var rng = new Lcg(0x2026_1225);
+        var list = new Flake[30];
         for (var i = 0; i < list.Length; i++)
         {
-            var seconds = Next(10, 18);
-            // Spread across the width in 24 lanes, nudged so they don't line up.
-            list[i] = new Particle(Math.Clamp(i * 100 / list.Length + Next(0, 3), 1, 97), Next(9, 20), seconds,
-                Next(0, seconds), Next(12, 34));
+            var depth = i % 3; // 0 far, 1 mid, 2 near
+            var (size, seconds) = depth switch
+            {
+                0 => (rng.Next(2, 3), rng.Next(20, 26)),
+                1 => (rng.Next(4, 5), rng.Next(13, 17)),
+                _ => (rng.Next(7, 10), rng.Next(8, 11)),
+            };
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 3), 1, 98), size, seconds,
+                rng.Next(0, seconds), rng.Next(8, 26) + depth * 8, depth);
         }
         return list;
+    }
+
+    private static Flake[] BuildHearts()
+    {
+        var rng = new Lcg(0x2027_0214);
+        var list = new Flake[16];
+        for (var i = 0; i < list.Length; i++)
+        {
+            var depth = i % 3;
+            var size = depth switch { 0 => rng.Next(9, 12), 1 => rng.Next(14, 18), _ => rng.Next(20, 26) };
+            var seconds = depth switch { 0 => rng.Next(22, 28), 1 => rng.Next(16, 20), _ => rng.Next(12, 15) };
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 5), 2, 94), size, seconds,
+                rng.Next(0, seconds), rng.Next(10, 30), depth);
+        }
+        return list;
+    }
+
+    private static BatSpec[] BuildBats()
+    {
+        var rng = new Lcg(0x2026_1031);
+        var list = new BatSpec[9];
+        for (var i = 0; i < list.Length; i++)
+        {
+            var depth = i % 3;
+            var size = depth switch { 0 => rng.Next(16, 20), 1 => rng.Next(24, 30), _ => rng.Next(34, 42) };
+            list[i] = new BatSpec(rng.Next(0, 90), rng.Next(4, 34), size, rng.Next(14, 24), rng.Next(0, 20),
+                rng.Next(150, 230), depth);
+        }
+        return list;
+    }
+
+    /// <summary>A tiny fixed-seed generator, so every device and every visit draws the same scene.</summary>
+    private sealed class Lcg(uint seed)
+    {
+        private uint _state = seed;
+        public int Next(int min, int max)
+        {
+            _state = _state * 1664525 + 1013904223;
+            return min + (int)((_state >> 8) % (uint)(max - min + 1));
+        }
     }
 
     protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;

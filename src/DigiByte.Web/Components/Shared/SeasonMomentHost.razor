@@ -17,10 +17,12 @@
                 @for (var b = 0; b < Bursts.Length; b++)
                 {
                     var burst = Bursts[b];
+                    <span class="firework-trail" style="--x:@(burst.X)%;--y:@(burst.Y)%;--delay:@(burst.Delay)ms"></span>
                     <span class="firework" style="--x:@(burst.X)%;--y:@(burst.Y)%;--c:@burst.Color;--delay:@(burst.Delay)ms">
-                        @for (var r = 0; r < 12; r++)
+                        @for (var s = 0; s < SparksPerBurst; s++)
                         {
-                            <span class="firework-ray" style="--r:@(r * 30)deg"></span>
+                            // Every other spark flies a little shorter, so the shell looks round and full, not a wheel.
+                            <span class="spark-fall"><span class="spark" style="--r:@(s * 360 / SparksPerBurst + b * 7)deg;--dist:@(s % 2 == 0 ? 62 : 46)px"></span></span>
                         }
                     </span>
                 }
@@ -36,6 +38,8 @@
 
 @code {
     private readonly record struct Burst(int X, int Y, string Color, int Delay);
+
+    private const int SparksPerBurst = 18;
 
     // Five bursts across the top half, in DigiByte blue, gold, white, sky and rose.
     private static readonly Burst[] Bursts =
@@ -80,7 +84,7 @@
             _ = Sounds.PlayAsync(Sound.Receive);
             closeTimer = new CancellationTokenSource();
             var token = closeTimer.Token;
-            _ = Task.Delay(still ? 3000 : 3600, token).ContinueWith(t =>
+            _ = Task.Delay(still ? 3000 : 4200, token).ContinueWith(t =>
             {
                 if (!t.IsCanceled) InvokeAsync(CloseAsync);
             }, TaskScheduler.Default);
