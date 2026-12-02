@@ -611,6 +611,31 @@ html.dark[data-season="birthday"] {
     background: linear-gradient(90deg, rgba(59, 130, 246, 0.12), rgba(245, 184, 61, 0.14));
 }
 .birthday-cake { font-size: 1.25rem; line-height: 1; }
+/* New Year's Eve countdown: gold on the night, the digits in fixed widths so they don't jitter as they tick. */
+.newyear-countdown {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    border-radius: 1rem;
+    border: 1px solid rgba(245, 184, 61, 0.45);
+    background: linear-gradient(90deg, rgba(245, 184, 61, 0.16), rgba(253, 230, 138, 0.08));
+    font-variant-numeric: tabular-nums;
+}
+.newyear-countdown-star {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 1.8l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 16.9l-6 3.3 1.3-6.7-5-4.7 6.8-.8Z' fill='%23f5b83d'/%3E%3C/svg%3E") center / contain no-repeat;
+    animation: countdown-twinkle 2s ease-in-out infinite;
+}
+@keyframes countdown-twinkle {
+    0%, 100% { transform: scale(1) rotate(0); opacity: 1; }
+    50%      { transform: scale(0.82) rotate(18deg); opacity: 0.7; }
+}
+html[data-season-paused] .newyear-countdown-star,
+html[data-season-still] .newyear-countdown-star { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) { .newyear-countdown-star { animation: none; } }
 .confetti {
     position: absolute;
     left: 0;
@@ -965,6 +990,9 @@ html[data-season-calm][data-season] .nav-float::before { content: none; }
     animation: snow-puff 0.75s cubic-bezier(0.2, 0.7, 0.4, 1) both;
 }
 .season-puff i:nth-child(2n) { width: 3.5px; height: 3.5px; }
+/* Valentine's: a popped heart throws rose and white sparkles instead of snow. */
+.season-puff.is-sparkle i { background: radial-gradient(circle, #ffffff 0 30%, #fb7185 55%, rgba(251, 113, 133, 0) 72%); }
+.season-puff.is-sparkle i:nth-child(3n) { background: radial-gradient(circle, #fff1f2 0 40%, rgba(255, 228, 230, 0) 72%); }
 @keyframes snow-puff {
     0%   { transform: translate(0, 0) scale(0.6); opacity: 1; }
     40%  { transform: translate(var(--dx), calc(var(--dy) * -1)) scale(1); opacity: 1; }
@@ -1057,6 +1085,24 @@ html[data-season="birthday"] {
     --season-cta-deco-disc-pos: center;
     --season-cta-deco-disc-size: cover;
     --season-cta-deco-disc-repeat: no-repeat;
+}
+
+/* On the Scan disc, a striped birthday candle with a flickering flame stands on top. */
+html[data-season="birthday"] .nav-float-scan-disc::after {
+    top: -19px;
+    left: 50%;
+    width: 10px;
+    height: 22px;
+    margin-left: -5px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 22'%3E%3Cdefs%3E%3CradialGradient id='f' cx='.5' cy='.7' r='.6'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.35' stop-color='%23fde68a'/%3E%3Cstop offset='1' stop-color='%23f97316'/%3E%3C/radialGradient%3E%3CclipPath id='c'%3E%3Crect x='3' y='9' width='4' height='13' rx='1'/%3E%3C/clipPath%3E%3C/defs%3E%3Cpath d='M5 .5C6.8 3 7.6 4.6 7.6 6 7.6 7.5 6.4 8.5 5 8.5S2.4 7.5 2.4 6C2.4 4.6 3.2 3 5 .5Z' fill='url(%23f)'/%3E%3Cpath d='M5 8.4v1' stroke='%23334155' stroke-width='.8'/%3E%3Cg clip-path='url(%23c)'%3E%3Crect x='3' y='9' width='4' height='13' fill='%23fff'/%3E%3Cpath d='M1 12l8-3v2.4l-8 3ZM1 16.5l8-3v2.4l-8 3ZM1 21l8-3v2.4l-8 3Z' fill='%233b82f6'/%3E%3C/g%3E%3C/svg%3E") center bottom / contain no-repeat;
+    transform-origin: 50% 100%;
+    filter: drop-shadow(0 -2px 4px rgba(253, 186, 116, 0.75));
+    animation: candle-flame 1.4s ease-in-out infinite;
+}
+@keyframes candle-flame {
+    0%, 100% { transform: scaleY(1) skewX(0); }
+    30%      { transform: scaleY(1.04) skewX(-3deg); }
+    60%      { transform: scaleY(0.97) skewX(2deg); }
 }
 
 /* Lunar New Year: gold cloud scrolls at the two ends and a slow gold shimmer. */
@@ -1367,6 +1413,111 @@ html[data-season-calm] :is(.more-sheet-grip, .sheet-grip) { background: var(--ui
 @media (prefers-reduced-motion: reduce) {
     .hearts-float { display: none; }
     .hearts-icon svg { animation: none; }
+}
+
+/* =====================================================================================================================
+   The other seasons' payment notices. White text stays above 4.5:1 on each: #991b1b (envelope) 8.3:1, #9a3412 (treat)
+   7.3:1, #78350f (glitter) 9.6:1. Each plays once as it arrives, and stands still under reduced motion.
+   ===================================================================================================================== */
+.envelope-toast { background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%); }
+.treat-toast    { background: linear-gradient(135deg, #c2410c 0%, #9a3412 100%); }
+.glitter-toast  { background: linear-gradient(135deg, #92400e 0%, #78350f 100%); box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.35), 0 10px 24px rgba(120, 53, 15, 0.35); }
+
+/* Lunar New Year: a red envelope with a gold seal; the flap lifts and five coins hop out and settle. */
+.envelope-icon { position: relative; flex-shrink: 0; width: 20px; height: 20px; }
+.envelope-body {
+    position: absolute;
+    left: 2px;
+    top: 4px;
+    width: 16px;
+    height: 13px;
+    border-radius: 2px;
+    background: linear-gradient(180deg, #ef4444, #dc2626);
+    box-shadow: inset 0 0 0 1px rgba(253, 230, 138, 0.7);
+}
+.envelope-flap {
+    position: absolute;
+    left: 2px;
+    top: 4px;
+    width: 16px;
+    height: 8px;
+    background: #b91c1c;
+    clip-path: polygon(0 0, 100% 0, 50% 100%);
+    transform-origin: 50% 0;
+    animation: envelope-open 0.5s ease-out 0.3s both;
+}
+.envelope-seal {
+    position: absolute;
+    left: 8px;
+    top: 9px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #fbbf24;
+}
+.envelope-coin {
+    position: absolute;
+    left: 7px;
+    top: 5px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fef3c7, #fbbf24 55%, #b45309);
+    opacity: 0;
+    pointer-events: none;
+    animation: envelope-coin 1.3s cubic-bezier(0.25, 0.6, 0.4, 1) calc(0.55s + var(--c) * 110ms) both;
+}
+@keyframes envelope-open {
+    from { transform: scaleY(1); }
+    to   { transform: scaleY(-1); }
+}
+@keyframes envelope-coin {
+    0%   { opacity: 0; transform: translate(0, 0) scale(0.5); }
+    15%  { opacity: 1; }
+    45%  { transform: translate(calc(14px + var(--c) * 12px), -12px) scale(1); }
+    80%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(calc(22px + var(--c) * 20px), 4px) scale(0.9); }
+}
+
+/* Halloween: a wrapped sweet that wiggles twice. */
+.treat-icon { flex-shrink: 0; width: 24px; height: 15px; }
+.treat-icon svg { display: block; width: 24px; height: 15px; animation: treat-wiggle 0.9s ease-in-out 0.2s 2; }
+@keyframes treat-wiggle {
+    0%, 100% { transform: rotate(0); }
+    20%      { transform: rotate(-14deg); }
+    45%      { transform: rotate(11deg); }
+    70%      { transform: rotate(-5deg); }
+}
+
+/* New Year: a gold star that pops a ring of glitter. */
+.glitter-icon { position: relative; flex-shrink: 0; width: 20px; height: 20px; }
+.glitter-icon svg { display: block; width: 20px; height: 20px; fill: #fde68a; filter: drop-shadow(0 0 4px rgba(253, 230, 138, 0.7)); animation: glitter-pop 0.6s cubic-bezier(0.3, 1.6, 0.5, 1) 0.15s both; }
+.glitter-bit {
+    position: absolute;
+    left: 9px;
+    top: 9px;
+    width: 3px;
+    height: 3px;
+    border-radius: 50%;
+    background: #fef3c7;
+    box-shadow: 0 0 4px #fde68a;
+    opacity: 0;
+    pointer-events: none;
+    animation: glitter-out 0.9s ease-out 0.35s both;
+    rotate: calc(var(--g) * 45deg);
+}
+.glitter-bit:nth-child(2n) { background: #fbbf24; width: 2px; height: 2px; }
+@keyframes glitter-pop {
+    0%   { transform: scale(0.3) rotate(-40deg); }
+    100% { transform: scale(1) rotate(0); }
+}
+@keyframes glitter-out {
+    0%   { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-18px) scale(0.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .envelope-coin, .glitter-bit { display: none; }
+    .envelope-flap, .treat-icon svg, .glitter-icon svg { animation: none; }
 }
 
 /* =====================================================================================================================

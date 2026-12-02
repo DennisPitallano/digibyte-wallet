@@ -64,9 +64,16 @@ public sealed class SeasonalThemeService
     /// <summary>Christmas Eve and Christmas Day, when received payments arrive gift-wrapped (US4).</summary>
     public bool IsGiftDay => Active?.Id == "winter" && Today is { Month: 12, Day: 24 or 25 };
 
-    /// <summary>How a "payment received" notice looks today: a gift on 24–25 December, hearts at Valentine's.</summary>
-    public ToastStyle PaymentToastStyle =>
-        IsGiftDay ? ToastStyle.Gift : Active?.Id == "valentine" ? ToastStyle.Hearts : ToastStyle.Default;
+    /// <summary>How a "payment received" notice looks today: a gift on 24–25 December, glitter at New Year, a red
+    /// envelope at Lunar New Year, hearts at Valentine's and a treat at Halloween. The text never changes.</summary>
+    public ToastStyle PaymentToastStyle => IsGiftDay ? ToastStyle.Gift : Active?.Id switch
+    {
+        "newyear" => ToastStyle.Glitter,
+        "lunar" => ToastStyle.Envelope,
+        "valentine" => ToastStyle.Hearts,
+        "halloween" => ToastStyle.Treat,
+        _ => ToastStyle.Default,
+    };
 
     /// <summary>
     /// The seasonal Baku note for Home today, or null. Only while themes are on, a season is active and Baku is at Full.

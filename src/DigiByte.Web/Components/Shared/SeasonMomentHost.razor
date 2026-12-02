@@ -3,6 +3,7 @@
 @inject IJSRuntime JS
 @inject SoundService Sounds
 @inject LocalizationService L
+@inject NavigationManager Nav
 
 @* One-time seasonal moments that cover the screen (spec 037 US4, FR-019), each once a year (SeasonMoments.Due):
    - New Year: fireworks, when the clock passes midnight into 1 January with the app open, or on the first visit that day.
@@ -73,7 +74,16 @@
     private bool focusPending;
     private CancellationTokenSource? closeTimer;
 
-    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+    protected override void OnInitialized()
+    {
+        Seasons.OnChanged += OnSeasonChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    // A moment waits while a calm screen is open (unlock, a confirmation, the recovery phrase), and is checked again on
+    // the next page, so it is neither shown over money or secrets nor spent on the lock screen (FR-011, FR-019).
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () => { await Task.Delay(400); await CheckAsync(); }); // let the new page's calm screen register
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -94,6 +104,7 @@
         checking = true;
         try
         {
+            try { if (await JS.InvokeAsync<bool>("seasonManager.isCalm")) return; } catch { return; }
             if (!await Seasons.TryClaimMomentAsync(key)) return;
             kind = SeasonMoments.Kind(key);
             try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = false; }
@@ -125,6 +136,7 @@
     public void Dispose()
     {
         Seasons.OnChanged -= OnSeasonChanged;
+        Nav.LocationChanged -= OnLocationChanged;
         closeTimer?.Cancel();
     }
 }

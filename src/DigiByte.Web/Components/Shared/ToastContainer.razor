@@ -23,9 +23,18 @@
 
         var gift = t.Style == ToastStyle.Gift;
         var hearts = t.Style == ToastStyle.Hearts;
+        var seasonal = t.Style switch
+        {
+            ToastStyle.Gift => "gift-toast",
+            ToastStyle.Hearts => "hearts-toast",
+            ToastStyle.Envelope => "envelope-toast",
+            ToastStyle.Treat => "treat-toast",
+            ToastStyle.Glitter => "glitter-toast",
+            _ => null
+        };
         @* A gift (24–25 December, spec 037 FR-018): the box unwraps into the same text. A tap opens it at once. *@
         <div role="@(t.Type == ToastType.Error ? "alert" : "status")"
-             class="slide-up @(gift ? "gift-toast" : hearts ? "hearts-toast" : bgClass) @(gift && opened.Contains(t.Id) ? "is-open" : "") text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto"
+             class="slide-up @(seasonal ?? bgClass) @(gift && opened.Contains(t.Id) ? "is-open" : "") text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto"
              @onclick="() => { if (gift) opened.Add(t.Id); }">
             @if (gift)
             {
@@ -43,6 +52,43 @@
                     @for (var h = 0; h < 6; h++)
                     {
                         <span class="hearts-float" style="--h:@h"></span>
+                    }
+                </span>
+            }
+            else if (t.Style == ToastStyle.Envelope)
+            {
+                @* Lunar New Year (spec 037): a red envelope whose flap opens and lets a few gold coins out. *@
+                <span class="envelope-icon" aria-hidden="true">
+                    <span class="envelope-body"></span>
+                    <span class="envelope-flap"></span>
+                    <span class="envelope-seal"></span>
+                    @for (var c = 0; c < 5; c++)
+                    {
+                        <span class="envelope-coin" style="--c:@c"></span>
+                    }
+                </span>
+            }
+            else if (t.Style == ToastStyle.Treat)
+            {
+                @* Halloween (spec 037): a wrapped sweet in place of the tick, with a little wiggle. *@
+                <span class="treat-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 20">
+                        <path d="M9 10 1.5 3.5c-.6 2.6-.6 10.4 0 13Z" fill="#fde68a" />
+                        <path d="M23 10l7.5-6.5c.6 2.6.6 10.4 0 13Z" fill="#fde68a" />
+                        <circle cx="16" cy="10" r="7.5" fill="#7e22ce" />
+                        <path d="M10.5 6.5c3 1 8 1 11 0M10.2 13.2c3.2-1 8.4-1 11.6 0" stroke="#e9d5ff" stroke-width="1.6" fill="none" stroke-linecap="round" />
+                        <ellipse cx="13.5" cy="7.2" rx="2.2" ry="1.2" fill="#fff" opacity=".45" />
+                    </svg>
+                </span>
+            }
+            else if (t.Style == ToastStyle.Glitter)
+            {
+                @* New Year (spec 037): a gold star that pops a ring of glitter. *@
+                <span class="glitter-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M12 1.8l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 16.9l-6 3.3 1.3-6.7-5-4.7 6.8-.8Z" /></svg>
+                    @for (var g = 0; g < 8; g++)
+                    {
+                        <span class="glitter-bit" style="--g:@g"></span>
                     }
                 </span>
             }

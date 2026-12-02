@@ -38,4 +38,27 @@ public class SeasonMomentsTests
 
     [Fact]
     public void Kind_IsThePrefix() => Assert.Equal("lunar", SeasonMoments.Kind("lunar:2027"));
+
+    // ── New Year's Eve countdown ──
+
+    private static string? Countdown(string at)
+    {
+        var now = DateTime.Parse(at, System.Globalization.CultureInfo.InvariantCulture);
+        var left = SeasonMoments.NewYearCountdown(SeasonCalendar.Resolve(DateOnly.FromDateTime(now)), now);
+        return left is { } l ? SeasonMoments.FormatCountdown(l) : null;
+    }
+
+    [Theory]
+    [InlineData("2026-12-31T19:59:59", null)]      // not before 20:00
+    [InlineData("2026-12-31T20:00:00", "4:00:00")]
+    [InlineData("2026-12-31T23:58:30", "0:01:30")]
+    [InlineData("2026-12-31T23:59:59.400", "0:00:01")]
+    [InlineData("2027-01-01T00:00:00", null)]      // midnight: the fireworks take over
+    [InlineData("2026-12-30T21:00:00", null)]      // winter, not New Year's Eve
+    public void NewYearCountdown_RunsFrom8pmToMidnight(string at, string? expected) =>
+        Assert.Equal(expected, Countdown(at));
+
+    [Fact]
+    public void NewYearCountdown_NeedsTheSeasonOn() =>
+        Assert.Null(SeasonMoments.NewYearCountdown(null, new DateTime(2026, 12, 31, 22, 0, 0)));
 }

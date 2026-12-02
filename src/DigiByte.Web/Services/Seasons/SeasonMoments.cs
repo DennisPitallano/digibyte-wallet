@@ -18,4 +18,20 @@ public static class SeasonMoments
     };
 
     public static string Kind(string key) => key.Split(':')[0];
+
+    /// <summary>The hour New Year's Eve's countdown appears on Home.</summary>
+    public const int CountdownFromHour = 20;
+
+    /// <summary>Time left to midnight from 20:00 on New Year's Eve while the New Year season is on, otherwise null.</summary>
+    public static TimeSpan? NewYearCountdown(SeasonOccurrence? run, DateTime now) =>
+        run?.Season.Id == NewYear && now is { Month: 12, Day: 31, Hour: >= CountdownFromHour }
+            ? new DateTime(now.Year + 1, 1, 1) - now
+            : null;
+
+    /// <summary>The countdown as the clock shows it: h:mm:ss, rounded up so it reads 0:00:01 in the last second.</summary>
+    public static string FormatCountdown(TimeSpan left)
+    {
+        var s = (int)Math.Ceiling(left.TotalSeconds);
+        return $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}";
+    }
 }

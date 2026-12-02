@@ -20,7 +20,8 @@ window.themeManager = {
         var dark = mode === 'system' ? this._systemDark() : mode === 'dark';
         document.documentElement.classList.toggle('dark', dark);
         var meta = document.querySelector('meta[name="theme-color"]');
-        if (meta) meta.setAttribute('content', dark ? this.COLORS.dark : this.COLORS.light);
+        var season = window.seasonManager && window.seasonManager.barColor(dark);
+        if (meta) meta.setAttribute('content', season || (dark ? this.COLORS.dark : this.COLORS.light));
         return dark;
     },
 
@@ -64,18 +65,59 @@ window.seasonManager = {
     _calmCount: 0,
     _midnightTimer: 0,
     _ref: null,
+    _lowPowerDevice: false,
+    _lowBattery: false,
+
+    // The top of each season's sky [light, dark], so an installed app's title bar matches the page under it.
+    BAR: {
+        winter: ['#e8f1fc', '#041a3d'],
+        newyear: ['#eef2fb', '#080d2b'],
+        birthday: ['#e6f0ff', '#03205a'],
+        lunar: ['#fdecec', '#2a0a10'],
+        valentine: ['#fde8ef', '#2a0a22'],
+        halloween: ['#f3ecfb', '#1b0c30']
+    },
+
+    barColor(dark) {
+        var colors = this.BAR[document.documentElement.getAttribute('data-season')];
+        return colors ? colors[dark ? 1 : 0] : null;
+    },
 
     apply(id) {
         var root = document.documentElement;
         if (id) root.setAttribute('data-season', id);
         else root.removeAttribute('data-season');
         try { localStorage.setItem(this.LAST_KEY, id || ''); } catch (e) { }
+        window.themeManager._apply(); // the title bar follows the season
+    },
+
+    // The still version (frozen scenery): on a low-power device, or while the battery is low and not charging.
+    _setStill() {
+        document.documentElement.toggleAttribute('data-season-still', this._lowPowerDevice || this._lowBattery);
+    },
+
+    _watchBattery() {
+        if (!navigator.getBattery) return;
+        var self = this;
+        navigator.getBattery().then(function (battery) {
+            var update = function () {
+                self._lowBattery = !battery.charging && battery.level <= 0.2;
+                self._setStill();
+            };
+            update();
+            battery.addEventListener('levelchange', update);
+            battery.addEventListener('chargingchange', update);
+        }).catch(function () { });
     },
 
     // Reference-counted: each CalmScreen on screen adds one, so nested calm screens never re-enable the motion early.
     calm(on) {
         this._calmCount = Math.max(0, this._calmCount + (on ? 1 : -1));
         document.documentElement.toggleAttribute('data-season-calm', this._calmCount > 0);
+    },
+
+    isCalm() {
+        return this._calmCount > 0;
     },
 
     // A moment overlay takes focus while it shows and gives it back where it was (FR-019).
@@ -137,20 +179,33 @@ window.seasonManager = {
         } catch (e) { }
         var cores = navigator.hardwareConcurrency || 8;
         var memory = navigator.deviceMemory || 8;
-        if (cores <= 4 && memory <= 2) root.setAttribute('data-season-still', '');
+        this._lowPowerDevice = cores <= 4 && memory <= 2;
+        this._setStill();
+        this._watchBattery();
+        window.themeManager._apply(); // the title bar wears the season from the first paint
         this._setPaused();
         document.addEventListener('pointerdown', this._onTap.bind(this), { passive: true, capture: true });
     },
 
-    // Winter touches (spec 037): a tap on a dressed button shakes snow off it; a tap on a Christmas light that is not
-    // on a control swings that bulb and runs a flash down the string. Purely visual: never prevents or changes the tap,
-    // and does nothing under reduced motion, on a low-power device or on a calm screen.
+    // Tap touches (spec 037). Winter: a tap on a dressed button shakes snow off it, and a tap on a Christmas light swings
+    // it and runs a flash down the string. Halloween: a tapped bat darts off. Valentine's: a tapped heart pops into
+    // sparkles. Lunar New Year: a tapped lantern swings on its cord. Scenery taps count only where there is no control.
+    // Purely visual: never prevents or changes the tap, and does nothing under reduced motion, on a low-power device or
+    // on a calm screen.
     _onTap(e) {
         var root = document.documentElement;
-        if (root.getAttribute('data-season') !== 'winter') return;
+        var season = root.getAttribute('data-season');
+        if (!season) return;
         if (root.hasAttribute('data-season-calm') || root.hasAttribute('data-season-still') || this.reducedMotion()) return;
         var target = e.target;
         if (!target || !target.closest) return;
+        if (season !== 'winter') {
+            if (target.closest('a, button, input, textarea, select, label, summary, [role="button"], [contenteditable]')) return;
+            if (season === 'halloween') this._startleBat(e.clientX, e.clientY);
+            else if (season === 'valentine') this._popHeart(e.clientX, e.clientY);
+            else if (season === 'lunar') this._swingLantern(e.clientX, e.clientY);
+            return;
+        }
         var cta = target.closest('.btn-primary, .nav-float-scan');
         if (cta) {
             if (cta.matches(':disabled, [aria-disabled="true"], .is-loading, [aria-busy="true"]')) return;
@@ -162,9 +217,60 @@ window.seasonManager = {
         this._flashBulbAt(e.clientX, e.clientY);
     },
 
-    _puff(x, y) {
+    // The backdrop piece nearest the tap, if one is within reach (its own size, at least 26 px).
+    _nearest(selector, x, y) {
+        var items = document.querySelectorAll(selector), hit = null, best = Infinity;
+        for (var i = 0; i < items.length; i++) {
+            var r = items[i].getBoundingClientRect();
+            var d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
+            if (d < Math.max(26, r.width * 0.8) && d < best) { best = d; hit = items[i]; }
+        }
+        return hit;
+    },
+
+    _startleBat(x, y) {
+        var bat = this._nearest('.bat', x, y);
+        if (!bat || !bat.animate) return;
+        var svg = bat.querySelector('svg');
+        var wings = bat.querySelectorAll('.bat-wing');
+        var o = parseFloat(getComputedStyle(svg).opacity) || 1; // far bats are fainter: come back as faint as before
+        for (var i = 0; i < wings.length; i++) wings[i].style.animationDuration = '70ms';
+        svg.animate([
+            { translate: '0 0', scale: '1', opacity: o },
+            { translate: '70px -80px', scale: '0.45', opacity: 0, offset: 0.45 },
+            { translate: '0 0', scale: '0.45', opacity: 0, offset: 0.5 },
+            { translate: '0 0', scale: '1', opacity: o }
+        ], { duration: 1800, easing: 'ease-in' }).onfinish = function () {
+            for (var j = 0; j < wings.length; j++) wings[j].style.animationDuration = '';
+        };
+    },
+
+    _popHeart(x, y) {
+        var heart = this._nearest('.heart-float', x, y);
+        if (!heart || !heart.animate) return;
+        var r = heart.getBoundingClientRect();
+        heart.querySelector('svg').animate([
+            { scale: '1', opacity: 1 },
+            { scale: '1.45', opacity: 1, offset: 0.18 },
+            { scale: '0.2', opacity: 0, offset: 0.32 },
+            { scale: '0.2', opacity: 0, offset: 0.7 },
+            { scale: '1', opacity: 1 }
+        ], { duration: 2000, easing: 'ease-out' });
+        this._puff(r.left + r.width / 2, r.top + r.height / 2, 'is-sparkle');
+    },
+
+    _swingLantern(x, y) {
+        var lantern = this._nearest('.lantern', x, y);
+        if (!lantern || !lantern.animate) return;
+        lantern.animate([
+            { rotate: '0deg' }, { rotate: '16deg', offset: 0.18 }, { rotate: '-11deg', offset: 0.42 },
+            { rotate: '6deg', offset: 0.66 }, { rotate: '-2deg', offset: 0.85 }, { rotate: '0deg' }
+        ], { duration: 1800, easing: 'ease-out' });
+    },
+
+    _puff(x, y, kind) {
         var puff = document.createElement('span');
-        puff.className = 'season-puff';
+        puff.className = 'season-puff' + (kind ? ' ' + kind : '');
         puff.setAttribute('aria-hidden', 'true');
         puff.style.left = x + 'px';
         puff.style.top = y + 'px';

@@ -5,7 +5,18 @@
 
 @* DigiByte's birthday on Home (spec 037 FR-020): "DigiByte turns 13 today" all day on 10 January, counted from the
    genesis block (10 January 2014). Confetti falls once that year, and never under reduced motion. *@
-@if (Seasons.Active?.Id == "birthday")
+@* New Year's Eve from 20:00 (spec 037): a countdown to midnight, when the fireworks take over. role="timer" is not
+   announced on every tick. *@
+@if (SeasonMoments.NewYearCountdown(Seasons.ActiveRun, Seasons.Now) is { } left)
+{
+    <div class="newyear-countdown mb-3" role="timer" data-testid="newyear-countdown">
+        <span class="newyear-countdown-star" aria-hidden="true"></span>
+        <p class="text-sm font-bold text-slate-900 dark:text-white">
+            @L.T("season.newyear.countdown", SeasonMoments.FormatCountdown(left), Seasons.Today.Year + 1)
+        </p>
+    </div>
+}
+else if (Seasons.Active?.Id == "birthday")
 {
     <div class="birthday-banner mb-3" role="status" data-testid="birthday-banner">
         <span class="birthday-cake" aria-hidden="true">🎂</span>
@@ -26,7 +37,23 @@
     private bool confetti;
     private bool checkedYear;
 
-    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+    private Timer? tick;
+
+    protected override void OnInitialized()
+    {
+        Seasons.OnChanged += OnSeasonChanged;
+        // Once a second, but only re-renders while the countdown is on (from 20:00 on 31 December).
+        tick = new Timer(_ =>
+        {
+            if (SeasonMoments.NewYearCountdown(Seasons.ActiveRun, Seasons.Now) is not null || showingCountdown)
+                InvokeAsync(StateHasChanged);
+        }, null, 1000, 1000);
+    }
+
+    private bool showingCountdown;
+
+    protected override void OnAfterRender(bool firstRender) =>
+        showingCountdown = SeasonMoments.NewYearCountdown(Seasons.ActiveRun, Seasons.Now) is not null;
 
     protected override Task OnAfterRenderAsync(bool firstRender) => CheckConfettiAsync();
 
@@ -46,5 +73,9 @@
         StateHasChanged();
     }
 
-    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
+    public void Dispose()
+    {
+        Seasons.OnChanged -= OnSeasonChanged;
+        tick?.Dispose();
+    }
 }

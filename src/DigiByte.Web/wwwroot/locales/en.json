@@ -2592,6 +2592,7 @@
   "season.valentine.greeting.body": "Show your wallet some love: check that your recovery phrase is still safely backed up.",
   "season.halloween.greeting.title": "Happy Halloween",
   "season.halloween.greeting.body": "The only scary thing here is a lost recovery phrase. Keep yours safe and offline.",
+  "season.newyear.countdown": "{0} to {1}",
   "season.birthday.banner": "DigiByte turns {0} today",
   "season.newyear.title": "Happy New Year from Baku!",
   "season.countdown.title": "{0} days to go",

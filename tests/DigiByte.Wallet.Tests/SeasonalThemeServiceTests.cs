@@ -144,8 +144,12 @@ public class SeasonalThemeServiceTests
     [InlineData("2026-12-15T12:00", ToastStyle.Default)]
     [InlineData("2027-02-13T12:00", ToastStyle.Hearts)]
     [InlineData("2027-02-15T12:00", ToastStyle.Default)]
-    [InlineData("2026-10-31T12:00", ToastStyle.Default)]
-    public async Task PaymentToastStyle_GiftAtChristmas_HeartsAtValentines(string now, ToastStyle expected)
+    [InlineData("2026-10-31T12:00", ToastStyle.Treat)]
+    [InlineData("2026-10-24T12:00", ToastStyle.Default)]
+    [InlineData("2027-01-01T00:05", ToastStyle.Glitter)]
+    [InlineData("2027-01-10T12:00", ToastStyle.Default)]
+    [InlineData("2027-02-07T12:00", ToastStyle.Envelope)]
+    public async Task PaymentToastStyle_FollowsTheSeason(string now, ToastStyle expected)
     {
         var (svc, _, _, _) = Create(now);
         await svc.InitializeAsync();

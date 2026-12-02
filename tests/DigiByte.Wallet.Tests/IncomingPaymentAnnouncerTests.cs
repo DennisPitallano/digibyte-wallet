@@ -40,6 +40,9 @@ public class IncomingPaymentAnnouncerTests
     [Theory]
     [InlineData(ToastStyle.Gift)]
     [InlineData(ToastStyle.Hearts)]
+    [InlineData(ToastStyle.Envelope)]
+    [InlineData(ToastStyle.Treat)]
+    [InlineData(ToastStyle.Glitter)]
     [InlineData(ToastStyle.Default)]
     public async Task TheSeasonalStyle_ChangesOnlyHowTheNoticeLooks(ToastStyle expected)
     {
