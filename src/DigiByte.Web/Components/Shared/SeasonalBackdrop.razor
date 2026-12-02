@@ -11,6 +11,11 @@
         @switch (season.Id)
         {
             case "winter":
+                @* Faint stars behind the snow; seasons.css shows them only in dark mode. They twinkle in place. *@
+                @foreach (var s in Stars)
+                {
+                    <span class="night-star" style="--x:@(s.X)%;--y:@(s.Sway)%;--s:@(s.Size)px;--t:@(s.Seconds)s;--d:-@(s.Delay)s"></span>
+                }
                 @foreach (var f in Snow)
                 {
                     <span class="snowflake depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
@@ -105,6 +110,18 @@
     private static readonly Bulb[] Bulbs = BuildBulbs();
     private static readonly Flake[] Hearts = BuildHearts();
     private static readonly BatSpec[] Bats = BuildBats();
+    private static readonly Flake[] Stars = BuildStars();
+
+    /// <summary>14 still stars across the upper sky (below the lights), each twinkling on its own slow rhythm. Sway holds the height (% from the top).</summary>
+    private static Flake[] BuildStars()
+    {
+        var rng = new Lcg(0x2026_1221);
+        var list = new Flake[14];
+        for (var i = 0; i < list.Length; i++)
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 6), 2, 97), rng.Next(1, 3),
+                rng.Next(3, 7), rng.Next(0, 6), rng.Next(8, 45), 0);
+        return list;
+    }
 
     private static string BuildWire()
     {

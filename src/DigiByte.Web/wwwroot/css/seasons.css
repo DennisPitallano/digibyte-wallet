@@ -1171,3 +1171,52 @@ html[data-season-still] .nav-float-scan-disc::after {
         animation: none !important;
     }
 }
+
+/* =====================================================================================================================
+   Small touches across the app: the loading shimmer and the bottom-sheet grip wear the season too.
+   ===================================================================================================================== */
+
+/* Night stars (winter, dark mode only): tiny points with a soft glint that twinkle in place behind the snow. */
+.night-star {
+    position: absolute;
+    left: var(--x);
+    top: var(--y);
+    width: var(--s);
+    height: var(--s);
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 0 3px 1px rgba(191, 219, 254, 0.55);
+    opacity: 0.7;
+    animation: star-twinkle var(--t) ease-in-out var(--d) infinite;
+}
+html:not(.dark) .night-star { display: none; }
+@keyframes star-twinkle {
+    0%, 100% { opacity: 0.75; transform: scale(1); }
+    50%      { opacity: 0.15; transform: scale(0.6); }
+}
+
+/* Loading placeholders glint in the season's colour instead of grey. */
+html[data-season] .skeleton {
+    background-image: linear-gradient(90deg, rgba(148, 163, 184, 0.1) 25%, var(--season-shimmer, rgba(148, 163, 184, 0.2)) 50%, rgba(148, 163, 184, 0.1) 75%);
+}
+html.dark[data-season] .skeleton {
+    background-image: linear-gradient(90deg, rgba(100, 116, 139, 0.15) 25%, var(--season-shimmer-dark, rgba(100, 116, 139, 0.25)) 50%, rgba(100, 116, 139, 0.15) 75%);
+}
+html[data-season="winter"]    { --season-shimmer: rgba(125, 190, 240, 0.35); --season-shimmer-dark: rgba(186, 230, 253, 0.28); }
+html[data-season="newyear"]   { --season-shimmer: rgba(245, 184, 61, 0.32);  --season-shimmer-dark: rgba(253, 230, 138, 0.26); }
+html[data-season="birthday"]  { --season-shimmer: rgba(59, 130, 246, 0.3);   --season-shimmer-dark: rgba(96, 165, 250, 0.3); }
+html[data-season="lunar"]     { --season-shimmer: rgba(220, 38, 38, 0.22);   --season-shimmer-dark: rgba(252, 211, 77, 0.24); }
+html[data-season="valentine"] { --season-shimmer: rgba(244, 63, 94, 0.25);   --season-shimmer-dark: rgba(251, 113, 133, 0.26); }
+html[data-season="halloween"] { --season-shimmer: rgba(249, 115, 22, 0.28);  --season-shimmer-dark: rgba(251, 146, 60, 0.26); }
+
+/* The grab bar on bottom sheets: a candy cane, a gold bar, a party stripe, a rose bar, a pumpkin-to-dusk bar. */
+html[data-season] :is(.more-sheet-grip, .sheet-grip) { background: var(--season-grip, var(--ui-border)); }
+html[data-season="winter"]    { --season-grip: repeating-linear-gradient(-45deg, #dc2626 0 4px, #ffffff 4px 8px); }
+html[data-season="newyear"],
+html[data-season="lunar"]     { --season-grip: linear-gradient(90deg, #b45309, #fde68a 50%, #b45309); }
+html[data-season="birthday"]  { --season-grip: linear-gradient(90deg, #3b82f6 0 25%, #f5b83d 25% 50%, #fb7185 50% 75%, #22c55e 75%); }
+html[data-season="valentine"] { --season-grip: linear-gradient(90deg, #fda4af, #e11d48 50%, #fda4af); }
+html[data-season="halloween"] { --season-grip: linear-gradient(90deg, #f97316, #7e22ce); }
+html[data-season="winter"] :is(.more-sheet-grip, .sheet-grip) { box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.12); }
+/* A calm screen (unlock, confirmations) keeps the everyday grip. */
+html[data-season-calm] :is(.more-sheet-grip, .sheet-grip) { background: var(--ui-border); box-shadow: none; }
