@@ -47,15 +47,14 @@ The Technical Context has no open unknowns. Each section below records one desig
 - **Rationale**: Each screen opts in explicitly, so there's no central list of routes that can drift out of date, and modals that aren't routes are covered.
 - **Alternatives considered**: A route allow-list in `MainLayout`, which misses sheets and modals.
 
-## R6. Baku outfits (hybrid, from clarification 1)
+## R6. Baku outfits (full renders only, revised 2026-12-03)
 
 - **Decision**: A new `<BakuImage Pose Size Class>` component, used by all six current `PosePath` call sites. It asks a pure `BakuOutfitResolver` for a `BakuLook`:
   - `Full(path)`: `images/seasons/{season}/baku-{pose}.webp`, for greeting, idea and celebrating.
-  - `Overlay(basePath, layers[])`: the everyday pose plus 1–2 accessory images, absolutely positioned using a per-pose `OverlayPlacement(xPct, yPct, widthPct, rotateDeg)` from the season's outfit table.
-  - `Everyday(path)`: every guard pose (`guard`, `protective`, `locked`, `error`), every pose with no placement, and every case when seasons are off or Baku is Off.
+  - `Everyday(path)`: every guard pose (`guard`, `protective`, `locked`, `error`), every pose without a costumed render, and every case when seasons are off or Baku is Off.
   - If any image's `onerror` fires, the component drops to `Everyday` for that render. `BakuWarningDialog` always passes `ForceEveryday`.
-- **Rationale**: This matches the clarified art budget (3 full images per season plus one accessory set). Placements are plain data, so tuning them doesn't touch code. Keeping guard poses everyday is a single rule, tested once.
-- **Alternatives considered**: Compositing accessories into new images at build time with `tools/mascot-slice`. That's possible later as an optimisation, but it isn't needed for Drop 1.
+- **Rationale**: Baku is a glossy 3D render. Accessories made separately and laid on top (tried first: flat drawings, then a small ray-marched 3D set) still read as stickers. Re-rendering the whole character in costume with an image model, from his everyday pose as reference, matches his look. Keeping guard poses everyday is a single rule, tested once.
+- **Alternatives considered**: Hybrid overlays (the 2026-12-02 clarification): dropped because they looked pasted on. Costuming all nine friendly poses up front: 54 renders instead of 18; the other six can be added later through the same prompts and import script.
 
 ## R7. Testing dates in the browser
 

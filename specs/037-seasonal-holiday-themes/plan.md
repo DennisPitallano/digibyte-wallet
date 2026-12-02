@@ -24,9 +24,9 @@ The wallet dresses up for the season, decided entirely on the device from the lo
    - Every calm screen in FR-011 mounts a `<CalmScreen/>` marker, which sets `data-season-calm` while that step or QR code is shown: recovery phrase and xpub export, unlock, send and sign confirmations (DGB, DigiDollar, multisig, PSBT), the QR scanner, and QR display on Receive, DigiDollar Receive, Request, Pay and an empty Home. T014 holds the full list.
 4. **Baku in costume.**
    - A new `<BakuImage>` replaces the six raw `<img src=PosePath>` call sites.
-   - A pure `BakuOutfitResolver` decides, for a pose and season, between a full costumed image (greeting, idea and celebrating), the everyday pose with accessory overlays placed for that pose, or the everyday pose.
+   - A pure `BakuOutfitResolver` decides, for a pose and season, between a full costumed render (greeting, idea and celebrating) and the everyday pose.
    - Guard, protective, locked and error poses are never costumed.
-   - If any layer fails to load, Baku falls back to the plain everyday pose.
+   - If the costumed image fails to load, Baku falls back to the plain everyday pose.
    - The snow-globe easter egg (5 taps within 3 s) lives here too.
 5. **Holiday moments with a ledger.**
    - A `MomentLedger` (`localStorage` key `dgb-season-moments`) records each one-off moment by key, for example `newyear:2027` or `birthday:2027`, so it plays no more than its limit.
@@ -77,7 +77,7 @@ There is no server change, no new network destination, no new package, no CSP ch
 - 6 seasons and 5 moment types.
 - About 6 Baku call sites, about 12 screens dressed through shared tokens, and about 14 calm-screen placements (T014).
 - About 40 new locale keys, each in `en.json` and `es.json`.
-- Art per season: 3 full costumed poses, 1–2 accessory layers and 1–2 backdrop images.
+- Art per season: 3 full costumed renders (made with an image model, framed by `tools/seasonal-art/import_renders.py`), an optional particle and 1–2 optional backdrop images.
 
 ## Constitution Check
 
@@ -90,7 +90,7 @@ There is no server change, no new network destination, no new package, no CSP ch
 | III. Test-first for Crypto & Wallet | No changes to `DigiByte.Crypto` or `DigiByte.Wallet`. The new pure logic is still tested first, following the project's practice (as in spec 036). | ✅ Pass |
 | IV. Boundary discipline | Everything stays in `DigiByte.Web`, which owns presentation. Season dates are a presentation concern, so they don't belong in a lower layer. | ✅ Pass |
 | V. Resilience and graceful degradation | No backend dependency at all. If art fails to load, the everyday look is shown. If storage is blocked, the defaults apply (themes on, moments treated as unplayed for that session only). | ✅ Pass |
-| CSP: self-hosted assets | New `.webp` and `.css` files are served from the wallet origin. No CDN and no CSP edit. Inline `style` attributes for overlay placement are already allowed by `style-src-attr 'unsafe-inline'`. | ✅ Pass |
+| CSP: self-hosted assets | New `.webp` and `.css` files are served from the wallet origin. No CDN and no CSP edit. | ✅ Pass |
 | Secret hygiene | The new storage keys hold only preferences and moment times. | ✅ Pass |
 | Conventional commits / branching | `feature/seasonal-holiday-themes`, with `feat(theme): …` commits. | ✅ Pass |
 | Documentation | Add a "Seasonal themes" note to `docs/ARCHITECTURE.md` (UI layer) and entries in `CHANGELOG.md` for each drop. | ✅ Planned |
@@ -110,7 +110,7 @@ specs/037-seasonal-holiday-themes/
 ├── contracts/
 │   ├── season-runtime.md   # SeasonalThemeService API, <html> attributes, JS interop, storage keys
 │   ├── baku-image.md       # <BakuImage> component and outfit resolution rules
-│   └── seasonal-assets.md  # Art file layout, naming, sizes, overlay placement format
+│   └── seasonal-assets.md  # Art file layout, naming, sizes and framing
 └── tasks.md             # Phase 2 (/speckit-tasks, not created here)
 ```
 
@@ -120,8 +120,8 @@ specs/037-seasonal-holiday-themes/
 src/DigiByte.Web/
 ├── Services/Seasons/
 │   ├── SeasonCalendar.cs          # NEW: pure; seasons, Lunar New Year table, Resolve(), Next()
-│   ├── Season.cs                  # NEW: records for Season, SeasonVisual, BakuOutfit, OverlayPlacement
-│   ├── BakuOutfitResolver.cs      # NEW: pure; (pose, season) → full / overlay / everyday
+│   ├── Season.cs                  # NEW: records for Season, SeasonSpan, BakuOutfit
+│   ├── BakuOutfitResolver.cs      # NEW: pure; (pose, season) → full / everyday
 │   ├── MomentLedger.cs            # NEW: once-per-payment/day/year rules over a key→time map
 │   ├── CountdownTips.cs           # NEW: pure; date → tip index and days left (13–24 Dec)
 │   └── SeasonalThemeService.cs    # NEW: on/off, active season, re-resolve, JS apply, Baku note registration

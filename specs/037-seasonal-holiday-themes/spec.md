@@ -10,7 +10,7 @@
 
 ## Overview
 
-The wallet dresses up for the season. In December it becomes a **Winter Holidays** wallet: soft snowfall over a deep-night background, a string of DigiByte-blue lights along the top of the screen, a wallet card with a frosted edge, buttons with a faint glow, and Baku in a scarf and beanie. On Christmas Eve and Christmas Day, received payments arrive as small wrapped gifts that unwrap into the amount. At midnight on New Year's Eve, a short fireworks show runs once. On 10 January, the wallet marks **DigiByte's birthday** (the genesis block, 10 January 2014).
+The wallet dresses up for the season. In December it becomes a **Winter Holidays** wallet: soft snowfall over a deep-night background, a string of DigiByte-blue lights along the top of the screen, a wallet card with a frosted edge, buttons with a faint glow, and Baku in a Santa hat and coat. On Christmas Eve and Christmas Day, received payments arrive as small wrapped gifts that unwrap into the amount. At midnight on New Year's Eve, a short fireworks show runs once. On 10 January, the wallet marks **DigiByte's birthday** (the genesis block, 10 January 2014).
 
 Each season comes from a **season calendar**, so new holidays can be added later without redesigning the app. Seasonal dressing is purely visual and never gets in the way of money. Balances, amounts, addresses, warnings and confirmation steps always look and read exactly as they do now, and sensitive screens (seed phrase, unlock, send confirmation) stay calm.
 
@@ -26,6 +26,10 @@ Seasonal themes have an **on/off switch** in Settings. When they are off, the wa
 - Q: Which seasons should the January 2027 calendar include after Winter Holidays, New Year and DigiByte's birthday? → A: Keep the current list: Lunar New Year, Valentine's and Halloween. More can be added later
 - Q: The wallet collects no usage data, so how should we judge whether the seasonal themes were a success? → A: Public feedback only (GitHub issues, community channels, social posts). No in-app measuring
 
+### Session 2026-12-03
+
+- Q: Accessories made separately and laid over Baku look like flat stickers on his 3D render. Should his other friendly poses still wear overlays? → A: No. Baku is re-rendered in full costume with an image model, in his own 3D style. Only costumed renders are used; a pose without one shows his everyday look. This replaces the hybrid answer of 2026-12-02
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - The wallet feels festive in December (Priority: P1)
@@ -36,7 +40,7 @@ A user opens the wallet any day from 1 to 30 December. Without changing anything
 - a string of softly twinkling lights across the top of the main screens,
 - a frosted, snow-dusted edge on the wallet balance card and the main content cards,
 - primary call-to-action buttons (Send, Receive, Request) with a warm seasonal accent,
-- Baku wearing winter clothes (scarf and beanie) wherever he already appears.
+- Baku in a Santa hat and coat in his greeting, tip and celebrating poses.
 
 A small seasonal greeting appears on Home ("Happy holidays from Baku") until the user dismisses it. Everything works exactly as before.
 
@@ -73,7 +77,7 @@ In Settings, under Appearance, the user finds a **Seasonal themes** switch. It i
 
 ### User Story 3 - Baku dresses for the season (Priority: P1)
 
-Baku changes his outfit with each season, so the mascot users already know feels part of the celebration. In December he wears a knitted scarf and a beanie with a DigiByte-blue pom-pom. On New Year he wears a party hat and holds a sparkler. On DigiByte's birthday he wears a birthday hat with a small "D" cake. Later seasons bring a red-and-gold lantern for Lunar New Year, a heart for Valentine's, and a pumpkin for Halloween. Wherever Baku shows up (Welcome, Home, Receive, empty states, success screens, tips, Help), he appears in the season's outfit, in the same pose and at the same size as today.
+Baku changes his outfit with each season, so the mascot users already know feels part of the celebration. In December he wears a Santa hat and coat. On New Year he wears a gold party hat and vest and holds a sparkler. On DigiByte's birthday he wears a party hat and vest with a cupcake. Later seasons bring a red silk Tang jacket and cap for Lunar New Year, a heart vest and top hat for Valentine's, and a witch hat and cape for Halloween. His greeting, tip (idea) and celebrating poses, the ones users see most, appear in the season's outfit, in the same pose and at the same size as today. His other poses stay everyday until a costumed version of them is made.
 
 When Baku is warning the user (guardian warnings and critical messages), he **takes the costume off**. He appears in his normal guard or protective pose, so a warning never looks playful.
 
@@ -83,7 +87,7 @@ When Baku is warning the user (guardian warnings and critical messages), he **ta
 
 **Acceptance Scenarios**:
 
-1. **Given** the Winter Holidays season is active and themes are on, **When** Baku appears in a greeting, tip, celebrating, thinking, approve or empty-state pose, **Then** he wears the winter outfit (scarf and beanie) in that same pose.
+1. **Given** the Winter Holidays season is active and themes are on, **When** Baku appears in a greeting, tip or celebrating pose, **Then** he wears the winter outfit (Santa hat and coat) in that same pose, and any other pose shows his everyday look, with nothing laid on top of him.
 2. **Given** a season is active, **When** Baku shows a guardian warning or critical message, **Then** he appears in his normal, costume-free pose.
 3. **Given** the season's outfit for a particular pose is not available, **When** that pose is shown, **Then** Baku's normal pose is shown instead, never a blank space or a different pose.
 4. **Given** seasonal themes are turned off, or the season ends, **When** Baku next appears, **Then** he is in his everyday look.
@@ -135,12 +139,12 @@ After December, the wallet moves on through a yearly calendar of seasons, each w
 
 | Season | Dates (local) | Feel |
 |--------|---------------|------|
-| Winter Holidays | 1–30 Dec | Snowfall, string lights, scarf and beanie Baku; gift-wrapped receives on 24–25 Dec |
-| New Year | 31 Dec – 2 Jan | Midnight sky, gold sparkle, fireworks moment |
-| DigiByte Birthday | 10 Jan | Party hat Baku, confetti, birthday banner |
-| Lunar New Year | Lunar New Year's day and the following 6 days (the date changes every year) | Red-and-gold lanterns that sway gently |
-| Valentine's | 12–14 Feb | Floating hearts, Baku holding a heart |
-| Halloween | 25–31 Oct | Moonlit background, small bats, pumpkin-carrying Baku |
+| Winter Holidays | 1–30 Dec | Snowfall, string lights, Baku in a Santa hat and coat; gift-wrapped receives on 24–25 Dec |
+| New Year | 31 Dec – 2 Jan | Midnight sky, gold sparkle, fireworks moment, Baku in a gold party hat and vest |
+| DigiByte Birthday | 10 Jan | Party hat Baku with a cupcake, confetti, birthday banner |
+| Lunar New Year | Lunar New Year's day and the following 6 days (the date changes every year) | Red-and-gold lanterns that sway gently, Baku in a Tang jacket and cap |
+| Valentine's | 12–14 Feb | Floating hearts, Baku in a heart vest and top hat |
+| Halloween | 25–31 Oct | Moonlit background, small bats, Baku in a witch hat and cape |
 
 New seasons can be added to the calendar later without changing how existing screens are built.
 
@@ -200,8 +204,8 @@ New seasons can be added to the calendar later without changing how existing scr
 **Baku**
 
 - **FR-015**: Every season MUST define a Baku outfit. Wherever Baku appears in a friendly (non-warning) pose during an active season, he MUST be shown in that season's outfit, in the same pose, size and position as his everyday look.
-- **FR-015a**: Every season's outfit MUST include full costumed images for Baku's three most-seen poses: greeting, idea (tips) and celebrating. Baku's other friendly poses (welcome, thinking, approve, open-arms, no-funds, support) MUST wear the season's accessory overlay (for example, a beanie and scarf) placed over the everyday pose image, positioned for each pose so it sits naturally on him.
-- **FR-015b**: If a pose has neither a costumed image nor an overlay position, or the costumed image or the overlay fails to load, Baku's everyday version of that same pose MUST be shown, without a half-drawn costume.
+- **FR-015a**: Every season's outfit MUST include full costumed images for Baku's three most-seen poses: greeting, idea (tips) and celebrating. Each costumed image MUST be a complete render of Baku in the costume, in his own 3D style, never accessories laid over his everyday image. Baku's other friendly poses (welcome, thinking, approve, open-arms, no-funds, support) MAY get costumed renders later; until then they show his everyday look.
+- **FR-015b**: If a pose has no costumed image, or the costumed image fails to load, Baku's everyday version of that same pose MUST be shown, without a half-drawn costume.
 - **FR-015c**: Guardian warnings and critical messages MUST always show Baku in his everyday guard, protective, locked or error pose, with no seasonal costume.
 - **FR-015d**: Baku's outfit MUST change together with the rest of the theme: immediately when the Seasonal themes switch changes, and the next time the app opens or returns to the foreground after a season starts or ends.
 - **FR-016**: Baku's existing modes MUST still apply. When Baku is Off, no seasonal Baku imagery, seasonal greeting or countdown tip is shown, but the background and card dressing still follow the Seasonal themes switch.
@@ -228,7 +232,7 @@ New seasons can be added to the calendar later without changing how existing scr
 - **Season**: a named period in the season calendar, with local start and end dates (fixed, or worked out for each year), a priority for overlaps, a light and a dark visual identity, a Baku outfit set, a signature animation, and optional greeting text.
 - **Holiday Moment**: a one-off event inside a season (gift unwrap, fireworks, birthday confetti, snow globe, countdown tip), with a trigger (date, time or user action), a repeat limit (once per payment, day or year), and a still alternative for reduced motion.
 - **Seasonal Preference**: the per-device on/off choice for seasonal themes (default on).
-- **Baku Outfit**: a season's costume for Baku (for example, scarf and beanie), made up of full costumed images for the greeting, idea and celebrating poses, plus a set of accessory overlays with a placement for each other friendly pose. Poses it doesn't cover fall back to the everyday pose.
+- **Baku Outfit**: a season's costume for Baku (for example, a Santa hat and coat), made up of full costumed renders of the greeting, idea and celebrating poses. Poses it doesn't cover fall back to the everyday pose.
 - **Moment Record**: a per-device note of which one-off moments have already played and when, used to enforce repeat limits.
 
 ## Success Criteria *(mandatory)*
@@ -252,7 +256,7 @@ New seasons can be added to the calendar later without changing how existing scr
 - Dates follow the device's local calendar and time. There is no server-side season schedule (this keeps the feature offline-friendly and free of backend dependencies).
 - The default is **on**, because the user wants the theme to show this December. Users who prefer a plain look can turn it off in one tap.
 - The theme is decoration only. It never changes wording, flows, fees, limits or security behaviour.
-- New seasonal art (Baku outfits, backgrounds, decorations) will be created to match the existing Baku poses and the DigiByte blue palette. Each season needs three new full costumed poses (greeting, idea, celebrating), drawn from the matching everyday pose so his shape and size stay the same, plus one small set of accessory art (for example, a hat and scarf) reused across his other friendly poses. Creating that art is a dependency for this feature. If an outfit for a pose isn't ready, the normal pose is shown (FR-015b), so seasons can ship before every pose has an outfit.
+- New seasonal art (Baku outfits, backgrounds, decorations) will be created to match the existing Baku poses and the DigiByte blue palette. Each season needs three full costumed poses (greeting, idea, celebrating), re-rendered from the matching everyday pose with an image model (prompts in `tools/seasonal-art/PROMPTS.md`) so his look, shape and size stay the same. The first 18 were made with Gemini in December 2026. If an outfit for a pose isn't ready, the normal pose is shown (FR-015b), so seasons can ship before every pose has an outfit.
 - Guardian warnings deliberately keep Baku costume-free, because a playful outfit on a scam or seed-phrase warning would weaken the warning.
 - DigiByte's age on its birthday is counted from the genesis block on 10 January 2014 (13 years on 10 January 2027).
 - Lunar New Year dates for upcoming years come from a published table included with the app, which covers at least the next 10 years.

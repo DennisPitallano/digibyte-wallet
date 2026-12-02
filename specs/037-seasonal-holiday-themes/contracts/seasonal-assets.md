@@ -10,18 +10,16 @@ src/DigiByte.Web/wwwroot/images/seasons/
     ├── baku-greeting.webp            # full costumed pose
     ├── baku-idea.webp                # full costumed pose
     ├── baku-celebrating.webp         # full costumed pose
-    ├── layer-{name}.webp             # 1–2 accessory layers (for example layer-beanie, layer-scarf)
     ├── backdrop-light.webp           # optional, static background texture, light appearance
     ├── backdrop-dark.webp            # optional, static background texture, dark appearance
-    └── particle.webp                 # optional, sprite for the moving layer (snowflake, heart, lantern…)
+    └── particle.webp                 # optional, sprite for the moving layer (snowflake, heart, bat)
 ```
 
 ## Rules
 
 | Asset | Format | Size | Rules |
 |---|---|---|---|
-| Full costumed pose | `.webp` with transparency | Same pixel canvas as the matching `images/mascot/poses/{pose}.webp`. At most 60 KB | Baku's body sits at the same position and scale as in the everyday pose, so swapping images doesn't shift the layout. The costume may go past his outline, but must stay inside the canvas |
-| Accessory layer | `.webp` with transparency | Up to 512 px on the long side. At most 25 KB | Drawn front-facing, so the same layer works on several poses through per-pose placement and rotation |
+| Full costumed pose | `.webp` with transparency | The matching `images/mascot/poses/{pose}.webp` canvas, plus 20 % empty room on top for hats. At most 60 KB | Re-rendered in the same 3D style as Baku from the prompts in `tools/seasonal-art/PROMPTS.md`, then framed by `tools/seasonal-art/import_renders.py`: his body sits at the same position and scale as in the everyday pose, so swapping images doesn't shift the layout. The costume may go past his outline, but must stay inside the taller canvas |
 | Backdrop | `.webp` | Up to 1080 × 1920. At most 120 KB | Low contrast, nothing important within the middle 80 % width. Cards sit on top of it |
 | Particle | `.webp` with transparency | Up to 64 × 64. At most 4 KB | Simple shape that still reads at 8–24 px |
 
@@ -34,8 +32,8 @@ src/DigiByte.Web/wwwroot/images/seasons/
   - lunar: red and gold,
   - valentine: rose,
   - halloween: pumpkin orange.
-- Placements for each layer are recorded as data in `SeasonCalendar` (see the `OverlayPlacement` format in [data-model.md](../data-model.md)), and tuned in the browser preview with the quickstart.
+- Tools: `tools/seasonal-art/PROMPTS.md` (render prompts), `tools/seasonal-art/import_renders.py` (green-screen keying and framing) and `tools/seasonal-art/make_particles.py` (particles).
 
 ## Drop 1 minimum (winter)
 
-The three full costumed poses, `layer-beanie.webp`, `layer-scarf.webp` and `particle.webp` (a snowflake). Backdrops are optional: without them, the CSS gradient plus snowfall is the theme.
+The three full costumed poses and `particle.webp` (a snowflake). Backdrops are optional: without them, the CSS gradient plus snowfall is the theme.

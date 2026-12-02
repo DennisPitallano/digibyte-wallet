@@ -33,7 +33,7 @@
 
 **Purpose**: Branch, folders and the empty stylesheet.
 
-- [ ] T001 Create branch `feature/seasonal-holiday-themes` from `main`, and create the folders `src/DigiByte.Web/Services/Seasons/` and `src/DigiByte.Web/wwwroot/images/seasons/winter/`
+- [X] T001 Create branch `feature/seasonal-holiday-themes` from `main`, and create the folders `src/DigiByte.Web/Services/Seasons/` and `src/DigiByte.Web/wwwroot/images/seasons/winter/`
 - [ ] T002 [P] Create `src/DigiByte.Web/wwwroot/css/seasons.css` with a header comment that quotes the CSS contract rules above, and an empty `@media (prefers-reduced-motion: reduce)` block. Link it in `src/DigiByte.Web/wwwroot/index.html` after `app.css`
 - [ ] T003 [P] Add empty `season.*` and `settings.seasonal*` groups to `src/DigiByte.Web/wwwroot/locales/en.json` and `src/DigiByte.Web/wwwroot/locales/es.json`, so later tasks only add keys
 
@@ -45,7 +45,7 @@
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete.
 
-- [ ] T004 [P] Write `tests/DigiByte.Wallet.Tests/SeasonCalendarTests.cs`. `Resolve` should return:
+- [X] T004 [P] Write `tests/DigiByte.Wallet.Tests/SeasonCalendarTests.cs`. `Resolve` should return:
   - winter on 2026-12-01 and 2026-12-30, and newyear (not winter) on 2026-12-31;
   - newyear on 2027-01-01 and 2027-01-02, and null on 2027-01-03;
   - birthday on 2027-01-10 only;
@@ -59,12 +59,10 @@
   - `DigiByteAge(2027-01-10)` is 13 (genesis 2014-01-10).
   - The Lunar New Year table has a 2027 entry of 2027-02-06 and covers every year 2027–2036.
   - A guard test fails when `today.Year + 2` is beyond the table's last year.
-- [ ] T005 [P] Create the records in `src/DigiByte.Web/Services/Seasons/Season.cs` per data-model.md:
+- [X] T005 [P] Create the records in `src/DigiByte.Web/Services/Seasons/Season.cs` per data-model.md:
   - `Season(Id, NameKey, Span, Order, Outfit, Drop)`, with Id one of "`winter`, `newyear`, `birthday`, `lunar`, `valentine`, `halloween`".
-  - `BakuOutfit(FullPoses, Layers)`.
-  - `OutfitLayer(Name, Image, Placements)`.
-  - `OverlayPlacement(XPct, YPct, WidthPct, RotateDeg)`, with "All values from 0–100, rotation from -45 to 45" checked in the constructor.
-- [ ] T006 Implement `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs` so T004 passes:
+  - `BakuOutfit(FullPoses)`, with `BakuOutfit.Standard` = {greeting, idea, celebrating}, and `Season.FullImage(pose)`.
+- [X] T006 Implement `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs` so T004 passes:
   - All six seasons with the spans in data-model.md. Spans that cross the new year are handled.
   - `Order` is "birthday 0, newyear 1, valentine 2, lunar 3, halloween 4, winter 5".
   - The Lunar New Year table for 2027–2036 is taken from research R12, after cross-checking each date against a published almanac (the Hong Kong Observatory calendar).
@@ -122,7 +120,7 @@
   - `--season-nav-accent` on the active item in `Layout/NavMenu.razor`.
 
   Add any hook class those elements lack in `Pages/Home.razor` and `Layout/NavMenu.razor`.
-- [ ] T016 [P] [US1] Create the winter art per contracts/seasonal-assets.md: `src/DigiByte.Web/wwwroot/images/seasons/winter/particle.webp` (snowflake, "Up to 64 × 64. At most 4 KB"), and optionally `backdrop-light.webp` and `backdrop-dark.webp` ("Up to 1080 × 1920. At most 120 KB")
+- [X] T016 [P] [US1] Create the winter art per contracts/seasonal-assets.md: `src/DigiByte.Web/wwwroot/images/seasons/winter/particle.webp` (snowflake, "Up to 64 × 64. At most 4 KB"), and optionally `backdrop-light.webp` and `backdrop-dark.webp` ("Up to 1080 × 1920. At most 120 KB")
 - [ ] T017 [US1] Create `src/DigiByte.Web/Components/Shared/SeasonalBackdrop.razor`:
   - It renders nothing when `SeasonalThemeService.Active` is null. Otherwise it renders `<div class="season-backdrop" aria-hidden="true">` with up to 30 particle elements (spread out with a fixed pattern, so renders are identical) and, for winter, a string-lights strip.
   - It re-renders on `OnChanged`.
@@ -157,30 +155,26 @@
 
 ## Phase 5: User Story 3 - Baku dresses for the season (Priority: P1) · Drop 1
 
-**Goal**: Friendly Baku poses wear the season's outfit (full images for greeting, idea and celebrating; accessory overlays for the rest). Guard poses never do. Nothing is ever half-drawn.
+**Goal**: Friendly Baku poses wear the season's outfit (full costumed renders for greeting, idea and celebrating; the other poses stay everyday). Guard poses never do. Nothing is ever half-drawn.
 
 **Independent Test**: quickstart.md rows 6, 7 and 8.
 
 - [ ] T027 [P] [US3] Write `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` per contracts/baku-image.md:
   - Each guard pose gives `Everyday` in every season.
   - greeting, idea and celebrating give `Full` for winter, with path `images/seasons/winter/baku-{pose}.webp`.
-  - welcome, thinking, approve, open-arms, no-funds and support give `Overlay` for winter, with a placement for every layer.
+  - welcome, thinking, approve, open-arms, no-funds and support give `Everyday` for winter.
   - Themes off, no active season, or `forceEveryday` give `Everyday`.
   - An unknown pose gives `Everyday`.
-  - A test asserts the winter outfit's `FullPoses` is exactly {greeting, idea, celebrating}.
-- [ ] T028 [US3] Implement `src/DigiByte.Web/Services/Seasons/BakuOutfitResolver.cs` and the `BakuLook` cases (`Everyday`, `Full`, `Overlay`) with the five ordered rules in contracts/baku-image.md. Make T027 pass, apart from the winter outfit data (T030).
-- [ ] T029 [P] [US3] Create the winter Baku art per contracts/seasonal-assets.md:
-  - `images/seasons/winter/baku-greeting.webp`, `baku-idea.webp` and `baku-celebrating.webp`: "Same pixel canvas as the matching `images/mascot/poses/{pose}.webp`. At most 60 KB", with Baku's body at the same position and scale.
-  - `layer-beanie.webp` and `layer-scarf.webp`: "Up to 512 px on the long side. At most 25 KB".
-
-  Use the `tools/mascot-slice/slice.py` pipeline.
-- [ ] T030 [US3] Fill the winter `BakuOutfit` in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`: `FullPoses` = {greeting, idea, celebrating}, plus `beanie` and `scarf` layers with an `OverlayPlacement` for welcome, thinking, approve, open-arms, no-funds and support (first values estimated, tuned in T034). T027 is fully green.
+  - A test asserts every season's `FullPoses` is exactly {greeting, idea, celebrating}, and that each of those images exists under `wwwroot/images/seasons/`.
+- [ ] T028 [US3] Implement `src/DigiByte.Web/Services/Seasons/BakuOutfitResolver.cs` and the `BakuLook` cases (`Everyday`, `Full`) with the four ordered rules in contracts/baku-image.md. Make T027 pass.
+- [X] T029 [P] [US3] Create the winter Baku art per contracts/seasonal-assets.md: `images/seasons/winter/baku-greeting.webp`, `baku-idea.webp` and `baku-celebrating.webp`, re-rendered in costume (Gemini, from `tools/seasonal-art/PROMPTS.md`) and framed by `tools/seasonal-art/import_renders.py`: "The matching `images/mascot/poses/{pose}.webp` canvas, plus 20 % empty room on top for hats. At most 60 KB".
+- [X] T030 [US3] Give every season `BakuOutfit.Standard` in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`.
 - [ ] T031 [US3] Create `src/DigiByte.Web/Components/Shared/BakuImage.razor` per contracts/baku-image.md:
   - Parameters `Pose`, `Class`, `ForceEveryday`, `Interactive` and `Lazy`.
   - An outer `<span class="baku-image" aria-hidden="true">`.
-  - Overlay layers positioned with an inline style from `OverlayPlacement`.
-  - Any `onerror` in a Full or Overlay look switches the component to `Everyday` permanently.
-  - The same size in every case.
+  - A `Full` image is bottom-aligned in the everyday box, with its 20 % top room overflowing upwards.
+  - Any `onerror` in a Full look switches the component to `Everyday` permanently.
+  - The same box size in every case.
   - It re-renders on `SeasonalThemeService.OnChanged`.
 - [ ] T032 [US3] Replace the raw `<img src="@BakuCatalog.PosePath(...)">` with `<BakuImage>` in:
   - `Components/Shared/BakuMessage.razor`: pass `ForceEveryday` when `Severity >= Warning`, and keep the existing image-failure fallback for the everyday image.
@@ -189,8 +183,8 @@
   - `Components/Shared/TxSuccessOverlay.razor`
   - `Components/Shared/SourceStatusCards.razor`
   - `Pages/Settings.razor` (line ~428)
-- [ ] T033 [P] [US3] Add `.baku-image` and `.baku-layer` rules to `src/DigiByte.Web/wwwroot/css/seasons.css`: relative box, absolutely positioned layers, and `object-fit: contain` matching the old `<img>` classes.
-- [ ] T034 [US3] Validate quickstart.md rows 6, 7 and 8 in the preview, and tune each winter `OverlayPlacement` in `SeasonCalendar.cs` until the beanie and scarf sit naturally on every overlay pose.
+- [ ] T033 [P] [US3] Add `.baku-image` rules to `src/DigiByte.Web/wwwroot/css/seasons.css`: a relative box with the everyday aspect ratio and visible overflow, a bottom-aligned full image, and `object-fit: contain` matching the old `<img>` classes.
+- [ ] T034 [US3] Validate quickstart.md rows 6, 7 and 8 in the preview: the costumed images line up with the everyday poses, and hats aren't clipped by the screens' containers.
 
 **Checkpoint**: Drop 1's Baku is in costume. US1, US2 and US3 are complete.
 
@@ -244,7 +238,7 @@
   - Under reduced motion, a still card that closes itself after 3 s.
   - The existing success sound plays if sounds are on.
 - [ ] T047 [US4] Create `src/DigiByte.Web/Components/Shared/SeasonalBanner.razor` and place it on `Pages/Home.razor`: on the birthday season it shows `season.birthday.banner` ("DigiByte turns {0} today", from `SeasonCalendar.DigiByteAge`) all day, with confetti only when `TryClaimMoment("birthday:{yyyy}")` succeeds, and no confetti under reduced motion.
-- [ ] T048 [P] [US4] Create the newyear and birthday art per contracts/seasonal-assets.md: in `images/seasons/newyear/` and `images/seasons/birthday/`, three full poses and accessory layers for each (party hat and sparkler; birthday hat and "D" cake), plus particles. Fill both `BakuOutfit` entries and their placements in `SeasonCalendar.cs`, and extend `BakuOutfitResolverTests` to assert both outfits' `FullPoses`.
+- [X] T048 [P] [US4] Create the newyear and birthday art per contracts/seasonal-assets.md: in `images/seasons/newyear/` and `images/seasons/birthday/`, three full costumed renders each (gold party hat, vest and sparkler; party hat, vest and cupcake), made like T029.
 - [ ] T049 [P] [US4] Add `html[data-season="newyear"]` and `html[data-season="birthday"]` tokens (light and dark), the fireworks and confetti keyframes, and the gift-unwrap keyframes to `src/DigiByte.Web/wwwroot/css/seasons.css`, all honouring the four pause conditions.
 - [ ] T050 [US4] Snow globe: in `BakuImage.razor`, when `Interactive`, count taps. Five within 3 s, while the active season is `winter` and the 10 s cooldown has passed, add `baku-snowglobe` for 2.5 s (a frost sparkle under reduced motion). Add the swirl keyframes to `seasons.css`. Add an `Interactive` parameter to `Components/Shared/BakuMessage.razor` (default false) that is passed on to its `<BakuImage>`, then set `Interactive="true"` on the Baku messages in `Pages/Home.razor` and `Pages/Welcome.razor`.
 - [ ] T051 [US4] Add strings to both locale files: `season.newyear.title`, `season.birthday.banner`, and `season.newyear.greeting.*` and `season.birthday.greeting.*`.
@@ -260,7 +254,7 @@
 
 **Independent Test**: quickstart.md row 24.
 
-- [ ] T053 [P] [US6] Create the art for `images/seasons/lunar/` (red-and-gold lantern), `images/seasons/valentine/` (heart) and `images/seasons/halloween/` (pumpkin) per contracts/seasonal-assets.md. For each: three full poses, accessory layers and a particle ("Total new art per season: at most 400 KB").
+- [X] T053 [P] [US6] Create the art for `images/seasons/lunar/` (Tang jacket and cap), `images/seasons/valentine/` (heart vest and top hat) and `images/seasons/halloween/` (witch hat and cape) per contracts/seasonal-assets.md: three full costumed renders each, made like T029, plus the valentine and halloween particles (`tools/seasonal-art/make_particles.py`). "Total new art per season: at most 400 KB".
 - [ ] T054 [US6] Fill the lunar, valentine and halloween `BakuOutfit` entries and their placements in `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs`, and extend `tests/DigiByte.Wallet.Tests/BakuOutfitResolverTests.cs` to cover all six seasons' `FullPoses`.
 - [ ] T055 [P] [US6] Add tokens for the three seasons (light and dark) and their backdrop animations (swaying lanterns, floating hearts, small bats) to `src/DigiByte.Web/wwwroot/css/seasons.css`, with the four pause conditions.
 - [ ] T056 [P] [US6] Add `season.{lunar,valentine,halloween}.greeting.title` and `.body` to both locale files.

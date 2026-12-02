@@ -30,11 +30,8 @@ Everything here lives on the device: code constants and three `localStorage` key
 
 | Field | Type | Rules |
 |---|---|---|
-| `FullPoses` | set of pose ids | Exactly `greeting`, `idea` and `celebrating` (FR-015a) |
-| `Layers` | list of `OutfitLayer` | 1–2 layers, for example `beanie` and `scarf` (winter) |
-| `OutfitLayer.Image` | path | `images/seasons/{season}/layer-{name}.webp` |
-| `OutfitLayer.Placements` | map of pose id → `OverlayPlacement` | Must cover `welcome`, `thinking`, `approve`, `open-arms`, `no-funds` and `support` (FR-015a). A pose with no placement is shown everyday |
-| `OverlayPlacement` | `(double XPct, double YPct, double WidthPct, double RotateDeg)` | Measured on the pose canvas. All values from 0–100, rotation from -45 to 45 |
+| `FullPoses` | set of pose ids | `greeting`, `idea` and `celebrating` for every season (`BakuOutfit.Standard`, FR-015a). More poses can be added as renders are made |
+| Image of a full pose | path | `Season.FullImage(pose)` = `images/seasons/{season}/baku-{pose}.webp`: the everyday canvas plus 20 % empty room on top |
 
 **Guard poses** (`BakuCatalog.GuardPoses`): `guard`, `protective`, `locked` and `error`. These are never costumed (FR-015c).
 
@@ -42,9 +39,8 @@ Everything here lives on the device: code constants and three `localStorage` key
 
 | Case | When | Rendered as |
 |---|---|---|
-| `Everyday(path)` | Seasons off, no active season, a guard pose, a pose with no outfit, `ForceEveryday`, or a load error | `images/mascot/poses/{pose}.webp` |
+| `Everyday(path)` | Seasons off, no active season, a guard pose, a pose not in `FullPoses`, `ForceEveryday`, or a load error | `images/mascot/poses/{pose}.webp` |
 | `Full(path)` | The pose is in `FullPoses` | `images/seasons/{season}/baku-{pose}.webp` |
-| `Overlay(base, layers)` | The pose has placements in the season's layers | The everyday pose, with each layer absolutely positioned on top |
 
 ## Seasonal Preference (`localStorage["dgb-seasonal"]`)
 

@@ -15,8 +15,11 @@
 ## Output
 
 - An outer box, `<span class="baku-image" aria-hidden="true">`, positioned relative and sized by `Class`. Baku is decorative everywhere, because the message text carries the meaning, so `alt=""` is kept.
-- `Everyday` or `Full`: one `<img>`.
-- `Overlay`: the everyday `<img>`, plus one absolutely positioned `<img class="baku-layer">` per layer, with an inline style built from the `OverlayPlacement`: `left:{x}%; top:{y}%; width:{w}%; transform:rotate({r}deg)`.
+- `Everyday`: one `<img>`.
+- `Full`: one `<img>`. A full costumed image is the everyday canvas plus 20 % empty room on top (for hats), so it is
+  positioned absolutely at the bottom of the box (`bottom:0; left:0; width:100%`), with the room above overflowing
+  upwards. Baku's body lands exactly where the everyday image puts it. The box keeps the everyday image's aspect
+  ratio and must not clip overflow upwards.
 - Same intrinsic size in every case, so there is no layout shift when the season or the switch changes.
 
 ## `BakuOutfitResolver.Resolve(pose, Season? active, bool themesOn, BakuMode mode, bool forceEveryday) → BakuLook`
@@ -25,12 +28,11 @@ Rules, applied in this order:
 1. `mode == Off` → the component isn't rendered at all (callers already check `ShowsImage`).
 2. `!themesOn || active is null || forceEveryday || GuardPoses.Contains(pose)` → `Everyday`.
 3. `active.Outfit.FullPoses.Contains(pose)` → `Full`.
-4. Any layer has a placement for `pose` → `Overlay` with the layers that do.
-5. Otherwise → `Everyday`.
+4. Otherwise → `Everyday`.
 
 ## Failure handling
 
-- An `onerror` on any `<img>` in a `Full` or `Overlay` look switches the component to `Everyday` for the rest of its life, so a costume is never half-drawn (FR-015b).
+- An `onerror` on the `<img>` in a `Full` look switches the component to `Everyday` for the rest of its life, so a costume is never half-drawn (FR-015b).
 - An `onerror` on the everyday image keeps the existing behaviour of each caller (for example, `BakuMessage` hides the image and keeps the text).
 
 ## Snow globe (`Interactive` only)
@@ -43,6 +45,6 @@ Rules, applied in this order:
 
 - Each guard pose → `Everyday`, in every season.
 - greeting, idea and celebrating → `Full`, for winter.
-- welcome, thinking, approve, open-arms, no-funds and support → `Overlay`, for winter, with a placement for every layer.
+- welcome, thinking, approve, open-arms, no-funds and support → `Everyday`, for winter.
 - Themes off, no active season, or `forceEveryday` → `Everyday`.
 - An unknown pose → `Everyday`.
