@@ -29,6 +29,7 @@ Seasonal themes have an **on/off switch** in Settings. When they are off, the wa
 ### Session 2026-12-03
 
 - Q: Accessories made separately and laid over Baku look like flat stickers on his 3D render. Should his other friendly poses still wear overlays? → A: No. Baku is re-rendered in full costume with an image model, in his own 3D style. Only costumed renders are used; a pose without one shows his everyday look. This replaces the hybrid answer of 2026-12-02
+- Q: Should the unlock page stay calm? → A: No. The unlock page shows the season like any other page, since it shows no secret or amount. Seasonal moments still wait until the wallet is unlocked, and the quick-unlock sheet over another page stays calm
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -52,7 +53,7 @@ A small seasonal greeting appears on Home ("Happy holidays from Baku") until the
 
 1. **Given** seasonal themes are on and today is between 1 and 30 December, **When** the user opens Home, **Then** the winter background, falling snow, string lights, frosted balance card, seasonal button accents and winter Baku are shown.
 2. **Given** the Winter Holidays theme is active, **When** the user views their balance, **Then** the balance, fiat value and every amount are exactly as readable as without the theme (same text, same contrast or better, nothing drawn on top).
-3. **Given** the Winter Holidays theme is active, **When** the user opens the seed-phrase reveal, the unlock screen, the send-confirmation step or any other calm screen in FR-011 (signing steps and QR codes), **Then** no moving decoration is shown on that screen. At most, a static seasonal accent may appear outside the content area.
+3. **Given** the Winter Holidays theme is active, **When** the user opens the seed-phrase reveal, the send-confirmation step or any other calm screen in FR-011 (signing steps and QR codes), **Then** no moving decoration is shown on that screen. At most, a static seasonal accent may appear outside the content area.
 4. **Given** the seasonal greeting has been dismissed, **When** the user comes back to Home later in the same season, **Then** the greeting does not appear again.
 5. **Given** the device uses light appearance, **When** the Winter Holidays theme is active, **Then** the theme uses a light variant (for example, a frosty daylight background) rather than forcing a dark background.
 
@@ -196,7 +197,7 @@ New seasons can be added to the calendar later without changing how existing scr
 
 - **FR-009**: An active season MUST be able to dress the following: the app background, a decoration layer behind content (for example, snow, lights, hearts or lanterns), the wallet balance card, main content cards, primary call-to-action buttons, the bottom navigation accent, and Baku's outfit (which also dresses empty states, where Baku appears in his no-funds pose).
 - **FR-010**: Seasonal dressing MUST NOT cover, overlap, blur or recolour balances, amounts, addresses, QR codes, transaction details, form fields, or warning or error messages. All text MUST still meet the app's current contrast level (WCAG 2.1 AA minimum) with the theme active.
-- **FR-011**: The seed phrase, unlock or PIN entry, send or sign confirmation, and QR display or scan screens MUST show no moving decoration while a season is active.
+- **FR-011**: The seed phrase, PIN entry for a send or a signature (including the quick-unlock sheet), send or sign confirmation, and QR display or scan screens MUST show no moving decoration while a season is active. The unlock page is not a calm screen; it is dressed like any other page.
 - **FR-012**: Decoration layers MUST NOT catch taps or clicks. Every control MUST behave exactly as it does without the theme.
 - **FR-013**: When the device asks for reduced motion, every seasonal animation MUST be replaced by a still version.
 - **FR-014**: Seasonal animations MUST pause while the app is hidden or in the background.

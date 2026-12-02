@@ -21,7 +21,7 @@ The wallet dresses up for the season, decided entirely on the device from the lo
    - A new self-hosted `wwwroot/css/seasons.css` overrides a few design tokens per season and for light and dark: the page background, the balance-card edge, the primary button accent and the nav accent.
    - A `<SeasonalBackdrop>` in `MainLayout` draws the moving layer (snow, string lights; hearts and lanterns later) behind the content. It has `pointer-events: none` and `aria-hidden`, and moves only with `transform` and `opacity`, with at most 30 particles.
    - The layer stops in three cases: under `prefers-reduced-motion` (still version), while the page is hidden (`animation-play-state`), and on calm screens.
-   - Every calm screen in FR-011 mounts a `<CalmScreen/>` marker, which sets `data-season-calm` while that step or QR code is shown: recovery phrase and xpub export, unlock, send and sign confirmations (DGB, DigiDollar, multisig, PSBT), the QR scanner, and QR display on Receive, DigiDollar Receive, Request, Pay and an empty Home. T014 holds the full list.
+   - Every calm screen in FR-011 mounts a `<CalmScreen/>` marker, which sets `data-season-calm` while that step or QR code is shown: recovery phrase and xpub export, the quick-unlock sheet, send and sign confirmations (DGB, DigiDollar, multisig, PSBT), the QR scanner, and QR display on Receive, DigiDollar Receive, Request, Pay and an empty Home. T014 holds the full list.
 4. **Baku in costume.**
    - A new `<BakuImage>` replaces the six raw `<img src=PosePath>` call sites.
    - A pure `BakuOutfitResolver` decides, for a pose and season, between a full costumed render (greeting, idea and celebrating) and the everyday pose.
