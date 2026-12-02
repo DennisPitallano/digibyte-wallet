@@ -702,7 +702,7 @@ html[data-season-still] .newyear-countdown-star { animation-play-state: paused; 
 .baku-image .globe-flake:nth-child(4n + 1) { top: 60%; }
 
 /* =====================================================================================================================
-   Lunar New Year (7 days from the new moon; dates from SeasonCalendar.LunarNewYear): red and gold, swaying lanterns.
+   Lunar New Year (15 days from the new moon, to the Lantern Festival; dates from SeasonCalendar.LunarNewYear): red and gold, swaying lanterns.
    ===================================================================================================================== */
 
 html[data-season="lunar"] {
@@ -838,7 +838,7 @@ html.dark[data-season="valentine"] {
 }
 
 /* =====================================================================================================================
-   Halloween (25–31 Oct): moonlit night, small bats drifting down.
+   Halloween (15–31 Oct): moonlit night, small bats drifting down.
    ===================================================================================================================== */
 
 html[data-season="halloween"] {

@@ -25,9 +25,9 @@ public static class SeasonCalendar
         new("winter", new FixedSpan(new(12, 1), new(12, 30)), Order: 5, BakuOutfit.Standard, Drop: 1),
         new("newyear", new FixedSpan(new(12, 31), new(1, 2)), Order: 1, BakuOutfit.Standard, Drop: 2),
         new("birthday", new FixedSpan(new(1, 10), new(1, 10)), Order: 0, BakuOutfit.Standard, Drop: 2),
-        new("lunar", new TableSpan(LunarNewYear, Days: 7), Order: 3, BakuOutfit.Standard, Drop: 3),
+        new("lunar", new TableSpan(LunarNewYear, Days: 15), Order: 3, BakuOutfit.Standard, Drop: 3),
         new("valentine", new FixedSpan(new(2, 12), new(2, 14)), Order: 2, BakuOutfit.Standard, Drop: 3),
-        new("halloween", new FixedSpan(new(10, 25), new(10, 31)), Order: 4, BakuOutfit.Standard, Drop: 3),
+        new("halloween", new FixedSpan(new(10, 15), new(10, 31)), Order: 4, BakuOutfit.Standard, Drop: 3),
     ];
 
     private static readonly Dictionary<string, Season> ById = All.ToDictionary(s => s.Id);
@@ -36,14 +36,18 @@ public static class SeasonCalendar
 
     /// <summary>
     /// The season active on <paramref name="today"/>, or null. When several match, the shortest run wins, then the
-    /// lowest <see cref="Season.Order"/> (research R13).
+    /// lowest <see cref="Season.Order"/> (research R13). One exception: Lunar New Year's Day itself always shows Lunar
+    /// New Year, even when Valentine's (shorter) overlaps it, as on 13 February 2029.
     /// </summary>
-    public static SeasonOccurrence? Resolve(DateOnly today) =>
-        All.Select(s => s.Span.Containing(today) is { } run ? new SeasonOccurrence(s, run.Start, run.End) : null)
+    public static SeasonOccurrence? Resolve(DateOnly today)
+    {
+        var matches = All
+            .Select(s => s.Span.Containing(today) is { } run ? new SeasonOccurrence(s, run.Start, run.End) : null)
             .OfType<SeasonOccurrence>()
-            .OrderBy(o => o.Days)
-            .ThenBy(o => o.Season.Order)
-            .FirstOrDefault();
+            .ToList();
+        return matches.FirstOrDefault(o => o.Season.Id == "lunar" && o.Start == today)
+            ?? matches.OrderBy(o => o.Days).ThenBy(o => o.Season.Order).FirstOrDefault();
+    }
 
     /// <summary>The soonest season that starts after <paramref name="today"/>, for the Settings status line (FR-007).</summary>
     public static SeasonOccurrence? Next(DateOnly today) =>

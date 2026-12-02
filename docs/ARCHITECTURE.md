@@ -278,7 +278,7 @@ Baku is a static, client-side character; there is no backend and no AI. Spec: `s
 
 ### Seasonal themes (specs/037-seasonal-holiday-themes)
 
-The wallet dresses up for six seasons: Winter Holidays (1–30 Dec), New Year (31 Dec – 2 Jan), DigiByte's birthday (10 Jan), Lunar New Year (7 days from a built-in table, 2027–2036), Valentine's (12–14 Feb) and Halloween (25–31 Oct). Everything runs on the device; nothing is fetched or sent.
+The wallet dresses up for six seasons: Winter Holidays (1–30 Dec), New Year (31 Dec – 2 Jan), DigiByte's birthday (10 Jan), Lunar New Year (15 days, to the Lantern Festival, from a built-in table, 2027–2036), Valentine's (12–14 Feb) and Halloween (15–31 Oct). Where two overlap, the shorter wins, except that Lunar New Year's Day always shows Lunar New Year. Everything runs on the device; nothing is fetched or sent.
 
 - **Calendar**: `Services/Seasons/SeasonCalendar` (pure, unit-tested) resolves the season from the device's local date. When two overlap, the shorter run wins, then `Season.Order`. Adding a season is one calendar entry, its art folder, its CSS block and its strings; no screen changes.
 - **Runtime**: `SeasonalThemeService` (scoped) reads the Settings switch (`localStorage["dgb-seasonal"]`, on unless `"off"`), applies the season through `window.seasonManager.apply` in `wwwroot/js/theme.js`, and re-checks at local midnight and when the app comes back into view. `theme.js` re-applies the last season (`dgb-season-last`) before Blazor starts, so the first paint already wears it. Light, dark and system stay a separate choice.

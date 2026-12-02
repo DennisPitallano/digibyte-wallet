@@ -23,14 +23,17 @@ public class SeasonCalendarTests
     [InlineData("2027-02-11", "lunar")]
     [InlineData("2027-02-12", "valentine")] // Lunar New Year's last day: the shorter season wins
     [InlineData("2027-02-14", "valentine")]
-    [InlineData("2027-02-15", null)]
-    [InlineData("2029-02-13", "valentine")]
+    [InlineData("2027-02-15", "lunar")]      // Lunar New Year carries on after Valentine's
+    [InlineData("2027-02-20", "lunar")]      // 15th day: the Lantern Festival
+    [InlineData("2027-02-21", null)]
+    [InlineData("2029-02-12", "valentine")]
+    [InlineData("2029-02-13", "lunar")]      // Lunar New Year's Day wins over Valentine's
     [InlineData("2029-02-14", "valentine")]
     [InlineData("2029-02-15", "lunar")]
-    [InlineData("2029-02-19", "lunar")]
-    [InlineData("2029-02-20", null)]
-    [InlineData("2026-10-24", null)]
-    [InlineData("2026-10-25", "halloween")]
+    [InlineData("2029-02-27", "lunar")]
+    [InlineData("2029-02-28", null)]
+    [InlineData("2026-10-14", null)]
+    [InlineData("2026-10-15", "halloween")]
     [InlineData("2026-10-31", "halloween")]
     [InlineData("2026-11-01", null)]
     public void Resolve_PicksTheActiveSeason(string date, string? expected) => Assert.Equal(expected, Active(date));
@@ -48,6 +51,22 @@ public class SeasonCalendarTests
     {
         var run = SeasonCalendar.Resolve(new DateOnly(2026, 12, 15))!;
         Assert.Equal(new DateOnly(2026, 12, 30), run.End);
+    }
+
+    [Fact]
+    public void Resolve_Lunar_Runs15DaysToTheLanternFestival()
+    {
+        var run = SeasonCalendar.Resolve(new DateOnly(2028, 1, 26))!;
+        Assert.Equal("lunar", run.Season.Id);
+        Assert.Equal(new DateOnly(2028, 2, 9), run.End);
+    }
+
+    /// <summary>Every year in the table, Lunar New Year's Day itself shows Lunar New Year.</summary>
+    [Fact]
+    public void Resolve_LunarNewYearsDay_IsAlwaysLunar()
+    {
+        foreach (var day in SeasonCalendar.LunarNewYear)
+            Assert.Equal("lunar", Active(day.ToString("yyyy-MM-dd")));
     }
 
     [Fact]

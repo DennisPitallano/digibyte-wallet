@@ -57,7 +57,7 @@ Open `http://localhost:5251/?season-date=2026-12-15T10:00`. In Debug builds this
 
 | # | Steps | Expected |
 |---|---|---|
-| 24 | Dates 2027-02-06, 2027-02-12, 2027-02-14, 2027-02-15, 2026-10-25 and 2026-11-01 | Lunar New Year (6 Feb), Valentine's (12 Feb, where Valentine's wins the overlap with Lunar New Year's last day), Valentine's (14 Feb), none (15 Feb, after both have ended), Halloween (25 Oct), none (1 Nov) (SC-008) |
+| 24 | Dates 2027-02-06, 2027-02-12, 2027-02-15, 2027-02-21, 2029-02-13, 2026-10-15 and 2026-11-01 | Lunar New Year (6 Feb), Valentine's (12 Feb, the shorter season wins the overlap), Lunar New Year again (15 Feb), none (21 Feb, after the Lantern Festival), Lunar New Year (13 Feb 2029: New Year's Day beats Valentine's), Halloween (15 Oct), none (1 Nov) (SC-008) |
 
 ## Cleanup
 

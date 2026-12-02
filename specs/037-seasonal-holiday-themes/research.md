@@ -97,7 +97,7 @@ The Technical Context has no open unknowns. Each section below records one desig
 
 ## R12. Lunar New Year dates
 
-- **Decision**: A table in `SeasonCalendar` of the first day of Lunar New Year for 2027–2036: 2027-02-06, 2028-01-26, 2029-02-13, 2030-02-03, 2031-01-23, 2032-02-11, 2033-01-31, 2034-02-19, 2035-02-08, 2036-01-28. The season runs from that day for 7 days. For years after the table, the season is skipped, and a test fails once the table has fewer than 2 years left, as a reminder to extend it.
+- **Decision**: A table in `SeasonCalendar` of the first day of Lunar New Year for 2027–2036: 2027-02-06, 2028-01-26, 2029-02-13, 2030-02-03, 2031-01-23, 2032-02-11, 2033-01-31, 2034-02-19, 2035-02-08, 2036-01-28. The season runs from that day for 15 days, to the Lantern Festival (lengthened from 7 days on 2026-12-03). For years after the table, the season is skipped, and a test fails once the table has fewer than 2 years left, as a reminder to extend it.
 - **Note**: Cross-check the table against a published almanac (for example, the Hong Kong Observatory calendar) when implementing, and pin it with a test.
 
 ## R13. Overlaps

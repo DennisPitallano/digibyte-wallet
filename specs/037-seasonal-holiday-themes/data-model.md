@@ -10,7 +10,7 @@ Everything here lives on the device: code constants and three `localStorage` key
 |---|---|---|
 | `Id` | string | `winter`, `newyear`, `birthday`, `lunar`, `valentine`, `halloween`. Used in `data-season`, art folders and locale keys |
 | `NameKey` | string | Locale key, for example `season.winter.name` ("Winter Holidays" / "Fiestas de invierno") |
-| `Span` | `(MonthDay start, MonthDay end)` or `YearTable` | The end is inclusive. A span can cross the new year (New Year is 31 Dec – 2 Jan). `lunar` uses the Lunar New Year table plus 6 days |
+| `Span` | `(MonthDay start, MonthDay end)` or `YearTable` | The end is inclusive. A span can cross the new year (New Year is 31 Dec – 2 Jan). `lunar` uses the Lunar New Year table plus 14 days (to the Lantern Festival) |
 | `Order` | int | Tie-breaker when seasons overlap. A lower value wins: birthday 0, newyear 1, valentine 2, lunar 3, halloween 4, winter 5 |
 | `Outfit` | `BakuOutfit` | Required (FR-015) |
 | `Drop` | 1, 2 or 3 | Which release brings it. Only for tracking; it has no effect while the app runs |
@@ -20,11 +20,11 @@ Everything here lives on the device: code constants and three `localStorage` key
 | winter | 1 Dec – 30 Dec | 1 |
 | newyear | 31 Dec – 2 Jan | 2 |
 | birthday | 10 Jan – 10 Jan | 2 |
-| lunar | table day + 6 days | 3 |
+| lunar | table day + 14 days | 3 |
 | valentine | 12 Feb – 14 Feb | 3 |
-| halloween | 25 Oct – 31 Oct | 3 |
+| halloween | 15 Oct – 31 Oct | 3 |
 
-**Resolution**: `Resolve(today)` returns every season whose span contains `today`, then takes the one with the shortest span, then the lowest `Order`. It returns null when none match. `Next(today)` returns the soonest season that starts after `today`, used for the Settings status line (FR-007).
+**Resolution**: `Resolve(today)` returns every season whose span contains `today`, then takes the one with the shortest span, then the lowest `Order`. One exception: on Lunar New Year's Day itself `lunar` always wins (Valentine's overlaps it on 13 February 2029). It returns null when none match. `Next(today)` returns the soonest season that starts after `today`, used for the Settings status line (FR-007).
 
 ## BakuOutfit
 

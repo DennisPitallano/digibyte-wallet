@@ -142,9 +142,9 @@ After December, the wallet moves on through a yearly calendar of seasons, each w
 | Winter Holidays | 1–30 Dec | Snowfall, string lights, Baku in a Santa hat and coat; gift-wrapped receives on 24–25 Dec |
 | New Year | 31 Dec – 2 Jan | Midnight sky, gold sparkle, fireworks moment, Baku in a gold party hat and vest |
 | DigiByte Birthday | 10 Jan | Party hat Baku with a cupcake, confetti, birthday banner |
-| Lunar New Year | Lunar New Year's day and the following 6 days (the date changes every year) | Red-and-gold lanterns that sway gently, Baku in a Tang jacket and cap |
+| Lunar New Year | Lunar New Year's day and the following 14 days, to the Lantern Festival (the date changes every year); its first day always shows Lunar New Year | Red-and-gold lanterns that sway gently, Baku in a Tang jacket and cap |
 | Valentine's | 12–14 Feb | Floating hearts, Baku in a heart vest and top hat |
-| Halloween | 25–31 Oct | Moonlit background, small bats, Baku in a witch hat and cape |
+| Halloween | 15–31 Oct | Moonlit background, small bats, Baku in a witch hat and cape |
 
 New seasons can be added to the calendar later without changing how existing screens are built.
 
