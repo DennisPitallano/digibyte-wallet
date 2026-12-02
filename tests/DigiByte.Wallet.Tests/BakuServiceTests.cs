@@ -335,6 +335,72 @@ public class BakuServiceTests
             : Path.Combine(dir.FullName, "src", "DigiByte.Web");
     }
 
+    // ── Runtime messages (spec 037 T008: localized seasonal notes) ──
+
+    private static BakuMessage SeasonNote(string title = "Happy holidays") =>
+        new("season.greeting.winter.2026", BakuSeverity.Tip, "greeting", title, "Body");
+
+    [Fact]
+    public void Register_MakesFindAndCurrentSeeTheMessage()
+    {
+        var (svc, _) = Create();
+        Assert.Null(svc.Find("season.greeting.winter.2026"));
+        svc.Register(SeasonNote());
+        svc.Request("season.greeting.winter.2026");
+        Assert.Equal("Happy holidays", svc.Find("season.greeting.winter.2026")!.Title);
+        Assert.Equal("season.greeting.winter.2026", svc.Current!.Id);
+    }
+
+    [Fact]
+    public void Find_StillReturnsCatalogMessages()
+    {
+        var (svc, _) = Create();
+        Assert.Equal("home.tip", svc.Find("home.tip")!.Id);
+    }
+
+    [Fact]
+    public void RegisteredTip_NeverBeatsARequestedWarning()
+    {
+        var (svc, _) = Create();
+        svc.Register(SeasonNote());
+        svc.Request("send.new-address");
+        svc.Request("season.greeting.winter.2026");
+        Assert.Equal("send.new-address", svc.Current!.Id);
+    }
+
+    [Fact]
+    public void Register_SameId_ReplacesTheText()
+    {
+        var (svc, _) = Create();
+        svc.Register(SeasonNote("Happy holidays"));
+        svc.Register(SeasonNote("Felices fiestas"));
+        Assert.Equal("Felices fiestas", svc.Find("season.greeting.winter.2026")!.Title);
+    }
+
+    [Fact]
+    public async Task DismissRegistered_PersistsInTheDismissedList()
+    {
+        var (svc, js) = Create();
+        svc.Register(SeasonNote());
+        await svc.DismissAsync("season.greeting.winter.2026");
+        Assert.True(svc.IsDismissed("season.greeting.winter.2026"));
+        Assert.Contains("season.greeting.winter.2026", js.Store["dgb-baku-dismissed"]);
+    }
+
+    [Fact]
+    public void Register_CannotReplaceACatalogMessage()
+    {
+        var (svc, _) = Create();
+        Assert.Throws<ArgumentException>(() =>
+            svc.Register(new BakuMessage("seed.reveal", BakuSeverity.Tip, "greeting", "x", "y")));
+    }
+
+    [Fact]
+    public void GuardPoses_AreTheFourProtectivePoses()
+    {
+        Assert.Equal(new HashSet<string> { "guard", "protective", "locked", "error" }, BakuCatalog.GuardPoses);
+    }
+
     private sealed class FakeStorageJs : IJSRuntime
     {
         public Dictionary<string, string> Store { get; }

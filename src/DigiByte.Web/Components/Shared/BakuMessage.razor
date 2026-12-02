@@ -58,7 +58,8 @@
     /// <summary>Optional extra classes (spacing).</summary>
     [Parameter] public string? Class { get; set; }
 
-    private BakuMsg? message;
+    // Looked up on every render: a runtime (seasonal) message is registered again when the language changes.
+    private BakuMsg? message => Baku.Find(MessageId);
     private string? requestedId;
     private bool imageFailed;
 
@@ -69,7 +70,6 @@
         if (requestedId == MessageId) return;
         if (requestedId is not null) Baku.Clear(requestedId);
         requestedId = MessageId;
-        message = BakuCatalog.Find(MessageId);
         imageFailed = false;
         Baku.Request(MessageId);
     }

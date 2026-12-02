@@ -70,14 +70,14 @@
   - `Next(DateOnly)`.
   - `DigiByteAge(DateOnly)`.
   - Outfits are empty placeholders for now; their content comes in US3, US4 and US6.
-- [ ] T007 [P] Add `BakuCatalog.GuardPoses` = {`guard`, `protective`, `locked`, `error`} in `src/DigiByte.Web/Services/BakuCatalog.cs`
-- [ ] T008 [P] Extend `tests/DigiByte.Wallet.Tests/BakuServiceTests.cs`:
+- [X] T007 [P] Add `BakuCatalog.GuardPoses` = {`guard`, `protective`, `locked`, `error`} in `src/DigiByte.Web/Services/BakuCatalog.cs`
+- [X] T008 [P] Extend `tests/DigiByte.Wallet.Tests/BakuServiceTests.cs`:
   - `Register(msg)` makes `Find`/`Current` see a runtime message.
   - A registered Tip never beats a requested Warning.
   - Re-registering the same id replaces its text.
   - Dismissing a registered id persists in `dgb-baku-dismissed`.
-- [ ] T009 Implement `BakuService.Register(BakuMessage)` in `src/DigiByte.Web/Services/BakuService.cs`, keeping runtime messages in an in-memory dictionary. `Current` resolves through the runtime messages before `BakuCatalog.Find`. Make T008 pass.
-- [ ] T010 [P] Write `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs` (fake JS via `FakeStorageJs`, plus a fake clock):
+- [X] T009 Implement `BakuService.Register(BakuMessage)` in `src/DigiByte.Web/Services/BakuService.cs`, keeping runtime messages in an in-memory dictionary. `Current` resolves through the runtime messages before `BakuCatalog.Find`. Make T008 pass.
+- [X] T010 [P] Write `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs` (fake JS via `FakeStorageJs`, plus a fake clock):
   - Default is enabled when `dgb-seasonal` is missing, `"garbage"` or the read throws.
   - `"off"` gives `Active == null` and `seasonManager.apply("")`.
   - On 2026-12-15, `apply("winter")` is called.
@@ -85,7 +85,7 @@
   - `RefreshAsync` after the clock moves from 2026-12-30 to 2026-12-31 applies `newyear`, and doesn't raise `OnChanged` when nothing changed.
   - No method throws when the JS calls throw.
   - Turning seasons on or off never writes `dgb-theme` (FR-008: the user's appearance choice is untouched).
-- [ ] T011 Implement `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs` per contracts/season-runtime.md, so T010 passes:
+- [X] T011 Implement `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs` per contracts/season-runtime.md, so T010 passes:
   - `Enabled`, `Active`, `Next`, `Now`, `IsGiftDay`, `OnChanged`, `InitializeAsync`, `SetEnabledAsync` and `RefreshAsync`, using an injectable clock.
   - The Debug-only override reads `?season-date=` and `dgb-season-date-override` (`#if DEBUG`, research R7).
   - It keeps `HomeNoteId` and `TryClaimMoment` stubs returning null and false, until US1, US4 and US5.
@@ -127,7 +127,7 @@
   - Add it to `Layout/MainLayout.razor` behind `<main>`.
 - [ ] T018 [US1] In `src/DigiByte.Web/wwwroot/css/seasons.css`, style `.season-backdrop` as fixed, `inset: 0`, `pointer-events: none`, `contain: strict`, behind content. Add the snowfall keyframes (only `transform` and `opacity`) and a slow lights twinkle. Stop all of them under the four pause conditions (reduced motion, paused, calm, still), with particles frozen in place as a still pattern.
 - [ ] T019 [US1] Add winter greeting strings to both locale files: `season.winter.name` ("Winter Holidays" / "Fiestas de invierno"), `season.winter.greeting.title` ("Happy holidays from Baku") and `season.winter.greeting.body`.
-- [ ] T020 [US1] Add `HomeNoteId` greeting logic to `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
+- [X] T020 [US1] Add `HomeNoteId` greeting logic to `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
   - On 2026-12-05 with Baku Full, it returns `season.greeting.winter.2026`.
   - It's null when the greeting is dismissed, themes are off, Baku is GuardianOnly or Off, or no season is active.
   - The registered message is a `Tip` with pose `greeting` and localized title and body, and it's re-registered when the language changes.
@@ -198,11 +198,11 @@
 
 > Done before US4 because it belongs to Drop 1 (due about 12 Dec), while US4 is Drop 2.
 
-- [ ] T035 [P] [US5] Write `tests/DigiByte.Wallet.Tests/CountdownTipsTests.cs`:
+- [X] T035 [P] [US5] Write `tests/DigiByte.Wallet.Tests/CountdownTipsTests.cs`:
   - `For(2026-12-13)` is (1, 12), `For(2026-12-20)` is (8, 5) and `For(2026-12-24)` is (12, 1).
   - `For(2026-12-12)` and `For(2026-12-25)` are null.
   - The result for a date never depends on earlier dates (the "missed days" rule).
-- [ ] T036 [US5] Implement `src/DigiByte.Web/Services/Seasons/CountdownTips.cs` so T035 passes.
+- [X] T036 [US5] Implement `src/DigiByte.Web/Services/Seasons/CountdownTips.cs` so T035 passes.
 - [ ] T037 [P] [US5] Add `season.countdown.title` ("{0} days to go"), `season.countdown.last` and `season.countdown.tip1` to `tip12` to both locale files, using the 12 English source tips in data-model.md and translating them to Spanish.
 - [ ] T038 [US5] Extend `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
   - On 2026-12-13 to 2026-12-24, `HomeNoteId` returns `season.countdown.{yyyy-MM-dd}` in place of the greeting, with pose `idea`, severity `Tip` and a title containing the days left.
@@ -221,13 +221,13 @@
 
 **Independent Test**: quickstart.md rows 12 and 17–23.
 
-- [ ] T041 [P] [US4] Write `tests/DigiByte.Wallet.Tests/MomentLedgerTests.cs`:
+- [X] T041 [P] [US4] Write `tests/DigiByte.Wallet.Tests/MomentLedgerTests.cs`:
   - `TryClaim("newyear:2027")` is true once, then false. The false result survives a simulated restart (re-created from the same `FakeStorageJs`).
   - Moving the clock back within 2027 doesn't make it claimable again.
   - On load in 2027, `newyear:2026` and `birthday:2026` are pruned.
   - Unparseable JSON is treated as empty.
   - When storage throws, claims work in memory for the session.
-- [ ] T042 [US4] Implement `src/DigiByte.Web/Services/Seasons/MomentLedger.cs` (`localStorage["dgb-season-moments"]`, a JSON map of key to ISO time). Wire `SeasonalThemeService.TryClaimMoment` to it. Make T041 pass.
+- [X] T042 [US4] Implement `src/DigiByte.Web/Services/Seasons/MomentLedger.cs` (`localStorage["dgb-season-moments"]`, a JSON map of key to ISO time). Wire `SeasonalThemeService.TryClaimMoment` to it. Make T041 pass.
 - [ ] T043 [P] [US4] Extend `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`: `IsGiftDay` is true on 2026-12-24 and 2026-12-25 with themes on, and false on 2026-12-23, on 2026-12-26 and with themes off.
 - [ ] T044 [US4] Add an optional `ToastStyle` (`Default`, `Gift`) to `NotificationService.Success` in `src/DigiByte.Web/Services/NotificationService.cs`. Have `src/DigiByte.Web/Services/IncomingPaymentAnnouncer.cs` pass `Gift` when `SeasonalThemeService.IsGiftDay`, and not change the message text or the once-per-payment logic. Extend `tests/DigiByte.Wallet.Tests/IncomingPaymentAnnouncerTests.cs`: Gift style on 24 Dec, Default on 23 Dec, and the same message text in both.
 - [ ] T045 [US4] In `src/DigiByte.Web/Components/Shared/ToastContainer.razor` and `seasons.css`, render the `Gift` toast: a wrapped box that unwraps (about 1.2 s), then the same text. A tap skips to the text. Under reduced motion, the box is shown already open. Play `SoundService.PlayAsync` with the existing success sound (it plays only when sounds are on).

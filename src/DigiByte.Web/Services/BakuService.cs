@@ -15,6 +15,7 @@ public class BakuService
     private readonly IJSRuntime _js;
     private readonly Dictionary<string, long> _requested = new();
     private readonly HashSet<string> _dismissed = new();
+    private readonly Dictionary<string, BakuMessage> _runtime = new();
     private long _sequence;
     private TaskCompletionSource<bool>? _confirmation;
 
@@ -33,7 +34,7 @@ public class BakuService
     /// <summary>The single message to show now: highest severity wins, ties go to the most recent request.</summary>
     public BakuMessage? Current =>
         _requested
-            .Select(kv => (Message: BakuCatalog.Find(kv.Key), Seq: kv.Value))
+            .Select(kv => (Message: Find(kv.Key), Seq: kv.Value))
             .Where(x => x.Message != null && IsVisible(x.Message))
             .OrderByDescending(x => x.Message!.Severity)
             .ThenByDescending(x => x.Seq)
@@ -41,6 +42,21 @@ public class BakuService
             .FirstOrDefault();
 
     public bool IsDismissed(string id) => _dismissed.Contains(id);
+
+    /// <summary>A message by id: one registered at runtime (seasonal, localized notes) or one from the catalog.</summary>
+    public BakuMessage? Find(string id) => _runtime.GetValueOrDefault(id) ?? BakuCatalog.Find(id);
+
+    /// <summary>
+    /// Adds or replaces a message made at runtime, such as a seasonal greeting in the user's language (spec 037).
+    /// Catalog ids can't be replaced, so a runtime message can never change a guardian warning.
+    /// </summary>
+    public void Register(BakuMessage message)
+    {
+        if (BakuCatalog.Find(message.Id) is not null)
+            throw new ArgumentException($"'{message.Id}' is a catalog message and can't be replaced.", nameof(message));
+        _runtime[message.Id] = message;
+        if (_requested.ContainsKey(message.Id)) OnChanged?.Invoke();
+    }
 
     public async Task InitializeAsync()
     {
@@ -86,7 +102,7 @@ public class BakuService
     /// <summary>Offer a message for the current screen. Unknown ids are ignored.</summary>
     public void Request(string id)
     {
-        if (BakuCatalog.Find(id) == null) return;
+        if (Find(id) == null) return;
         _requested[id] = ++_sequence;
         OnChanged?.Invoke();
     }
@@ -99,7 +115,7 @@ public class BakuService
     /// <summary>Permanently dismiss a message. A no-op for Warning and Critical.</summary>
     public async Task DismissAsync(string id)
     {
-        var message = BakuCatalog.Find(id);
+        var message = Find(id);
         if (message is not { Dismissible: true }) return;
         _dismissed.Add(id);
         _requested.Remove(id);
@@ -120,7 +136,7 @@ public class BakuService
     /// </summary>
     public Task<bool> ConfirmAsync(string id)
     {
-        var message = BakuCatalog.Find(id);
+        var message = Find(id);
         if (message == null) return Task.FromResult(true);
 
         _confirmation?.TrySetResult(false); // a newer warning replaces an unanswered one

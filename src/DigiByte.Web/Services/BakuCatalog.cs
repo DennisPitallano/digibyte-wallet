@@ -27,6 +27,9 @@ public static class BakuCatalog
 
     public static string PosePath(string poseId) => $"{PoseFolder}{poseId}.webp";
 
+    /// <summary>The protective poses. Never costumed, whatever the season (spec 037 FR-015c).</summary>
+    public static IReadOnlySet<string> GuardPoses { get; } = new HashSet<string> { "guard", "protective", "locked", "error" };
+
     public static IReadOnlyList<BakuMessage> All { get; } =
     [
         new("welcome.greeting", BakuSeverity.Info, "open-arms", "Hi, I am Baku!", "I will help you set up your wallet and keep it safe."),
