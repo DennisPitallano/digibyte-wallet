@@ -36,14 +36,15 @@ public class IncomingPaymentAnnouncerTests
         return (new IncomingPaymentAnnouncer(toasts, new NullJs()), toasts, shown);
     }
 
-    /// <summary>Spec 037 FR-018: on 24–25 December the notice is gift-wrapped; only the look changes.</summary>
+    /// <summary>Spec 037: gift-wrapped on 24–25 December (FR-018), hearts at Valentine's; only the look changes.</summary>
     [Theory]
-    [InlineData(true, ToastStyle.Gift)]
-    [InlineData(false, ToastStyle.Default)]
-    public async Task OnAGiftDay_TheNoticeIsGiftWrapped_WithTheSameText(bool giftDay, ToastStyle expected)
+    [InlineData(ToastStyle.Gift)]
+    [InlineData(ToastStyle.Hearts)]
+    [InlineData(ToastStyle.Default)]
+    public async Task TheSeasonalStyle_ChangesOnlyHowTheNoticeLooks(ToastStyle expected)
     {
         var toasts = new NotificationService();
-        var announcer = new IncomingPaymentAnnouncer(toasts, new NullJs(), isGiftDay: () => giftDay);
+        var announcer = new IncomingPaymentAnnouncer(toasts, new NullJs(), seasonalStyle: () => expected);
         await announcer.AnnounceAsync("w", [Tx("old", 50)], hideAmounts: false);
         await announcer.AnnounceAsync("w", [Tx("new"), Tx("old", 50)], hideAmounts: false);
         var toast = Assert.Single(toasts.Active);

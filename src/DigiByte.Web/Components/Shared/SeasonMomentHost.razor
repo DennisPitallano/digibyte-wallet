@@ -4,14 +4,15 @@
 @inject SoundService Sounds
 @inject LocalizationService L
 
-@* One-time seasonal moments that cover the screen (spec 037 US4). Today: the New Year fireworks, once a year, when
-   the clock passes midnight into 1 January with the app open or when it is first opened or brought back that day.
-   About 3.5 s; a tap or Escape ends it. Under reduced motion, a still card that closes after 3 s (FR-019). *@
+@* One-time seasonal moments that cover the screen (spec 037 US4, FR-019), each once a year (SeasonMoments.Due):
+   - New Year: fireworks, when the clock passes midnight into 1 January with the app open, or on the first visit that day.
+   - Lunar New Year: two strings of firecrackers popping from the bottom up, on the first visit during the festival.
+   About 3.5 s; a tap, Enter or Escape ends it. Under reduced motion, a still card that closes after 3 s. *@
 @if (showing)
 {
-    <div @ref="overlayRef" class="season-moment fireworks-moment @(still ? "is-still" : "")" role="dialog" aria-modal="true"
-         aria-labelledby="newyear-title" tabindex="-1" @onclick="CloseAsync" @onkeydown="OnKeyDown">
-        @if (!still)
+    <div @ref="overlayRef" class="season-moment @(kind == SeasonMoments.Lunar ? "lunar-moment" : "fireworks-moment") @(still ? "is-still" : "")"
+         role="dialog" aria-modal="true" aria-labelledby="moment-title" tabindex="-1" @onclick="CloseAsync" @onkeydown="OnKeyDown">
+        @if (!still && kind == SeasonMoments.NewYear)
         {
             <div class="fireworks" aria-hidden="true">
                 @for (var b = 0; b < Bursts.Length; b++)
@@ -28,9 +29,24 @@
                 }
             </div>
         }
+        @if (!still && kind == SeasonMoments.Lunar)
+        {
+            <div class="firecrackers" aria-hidden="true">
+                @for (var side = 0; side < 2; side++)
+                {
+                    <span class="firecracker-string side-@side">
+                        @for (var i = 0; i < CrackersPerString; i++)
+                        {
+                            // Popped from the bottom up, the two strings a beat apart.
+                            <span class="firecracker" style="--pop:@((CrackersPerString - 1 - i) * 170 + side * 85 + 350)ms"><i></i></span>
+                        }
+                    </span>
+                }
+            </div>
+        }
         <div class="fireworks-card">
             <BakuImage Pose="celebrating" Class="w-28 mx-auto" Lazy="false" />
-            <p id="newyear-title" class="fireworks-title">@L.T("season.newyear.title")</p>
+            <p id="moment-title" class="fireworks-title">@L.T(kind == SeasonMoments.Lunar ? "season.lunar.greeting.title" : "season.newyear.title")</p>
             <p class="fireworks-year">@Seasons.Today.Year</p>
         </div>
     </div>
@@ -40,6 +56,7 @@
     private readonly record struct Burst(int X, int Y, string Color, int Delay);
 
     private const int SparksPerBurst = 18;
+    private const int CrackersPerString = 9;
 
     // Five bursts across the top half, in DigiByte blue, gold, white, sky and rose.
     private static readonly Burst[] Bursts =
@@ -49,6 +66,7 @@
     ];
 
     private bool showing;
+    private string kind = SeasonMoments.NewYear;
     private bool still;
     private bool checking;
     private ElementReference overlayRef;
@@ -72,11 +90,12 @@
     private async Task CheckAsync()
     {
         if (showing || checking) return;
-        if (Seasons.Active?.Id != "newyear" || Seasons.Today is not { Month: 1, Day: 1 } today) return;
+        if (SeasonMoments.Due(Seasons.ActiveRun, Seasons.Today) is not { } key) return;
         checking = true;
         try
         {
-            if (!await Seasons.TryClaimMomentAsync($"newyear:{today.Year}")) return;
+            if (!await Seasons.TryClaimMomentAsync(key)) return;
+            kind = SeasonMoments.Kind(key);
             try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = false; }
             showing = true;
             focusPending = true;
@@ -84,7 +103,7 @@
             _ = Sounds.PlayAsync(Sound.Receive);
             closeTimer = new CancellationTokenSource();
             var token = closeTimer.Token;
-            _ = Task.Delay(still ? 3000 : 4200, token).ContinueWith(t =>
+            _ = Task.Delay(still ? 3000 : kind == SeasonMoments.Lunar ? 3600 : 4200, token).ContinueWith(t =>
             {
                 if (!t.IsCanceled) InvokeAsync(CloseAsync);
             }, TaskScheduler.Default);

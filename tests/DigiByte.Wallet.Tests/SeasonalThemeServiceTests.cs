@@ -139,6 +139,27 @@ public class SeasonalThemeServiceTests
         Assert.False(svc.IsGiftDay);
     }
 
+    [Theory]
+    [InlineData("2026-12-24T12:00", ToastStyle.Gift)]
+    [InlineData("2026-12-15T12:00", ToastStyle.Default)]
+    [InlineData("2027-02-13T12:00", ToastStyle.Hearts)]
+    [InlineData("2027-02-15T12:00", ToastStyle.Default)]
+    [InlineData("2026-10-31T12:00", ToastStyle.Default)]
+    public async Task PaymentToastStyle_GiftAtChristmas_HeartsAtValentines(string now, ToastStyle expected)
+    {
+        var (svc, _, _, _) = Create(now);
+        await svc.InitializeAsync();
+        Assert.Equal(expected, svc.PaymentToastStyle);
+    }
+
+    [Fact]
+    public async Task PaymentToastStyle_IsPlainWhenThemesOff()
+    {
+        var (svc, _, _, _) = Create("2027-02-14T12:00", new() { ["dgb-seasonal"] = "off" });
+        await svc.InitializeAsync();
+        Assert.Equal(ToastStyle.Default, svc.PaymentToastStyle);
+    }
+
     // ── Seasonal greeting (US1, FR-016, FR-017) ──
 
     [Fact]

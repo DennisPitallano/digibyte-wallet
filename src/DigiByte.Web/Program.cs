@@ -104,7 +104,7 @@ builder.Services.AddScoped<RequestAnnouncer>();
 builder.Services.AddScoped(sp => new IncomingPaymentAnnouncer(
     sp.GetRequiredService<NotificationService>(), sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(),
     sp.GetRequiredService<SoundService>(),
-    () => sp.GetRequiredService<DigiByte.Web.Services.Seasons.SeasonalThemeService>().IsGiftDay));
+    () => sp.GetRequiredService<DigiByte.Web.Services.Seasons.SeasonalThemeService>().PaymentToastStyle));
 builder.Services.AddScoped<RequestAttentionState>();
 builder.Services.AddScoped<PriceQuoteService>();
 // Multisig follows the network chosen in Settings (mainnet / testnet / regtest), like the rest of the wallet.

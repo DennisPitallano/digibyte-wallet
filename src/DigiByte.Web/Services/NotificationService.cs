@@ -49,7 +49,7 @@ public class NotificationService
 
     /// <param name="style">How it is drawn. <see cref="ToastStyle.Gift"/> unwraps first, so it stays a little longer.</param>
     public void Success(string message, ToastStyle style = ToastStyle.Default) =>
-        Show(message, ToastType.Success, style == ToastStyle.Gift ? 4500 : 3000, style: style);
+        Show(message, ToastType.Success, style switch { ToastStyle.Gift => 4500, ToastStyle.Hearts => 3800, _ => 3000 }, style: style);
     public void Error(string message) => Show(message, ToastType.Error, 5000);
     public void Warning(string message) => Show(message, ToastType.Warning, 4000);
     public void Info(string message) => Show(message, ToastType.Info);
@@ -81,6 +81,8 @@ public enum ToastStyle
     Default,
     /// <summary>A wrapped gift that unwraps into the message (spec 037 FR-018, 24–25 December).</summary>
     Gift,
+    /// <summary>A rose notice that sends a few hearts floating up (spec 037, Valentine's).</summary>
+    Hearts,
 }
 
 public enum ToastType
