@@ -19,7 +19,9 @@ public sealed class SeasonalThemeService
     private readonly TimeProvider _time;
     private readonly Func<string, object[], string> _text;
     private readonly MomentLedger _moments;
+#if DEBUG
     private DateTime? _override;
+#endif
     private string? _appliedId;
     private DateOnly? _appliedDate;
     private bool _initialized;
@@ -43,7 +45,11 @@ public sealed class SeasonalThemeService
     public bool Enabled { get; private set; } = true;
 
     /// <summary>The device's local time, or the developer's override in Debug builds (research R7).</summary>
+#if DEBUG
     public DateTime Now => _override ?? _time.GetLocalNow().DateTime;
+#else
+    public DateTime Now => _time.GetLocalNow().DateTime;
+#endif
 
     public DateOnly Today => DateOnly.FromDateTime(Now);
 

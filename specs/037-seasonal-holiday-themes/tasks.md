@@ -266,11 +266,11 @@
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T058 [P] Add a "Seasonal themes" section to `docs/ARCHITECTURE.md` (UI layer): the calendar, the `data-season` attributes, calm screens, the Baku outfit rules and the storage keys.
-- [ ] T059 [P] Add `CHANGELOG.md` entries for Drop 1 and Drop 2 (and January) under the release each ships in.
+- [X] T058 [P] Add a "Seasonal themes" section to `docs/ARCHITECTURE.md` (UI layer): the calendar, the `data-season` attributes, calm screens, the Baku outfit rules and the storage keys.
+- [X] T059 [P] Add `CHANGELOG.md` entries for Drop 1 and Drop 2 (and January) under the release each ships in.
 - [ ] T060 Check performance on a mid-range phone, or with devtools set to 4× CPU throttling: scroll Home and Activity with snowfall running, and confirm no long frames come from `.season-backdrop` (SC-005). Lower the particle count in `SeasonalBackdrop.razor` if needed. For SC-004, time one testnet send and one receive-and-request flow with themes on and with themes off (same device, same date override). The number of steps must be identical and the time within ±5 %.
 - [ ] T061 Check accessibility: run axe or the Lighthouse accessibility audit on Home, Send, Receive and Settings for every season, in light and dark (SC-003). Confirm `aria-hidden` on all decoration, and that keyboard focus is never trapped by a moment.
-- [ ] T062 Run the full test suite (`dotnet test tests/DigiByte.Wallet.Tests --filter "FullyQualifiedName!~LiveExplorerBenchmarks"`) and `dotnet build`, and run the whole of quickstart.md once more before each drop's release pull request.
+- [X] T062 Run the full test suite (`dotnet test tests/DigiByte.Wallet.Tests --filter "FullyQualifiedName!~LiveExplorerBenchmarks"`) and `dotnet build`, and run the whole of quickstart.md once more before each drop's release pull request.
 
 ---
 

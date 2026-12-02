@@ -141,7 +141,7 @@ html[data-season="winter"] {
 
 html.dark[data-season="winter"] {
     --season-bg:
-        radial-gradient(120% 55% at 50% 0%, #0d2d63 0%, rgba(3, 22, 51, 0) 70%),
+        radial-gradient(120% 55% at 50% 0%, #0a2452 0%, rgba(3, 22, 51, 0) 70%),
         linear-gradient(180deg, #041a3d 0%, #021230 60%, #010b20 100%);
     --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.40), 0 8px 24px -6px rgba(56, 189, 248, 0.40);
     --season-nav-accent: #f5b83d;
@@ -388,7 +388,7 @@ html[data-season="birthday"] {
 }
 html.dark[data-season="birthday"] {
     --season-bg:
-        radial-gradient(120% 55% at 50% 0%, #0a3a8a 0%, rgba(3, 22, 51, 0) 70%),
+        radial-gradient(120% 55% at 50% 0%, #06275e 0%, rgba(3, 22, 51, 0) 70%),
         linear-gradient(180deg, #03205a 0%, #021437 60%, #010b20 100%);
     --season-nav-accent: #60a5fa;
 }
@@ -477,7 +477,7 @@ html[data-season="lunar"] {
 }
 html.dark[data-season="lunar"] {
     --season-bg:
-        radial-gradient(120% 55% at 50% 0%, #4a0d12 0%, rgba(26, 6, 10, 0) 70%),
+        radial-gradient(120% 55% at 50% 0%, #3a0a10 0%, rgba(26, 6, 10, 0) 70%),
         linear-gradient(180deg, #2a0a10 0%, #170710 60%, #0c0410 100%);
     --season-nav-accent: #f5b83d;
 }
@@ -554,7 +554,7 @@ html[data-season="valentine"] {
 }
 html.dark[data-season="valentine"] {
     --season-bg:
-        radial-gradient(120% 55% at 50% 0%, #4c1030 0%, rgba(24, 6, 22, 0) 70%),
+        radial-gradient(120% 55% at 50% 0%, #3a0c26 0%, rgba(24, 6, 22, 0) 70%),
         linear-gradient(180deg, #2a0a22 0%, #1a0718 60%, #0e0410 100%);
     --season-nav-accent: #fb7185;
 }
@@ -571,7 +571,7 @@ html[data-season="halloween"] {
 }
 html.dark[data-season="halloween"] {
     --season-bg:
-        radial-gradient(120% 55% at 50% 0%, #2e1450 0%, rgba(14, 6, 26, 0) 70%),
+        radial-gradient(120% 55% at 50% 0%, #24103e 0%, rgba(14, 6, 26, 0) 70%),
         linear-gradient(180deg, #1b0c30 0%, #110820 60%, #080411 100%);
     --season-nav-accent: #fb923c;
 }
