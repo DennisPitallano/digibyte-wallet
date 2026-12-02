@@ -6,6 +6,7 @@
    this sheet; the list scrolls inside it. *@
 @if (IsOpen)
 {
+    <CalmScreen />
     <div class="fixed inset-0 z-[60] flex items-end justify-center" role="dialog" aria-modal="true"
          aria-labelledby="unlock-wallet-sheet-title" data-testid="unlock-wallet-sheet"
          @onclick="OnClose" @onkeydown="OnKeyDown">

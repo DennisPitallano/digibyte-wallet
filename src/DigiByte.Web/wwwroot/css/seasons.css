@@ -1,0 +1,155 @@
+/* =====================================================================================================================
+   Seasonal themes (spec 037). Contract: specs/037-seasonal-holiday-themes/contracts/season-runtime.md
+
+   - Season rules live ONLY under html[data-season="…"], so removing the attribute restores the everyday look.
+   - A season sets only four tokens: --season-bg, --season-card-edge, --season-cta-glow and --season-nav-accent.
+     Besides those it may style .season-backdrop *, .season-moment * and .baku-image *.
+   - Never change color, font-* or opacity on text, inputs, QR codes or alerts. Contrast stays exactly as everyday.
+   - Every animation stops under prefers-reduced-motion, [data-season-paused] (app hidden), [data-season-still]
+     (low-power device) and [data-season-calm] (a send/sign confirmation or a QR is on screen; the layer is removed).
+   ===================================================================================================================== */
+
+/* ---------- Shared hooks: these read the tokens, so a season only ever sets tokens ---------- */
+
+html[data-season] .season-shell {
+    background: var(--season-bg);
+    isolation: isolate; /* the backdrop sits between the shell's background and the page */
+}
+
+/* A strip along the top edge of a card that wears the season (Home's wallet card). */
+html[data-season] .season-card::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 12px;
+    background: var(--season-card-edge);
+    pointer-events: none;
+    z-index: 1;
+}
+
+html[data-season] .btn-primary {
+    box-shadow: var(--ui-primary-shadow), var(--season-cta-glow);
+}
+
+html[data-season] .nav-float-pill {
+    background: color-mix(in srgb, var(--season-nav-accent) 26%, transparent);
+}
+
+/* ---------- The moving layer behind the page ---------- */
+
+.season-backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    contain: strict;
+}
+
+.season-particle {
+    position: absolute;
+    top: -32px;
+    left: var(--x);
+    width: var(--s);
+    height: var(--s);
+    opacity: 0.85;
+    user-select: none;
+    will-change: transform;
+    animation: season-fall var(--t) linear var(--d) infinite;
+}
+
+@keyframes season-fall {
+    0%   { transform: translate3d(0, 0, 0) rotate(0deg); }
+    25%  { transform: translate3d(var(--sway), 27dvh, 0) rotate(60deg); }
+    50%  { transform: translate3d(0, 54dvh, 0) rotate(120deg); }
+    75%  { transform: translate3d(calc(var(--sway) * -1), 81dvh, 0) rotate(180deg); }
+    100% { transform: translate3d(0, calc(100dvh + 64px), 0) rotate(240deg); }
+}
+
+/* Winter: a string of lights hanging along the top of the app. */
+.season-lights {
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 26px;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 10px;
+    background:
+        radial-gradient(60% 18px at 50% -8px, transparent 96%, rgba(15, 23, 42, 0.35) 97%, transparent 100%) 0 0 / calc(100% / 5.5) 26px repeat-x;
+}
+html.dark .season-lights {
+    background:
+        radial-gradient(60% 18px at 50% -8px, transparent 96%, rgba(226, 232, 240, 0.28) 97%, transparent 100%) 0 0 / calc(100% / 5.5) 26px repeat-x;
+}
+
+.season-bulb {
+    --bulb: #e11d48;
+    width: 6px;
+    height: 9px;
+    margin-top: calc(6px + (var(--i) * 7 % 5) * 1.5px);
+    border-radius: 50% 50% 45% 45%;
+    background: var(--bulb);
+    box-shadow: 0 0 6px 1px var(--bulb);
+    animation: season-twinkle 3.2s ease-in-out calc(var(--i) * -0.7s) infinite;
+}
+.season-bulb:nth-child(4n + 2) { --bulb: #f5b83d; }
+.season-bulb:nth-child(4n + 3) { --bulb: #22c55e; }
+.season-bulb:nth-child(4n + 4) { --bulb: #38bdf8; }
+
+@keyframes season-twinkle {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.45; }
+}
+
+/* ---------- Pause conditions ---------- */
+
+/* Frozen, not removed: the negative delays leave each particle at its own point, so the still version is a scatter. */
+html[data-season-paused] .season-backdrop *,
+html[data-season-still] .season-backdrop * {
+    animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .season-backdrop *,
+    .season-moment * {
+        animation-play-state: paused !important;
+        transition: none !important;
+    }
+}
+
+/* A confirmation, a signing step or a QR is on screen: nothing moves behind it (FR-011). */
+html[data-season-calm] .season-backdrop,
+html[data-season-calm] .season-moment {
+    display: none;
+}
+
+/* =====================================================================================================================
+   Winter (1–30 December)
+   ===================================================================================================================== */
+
+html[data-season="winter"] {
+    --season-bg: linear-gradient(180deg, #e8f1fc 0%, #f4f8fd 38%, #f8fafc 100%);
+    /* Fresh snow lying along the top of the card. */
+    --season-card-edge:
+        radial-gradient(circle at 11px -2px, #ffffff 0 8px, transparent 8.5px) 0 0 / 22px 12px repeat-x,
+        radial-gradient(circle at 5px -4px, #f1f6fc 0 7px, transparent 7.5px) 8px 0 / 30px 12px repeat-x;
+    --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.45), 0 8px 22px -6px rgba(225, 29, 72, 0.35);
+    --season-nav-accent: #e11d48;
+}
+
+html.dark[data-season="winter"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #0d2d63 0%, rgba(3, 22, 51, 0) 70%),
+        linear-gradient(180deg, #041a3d 0%, #021230 60%, #010b20 100%);
+    --season-cta-glow: 0 0 0 1px rgba(245, 184, 61, 0.40), 0 8px 24px -6px rgba(56, 189, 248, 0.40);
+    --season-nav-accent: #f5b83d;
+}
+
+/* Snowflakes are white: on the light page they need a faint outline to be seen at all. */
+html:not(.dark)[data-season="winter"] .season-particle {
+    filter: drop-shadow(0 0 1px rgba(30, 64, 120, 0.55));
+}
+
+/* Valentine: hearts drift upwards. Halloween: bats drift down slowly. (US6 refines these.) */
+html[data-season="valentine"] .season-particle { animation-direction: reverse; }
+html[data-season="halloween"] .season-particle { animation-duration: calc(var(--t) * 1.4); }

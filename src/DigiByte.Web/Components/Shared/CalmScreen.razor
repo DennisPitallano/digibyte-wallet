@@ -1,0 +1,28 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* Place this on a screen (or a step of one) where nothing should move behind it: a send or sign confirmation, the
+   recovery phrase, or a QR code being shown or scanned (spec 037 FR-011). While it is mounted the seasonal moving
+   layer is removed; the season's colours stay. Renders nothing. *@
+
+@code {
+    private bool calmed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            await JS.InvokeVoidAsync("seasonManager.calm", true);
+            calmed = true;
+        }
+        catch { /* JS not ready: there is nothing to calm */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!calmed) return;
+        try { await JS.InvokeVoidAsync("seasonManager.calm", false); }
+        catch { /* the page is going away */ }
+    }
+}

@@ -55,3 +55,79 @@ if (window.matchMedia) {
     if (themeQuery.addEventListener) themeQuery.addEventListener('change', onSystemThemeChange);
     else if (themeQuery.addListener) themeQuery.addListener(onSystemThemeChange);
 }
+
+// Seasonal themes (spec 037, contracts/season-runtime.md). The C# SeasonalThemeService decides the season; this only
+// sets the attributes on <html> that seasons.css keys off, so removing them always restores the everyday look.
+window.seasonManager = {
+    LAST_KEY: 'dgb-season-last',
+    PREF_KEY: 'dgb-seasonal',
+    _calmCount: 0,
+    _midnightTimer: 0,
+    _ref: null,
+
+    apply(id) {
+        var root = document.documentElement;
+        if (id) root.setAttribute('data-season', id);
+        else root.removeAttribute('data-season');
+        try { localStorage.setItem(this.LAST_KEY, id || ''); } catch (e) { }
+    },
+
+    // Reference-counted: each CalmScreen on screen adds one, so nested calm screens never re-enable the motion early.
+    calm(on) {
+        this._calmCount = Math.max(0, this._calmCount + (on ? 1 : -1));
+        document.documentElement.toggleAttribute('data-season-calm', this._calmCount > 0);
+    },
+
+    reducedMotion() {
+        return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    },
+
+    _setPaused() {
+        document.documentElement.toggleAttribute('data-season-paused', document.visibilityState === 'hidden');
+    },
+
+    _armTimer() {
+        clearTimeout(this._midnightTimer);
+        var now = new Date();
+        var next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1);
+        var self = this;
+        this._midnightTimer = setTimeout(function () {
+            if (self._ref) self._ref.invokeMethodAsync('OnMidnight').catch(function () { });
+            self._armTimer();
+        }, Math.max(1000, next - now));
+    },
+
+    // Called once by the service with a DotNetObjectReference: re-resolves at local midnight and on return to the app.
+    armMidnight(dotnetRef) {
+        this._ref = dotnetRef;
+        this._armTimer();
+        if (this._visBound) return;
+        this._visBound = true;
+        var self = this;
+        document.addEventListener('visibilitychange', function () {
+            self._setPaused();
+            if (document.visibilityState === 'visible') {
+                self._armTimer(); // timers drift or stop while hidden
+                if (self._ref) self._ref.invokeMethodAsync('OnVisible').catch(function () { });
+            }
+        });
+    },
+
+    // Before Blazor starts: re-apply the last season so the first paint already wears it, and pick the still version
+    // on low-power devices.
+    boot() {
+        var root = document.documentElement;
+        try {
+            if (localStorage.getItem(this.PREF_KEY) !== 'off') {
+                var last = localStorage.getItem(this.LAST_KEY);
+                if (last) root.setAttribute('data-season', last);
+            }
+        } catch (e) { }
+        var cores = navigator.hardwareConcurrency || 8;
+        var memory = navigator.deviceMemory || 8;
+        if (cores <= 4 && memory <= 2) root.setAttribute('data-season-still', '');
+        this._setPaused();
+    }
+};
+
+window.seasonManager.boot();

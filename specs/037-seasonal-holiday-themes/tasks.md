@@ -34,8 +34,8 @@
 **Purpose**: Branch, folders and the empty stylesheet.
 
 - [X] T001 Create branch `feature/seasonal-holiday-themes` from `main`, and create the folders `src/DigiByte.Web/Services/Seasons/` and `src/DigiByte.Web/wwwroot/images/seasons/winter/`
-- [ ] T002 [P] Create `src/DigiByte.Web/wwwroot/css/seasons.css` with a header comment that quotes the CSS contract rules above, and an empty `@media (prefers-reduced-motion: reduce)` block. Link it in `src/DigiByte.Web/wwwroot/index.html` after `app.css`
-- [ ] T003 [P] Add empty `season.*` and `settings.seasonal*` groups to `src/DigiByte.Web/wwwroot/locales/en.json` and `src/DigiByte.Web/wwwroot/locales/es.json`, so later tasks only add keys
+- [X] T002 [P] Create `src/DigiByte.Web/wwwroot/css/seasons.css` with a header comment that quotes the CSS contract rules above, and an empty `@media (prefers-reduced-motion: reduce)` block. Link it in `src/DigiByte.Web/wwwroot/index.html` after `app.css`
+- [X] T003 [P] Add empty `season.*` and `settings.seasonal*` groups to `src/DigiByte.Web/wwwroot/locales/en.json` and `src/DigiByte.Web/wwwroot/locales/es.json`, so later tasks only add keys
 
 ---
 
@@ -89,14 +89,14 @@
   - `Enabled`, `Active`, `Next`, `Now`, `IsGiftDay`, `OnChanged`, `InitializeAsync`, `SetEnabledAsync` and `RefreshAsync`, using an injectable clock.
   - The Debug-only override reads `?season-date=` and `dgb-season-date-override` (`#if DEBUG`, research R7).
   - It keeps `HomeNoteId` and `TryClaimMoment` stubs returning null and false, until US1, US4 and US5.
-- [ ] T012 Add `window.seasonManager` to `src/DigiByte.Web/wwwroot/js/theme.js` per contracts/season-runtime.md:
+- [X] T012 Add `window.seasonManager` to `src/DigiByte.Web/wwwroot/js/theme.js` per contracts/season-runtime.md:
   - `apply(id)` sets or removes `data-season` and writes `dgb-season-last`.
   - `calm(on)` is reference-counted and sets `data-season-calm`.
   - `armMidnight(dotnetRef)` uses one `setTimeout` to the next local midnight, which calls `OnMidnight` and re-arms. It also handles `visibilitychange`: it toggles `data-season-paused` and calls `OnVisible`.
   - `reducedMotion()`.
   - At boot: re-apply `dgb-season-last` unless `dgb-seasonal` is `"off"`, and set `data-season-still` when `hardwareConcurrency <= 4 && deviceMemory <= 2`.
-- [ ] T013 Register `SeasonalThemeService` in `src/DigiByte.Web/Program.cs`. In `src/DigiByte.Web/Layout/MainLayout.razor`, call `InitializeAsync` on first render and wire `[JSInvokable] OnMidnight` and `OnVisible` to `RefreshAsync`.
-- [ ] T014 [P] Create `src/DigiByte.Web/Components/Shared/CalmScreen.razor`, which calls `seasonManager.calm(true)` on first render and `calm(false)` on dispose and renders nothing. Place it as FR-011 requires ("send or sign confirmation, and QR display or scan screens"), mounted only while that step or QR is on screen, so the rest of the page keeps the theme (SC-001):
+- [X] T013 Register `SeasonalThemeService` in `src/DigiByte.Web/Program.cs`. In `src/DigiByte.Web/Layout/MainLayout.razor`, call `InitializeAsync` on first render and wire `[JSInvokable] OnMidnight` and `OnVisible` to `RefreshAsync`.
+- [X] T014 [P] Create `src/DigiByte.Web/Components/Shared/CalmScreen.razor`, which calls `seasonManager.calm(true)` on first render and `calm(false)` on dispose and renders nothing. Place it as FR-011 requires ("send or sign confirmation, and QR display or scan screens"), mounted only while that step or QR is on screen, so the rest of the page keeps the theme (SC-001):
   - Recovery phrase and keys: `Pages/BackupSeed.razor`, `Pages/ExportXpub.razor`.
   - Unlock: `Pages/Unlock.razor`, `Components/Shared/UnlockWalletSheet.razor`.
   - Send and sign confirmations: the confirmation step of `Pages/Send.razor`, `Pages/DigiDollarSend.razor` and `Pages/MultisigSend.razor`; the signing step of `Pages/MultisigSigningRoom.razor` and `Pages/PsbtSign.razor`.
@@ -113,7 +113,7 @@
 
 **Independent Test**: quickstart.md rows 1, 2, 9, 10, 11 and 16 with the date set to 2026-12-15.
 
-- [ ] T015 [P] [US1] In `src/DigiByte.Web/wwwroot/css/seasons.css`, define the four tokens under `html[data-season="winter"]` (light: a frosty daylight gradient) and `html.dark[data-season="winter"]` (deep winter night). Then apply them:
+- [X] T015 [P] [US1] In `src/DigiByte.Web/wwwroot/css/seasons.css`, define the four tokens under `html[data-season="winter"]` (light: a frosty daylight gradient) and `html.dark[data-season="winter"]` (deep winter night). Then apply them:
   - the page background on the shell container used in `Layout/MainLayout.razor`;
   - `--season-card-edge` as a `::before` strip on the top border of the balance card and the main content cards (never under text);
   - `--season-cta-glow` as `box-shadow` on primary Send, Receive and Request buttons;
@@ -121,18 +121,18 @@
 
   Add any hook class those elements lack in `Pages/Home.razor` and `Layout/NavMenu.razor`.
 - [X] T016 [P] [US1] Create the winter art per contracts/seasonal-assets.md: `src/DigiByte.Web/wwwroot/images/seasons/winter/particle.webp` (snowflake, "Up to 64 × 64. At most 4 KB"), and optionally `backdrop-light.webp` and `backdrop-dark.webp` ("Up to 1080 × 1920. At most 120 KB")
-- [ ] T017 [US1] Create `src/DigiByte.Web/Components/Shared/SeasonalBackdrop.razor`:
+- [X] T017 [US1] Create `src/DigiByte.Web/Components/Shared/SeasonalBackdrop.razor`:
   - It renders nothing when `SeasonalThemeService.Active` is null. Otherwise it renders `<div class="season-backdrop" aria-hidden="true">` with up to 30 particle elements (spread out with a fixed pattern, so renders are identical) and, for winter, a string-lights strip.
   - It re-renders on `OnChanged`.
   - Add it to `Layout/MainLayout.razor` behind `<main>`.
-- [ ] T018 [US1] In `src/DigiByte.Web/wwwroot/css/seasons.css`, style `.season-backdrop` as fixed, `inset: 0`, `pointer-events: none`, `contain: strict`, behind content. Add the snowfall keyframes (only `transform` and `opacity`) and a slow lights twinkle. Stop all of them under the four pause conditions (reduced motion, paused, calm, still), with particles frozen in place as a still pattern.
-- [ ] T019 [US1] Add winter greeting strings to both locale files: `season.winter.name` ("Winter Holidays" / "Fiestas de invierno"), `season.winter.greeting.title` ("Happy holidays from Baku") and `season.winter.greeting.body`.
+- [X] T018 [US1] In `src/DigiByte.Web/wwwroot/css/seasons.css`, style `.season-backdrop` as fixed, `inset: 0`, `pointer-events: none`, `contain: strict`, behind content. Add the snowfall keyframes (only `transform` and `opacity`) and a slow lights twinkle. Stop all of them under the four pause conditions (reduced motion, paused, calm, still), with particles frozen in place as a still pattern.
+- [X] T019 [US1] Add winter greeting strings to both locale files: `season.winter.name` ("Winter Holidays" / "Fiestas de invierno"), `season.winter.greeting.title` ("Happy holidays from Baku") and `season.winter.greeting.body`.
 - [X] T020 [US1] Add `HomeNoteId` greeting logic to `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
   - On 2026-12-05 with Baku Full, it returns `season.greeting.winter.2026`.
   - It's null when the greeting is dismissed, themes are off, Baku is GuardianOnly or Off, or no season is active.
   - The registered message is a `Tip` with pose `greeting` and localized title and body, and it's re-registered when the language changes.
-- [ ] T021 [US1] Implement the greeting in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`: build and `Register` the `BakuMessage` "`season.greeting.{season}.{yyyy}`", severity `Tip`, from `LocalizationService`, and re-register on language change. Make T020 pass.
-- [ ] T022 [US1] In `src/DigiByte.Web/Pages/Home.razor`, on a funded Home, show `<BakuMessage MessageId="@Seasons.HomeNoteId">` in place of `home.tip` when `HomeNoteId` is not null. Keep `home.empty` for empty wallets (spec 025 FR-005).
+- [X] T021 [US1] Implement the greeting in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`: build and `Register` the `BakuMessage` "`season.greeting.{season}.{yyyy}`", severity `Tip`, from `LocalizationService`, and re-register on language change. Make T020 pass.
+- [X] T022 [US1] In `src/DigiByte.Web/Pages/Home.razor`, on a funded Home, show `<BakuMessage MessageId="@Seasons.HomeNoteId">` in place of `home.tip` when `HomeNoteId` is not null. Keep `home.empty` for empty wallets (spec 025 FR-005).
 - [ ] T023 [US1] Validate quickstart.md rows 1, 2, 9, 10, 11 and 16 in the browser preview. Fix any contrast failure by adjusting only the season tokens.
 
 **Checkpoint**: The winter look is live for anyone with the default setting. This is the MVP.
@@ -145,9 +145,9 @@
 
 **Independent Test**: quickstart.md rows 3, 4 and 5.
 
-- [ ] T024 [P] [US2] Add strings to both locale files: `settings.seasonal`, `settings.seasonal.hint_active` ("{0} · until {1}"), `settings.seasonal.hint_next` ("No season right now · next: {0} on {1}") and `settings.seasonal.hint_off`. Also add `season.{id}.name` for newyear, birthday, lunar, valentine and halloween, because the "next season" line can name any of them.
-- [ ] T025 [US2] In `src/DigiByte.Web/Pages/Settings.razor`, under the Appearance block (after the light/dark/system segmented control, around line 346), add a switch row bound to `SeasonalThemeService.Enabled` that calls `SetEnabledAsync`. Add a hint line built from `Active` / `Next` with dates in the current culture. Subscribe to `OnChanged`.
-- [ ] T026 [US2] Validate quickstart.md rows 3, 4 and 5, including a reload and the switch working while a calm screen is open.
+- [X] T024 [P] [US2] Add strings to both locale files: `settings.seasonal`, `settings.seasonal.hint_active` ("{0} · until {1}"), `settings.seasonal.hint_next` ("No season right now · next: {0} on {1}") and `settings.seasonal.hint_off`. Also add `season.{id}.name` for newyear, birthday, lunar, valentine and halloween, because the "next season" line can name any of them.
+- [X] T025 [US2] In `src/DigiByte.Web/Pages/Settings.razor`, under the Appearance block (after the light/dark/system segmented control, around line 346), add a switch row bound to `SeasonalThemeService.Enabled` that calls `SetEnabledAsync`. Add a hint line built from `Active` / `Next` with dates in the current culture. Subscribe to `OnChanged`.
+- [X] T026 [US2] Validate quickstart.md rows 3, 4 and 5, including a reload and the switch working while a calm screen is open.
 
 **Checkpoint**: Users can opt out. US1 and US2 together are shippable.
 
@@ -203,12 +203,12 @@
   - `For(2026-12-12)` and `For(2026-12-25)` are null.
   - The result for a date never depends on earlier dates (the "missed days" rule).
 - [X] T036 [US5] Implement `src/DigiByte.Web/Services/Seasons/CountdownTips.cs` so T035 passes.
-- [ ] T037 [P] [US5] Add `season.countdown.title` ("{0} days to go"), `season.countdown.last` and `season.countdown.tip1` to `tip12` to both locale files, using the 12 English source tips in data-model.md and translating them to Spanish.
-- [ ] T038 [US5] Extend `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
+- [X] T037 [P] [US5] Add `season.countdown.title` ("{0} days to go"), `season.countdown.last` and `season.countdown.tip1` to `tip12` to both locale files, using the 12 English source tips in data-model.md and translating them to Spanish.
+- [X] T038 [US5] Extend `tests/DigiByte.Wallet.Tests/SeasonalThemeServiceTests.cs`:
   - On 2026-12-13 to 2026-12-24, `HomeNoteId` returns `season.countdown.{yyyy-MM-dd}` in place of the greeting, with pose `idea`, severity `Tip` and a title containing the days left.
   - It's null when that day's tip is dismissed, when Baku isn't Full, or when themes are off.
   - On 2026-12-25 it falls back to the greeting rule.
-- [ ] T039 [US5] Implement the countdown in `SeasonalThemeService.HomeNoteId` and the message registration in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`, so T038 passes. No Home change is needed beyond T022.
+- [X] T039 [US5] Implement the countdown in `SeasonalThemeService.HomeNoteId` and the message registration in `src/DigiByte.Web/Services/Seasons/SeasonalThemeService.cs`, so T038 passes. No Home change is needed beyond T022.
 - [ ] T040 [US5] Validate quickstart.md rows 13, 14 and 15 in the preview.
 
 **Checkpoint**: Drop 1 is complete (US1, US2, US3 and US5). Release it by about 12 Dec (SC-010).

@@ -1,0 +1,67 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+
+@* The season's moving layer behind the page (spec 037 FR-010): falling particles and, in winter, a string of lights.
+   Decorative only: hidden from screen readers, never takes a tap, and seasons.css freezes it under reduced motion,
+   on low-power devices and while the app is hidden, and removes it while a calm screen is open (FR-011, FR-014). *@
+@if (Seasons.Active is { } season)
+{
+    <div class="season-backdrop" aria-hidden="true">
+        @if (ParticleSeasons.Contains(season.Id))
+        {
+            var src = $"{season.ArtFolder}particle.webp";
+            @foreach (var p in Particles)
+            {
+                <img class="season-particle" src="@src" alt="" decoding="async" draggable="false"
+                     style="--x:@(p.X)%;--s:@(p.Size)px;--t:@(p.Seconds)s;--d:-@(p.Delay)s;--sway:@(p.Sway)px" />
+            }
+        }
+        @if (season.Id == "winter")
+        {
+            <div class="season-lights">
+                @for (var i = 0; i < LightCount; i++)
+                {
+                    <span class="season-bulb" style="--i:@i"></span>
+                }
+            </div>
+        }
+    </div>
+}
+
+@code {
+    /// <summary>Seasons that have a particle image (contracts/seasonal-assets.md).</summary>
+    private static readonly HashSet<string> ParticleSeasons = ["winter", "valentine", "halloween"];
+
+    private const int LightCount = 11;
+
+    private readonly record struct Particle(int X, int Size, int Seconds, int Delay, int Sway);
+
+    /// <summary>24 particles (at most 30, FR-012) in a fixed pattern, so every device and every visit looks the same,
+    /// and the frozen version is a pleasant scatter rather than a clump.</summary>
+    private static readonly Particle[] Particles = BuildParticles();
+
+    private static Particle[] BuildParticles()
+    {
+        var list = new Particle[24];
+        uint seed = 0x2026_1225;
+        int Next(int min, int max)
+        {
+            seed = seed * 1664525 + 1013904223;
+            return min + (int)(seed >> 8) % (max - min + 1);
+        }
+        for (var i = 0; i < list.Length; i++)
+        {
+            var seconds = Next(10, 18);
+            // Spread across the width in 24 lanes, nudged so they don't line up.
+            list[i] = new Particle(Math.Clamp(i * 100 / list.Length + Next(0, 3), 1, 97), Next(9, 20), seconds,
+                Next(0, seconds), Next(12, 34));
+        }
+        return list;
+    }
+
+    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
+}
