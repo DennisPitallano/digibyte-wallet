@@ -265,6 +265,8 @@
 - [X] T063 [US6] Add Easter (computus, Good Friday to Easter Monday), Diwali (table 2026–2035, Dhanteras to Bhai Dooj) and Thanksgiving (fourth Thursday of November, Thursday to Sunday) to `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs` with `RuleSpan` in `Season.cs`, their scenery in `SeasonalBackdrop.razor` and `seasons.css`, strings in both locales, and tests in `SeasonCalendarTests.cs` (research R14, quickstart row 24a). Baku keeps his everyday look (`BakuOutfit.None`) until costumed renders are made.
 - [X] T064 [US4] Seasonal greeting on the unlock page (`SeasonalThemeService.UnlockNoteId`), winter snow on `.pin-box`, a seasonal flourish after the receive chime (`SoundService.FlourishFor`, `sounds.js`), and the Halloween moon kept clear of `.sponsors-pill` (quickstart rows 24b, 24c).
 
+- [X] T065 [US3] Costumed DigiByte logos: `tools/seasonal-art/import_logos.py` frames the renders into `images/seasons/{id}/logo.webp` (New Year: `logo-2027.webp`); `DigiLogo Seasonal="true"` wears them on Unlock, Welcome, About, the loading screen and Not Found (never in QR codes or amounts); `SeasonCalendar.LogoFor` with tests. Also fixes `BakuService.Request` dropping a seasonal note asked for before it was registered (the unlock greeting could go missing).
+
 **Checkpoint**: All nine seasons are live. Release before Lunar New Year 2027 (6 Feb).
 
 ---

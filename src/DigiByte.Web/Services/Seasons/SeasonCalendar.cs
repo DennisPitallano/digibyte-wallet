@@ -65,6 +65,24 @@ public static class SeasonCalendar
         return first.AddDays(toThursday + 21);
     }
 
+    /// <summary>
+    /// The DigiByte logo in the season's costume (images/seasons/{id}/logo.webp), or null for the everyday logo. The
+    /// image spans <see cref="LogoFrame"/> ring radii each side of the ring's centre, so hats and scarves fit around it.
+    /// New Year's logo shows the year on its scarf, so it is used only for the New Year it names.
+    /// </summary>
+    public static string? LogoFor(SeasonOccurrence run) => run.Season.Id switch
+    {
+        "winter" or "birthday" or "lunar" or "valentine" or "halloween" => $"{run.Season.ArtFolder}logo.webp",
+        "newyear" when NewYearLogoYears.Contains(run.End.Year) => $"{run.Season.ArtFolder}logo-{run.End.Year}.webp",
+        _ => null,
+    };
+
+    /// <summary>The New Years that have a logo with their year on it (logo-{year}.webp).</summary>
+    public static readonly IReadOnlySet<int> NewYearLogoYears = new HashSet<int> { 2027 };
+
+    /// <summary>How far a seasonal logo image reaches around the ring, in ring radii (tools/seasonal-art/import_logos.py).</summary>
+    public const double LogoFrame = 1.5;
+
     private static readonly Dictionary<string, Season> ById = All.ToDictionary(s => s.Id);
 
     public static Season? Find(string? id) => id is null ? null : ById.GetValueOrDefault(id);

@@ -891,6 +891,8 @@ html:not(.dark)[data-season="halloween"] .season-moon { opacity: 0.6; }
 @media (min-width: 640px) {
     .season-shell:has(.sponsors-pill) .season-moon { left: calc(100% - 300px); }
 }
+/* Beside the costumed logo (unlock page), the moon moves out past the witch hat's brim. */
+.season-shell:has(.season-logo) .season-moon { left: min(calc(50% + 64px), calc(100% - 60px)); }
 .moon-cloud {
     position: absolute;
     left: -34px;
@@ -1889,4 +1891,18 @@ html[data-season="winter"]:not([data-season-calm]) .pin-box {
 }
 html:not(.dark)[data-season="winter"]:not([data-season-calm]) .pin-box {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 8' preserveAspectRatio='none'%3E%3Cpath fill='%23dbeafe' d='M0 0h44v3.6c-2.4 1.4-4.6.4-6.6 1.4-2.4 1.2-4 .2-6-.2-2.6-.6-4 1.4-6.6 1-2.2-.4-3.2-1.6-5.6-.8-2.4.8-4 .4-6-.4-2.2-.8-3.6.8-6 .6C3 5 1.4 3.8 0 4Z'/%3E%3C/svg%3E");
+}
+
+/* The DigiByte logo in the season's costume (DigiLogo Seasonal="true"). The image is larger than the logo's box so the
+   hat and scarf fit around the ring; it overflows the box without moving the layout. */
+.season-logo {
+    position: relative;
+    display: inline-block;
+    flex-shrink: 0;
+}
+.season-logo > img {
+    position: absolute;
+    max-width: none;
+    pointer-events: none;
+    user-select: none;
 }

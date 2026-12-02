@@ -96,6 +96,9 @@ public sealed class SeasonalThemeService
     /// Baku's note on the unlock page: the season's greeting with "Unlock your wallet to continue", or null for the
     /// everyday one. It never needs dismissing, so it is not tied to the Home greeting being dismissed.
     /// </summary>
+    /// <summary>The season's costumed DigiByte logo, or null for the everyday one.</summary>
+    public string? LogoImage => ActiveRun is { } run ? SeasonCalendar.LogoFor(run) : null;
+
     public string? UnlockNoteId => ActiveRun is { } run ? UnlockId(run) : null;
 
     public async Task InitializeAsync()

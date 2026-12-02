@@ -68,6 +68,20 @@ public class BakuServiceTests
         Assert.Null(svc.Current);
     }
 
+    /// <summary>The unlock page can ask for its seasonal note before the season is resolved and the note registered.</summary>
+    [Fact]
+    public void Request_BeforeRegister_ShowsOnceRegistered()
+    {
+        var (svc, _) = Create();
+        var changed = 0;
+        svc.OnChanged += () => changed++;
+        svc.Request(SeasonNote().Id);
+        Assert.Null(svc.Current);
+        svc.Register(SeasonNote());
+        Assert.Equal(SeasonNote().Id, svc.Current!.Id);
+        Assert.True(changed >= 2);
+    }
+
     // ── Mode filtering (FR-010, FR-011) ──
 
     [Theory]

@@ -1,3 +1,4 @@
+using System.Globalization;
 using DigiByte.Web.Services.Seasons;
 
 namespace DigiByte.Wallet.Tests;
@@ -157,6 +158,38 @@ public class SeasonCalendarTests
     {
         var lastYear = SeasonCalendar.Diwali.Max(d => d.Year);
         Assert.True(DateTime.Today.Year + 2 <= lastYear, $"Extend SeasonCalendar.Diwali past {lastYear}.");
+    }
+
+    [Theory]
+    [InlineData("2026-12-15", "images/seasons/winter/logo.webp")]
+    [InlineData("2027-01-01", "images/seasons/newyear/logo-2027.webp")]
+    [InlineData("2028-01-01", null)] // the 2027 scarf is not reused for 2028
+    [InlineData("2027-01-10", "images/seasons/birthday/logo.webp")]
+    [InlineData("2027-02-07", "images/seasons/lunar/logo.webp")]
+    [InlineData("2027-02-13", "images/seasons/valentine/logo.webp")]
+    [InlineData("2026-10-20", "images/seasons/halloween/logo.webp")]
+    [InlineData("2027-03-27", null)] // Easter has no costumed logo yet
+    [InlineData("2026-11-08", null)] // nor Diwali
+    [InlineData("2026-11-26", null)] // nor Thanksgiving
+    public void LogoFor_GivesTheCostumedLogo_OnlyWhereOneExists(string date, string? expected)
+    {
+        var run = SeasonCalendar.Resolve(DateOnly.Parse(date, CultureInfo.InvariantCulture));
+        Assert.NotNull(run);
+        Assert.Equal(expected, SeasonCalendar.LogoFor(run));
+    }
+
+    [Fact]
+    public void EverySeasonalLogo_Exists()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "DigiByte.slnx"))) dir = dir.Parent;
+        var web = Path.Combine(dir!.FullName, "src", "DigiByte.Web", "wwwroot");
+        var logos = SeasonCalendar.All
+            .Select(s => SeasonCalendar.LogoFor(new SeasonOccurrence(s, new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 2))))
+            .OfType<string>()
+            .ToList();
+        Assert.Equal(6, logos.Count);
+        Assert.All(logos, logo => Assert.True(File.Exists(Path.Combine(web, logo)), logo));
     }
 
     [Fact]

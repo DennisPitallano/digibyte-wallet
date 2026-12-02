@@ -99,10 +99,13 @@ public class BakuService
         OnChanged?.Invoke();
     }
 
-    /// <summary>Offer a message for the current screen. Unknown ids are ignored.</summary>
+    /// <summary>
+    /// Offer a message for the current screen. An id that is not known yet (a seasonal note registered once the season
+    /// is resolved) waits, and shows as soon as <see cref="Register"/> adds it; until then it is never current.
+    /// </summary>
     public void Request(string id)
     {
-        if (Find(id) == null) return;
+        if (string.IsNullOrEmpty(id)) return;
         _requested[id] = ++_sequence;
         OnChanged?.Invoke();
     }
