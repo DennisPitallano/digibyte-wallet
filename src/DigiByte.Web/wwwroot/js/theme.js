@@ -75,7 +75,10 @@ window.seasonManager = {
         birthday: ['#e6f0ff', '#03205a'],
         lunar: ['#fdecec', '#2a0a10'],
         valentine: ['#fde8ef', '#2a0a22'],
-        halloween: ['#f3ecfb', '#1b0c30']
+        easter: ['#f3eefe', '#1f1838'],
+        halloween: ['#f3ecfb', '#1b0c30'],
+        diwali: ['#fff4e0', '#140f2e'],
+        thanksgiving: ['#fdf1e2', '#1c1009']
     },
 
     barColor(dark) {

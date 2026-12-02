@@ -75,6 +75,34 @@ public sealed record TableSpan(IReadOnlyList<DateOnly> Starts, int Days) : Seaso
 }
 
 /// <summary>
+/// A season whose first day follows a rule (Easter from the Gregorian computus, US Thanksgiving on the fourth Thursday
+/// of November). It runs for <see cref="Days"/> days. Every year has a run, so there is no table to extend.
+/// </summary>
+public sealed record RuleSpan(Func<int, DateOnly> StartIn, int Days) : SeasonSpan
+{
+    public override (DateOnly Start, DateOnly End)? Containing(DateOnly date)
+    {
+        foreach (var year in new[] { date.Year - 1, date.Year })
+        {
+            var start = StartIn(year);
+            var end = start.AddDays(Days - 1);
+            if (date >= start && date <= end) return (start, end);
+        }
+        return null;
+    }
+
+    public override (DateOnly Start, DateOnly End)? NextAfter(DateOnly date)
+    {
+        foreach (var year in new[] { date.Year, date.Year + 1 })
+        {
+            var start = StartIn(year);
+            if (start > date) return (start, start.AddDays(Days - 1));
+        }
+        return null;
+    }
+}
+
+/// <summary>
 /// A season's costume for Baku: a full costumed image for each pose in <paramref name="FullPoses"/>, re-rendered in his
 /// own 3D style (spec 037 FR-015, FR-015a). Any other pose shows his everyday look.
 /// </summary>
@@ -87,7 +115,7 @@ public sealed record BakuOutfit(IReadOnlySet<string> FullPoses)
 }
 
 /// <summary>A named period in the season calendar (spec 037 data-model.md).</summary>
-/// <param name="Id">winter, newyear, birthday, lunar, valentine or halloween. Used in data-season, art folders and locale keys.</param>
+/// <param name="Id">winter, newyear, birthday, lunar, valentine, easter, halloween, diwali or thanksgiving. Used in data-season, art folders and locale keys.</param>
 /// <param name="Order">Tie-breaker when seasons overlap: the lower value wins.</param>
 /// <param name="Drop">Which release brings it. For tracking only.</param>
 public sealed record Season(string Id, SeasonSpan Span, int Order, BakuOutfit Outfit, int Drop)

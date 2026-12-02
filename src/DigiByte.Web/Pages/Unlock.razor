@@ -8,6 +8,7 @@
 @inject CommonPasswordList CommonList
 @inject RequestWatcher RequestWatcher
 @inject Microsoft.JSInterop.IJSRuntime RequestJs
+@inject DigiByte.Web.Services.Seasons.SeasonalThemeService Seasons
 @implements IDisposable
 @using DigiByte.Wallet.Storage
 
@@ -56,7 +57,7 @@
     @* Baku greets until the user starts typing, then steps aside (never covers the PIN field). *@
     @if (pin.Length == 0 && !showForgotPin && !isUnlocking)
     {
-        <BakuMessage MessageId="unlock.greeting" Compact="true" Class="w-full max-w-[320px]" />
+        <BakuMessage MessageId="@(Seasons.UnlockNoteId ?? "unlock.greeting")" Compact="true" Class="w-full max-w-[320px]" />
     }
 
     @* A payment request was paid while the wallet was locked (spec 036, FR-014b). Only that it was paid, unless the
@@ -367,11 +368,19 @@
         (r.Payments.Where(p => p.Confirmed).Sum(p => p.AmountSatoshis) / 100_000_000m)
             .ToString("#,0.########", System.Globalization.CultureInfo.CurrentCulture);
 
-    public void Dispose() => RequestWatcher.Changed -= OnRequestsChanged;
+    public void Dispose()
+    {
+        RequestWatcher.Changed -= OnRequestsChanged;
+        Seasons.OnChanged -= OnSeasonChanged;
+    }
+
+    // The season (or the language of its greeting) can change while the lock screen is open, at midnight for example.
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnInitializedAsync()
     {
         RequestWatcher.Changed += OnRequestsChanged;
+        Seasons.OnChanged += OnSeasonChanged;
         try { requestDetails = await RequestJs.InvokeAsync<string?>("localStorage.getItem", RequestAnnouncer.DetailsKey) == "true"; }
         catch { requestDetails = false; }
         pinThrottle.Localize = L.T;

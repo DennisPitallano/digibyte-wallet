@@ -64,11 +64,11 @@ public sealed class SeasonalThemeService
     /// <summary>Christmas Eve and Christmas Day, when received payments arrive gift-wrapped (US4).</summary>
     public bool IsGiftDay => Active?.Id == "winter" && Today is { Month: 12, Day: 24 or 25 };
 
-    /// <summary>How a "payment received" notice looks today: a gift on 24–25 December, glitter at New Year, a red
-    /// envelope at Lunar New Year, hearts at Valentine's and a treat at Halloween. The text never changes.</summary>
+    /// <summary>How a "payment received" notice looks today: a gift on 24–25 December, gold glitter at New Year and
+    /// Diwali, a red envelope at Lunar New Year, hearts at Valentine's and a treat at Halloween. The text never changes.</summary>
     public ToastStyle PaymentToastStyle => IsGiftDay ? ToastStyle.Gift : Active?.Id switch
     {
-        "newyear" => ToastStyle.Glitter,
+        "newyear" or "diwali" => ToastStyle.Glitter,
         "lunar" => ToastStyle.Envelope,
         "valentine" => ToastStyle.Hearts,
         "halloween" => ToastStyle.Treat,
@@ -91,6 +91,12 @@ public sealed class SeasonalThemeService
             return _baku.IsDismissed(id) ? null : id;
         }
     }
+
+    /// <summary>
+    /// Baku's note on the unlock page: the season's greeting with "Unlock your wallet to continue", or null for the
+    /// everyday one. It never needs dismissing, so it is not tied to the Home greeting being dismissed.
+    /// </summary>
+    public string? UnlockNoteId => ActiveRun is { } run ? UnlockId(run) : null;
 
     public async Task InitializeAsync()
     {
@@ -172,6 +178,8 @@ public sealed class SeasonalThemeService
         var season = run.Season.Id;
         _baku.Register(new BakuMessage(GreetingId(run), BakuSeverity.Tip, "greeting",
             Text($"season.{season}.greeting.title"), Text($"season.{season}.greeting.body")));
+        _baku.Register(new BakuMessage(UnlockId(run), BakuSeverity.Info, "greeting",
+            Text($"season.{season}.greeting.title"), Text("season.unlock.body")));
 
         if (season == "winter" && CountdownTips.For(Today) is { } day)
         {
@@ -182,6 +190,8 @@ public sealed class SeasonalThemeService
     }
 
     private static string GreetingId(SeasonOccurrence run) => $"season.greeting.{run.Season.Id}.{run.Start.Year}";
+
+    private static string UnlockId(SeasonOccurrence run) => $"season.unlock.{run.Season.Id}.{run.Start.Year}";
 
     private static string CountdownId(DateOnly day) =>
         $"season.countdown.{day.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}";

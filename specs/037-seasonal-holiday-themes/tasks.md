@@ -262,7 +262,10 @@
 - [X] T056 [P] [US6] Add `season.{lunar,valentine,halloween}.greeting.title` and `.body` to both locale files.
 - [X] T057 [US6] Validate quickstart.md row 24, then rows 6–8 for each new season.
 
-**Checkpoint**: All six seasons are live. Release before Lunar New Year 2027 (6 Feb).
+- [X] T063 [US6] Add Easter (computus, Good Friday to Easter Monday), Diwali (table 2026–2035, Dhanteras to Bhai Dooj) and Thanksgiving (fourth Thursday of November, Thursday to Sunday) to `src/DigiByte.Web/Services/Seasons/SeasonCalendar.cs` with `RuleSpan` in `Season.cs`, their scenery in `SeasonalBackdrop.razor` and `seasons.css`, strings in both locales, and tests in `SeasonCalendarTests.cs` (research R14, quickstart row 24a). Baku keeps his everyday look (`BakuOutfit.None`) until costumed renders are made.
+- [X] T064 [US4] Seasonal greeting on the unlock page (`SeasonalThemeService.UnlockNoteId`), winter snow on `.pin-box`, a seasonal flourish after the receive chime (`SoundService.FlourishFor`, `sounds.js`), and the Halloween moon kept clear of `.sponsors-pill` (quickstart rows 24b, 24c).
+
+**Checkpoint**: All nine seasons are live. Release before Lunar New Year 2027 (6 Feb).
 
 ---
 

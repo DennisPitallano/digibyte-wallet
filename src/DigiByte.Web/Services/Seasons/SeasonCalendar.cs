@@ -19,7 +19,18 @@ public static class SeasonCalendar
         new(2032, 2, 11), new(2033, 1, 31), new(2034, 2, 19), new(2035, 2, 8), new(2036, 1, 28),
     ];
 
-    /// <summary>The six seasons, in the order the tests and Settings list them.</summary>
+    /// <summary>
+    /// The main day of Diwali (Lakshmi Puja), 2026 to 2035, from Drik Panchang and cross-checked against other published
+    /// panchangs. The season runs from two days before (Dhanteras) to two days after (Bhai Dooj). A test fails once
+    /// fewer than two years are left, as a reminder to extend it.
+    /// </summary>
+    public static readonly IReadOnlyList<DateOnly> Diwali =
+    [
+        new(2026, 11, 8), new(2027, 10, 29), new(2028, 10, 17), new(2029, 11, 5), new(2030, 10, 26),
+        new(2031, 11, 14), new(2032, 11, 2), new(2033, 10, 22), new(2034, 11, 10), new(2035, 10, 30),
+    ];
+
+    /// <summary>The nine seasons, in the order the tests and Settings list them.</summary>
     public static IReadOnlyList<Season> All { get; } =
     [
         new("winter", new FixedSpan(new(12, 1), new(12, 30)), Order: 5, BakuOutfit.Standard, Drop: 1),
@@ -27,8 +38,32 @@ public static class SeasonCalendar
         new("birthday", new FixedSpan(new(1, 10), new(1, 10)), Order: 0, BakuOutfit.Standard, Drop: 2),
         new("lunar", new TableSpan(LunarNewYear, Days: 15), Order: 3, BakuOutfit.Standard, Drop: 3),
         new("valentine", new FixedSpan(new(2, 12), new(2, 14)), Order: 2, BakuOutfit.Standard, Drop: 3),
+        // Good Friday to Easter Monday. No costumes yet: Baku keeps his everyday look.
+        new("easter", new RuleSpan(y => EasterSunday(y).AddDays(-2), Days: 4), Order: 6, BakuOutfit.None, Drop: 4),
         new("halloween", new FixedSpan(new(10, 15), new(10, 31)), Order: 4, BakuOutfit.Standard, Drop: 3),
+        // Dhanteras to Bhai Dooj; inside Halloween's run it wins as the shorter season.
+        new("diwali", new TableSpan([.. Diwali.Select(d => d.AddDays(-2))], Days: 5), Order: 7, BakuOutfit.None, Drop: 4),
+        // US Thanksgiving, Thursday to Sunday. In a year it reaches 1 December it wins that day over winter.
+        new("thanksgiving", new RuleSpan(ThanksgivingDay, Days: 4), Order: 8, BakuOutfit.None, Drop: 4),
     ];
+
+    /// <summary>Easter Sunday in the Gregorian calendar (the anonymous computus, valid for every Gregorian year).</summary>
+    public static DateOnly EasterSunday(int year)
+    {
+        int a = year % 19, b = year / 100, c = year % 100, d = b / 4, e = b % 4;
+        int f = (b + 8) / 25, g = (b - f + 1) / 3, h = (19 * a + b - d - g + 15) % 30;
+        int i = c / 4, k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = (a + 11 * h + 22 * l) / 451;
+        int month = (h + l - 7 * m + 114) / 31, day = (h + l - 7 * m + 114) % 31 + 1;
+        return new DateOnly(year, month, day);
+    }
+
+    /// <summary>US Thanksgiving: the fourth Thursday of November.</summary>
+    public static DateOnly ThanksgivingDay(int year)
+    {
+        var first = new DateOnly(year, 11, 1);
+        var toThursday = ((int)DayOfWeek.Thursday - (int)first.DayOfWeek + 7) % 7;
+        return first.AddDays(toThursday + 21);
+    }
 
     private static readonly Dictionary<string, Season> ById = All.ToDictionary(s => s.Id);
 

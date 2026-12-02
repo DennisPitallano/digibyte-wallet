@@ -9,7 +9,7 @@
 The wallet dresses up for the season, decided entirely on the device from the local date. Seasonal themes have one on/off switch (default on). The work lands in two drops for December 2026, and the remaining seasons follow in January 2027.
 
 1. **A pure season calendar.**
-   - `SeasonCalendar` holds the six seasons: Winter Holidays, New Year, DigiByte Birthday, Lunar New Year (from a table of dates for 2027–2036), Valentine's and Halloween.
+   - `SeasonCalendar` holds the nine seasons: Winter Holidays, New Year, DigiByte Birthday, Lunar New Year (from a table of dates for 2027–2036), Valentine's, Easter (computed), Halloween, Diwali (from a table of dates for 2026–2035) and Thanksgiving (fourth Thursday of November).
    - `Resolve(DateOnly)` returns the active season. When seasons overlap, the shorter one wins, then a fixed order.
    - No server and no network: the calendar ships in the app.
 2. **One service that applies the season.**
@@ -74,7 +74,7 @@ There is no server change, no new network destination, no new package, no CSP ch
 - On devices with 4 or fewer CPU cores and 2 GB of memory or less (`navigator.deviceMemory` ≤ 2), the theme uses its still version. Safari and Firefox don't expose `deviceMemory`, so there the full animation runs unless the device asks for reduced motion; T060's 4× CPU throttle check is the performance bar (SC-005).
 
 **Scale/Scope**:
-- 6 seasons and 5 moment types.
+- 9 seasons and 5 moment types.
 - About 6 Baku call sites, about 12 screens dressed through shared tokens, and about 14 calm-screen placements (T014).
 - About 40 new locale keys, each in `en.json` and `es.json`.
 - Art per season: 3 full costumed renders (made with an image model, framed by `tools/seasonal-art/import_renders.py`), an optional particle and 1–2 optional backdrop images.

@@ -36,6 +36,22 @@ public class SeasonCalendarTests
     [InlineData("2026-10-15", "halloween")]
     [InlineData("2026-10-31", "halloween")]
     [InlineData("2026-11-01", null)]
+    [InlineData("2027-03-25", null)]
+    [InlineData("2027-03-26", "easter")]      // Good Friday
+    [InlineData("2027-03-29", "easter")]      // Easter Monday
+    [InlineData("2027-03-30", null)]
+    [InlineData("2026-11-05", null)]
+    [InlineData("2026-11-06", "diwali")]      // Dhanteras, two days before the main day (8 Nov)
+    [InlineData("2026-11-10", "diwali")]      // Bhai Dooj
+    [InlineData("2026-11-11", null)]
+    [InlineData("2027-10-26", "halloween")]
+    [InlineData("2027-10-27", "diwali")]      // inside Halloween's run, the shorter Diwali wins
+    [InlineData("2027-10-31", "diwali")]
+    [InlineData("2026-11-25", null)]
+    [InlineData("2026-11-26", "thanksgiving")] // fourth Thursday of November
+    [InlineData("2026-11-29", "thanksgiving")]
+    [InlineData("2030-12-01", "thanksgiving")] // Thanksgiving 28 Nov 2030 runs into winter's first day
+    [InlineData("2030-12-02", "winter")]
     public void Resolve_PicksTheActiveSeason(string date, string? expected) => Assert.Equal(expected, Active(date));
 
     [Fact]
@@ -70,9 +86,9 @@ public class SeasonCalendarTests
     }
 
     [Fact]
-    public void Next_FromMidNovember_IsWinterOn1December()
+    public void Next_AfterThanksgiving_IsWinterOn1December()
     {
-        var next = SeasonCalendar.Next(new DateOnly(2026, 11, 15))!;
+        var next = SeasonCalendar.Next(new DateOnly(2026, 11, 29))!;
         Assert.Equal("winter", next.Season.Id);
         Assert.Equal(new DateOnly(2026, 12, 1), next.Start);
     }
@@ -109,10 +125,44 @@ public class SeasonCalendarTests
         Assert.True(DateTime.Today.Year + 2 <= lastYear, $"Extend SeasonCalendar.LunarNewYear past {lastYear}.");
     }
 
+    [Theory]
+    [InlineData(2024, "2024-03-31")]
+    [InlineData(2025, "2025-04-20")]
+    [InlineData(2026, "2026-04-05")]
+    [InlineData(2027, "2027-03-28")]
+    [InlineData(2038, "2038-04-25")] // the latest possible date
+    [InlineData(2285, "2285-03-22")] // the earliest possible date
+    public void EasterSunday_MatchesPublishedDates(int year, string expected) =>
+        Assert.Equal(DateOnly.Parse(expected), SeasonCalendar.EasterSunday(year));
+
+    [Theory]
+    [InlineData(2026, "2026-11-26")]
+    [InlineData(2027, "2027-11-25")]
+    [InlineData(2029, "2029-11-22")]
+    [InlineData(2030, "2030-11-28")]
+    public void ThanksgivingDay_IsTheFourthThursdayOfNovember(int year, string expected) =>
+        Assert.Equal(DateOnly.Parse(expected), SeasonCalendar.ThanksgivingDay(year));
+
+    /// <summary>Every year in the table, Diwali's main day shows Diwali, even inside Halloween's run.</summary>
     [Fact]
-    public void Calendar_HasExactlyTheSixSeasons()
+    public void Resolve_DiwaliMainDay_IsAlwaysDiwali()
     {
-        Assert.Equal(["winter", "newyear", "birthday", "lunar", "valentine", "halloween"],
+        foreach (var day in SeasonCalendar.Diwali)
+            Assert.Equal("diwali", Active(day.ToString("yyyy-MM-dd")));
+    }
+
+    /// <summary>A reminder to extend the Diwali table before it runs out.</summary>
+    [Fact]
+    public void DiwaliTable_HasAtLeastTwoYearsLeft()
+    {
+        var lastYear = SeasonCalendar.Diwali.Max(d => d.Year);
+        Assert.True(DateTime.Today.Year + 2 <= lastYear, $"Extend SeasonCalendar.Diwali past {lastYear}.");
+    }
+
+    [Fact]
+    public void Calendar_HasExactlyTheNineSeasons()
+    {
+        Assert.Equal(["winter", "newyear", "birthday", "lunar", "valentine", "easter", "halloween", "diwali", "thanksgiving"],
             SeasonCalendar.All.Select(s => s.Id));
         Assert.Equal(SeasonCalendar.All.Count, SeasonCalendar.All.Select(s => s.Order).Distinct().Count());
     }

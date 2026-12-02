@@ -57,12 +57,29 @@ public sealed class SoundService(ISecureStorage storage, IJSRuntime js)
         if (enabled) await ArmAsync();
     }
 
-    /// <summary>Plays <paramref name="sound"/> when sounds are on. Never throws.</summary>
-    public async Task PlayAsync(Sound sound)
+    /// <summary>
+    /// Plays <paramref name="sound"/> when sounds are on, followed by a short seasonal flourish when
+    /// <paramref name="flourish"/> names one (spec 037; see <see cref="FlourishFor"/>). Never throws.
+    /// </summary>
+    public async Task PlayAsync(Sound sound, string? flourish = null)
     {
         if (!await IsEnabledAsync()) return;
-        try { await js.InvokeVoidAsync("sounds.play", WireName(sound)); } catch { }
+        try { await js.InvokeVoidAsync("sounds.play", WireName(sound), flourish); } catch { }
     }
+
+    /// <summary>
+    /// The flourish that goes with a seasonal payment notice: sleigh bells for the gift, a sparkle for glitter, a soft
+    /// gong for the red envelope, two warm notes for hearts and a playful slide for the treat. None on other days.
+    /// </summary>
+    public static string? FlourishFor(ToastStyle style) => style switch
+    {
+        ToastStyle.Gift => "gift",
+        ToastStyle.Glitter => "glitter",
+        ToastStyle.Envelope => "envelope",
+        ToastStyle.Hearts => "hearts",
+        ToastStyle.Treat => "treat",
+        _ => null,
+    };
 
     /// <summary>The name the script and the audio file use for <paramref name="sound"/>.</summary>
     public static string WireName(Sound sound) => sound switch

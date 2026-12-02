@@ -254,18 +254,20 @@ html:not(.dark) .xmas-bulb-halo { opacity: 0.7; }
 }
 .bat svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .bat-body, .bat-wing { fill: #2a1d3a; }
-html.dark .bat-body, html.dark .bat-wing { fill: #140a22; stroke: rgba(253, 230, 138, 0.65); stroke-width: 1.1; }
+html.dark .bat-body, html.dark .bat-wing { fill: #140a22; stroke: rgba(253, 230, 138, 0.9); stroke-width: 1.5; }
+/* By day a pale rim keeps the silhouette readable where it crosses the blue wallet card. */
+html:not(.dark) .bat-body, html:not(.dark) .bat-wing { stroke: rgba(255, 255, 255, 0.85); stroke-width: 1.4; }
 /* At night a bat is a silhouette against a faintly lit sky: a violet glow gives it that sky to stand against. */
-html.dark .bat svg { filter: drop-shadow(0 0 4px rgba(168, 85, 247, 0.6)); }
+html.dark .bat svg { filter: drop-shadow(0 0 1.5px rgba(253, 230, 138, 0.55)) drop-shadow(0 0 5px rgba(168, 85, 247, 0.6)); }
 .bat-wing { transform-box: fill-box; animation: bat-flap-l var(--flap) ease-in-out infinite alternate; }
 .bat-wing-l { transform-origin: 100% 40%; }
 .bat-wing-r { transform-origin: 0% 40%; animation-name: bat-flap-r; }
 .bat.depth-0 svg { opacity: 0.45; }
 .bat.depth-1 svg { opacity: 0.7; }
 .bat.depth-2 svg { opacity: 0.9; }
-html:not(.dark) .bat.depth-0 svg { opacity: 0.25; }
-html:not(.dark) .bat.depth-1 svg { opacity: 0.4; }
-html:not(.dark) .bat.depth-2 svg { opacity: 0.55; }
+html:not(.dark) .bat.depth-0 svg { opacity: 0.35; }
+html:not(.dark) .bat.depth-1 svg { opacity: 0.55; }
+html:not(.dark) .bat.depth-2 svg { opacity: 0.7; }
 @keyframes bat-flap-l {
     from { transform: rotate(-22deg) scaleY(1); }
     to   { transform: rotate(32deg) scaleY(0.7); }
@@ -858,12 +860,17 @@ html.dark[data-season="halloween"] {
 
 /* A full moon with soft maria and craters, limb darkening, a wide halo and a thin cloud drifting across it. Low mist
    drifts along the bottom of the page. */
+/* It flies in front of the page, so it hangs in the one gap every main page leaves at the top: just right of centre,
+   between the unlock page's logo and Home's sponsors pill, above the wallet card. On a narrow phone it keeps clear of
+   the pill (a link) before the logo. Drawn at 54 px and scaled, so the craters and cloud keep their proportions. */
 .season-moon {
     position: absolute;
-    top: 26px;
-    right: 9%;
+    top: 6px;
+    left: min(calc(50% + 34px), calc(100% - 180px));
     width: 54px;
     height: 54px;
+    transform: scale(0.75);
+    transform-origin: 0 0;
     border-radius: 50%;
     background:
         radial-gradient(circle at 30% 60%, rgba(176, 140, 80, 0.38) 0 8%, rgba(176, 140, 80, 0) 14%),
@@ -879,6 +886,11 @@ html.dark[data-season="halloween"] {
         0 0 46px 16px rgba(253, 230, 138, 0.24);
 }
 html:not(.dark)[data-season="halloween"] .season-moon { opacity: 0.6; }
+/* From 640 px the sponsors pill shows its "Supported by" label and grows to about 215 px, reaching past centre. Where
+   the pill is on the page, the moon hangs just left of it instead. */
+@media (min-width: 640px) {
+    .season-shell:has(.sponsors-pill) .season-moon { left: calc(100% - 300px); }
+}
 .moon-cloud {
     position: absolute;
     left: -34px;
@@ -1578,4 +1590,303 @@ html[data-season-calm][data-season="halloween"] .nav-float-scan-disc {
 }
 @media (prefers-reduced-motion: reduce) {
     html[data-season="halloween"] .nav-float-scan-disc::before { animation: none; }
+}
+
+/* =====================================================================================================================
+   Easter (Good Friday to Easter Monday): a pastel spring sky with blossom petals drifting down.
+   ===================================================================================================================== */
+
+html[data-season="easter"] {
+    --season-bg: linear-gradient(180deg, #f3eefe 0%, #f0faf5 45%, #f8fafc 100%);
+    --season-card-edge: linear-gradient(90deg, #f9a8d4, #c4b5fd 25%, #86efac 50%, #fde68a 75%, #f9a8d4) 0 0 / 100% 3px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(196, 181, 253, 0.55), 0 8px 22px -6px rgba(134, 239, 172, 0.45);
+    --season-nav-accent: #7c3aed;
+    --season-shimmer: rgba(196, 181, 253, 0.35);
+    --season-shimmer-dark: rgba(196, 181, 253, 0.26);
+    --season-grip: linear-gradient(90deg, #f9a8d4, #c4b5fd 33%, #86efac 66%, #fde68a);
+    --season-cta-deco:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 40'%3E%3Cellipse cx='8' cy='14' rx='5' ry='6.4' fill='%23fbcfe8' fill-opacity='.7'/%3E%3Cpath d='M3.2 13.4l1.6-1.4 1.6 1.4 1.6-1.4 1.6 1.4 1.6-1.4 1.6 1.4' stroke='%23a78bfa' stroke-width='.9' fill='none'/%3E%3Cellipse cx='18' cy='27' rx='4' ry='5.2' fill='%23bbf7d0' fill-opacity='.7'/%3E%3Ccircle cx='16.6' cy='26' r='.9' fill='%23fde68a'/%3E%3Ccircle cx='19.4' cy='28.4' r='.9' fill='%23fde68a'/%3E%3C/svg%3E"),
+        radial-gradient(70% 120% at 0% 100%, rgba(196, 181, 253, 0.3), transparent 34%);
+    --season-cta-deco-pos: left 2px center, 0 0;
+    --season-cta-deco-size: 22px 34px, auto;
+    --season-cta-deco-repeat: no-repeat, no-repeat;
+    --season-cta-deco-disc: radial-gradient(circle at 30% 80%, rgba(196, 181, 253, 0.4), transparent 55%);
+    --season-cta-deco-disc-pos: 0 0;
+    --season-cta-deco-disc-size: auto;
+    --season-cta-deco-disc-repeat: no-repeat;
+}
+html.dark[data-season="easter"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #2c2152 0%, rgba(20, 16, 40, 0) 70%),
+        linear-gradient(180deg, #1f1838 0%, #151229 60%, #0b0a17 100%);
+    --season-nav-accent: #c4b5fd;
+}
+/* A painted egg, pink with a violet zigzag and a mint band, perched on the corner; now and then it wobbles. */
+html[data-season="easter"] .btn-primary:not(:disabled):not([aria-disabled="true"])::after,
+html[data-season="easter"] .nav-float-scan-disc::after {
+    top: -9px;
+    right: 10px;
+    width: 13px;
+    height: 17px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 34'%3E%3Cdefs%3E%3CclipPath id='e'%3E%3Cpath d='M13 1C6 1 1 12 1 20s5.4 13 12 13 12-5 12-13S20 1 13 1Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Cg clip-path='url(%23e)'%3E%3Crect width='26' height='34' fill='%23fbcfe8'/%3E%3Crect y='17' width='26' height='6' fill='%2386efac'/%3E%3Cpath d='M0 13l3.2-3 3.3 3 3.2-3 3.3 3 3.2-3 3.3 3 3.2-3 3.3 3' stroke='%238b5cf6' stroke-width='2' fill='none'/%3E%3Ccircle cx='8' cy='28' r='1.6' fill='%23fde68a'/%3E%3Ccircle cx='18' cy='28' r='1.6' fill='%23fde68a'/%3E%3C/g%3E%3Cpath d='M13 1C6 1 1 12 1 20s5.4 13 12 13 12-5 12-13S20 1 13 1Z' fill='none' stroke='%23fff' stroke-width='1.6'/%3E%3Cellipse cx='8.5' cy='9' rx='2.4' ry='3.6' transform='rotate(25 8.5 9)' fill='%23fff' opacity='.55'/%3E%3C/svg%3E") center / contain no-repeat;
+    transform: rotate(12deg);
+    transform-origin: 50% 100%;
+    filter: drop-shadow(0 1px 1.5px rgba(76, 29, 149, 0.4));
+    animation: cta-wobble 4s ease-in-out infinite;
+}
+html[data-season="easter"] .nav-float-scan-disc::after { top: -6px; right: 1px; }
+@keyframes cta-wobble {
+    0%, 80%, 100% { transform: rotate(12deg); }
+    85%           { transform: rotate(2deg); }
+    90%           { transform: rotate(20deg); }
+    95%           { transform: rotate(8deg); }
+}
+
+/* Blossom petals: each falls while its ::before turns and sways, so it flutters instead of dropping straight. */
+.petal {
+    position: absolute;
+    top: -20px;
+    left: var(--x);
+    width: var(--s);
+    height: var(--s);
+    will-change: transform;
+    animation: snow-fall var(--t) linear var(--d) infinite;
+}
+.petal::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 80% 0 80% 0;
+    background: radial-gradient(circle at 30% 30%, #ffffff 0, #fde4f0 30%, #f9a8d4 75%, #f472b6 100%);
+    animation: petal-flutter calc(var(--t) / 3) ease-in-out var(--d) infinite alternate;
+}
+.petal:nth-child(3n)::before { background: radial-gradient(circle at 30% 30%, #ffffff 0, #f5f3ff 35%, #ddd6fe 80%, #c4b5fd 100%); }
+.petal.depth-0 { opacity: 0.45; }
+.petal.depth-1 { opacity: 0.7; }
+.petal.depth-2 { opacity: 0.85; }
+html.dark .petal.depth-0 { opacity: 0.35; }
+html.dark .petal.depth-1 { opacity: 0.55; }
+html.dark .petal.depth-2 { opacity: 0.7; }
+@keyframes petal-flutter {
+    from { transform: translateX(calc(var(--sway) * -0.5)) rotate(-40deg) scaleX(1); }
+    50%  { transform: translateX(0) rotate(30deg) scaleX(0.55); }
+    to   { transform: translateX(calc(var(--sway) * 0.5)) rotate(110deg) scaleX(1); }
+}
+
+/* =====================================================================================================================
+   Diwali (Dhanteras to Bhai Dooj): the festival of lights. An indigo night warmed by marigold and gold, a row of clay
+   lamps along the top with flickering flames, and embers floating up.
+   ===================================================================================================================== */
+
+html[data-season="diwali"] {
+    --season-bg: linear-gradient(180deg, #fff4e0 0%, #fffaf0 45%, #f8fafc 100%);
+    --season-card-edge: linear-gradient(90deg, #f59e0b, #ea580c 25%, #db2777 50%, #ea580c 75%, #f59e0b) 0 0 / 100% 3px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(251, 191, 36, 0.55), 0 8px 22px -6px rgba(234, 88, 12, 0.45);
+    --season-nav-accent: #c2410c;
+    --season-shimmer: rgba(245, 158, 11, 0.3);
+    --season-shimmer-dark: rgba(251, 191, 36, 0.26);
+    --season-grip: linear-gradient(90deg, #ea580c, #fbbf24 50%, #db2777);
+    /* Rangoli at the two ends: little flowers of petals around a dot. */
+    --season-cta-deco:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cg fill='%23fde68a' fill-opacity='.75'%3E%3Ccircle r='2.2'/%3E%3Cg id='p'%3E%3Cellipse cy='-6.5' rx='1.8' ry='3.2'/%3E%3C/g%3E%3Cuse href='%23p' transform='rotate(45)'/%3E%3Cuse href='%23p' transform='rotate(90)'/%3E%3Cuse href='%23p' transform='rotate(135)'/%3E%3Cuse href='%23p' transform='rotate(180)'/%3E%3Cuse href='%23p' transform='rotate(225)'/%3E%3Cuse href='%23p' transform='rotate(270)'/%3E%3Cuse href='%23p' transform='rotate(315)'/%3E%3C/g%3E%3C/svg%3E"),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-12 -12 24 24'%3E%3Cg fill='%23fda4af' fill-opacity='.6'%3E%3Ccircle r='2.2'/%3E%3Cg id='p'%3E%3Cellipse cy='-6.5' rx='1.8' ry='3.2'/%3E%3C/g%3E%3Cuse href='%23p' transform='rotate(60)'/%3E%3Cuse href='%23p' transform='rotate(120)'/%3E%3Cuse href='%23p' transform='rotate(180)'/%3E%3Cuse href='%23p' transform='rotate(240)'/%3E%3Cuse href='%23p' transform='rotate(300)'/%3E%3C/g%3E%3C/svg%3E"),
+        linear-gradient(90deg, rgba(234, 88, 12, 0.3), transparent 18% 82%, rgba(219, 39, 119, 0.28));
+    --season-cta-deco-pos: left 6px center, right 6px center, 0 0;
+    --season-cta-deco-size: 18px 18px, 15px 15px, auto;
+    --season-cta-deco-repeat: no-repeat, no-repeat, no-repeat;
+    --season-cta-deco-disc: radial-gradient(circle, transparent 58%, rgba(251, 191, 36, 0.45) 62%, transparent 66%);
+    --season-cta-deco-disc-pos: 0 0;
+    --season-cta-deco-disc-size: auto;
+    --season-cta-deco-disc-repeat: no-repeat;
+}
+html.dark[data-season="diwali"] {
+    --season-bg:
+        radial-gradient(120% 40% at 50% 0%, rgba(217, 119, 6, 0.22) 0%, rgba(20, 15, 46, 0) 70%),
+        linear-gradient(180deg, #140f2e 0%, #0d0a22 60%, #070514 100%);
+    --season-nav-accent: #fbbf24;
+}
+/* A small clay diya with a living flame sits on the corner. */
+html[data-season="diwali"] .btn-primary:not(:disabled):not([aria-disabled="true"])::after,
+html[data-season="diwali"] .nav-float-scan-disc::after {
+    top: -13px;
+    right: 9px;
+    width: 18px;
+    height: 18px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cdefs%3E%3CradialGradient id='f' cx='.5' cy='.7' r='.6'%3E%3Cstop offset='0' stop-color='%23fffbeb'/%3E%3Cstop offset='.45' stop-color='%23fcd34d'/%3E%3Cstop offset='1' stop-color='%23f97316'/%3E%3C/radialGradient%3E%3ClinearGradient id='b' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23c2410c'/%3E%3Cstop offset='1' stop-color='%237c2d12'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='18' cy='13' r='9' fill='%23fbbf24' opacity='.25'/%3E%3Cpath d='M18 3c3 4 4.6 7 4.6 9.6A4.6 4.6 0 0 1 13.4 12.6C13.4 10 15 7 18 3Z' fill='url(%23f)'/%3E%3Cpath d='M3 20h30c-1.6 7-7.6 12-15 12S4.6 27 3 20Z' fill='url(%23b)'/%3E%3Cpath d='M3 20h30' stroke='%23fbbf24' stroke-width='1.6'/%3E%3Cpath d='M9 25.5h18' stroke='%23fbbf24' stroke-width='1' stroke-dasharray='1.5 2.2' opacity='.8'/%3E%3C/svg%3E") center / contain no-repeat;
+    filter: drop-shadow(0 0 4px rgba(251, 191, 36, 0.55));
+    transform-origin: 50% 100%;
+    animation: cta-flicker 1.8s ease-in-out infinite alternate;
+}
+html[data-season="diwali"] .nav-float-scan-disc::after { top: -10px; right: 0; }
+@keyframes cta-flicker {
+    0%   { transform: scale(1, 1); opacity: 0.95; }
+    40%  { transform: scale(0.97, 1.04); opacity: 1; }
+    70%  { transform: scale(1.02, 0.98); opacity: 0.9; }
+    100% { transform: scale(1, 1.03); opacity: 1; }
+}
+
+/* Embers rise and fade like sparks from the lamps, each on its own drifting curve. */
+.ember {
+    position: absolute;
+    bottom: -10px;
+    left: var(--x);
+    width: var(--s);
+    height: var(--s);
+    will-change: transform;
+    animation: heart-rise var(--t) linear var(--d) infinite;
+}
+.ember::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background: radial-gradient(circle, #fffbeb 0 25%, #fbbf24 50%, rgba(249, 115, 22, 0) 75%);
+    box-shadow: 0 0 6px 2px rgba(251, 191, 36, 0.45);
+    animation: ember-drift calc(var(--t) / 4) ease-in-out var(--d) infinite alternate;
+}
+.ember.depth-0 { opacity: 0.4; }
+.ember.depth-1 { opacity: 0.65; }
+.ember.depth-2 { opacity: 0.85; }
+html:not(.dark) .ember::before { box-shadow: 0 0 4px 1px rgba(234, 88, 12, 0.35); }
+@keyframes ember-drift {
+    from { transform: translateX(calc(var(--sway) * -0.5)); opacity: 1; }
+    to   { transform: translateX(calc(var(--sway) * 0.5)); opacity: 0.35; }
+}
+/* Clay lamps (diyas) in a row along the top, like the winter lights: a terracotta bowl with a gold rim and a flame
+   that flickers on its own beat. */
+.diyas {
+    position: absolute;
+    inset: 6px 3% auto 3%;
+    display: flex;
+    justify-content: space-between;
+}
+.diya {
+    position: relative;
+    width: 22px;
+    height: 24px;
+}
+.diya:nth-child(even) { margin-top: 6px; }
+.diya-bowl {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 9px;
+    border-radius: 2px 2px 11px 11px / 2px 2px 9px 9px;
+    background: linear-gradient(180deg, #c2410c, #7c2d12);
+    box-shadow: inset 0 1.5px 0 #fbbf24, 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+.diya-flame {
+    position: absolute;
+    left: 50%;
+    bottom: 7px;
+    width: 8px;
+    height: 13px;
+    margin-left: -4px;
+    border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+    background: radial-gradient(circle at 50% 72%, #fffbeb 0 20%, #fde68a 40%, #fb923c 75%, rgba(249, 115, 22, 0) 100%);
+    box-shadow: 0 0 10px 4px rgba(251, 191, 36, 0.35);
+    transform-origin: 50% 100%;
+    animation: diya-flicker calc(1.3s + var(--i) * 0.17s) ease-in-out calc(var(--i) * -0.4s) infinite alternate;
+}
+html:not(.dark) .diya-flame { box-shadow: 0 0 8px 3px rgba(234, 88, 12, 0.25); }
+@keyframes diya-flicker {
+    0%   { transform: scale(1, 1) rotate(-2deg); opacity: 0.95; }
+    35%  { transform: scale(0.92, 1.08) rotate(2deg); opacity: 1; }
+    70%  { transform: scale(1.05, 0.95) rotate(-1deg); opacity: 0.88; }
+    100% { transform: scale(0.97, 1.05) rotate(1.5deg); opacity: 1; }
+}
+
+/* =====================================================================================================================
+   Thanksgiving (US, Thursday to Sunday): a warm autumn afternoon, with maple and oak leaves tumbling down.
+   ===================================================================================================================== */
+
+html[data-season="thanksgiving"] {
+    --season-bg: linear-gradient(180deg, #fdf1e2 0%, #fbf7f1 45%, #f8fafc 100%);
+    --season-card-edge: linear-gradient(90deg, #b45309, #dc2626 33%, #ca8a04 66%, #b45309) 0 0 / 100% 3px no-repeat;
+    --season-cta-glow: 0 0 0 1px rgba(217, 119, 6, 0.5), 0 8px 22px -6px rgba(194, 65, 12, 0.42);
+    --season-nav-accent: #c2410c;
+    --season-shimmer: rgba(217, 119, 6, 0.28);
+    --season-shimmer-dark: rgba(251, 146, 60, 0.24);
+    --season-grip: linear-gradient(90deg, #b45309, #dc2626 50%, #ca8a04);
+    --season-cta-deco:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath transform='rotate(-25 16 16)' fill='%23fed7aa' fill-opacity='.6' d='M16 2l2.4 5.2 3.6-1.4-.8 5 4.8-1.4-1.6 4.4 4 1.2-5.2 3.6 1.4 2.6-5.6-.8-1.6 3.4V31h-1.6v-3.2l-1.6-3.4-5.6.8 1.4-2.6L4.6 16l4-1.2-1.6-4.4 4.8 1.4-.8-5 3.6 1.4Z'/%3E%3C/svg%3E"),
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath transform='rotate(30 16 16)' fill='%23fde68a' fill-opacity='.5' d='M16 2l2.4 5.2 3.6-1.4-.8 5 4.8-1.4-1.6 4.4 4 1.2-5.2 3.6 1.4 2.6-5.6-.8-1.6 3.4V31h-1.6v-3.2l-1.6-3.4-5.6.8 1.4-2.6L4.6 16l4-1.2-1.6-4.4 4.8 1.4-.8-5 3.6 1.4Z'/%3E%3C/svg%3E"),
+        linear-gradient(90deg, rgba(194, 65, 12, 0.3), transparent 20% 80%, rgba(180, 83, 9, 0.28));
+    --season-cta-deco-pos: left 5px center, right 7px center, 0 0;
+    --season-cta-deco-size: 20px 20px, 15px 15px, auto;
+    --season-cta-deco-repeat: no-repeat, no-repeat, no-repeat;
+    --season-cta-deco-disc: radial-gradient(circle at 30% 80%, rgba(217, 119, 6, 0.4), transparent 55%);
+    --season-cta-deco-disc-pos: 0 0;
+    --season-cta-deco-disc-size: auto;
+    --season-cta-deco-disc-repeat: no-repeat;
+}
+html.dark[data-season="thanksgiving"] {
+    --season-bg:
+        radial-gradient(120% 55% at 50% 0%, #3a1d0b 0%, rgba(28, 16, 9, 0) 70%),
+        linear-gradient(180deg, #1c1009 0%, #140b06 60%, #0a0603 100%);
+    --season-nav-accent: #fb923c;
+}
+/* A red maple leaf has landed on the corner and stirs in the breeze now and then. */
+html[data-season="thanksgiving"] .btn-primary:not(:disabled):not([aria-disabled="true"])::after,
+html[data-season="thanksgiving"] .nav-float-scan-disc::after {
+    top: -9px;
+    right: 9px;
+    width: 18px;
+    height: 18px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='l' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f59e0b'/%3E%3Cstop offset='.55' stop-color='%23dc2626'/%3E%3Cstop offset='1' stop-color='%239a3412'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23l)' stroke='%23fff' stroke-width='1.2' stroke-linejoin='round' d='M16 2l2.4 5.2 3.6-1.4-.8 5 4.8-1.4-1.6 4.4 4 1.2-5.2 3.6 1.4 2.6-5.6-.8-1.6 3.4V31h-1.6v-3.2l-1.6-3.4-5.6.8 1.4-2.6L4.6 16l4-1.2-1.6-4.4 4.8 1.4-.8-5 3.6 1.4Z'/%3E%3Cpath d='M16 9v18M16 18l-5-4M16 18l5-4M16 23l-4-2M16 23l4-2' stroke='%237c2d12' stroke-width='.7' opacity='.6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transform: rotate(-18deg);
+    transform-origin: 50% 90%;
+    filter: drop-shadow(0 1px 1.5px rgba(124, 45, 18, 0.45));
+    animation: cta-rustle 5s ease-in-out infinite;
+}
+html[data-season="thanksgiving"] .nav-float-scan-disc::after { top: -7px; right: 0; }
+@keyframes cta-rustle {
+    0%, 70%, 100% { transform: rotate(-18deg); }
+    78%           { transform: rotate(-6deg); }
+    86%           { transform: rotate(-24deg); }
+    93%           { transform: rotate(-14deg); }
+}
+
+/* Leaves tumble: each falls while its svg rocks and spins, so it sails side to side like a real leaf. */
+.leaf {
+    position: absolute;
+    top: -34px;
+    left: var(--x);
+    width: var(--s);
+    height: var(--s);
+    will-change: transform;
+    animation: snow-fall var(--t) linear var(--d) infinite;
+}
+.leaf svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: var(--c);
+    animation: leaf-tumble calc(var(--t) / 3) ease-in-out var(--d) infinite alternate;
+}
+.leaf.depth-0 { opacity: 0.4; }
+.leaf.depth-1 { opacity: 0.65; }
+.leaf.depth-2 { opacity: 0.85; }
+html.dark .leaf.depth-0 { opacity: 0.3; }
+html.dark .leaf.depth-1 { opacity: 0.5; }
+html.dark .leaf.depth-2 { opacity: 0.7; }
+@keyframes leaf-tumble {
+    from { transform: translateX(calc(var(--sway) * -0.6)) rotate(-50deg) scaleY(1); }
+    50%  { transform: translateX(0) rotate(20deg) scaleY(0.7); }
+    to   { transform: translateX(calc(var(--sway) * 0.6)) rotate(140deg) scaleY(1); }
+}
+
+/* =====================================================================================================================
+   Winter: a light dusting of snow along the top of each PIN box. A background layer inside the box; the digit, its
+   colour and the border are untouched. Not on calm screens (a PIN for a send or a signature).
+   ===================================================================================================================== */
+html[data-season="winter"]:not([data-season-calm]) .pin-box {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 8' preserveAspectRatio='none'%3E%3Cpath fill='%23fff' d='M0 0h44v3.6c-2.4 1.4-4.6.4-6.6 1.4-2.4 1.2-4 .2-6-.2-2.6-.6-4 1.4-6.6 1-2.2-.4-3.2-1.6-5.6-.8-2.4.8-4 .4-6-.4-2.2-.8-3.6.8-6 .6C3 5 1.4 3.8 0 4Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: top center;
+    background-size: 100% 7px;
+}
+html:not(.dark)[data-season="winter"]:not([data-season-calm]) .pin-box {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 8' preserveAspectRatio='none'%3E%3Cpath fill='%23dbeafe' d='M0 0h44v3.6c-2.4 1.4-4.6.4-6.6 1.4-2.4 1.2-4 .2-6-.2-2.6-.6-4 1.4-6.6 1-2.2-.4-3.2-1.6-5.6-.8-2.4.8-4 .4-6-.4-2.2-.8-3.6.8-6 .6C3 5 1.4 3.8 0 4Z'/%3E%3C/svg%3E");
 }

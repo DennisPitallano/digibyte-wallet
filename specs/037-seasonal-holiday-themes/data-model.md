@@ -10,7 +10,7 @@ Everything here lives on the device: code constants and three `localStorage` key
 |---|---|---|
 | `Id` | string | `winter`, `newyear`, `birthday`, `lunar`, `valentine`, `halloween`. Used in `data-season`, art folders and locale keys |
 | `NameKey` | string | Locale key, for example `season.winter.name` ("Winter Holidays" / "Fiestas de invierno") |
-| `Span` | `(MonthDay start, MonthDay end)` or `YearTable` | The end is inclusive. A span can cross the new year (New Year is 31 Dec – 2 Jan). `lunar` uses the Lunar New Year table plus 14 days (to the Lantern Festival) |
+| `Span` | `(MonthDay start, MonthDay end)` or `YearTable` | The end is inclusive. A span can cross the new year (New Year is 31 Dec – 2 Jan). `lunar` uses the Lunar New Year table plus 14 days (to the Lantern Festival); `diwali` uses the Diwali table from two days before; `easter` and `thanksgiving` use a yearly rule (Easter computus, fourth Thursday of November) |
 | `Order` | int | Tie-breaker when seasons overlap. A lower value wins: birthday 0, newyear 1, valentine 2, lunar 3, halloween 4, winter 5 |
 | `Outfit` | `BakuOutfit` | Required (FR-015) |
 | `Drop` | 1, 2 or 3 | Which release brings it. Only for tracking; it has no effect while the app runs |

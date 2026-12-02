@@ -60,9 +60,10 @@ public sealed class IncomingPaymentAnnouncer(NotificationService notifications, 
             : arrived.Count == 1
                 ? $"+{arrived[0].AmountDgb:0.########} DGB received"
                 : $"{arrived.Count} payments received, +{arrived.Sum(t => t.AmountDgb):0.########} DGB";
-        notifications.Success(message, seasonalStyle?.Invoke() ?? ToastStyle.Default);
+        var style = seasonalStyle?.Invoke() ?? ToastStyle.Default;
+        notifications.Success(message, style);
         try { await js.InvokeVoidAsync("domHelpers.haptic", new[] { 15, 40, 25 }); } catch { }
-        if (sounds is not null) await sounds.PlayAsync(Sound.Receive);
+        if (sounds is not null) await sounds.PlayAsync(Sound.Receive, SoundService.FlourishFor(style));
     }
 
     private void Follow(string walletId)

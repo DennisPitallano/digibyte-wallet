@@ -12,7 +12,7 @@
 
 The wallet dresses up for the season. In December it becomes a **Winter Holidays** wallet: soft snowfall over a deep-night background, a string of DigiByte-blue lights along the top of the screen, a wallet card with a frosted edge, buttons with a faint glow, and Baku in a Santa hat and coat. On Christmas Eve and Christmas Day, received payments arrive as small wrapped gifts that unwrap into the amount. At midnight on New Year's Eve, a short fireworks show runs once. On 10 January, the wallet marks **DigiByte's birthday** (the genesis block, 10 January 2014).
 
-Each season comes from a **season calendar**, so new holidays can be added later without redesigning the app. Seasonal dressing is purely visual and never gets in the way of money. Balances, amounts, addresses, warnings and confirmation steps always look and read exactly as they do now, and sensitive screens (seed phrase, unlock, send confirmation) stay calm.
+Each season comes from a **season calendar**, so new holidays can be added later without redesigning the app. Seasonal dressing is purely visual and never gets in the way of money. Balances, amounts, addresses, warnings and confirmation steps always look and read exactly as they do now, and sensitive screens (seed phrase, send confirmation, signing) stay calm.
 
 Seasonal themes have an **on/off switch** in Settings. When they are off, the wallet looks exactly as it does today.
 
@@ -30,6 +30,8 @@ Seasonal themes have an **on/off switch** in Settings. When they are off, the wa
 
 - Q: Accessories made separately and laid over Baku look like flat stickers on his 3D render. Should his other friendly poses still wear overlays? → A: No. Baku is re-rendered in full costume with an image model, in his own 3D style. Only costumed renders are used; a pose without one shows his everyday look. This replaces the hybrid answer of 2026-12-02
 - Q: Should the unlock page stay calm? → A: No. The unlock page shows the season like any other page, since it shows no secret or amount. Seasonal moments still wait until the wallet is unlocked, and the quick-unlock sheet over another page stays calm
+- Q: Should the calendar grow beyond the first six seasons now? → A: Yes. Add Easter (Good Friday to Easter Monday), Diwali (Dhanteras to Bhai Dooj) and US Thanksgiving (Thursday to Sunday). Baku keeps his everyday look in them until costumed renders are made. This replaces the 2026-12-02 answer that kept the list at six
+- Q: What else should a season dress? → A: The unlock page greets the user for the season, winter dusts snow on the PIN boxes, and a received payment plays a short seasonal flourish after the usual chime (only when app sounds are on)
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -145,7 +147,10 @@ After December, the wallet moves on through a yearly calendar of seasons, each w
 | DigiByte Birthday | 10 Jan | Party hat Baku with a cupcake, confetti, birthday banner |
 | Lunar New Year | Lunar New Year's day and the following 14 days, to the Lantern Festival (the date changes every year); its first day always shows Lunar New Year | Red-and-gold lanterns that sway gently, Baku in a Tang jacket and cap |
 | Valentine's | 12–14 Feb | Floating hearts, Baku in a heart vest and top hat |
+| Easter | Good Friday to Easter Monday (the date changes every year) | Lilac and spring green, drifting petals, a painted-egg topper |
 | Halloween | 15–31 Oct | Moonlit background, small bats, Baku in a witch hat and cape |
+| Diwali | Dhanteras to Bhai Dooj, five days around the main day (the date changes every year); inside Halloween it wins as the shorter season | Deep indigo and marigold, a row of flickering diyas, rising embers |
+| Thanksgiving | US Thanksgiving Thursday to Sunday; in a year it reaches 1 December it wins that day over Winter Holidays | Warm harvest colours, tumbling maple and oak leaves |
 
 New seasons can be added to the calendar later without changing how existing screens are built.
 
@@ -184,7 +189,7 @@ New seasons can be added to the calendar later without changing how existing scr
 - **FR-001**: The app MUST keep a season calendar listing each season's name, local start and end dates (including seasons whose dates change each year, such as Lunar New Year), visual identity, Baku outfit, signature animation, and any one-off moments.
 - **FR-002**: The app MUST pick the active season from the device's local date when it starts and whenever it returns to the foreground. When seasons overlap, the more specific one wins under a fixed priority.
 - **FR-003**: When no season is active, the app MUST look exactly as it does without this feature.
-- **FR-004**: The first full calendar MUST contain exactly the six seasons in User Story 6: Winter Holidays, New Year, DigiByte Birthday, Lunar New Year, Valentine's and Halloween. Other holidays (for example Easter, Diwali, Eid or Thanksgiving) are out of scope for this feature and can be added later. Adding a new season MUST NOT require changes to individual screens.
+- **FR-004**: The calendar MUST contain exactly the nine seasons in User Story 6: Winter Holidays, New Year, DigiByte Birthday, Lunar New Year, Valentine's, Easter, Halloween, Diwali and Thanksgiving. Other holidays (for example Eid) are out of scope for this feature and can be added later. Adding a new season MUST NOT require changes to individual screens.
 
 **On/off control**
 

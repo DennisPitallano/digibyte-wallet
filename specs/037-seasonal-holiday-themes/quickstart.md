@@ -58,6 +58,9 @@ Open `http://localhost:5251/?season-date=2026-12-15T10:00`. In Debug builds this
 | # | Steps | Expected |
 |---|---|---|
 | 24 | Dates 2027-02-06, 2027-02-12, 2027-02-15, 2027-02-21, 2029-02-13, 2026-10-15 and 2026-11-01 | Lunar New Year (6 Feb), Valentine's (12 Feb, the shorter season wins the overlap), Lunar New Year again (15 Feb), none (21 Feb, after the Lantern Festival), Lunar New Year (13 Feb 2029: New Year's Day beats Valentine's), Halloween (15 Oct), none (1 Nov) (SC-008) |
+| 24a | Dates 2027-03-27, 2026-11-08, 2027-10-27, 2026-11-26 and 2030-12-01 | Easter, Diwali, Diwali (inside Halloween, the shorter season wins), Thanksgiving, Thanksgiving (wins 1 December over winter) |
+| 24b | Unlock page in Halloween and in winter, light and dark | The season's greeting ("Happy Halloween / Unlock your wallet to continue."); in winter a dusting of snow on each PIN box; the moon and bats fly in front without covering the sponsors pill or the logo |
+| 24c | Receive a payment with app sounds on, in a season with a festive notice | The usual chime, then a short seasonal flourish (gift, glitter, envelope, hearts or treat); nothing with sounds off |
 
 ## Cleanup
 

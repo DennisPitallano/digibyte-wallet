@@ -105,7 +105,7 @@ public class SeasonalThemeServiceTests
     [Fact]
     public async Task NoSeason_ReportsTheNextOne()
     {
-        var (svc, _, _, _) = Create("2026-11-15T10:00");
+        var (svc, _, _, _) = Create("2026-11-30T10:00");
         await svc.InitializeAsync();
         Assert.Null(svc.Active);
         Assert.Equal("winter", svc.Next?.Season.Id);
@@ -149,6 +149,9 @@ public class SeasonalThemeServiceTests
     [InlineData("2027-01-01T00:05", ToastStyle.Glitter)]
     [InlineData("2027-01-10T12:00", ToastStyle.Default)]
     [InlineData("2027-02-07T12:00", ToastStyle.Envelope)]
+    [InlineData("2026-11-08T19:00", ToastStyle.Glitter)]   // Diwali
+    [InlineData("2027-03-27T12:00", ToastStyle.Default)]   // Easter
+    [InlineData("2026-11-26T12:00", ToastStyle.Default)]   // Thanksgiving
     public async Task PaymentToastStyle_FollowsTheSeason(string now, ToastStyle expected)
     {
         var (svc, _, _, _) = Create(now);
@@ -163,6 +166,43 @@ public class SeasonalThemeServiceTests
         await svc.InitializeAsync();
         Assert.Equal(ToastStyle.Default, svc.PaymentToastStyle);
     }
+
+    // ── The unlock page's note ──
+
+    [Fact]
+    public async Task UnlockNote_IsTheSeasonsGreeting_WithTheUnlockLine()
+    {
+        var (svc, _, baku, _) = Create("2026-10-31T20:00");
+        await baku.InitializeAsync();
+        await svc.InitializeAsync();
+        var id = Assert.IsType<string>(svc.UnlockNoteId);
+        var note = Assert.IsType<BakuMessage>(baku.Find(id));
+        Assert.Equal("season.halloween.greeting.title", note.Title);
+        Assert.Equal("season.unlock.body", note.Body);
+        Assert.Equal("greeting", note.PoseId);
+    }
+
+    [Fact]
+    public async Task UnlockNote_IsNull_OnAnOrdinaryDay_OrWithThemesOff()
+    {
+        var (plain, _, _, _) = Create("2026-11-15T12:00");
+        await plain.InitializeAsync();
+        Assert.Null(plain.UnlockNoteId);
+
+        var (off, _, _, _) = Create("2026-12-15T12:00", new() { ["dgb-seasonal"] = "off" });
+        await off.InitializeAsync();
+        Assert.Null(off.UnlockNoteId);
+    }
+
+    [Theory]
+    [InlineData(ToastStyle.Gift, "gift")]
+    [InlineData(ToastStyle.Glitter, "glitter")]
+    [InlineData(ToastStyle.Envelope, "envelope")]
+    [InlineData(ToastStyle.Hearts, "hearts")]
+    [InlineData(ToastStyle.Treat, "treat")]
+    [InlineData(ToastStyle.Default, null)]
+    public void ReceiveFlourish_FollowsTheNotice(ToastStyle style, string? expected) =>
+        Assert.Equal(expected, SoundService.FlourishFor(style));
 
     // ── Seasonal greeting (US1, FR-016, FR-017) ──
 

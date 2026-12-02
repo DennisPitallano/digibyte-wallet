@@ -2,7 +2,8 @@
 @inject SeasonalThemeService Seasons
 
 @* The season's layer behind the page (spec 037 FR-010): string lights and snow in winter, lanterns at Lunar New Year,
-   hearts at Valentine's, a moon, fog and bats at Halloween. Decorative only: hidden from screen readers, never takes a
+   hearts at Valentine's, blossom petals at Easter, a moon, fog and bats at Halloween (the moon and bats fly in front),
+   lamps and embers at Diwali, and falling leaves at Thanksgiving. Decorative only: hidden from screen readers, never takes a
    tap. seasons.css freezes it under reduced motion, on low-power devices and while the app is hidden, and removes it
    while a calm screen is open (FR-011, FR-014). Everything is drawn with CSS and inline SVG: no extra downloads. *@
 @if (Seasons.Active is { } season)
@@ -76,6 +77,38 @@
             case "halloween":
                 <span class="season-fog"></span>
                 break;
+
+            case "easter":
+                @* Blossom petals drift down in three depths, each turning as it falls. *@
+                @foreach (var f in Petals)
+                {
+                    <span class="petal depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
+                }
+                break;
+
+            case "diwali":
+                @* Warm embers float up the night sky; a row of clay lamps (diyas) glows along the bottom edge. *@
+                @foreach (var f in Embers)
+                {
+                    <span class="ember depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
+                }
+                <div class="diyas">
+                    @for (var i = 0; i < DiyaCount; i++)
+                    {
+                        <span class="diya" style="--i:@i"><span class="diya-flame"></span><span class="diya-bowl"></span></span>
+                    }
+                </div>
+                break;
+
+            case "thanksgiving":
+                @* Maple and oak leaves tumble down in autumn colours. *@
+                @foreach (var (f, i) in Leaves.Select((f, i) => (f, i)))
+                {
+                    <span class="leaf depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px;--c:@LeafColours[i % LeafColours.Length]">
+                        <svg viewBox="0 0 32 32"><path d="@(i % 2 == 0 ? MaplePath : OakPath)" /></svg>
+                    </span>
+                }
+                break;
         }
     </div>
     @if (season.Id == "halloween")
@@ -100,6 +133,12 @@
 
 @code {
     private const int LanternCount = 5;
+    private const int DiyaCount = 7;
+
+    // A maple leaf and a rounded oak leaf, both with a short stem, in a 32 × 32 box.
+    private const string MaplePath = "M16 2l2.4 5.2 3.6-1.4-.8 5 4.8-1.4-1.6 4.4 4 1.2-5.2 3.6 1.4 2.6-5.6-.8-1.6 3.4V31h-1.6v-3.2l-1.6-3.4-5.6.8 1.4-2.6L4.6 16l4-1.2-1.6-4.4 4.8 1.4-.8-5 3.6 1.4Z";
+    private const string OakPath = "M16 2c2 1 2.6 3 1.8 4.6 2.4-.6 4 1 3.4 3 2.2 0 3.4 2 2.2 3.8 2 .6 2.4 3 .6 4.2 1.4 1.6.4 3.8-1.6 3.8.4 2.2-1.6 3.6-3.6 2.6L17 30.5h-2l.2-4.5c-2 1-4-.4-3.6-2.6-2 0-3-2.2-1.6-3.8-1.8-1.2-1.4-3.6.6-4.2-1.2-1.8 0-3.8 2.2-3.8-.6-2 1-3.6 3.4-3C15.4 5 14 3 16 2Z";
+    private static readonly string[] LeafColours = ["#c2410c", "#d97706", "#b91c1c", "#ca8a04", "#9a3412"];
 
     private readonly record struct Flake(int X, int Size, int Seconds, int Delay, int Sway, int Depth);
     private readonly record struct Bulb(double X, double Y, double Rotation, string Color, double Twinkle, double Delay);
@@ -118,6 +157,24 @@
     private static readonly Flake[] Hearts = BuildHearts();
     private static readonly BatSpec[] Bats = BuildBats();
     private static readonly Flake[] Stars = BuildStars();
+    private static readonly Flake[] Petals = BuildFalling(0x2027_0328, 18, sizes: [(6, 8), (9, 11), (12, 15)], seconds: [(18, 24), (13, 17), (9, 12)]);
+    private static readonly Flake[] Leaves = BuildFalling(0x2026_1126, 14, sizes: [(12, 15), (17, 21), (24, 30)], seconds: [(20, 26), (14, 18), (10, 13)]);
+    private static readonly Flake[] Embers = BuildFalling(0x2026_1108, 20, sizes: [(2, 3), (3, 4), (5, 6)], seconds: [(16, 22), (11, 15), (8, 10)]);
+
+    /// <summary>Particles in three depths spread across the width: far ones small and slow, near ones big and fast.</summary>
+    private static Flake[] BuildFalling(uint seed, int count, (int Min, int Max)[] sizes, (int Min, int Max)[] seconds)
+    {
+        var rng = new Lcg(seed);
+        var list = new Flake[count];
+        for (var i = 0; i < count; i++)
+        {
+            var depth = i % 3;
+            var t = rng.Next(seconds[depth].Min, seconds[depth].Max);
+            list[i] = new Flake(Math.Clamp(i * 100 / count + rng.Next(0, 4), 1, 96), rng.Next(sizes[depth].Min, sizes[depth].Max),
+                t, rng.Next(0, t), rng.Next(14, 34) + depth * 10, depth);
+        }
+        return list;
+    }
 
     /// <summary>14 still stars across the upper sky (below the lights), each twinkling on its own slow rhythm. Sway holds the height (% from the top).</summary>
     private static Flake[] BuildStars()

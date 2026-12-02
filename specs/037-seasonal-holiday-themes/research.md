@@ -102,7 +102,7 @@ The Technical Context has no open unknowns. Each section below records one desig
 
 ## R13. Overlaps
 
-- **Decision**: When seasons overlap, the shortest span wins, then a fixed order (Birthday > New Year > Valentine's > Lunar New Year > Halloween > Winter Holidays). In practice: Valentine's (12–14 Feb) wins over Lunar New Year in 2029 (13–19 Feb) on 13–14 Feb, and Lunar New Year resumes on the 15th.
+- **Decision**: When seasons overlap, the shortest span wins, then a fixed order (Birthday > New Year > Valentine's > Lunar New Year > Halloween > Winter Holidays > Easter > Diwali > Thanksgiving). Diwali (5 days) wins inside Halloween when it falls in October (2027, 2028, 2030, 2033, 2035), and Thanksgiving (4 days) wins 1 December over winter in years its Sunday reaches it (2030). In practice: Valentine's (12–14 Feb) wins over Lunar New Year in 2029 (13–19 Feb) on 13–14 Feb, and Lunar New Year resumes on the 15th.
 
 ## R14. Sounds
 
@@ -113,3 +113,10 @@ The Technical Context has no open unknowns. Each section below records one desig
 
 - **Decision**: Use the same pipeline as the existing poses (generated, then cut with `tools/mascot-slice/slice.py`), exported to `.webp`. The service worker already caches `.webp` for offline use. Avoid `.svg`: the offline include list in `service-worker.published.js` doesn't cover it. Each full costumed pose must keep the everyday pose's canvas size and the position of Baku's body within it, so `<BakuImage>` can swap images without any layout shift. File names and sizes are in [contracts/seasonal-assets.md](contracts/seasonal-assets.md).
 - **Risk**: Art is the critical path for Drop 1. The fallback rules mean the code can ship first with no images or only some of them.
+
+## R14. Easter, Diwali and Thanksgiving dates (added 2026-12-03)
+
+- **Decision**: Easter is computed with the anonymous Gregorian computus (valid for every Gregorian year) and runs Good Friday to Easter Monday. US Thanksgiving is the fourth Thursday of November and runs Thursday to Sunday. Diwali's main day (Lakshmi Puja) follows the lunisolar calendar and has no simple rule, so it is a table for 2026–2035 from Drik Panchang, cross-checked against other published panchangs: 2026-11-08, 2027-10-29, 2028-10-17, 2029-11-05, 2030-10-26, 2031-11-14, 2032-11-02, 2033-10-22, 2034-11-10, 2035-10-30. The season runs from two days before (Dhanteras) to two days after (Bhai Dooj). As with Lunar New Year, a test fails once fewer than two years are left.
+- **Rationale**: Rules where a rule exists (no maintenance), a table only where one is unavoidable.
+- **Alternatives considered**: A Diwali approximation from new-moon dates: rejected, as regional panchangs differ by a day and a wrong date is worse than a table.
+

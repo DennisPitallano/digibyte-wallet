@@ -62,12 +62,13 @@ public class BakuOutfitResolverTests
     public void AnUnknownPose_IsEveryday() => Assert.False(Resolve("moonwalk", Winter).IsFull);
 
     [Fact]
-    public void EverySeason_CostumesExactlyTheThreeFullPoses_AndTheirImagesExist()
+    public void EverySeason_CostumesTheThreeFullPosesOrNone_AndTheirImagesExist()
     {
+        // Easter, Diwali and Thanksgiving have no costume renders yet: Baku keeps his everyday look until they do.
         var web = Path.Combine(RepoRoot(), "src", "DigiByte.Web", "wwwroot");
         foreach (var season in SeasonCalendar.All)
         {
-            Assert.True(season.Outfit.FullPoses.SetEquals(["greeting", "idea", "celebrating"]), season.Id);
+            Assert.True(season.Outfit.FullPoses.Count == 0 || season.Outfit.FullPoses.SetEquals(["greeting", "idea", "celebrating"]), season.Id);
             foreach (var pose in season.Outfit.FullPoses)
                 Assert.True(File.Exists(Path.Combine(web, season.FullImage(pose))), $"{season.Id}: {pose}");
         }
