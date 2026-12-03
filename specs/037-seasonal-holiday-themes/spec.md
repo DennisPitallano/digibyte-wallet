@@ -30,7 +30,7 @@ Seasonal themes have an **on/off switch** in Settings. When they are off, the wa
 
 - Q: Accessories made separately and laid over Baku look like flat stickers on his 3D render. Should his other friendly poses still wear overlays? → A: No. Baku is re-rendered in full costume with an image model, in his own 3D style. Only costumed renders are used; a pose without one shows his everyday look. This replaces the hybrid answer of 2026-12-02
 - Q: Should the unlock page stay calm? → A: No. The unlock page shows the season like any other page, since it shows no secret or amount. Seasonal moments still wait until the wallet is unlocked, and the quick-unlock sheet over another page stays calm
-- Q: Should the calendar grow beyond the first six seasons now? → A: Yes. Add Easter (Good Friday to Easter Monday), Diwali (Dhanteras to Bhai Dooj) and US Thanksgiving (Thursday to Sunday). Baku keeps his everyday look in them until costumed renders are made. This replaces the 2026-12-02 answer that kept the list at six
+- Q: Should the calendar grow beyond the first six seasons now? → A: Yes. Add Easter (Good Friday to Easter Monday), Diwali (Dhanteras to Bhai Dooj) and US Thanksgiving (Thursday to Sunday). Baku wears a costume in each, as in the other seasons (bunny ears at Easter, a festive jacket and turban with a diya at Diwali, a harvest hat and vest at Thanksgiving). This replaces the 2026-12-02 answer that kept the list at six
 - Q: What else should a season dress? → A: The unlock page greets the user for the season, winter dusts snow on the PIN boxes, and a received payment plays a short seasonal flourish after the usual chime (only when app sounds are on)
 
 ## User Scenarios & Testing *(mandatory)*
@@ -147,10 +147,10 @@ After December, the wallet moves on through a yearly calendar of seasons, each w
 | DigiByte Birthday | 10 Jan | Party hat Baku with a cupcake, confetti, birthday banner |
 | Lunar New Year | Lunar New Year's day and the following 14 days, to the Lantern Festival (the date changes every year); its first day always shows Lunar New Year | Red-and-gold lanterns that sway gently, Baku in a Tang jacket and cap |
 | Valentine's | 12–14 Feb | Floating hearts, Baku in a heart vest and top hat |
-| Easter | Good Friday to Easter Monday (the date changes every year) | Lilac and spring green, drifting petals, a painted-egg topper |
+| Easter | Good Friday to Easter Monday (the date changes every year) | Lilac and spring green, drifting petals, a painted-egg topper, Baku in bunny ears and a pastel vest |
 | Halloween | 15–31 Oct | Moonlit background, small bats, Baku in a witch hat and cape |
-| Diwali | Dhanteras to Bhai Dooj, five days around the main day (the date changes every year); inside Halloween it wins as the shorter season | Deep indigo and marigold, a row of flickering diyas, rising embers |
-| Thanksgiving | US Thanksgiving Thursday to Sunday; in a year it reaches 1 December it wins that day over Winter Holidays | Warm harvest colours, tumbling maple and oak leaves |
+| Diwali | Dhanteras to Bhai Dooj, five days around the main day (the date changes every year); inside Halloween it wins as the shorter season | Deep indigo and marigold, a row of flickering diyas, rising embers, Baku in a festive jacket and turban holding a diya |
+| Thanksgiving | US Thanksgiving Thursday to Sunday; in a year it reaches 1 December it wins that day over Winter Holidays | Warm harvest colours, tumbling maple and oak leaves, Baku in a harvest hat and vest |
 
 New seasons can be added to the calendar later without changing how existing screens are built.
 

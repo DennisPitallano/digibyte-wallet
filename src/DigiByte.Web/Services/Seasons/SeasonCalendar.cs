@@ -38,13 +38,13 @@ public static class SeasonCalendar
         new("birthday", new FixedSpan(new(1, 10), new(1, 10)), Order: 0, BakuOutfit.Standard, Drop: 2),
         new("lunar", new TableSpan(LunarNewYear, Days: 15), Order: 3, BakuOutfit.Standard, Drop: 3),
         new("valentine", new FixedSpan(new(2, 12), new(2, 14)), Order: 2, BakuOutfit.Standard, Drop: 3),
-        // Good Friday to Easter Monday. No costumes yet: Baku keeps his everyday look.
-        new("easter", new RuleSpan(y => EasterSunday(y).AddDays(-2), Days: 4), Order: 6, BakuOutfit.None, Drop: 4),
+        // Good Friday to Easter Monday.
+        new("easter", new RuleSpan(y => EasterSunday(y).AddDays(-2), Days: 4), Order: 6, BakuOutfit.Standard, Drop: 4),
         new("halloween", new FixedSpan(new(10, 15), new(10, 31)), Order: 4, BakuOutfit.Standard, Drop: 3),
         // Dhanteras to Bhai Dooj; inside Halloween's run it wins as the shorter season.
-        new("diwali", new TableSpan([.. Diwali.Select(d => d.AddDays(-2))], Days: 5), Order: 7, BakuOutfit.None, Drop: 4),
+        new("diwali", new TableSpan([.. Diwali.Select(d => d.AddDays(-2))], Days: 5), Order: 7, BakuOutfit.Standard, Drop: 4),
         // US Thanksgiving, Thursday to Sunday. In a year it reaches 1 December it wins that day over winter.
-        new("thanksgiving", new RuleSpan(ThanksgivingDay, Days: 4), Order: 8, BakuOutfit.None, Drop: 4),
+        new("thanksgiving", new RuleSpan(ThanksgivingDay, Days: 4), Order: 8, BakuOutfit.Standard, Drop: 4),
     ];
 
     /// <summary>Easter Sunday in the Gregorian calendar (the anonymous computus, valid for every Gregorian year).</summary>

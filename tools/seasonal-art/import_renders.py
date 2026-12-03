@@ -27,7 +27,7 @@ POSES = os.path.join(ROOT, "src", "DigiByte.Web", "wwwroot", "images", "mascot",
 OUT = os.path.join(ROOT, "src", "DigiByte.Web", "wwwroot", "images", "seasons")
 RENDERS = os.path.join(HERE, "renders")
 
-SEASONS = {"winter", "newyear", "birthday", "lunar", "valentine", "halloween"}
+SEASONS = {"winter", "newyear", "birthday", "lunar", "valentine", "easter", "halloween", "diwali", "thanksgiving"}
 COSTUMED_POSES = {"greeting", "idea", "celebrating", "welcome", "thinking", "approve", "open-arms", "no-funds", "support"}
 TOP_ROOM = 0.20  # empty room above the everyday canvas, as a share of its height (contracts/baku-image.md)
 MAX_BYTES = 60 * 1024
@@ -201,7 +201,7 @@ def main() -> int:
     problems = 0
     for name in sorted(os.listdir(args.renders)):
         m = NAME.match(name)
-        if not m or name.startswith("preview"):
+        if not m or name.startswith(("preview", "logo-preview")) or "-logo." in name:
             continue
         season, pose = m["season"], m["pose"]
         if season not in SEASONS or pose not in COSTUMED_POSES:
