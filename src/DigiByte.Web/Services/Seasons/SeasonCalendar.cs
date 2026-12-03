@@ -72,7 +72,7 @@ public static class SeasonCalendar
     /// </summary>
     public static string? LogoFor(SeasonOccurrence run) => run.Season.Id switch
     {
-        "winter" or "birthday" or "lunar" or "valentine" or "halloween" => $"{run.Season.ArtFolder}logo.webp",
+        "winter" or "birthday" or "lunar" or "valentine" or "easter" or "halloween" or "diwali" or "thanksgiving" => $"{run.Season.ArtFolder}logo.webp",
         "newyear" when NewYearLogoYears.Contains(run.End.Year) => $"{run.Season.ArtFolder}logo-{run.End.Year}.webp",
         _ => null,
     };

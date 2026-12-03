@@ -168,9 +168,9 @@ public class SeasonCalendarTests
     [InlineData("2027-02-07", "images/seasons/lunar/logo.webp")]
     [InlineData("2027-02-13", "images/seasons/valentine/logo.webp")]
     [InlineData("2026-10-20", "images/seasons/halloween/logo.webp")]
-    [InlineData("2027-03-27", null)] // Easter has no costumed logo yet
-    [InlineData("2026-11-08", null)] // nor Diwali
-    [InlineData("2026-11-26", null)] // nor Thanksgiving
+    [InlineData("2027-03-27", "images/seasons/easter/logo.webp")]
+    [InlineData("2026-11-08", "images/seasons/diwali/logo.webp")]
+    [InlineData("2026-11-26", "images/seasons/thanksgiving/logo.webp")]
     public void LogoFor_GivesTheCostumedLogo_OnlyWhereOneExists(string date, string? expected)
     {
         var run = SeasonCalendar.Resolve(DateOnly.Parse(date, CultureInfo.InvariantCulture));
@@ -188,7 +188,7 @@ public class SeasonCalendarTests
             .Select(s => SeasonCalendar.LogoFor(new SeasonOccurrence(s, new DateOnly(2026, 12, 31), new DateOnly(2027, 1, 2))))
             .OfType<string>()
             .ToList();
-        Assert.Equal(6, logos.Count);
+        Assert.Equal(9, logos.Count);
         Assert.All(logos, logo => Assert.True(File.Exists(Path.Combine(web, logo)), logo));
     }
 
