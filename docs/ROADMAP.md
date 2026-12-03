@@ -14,6 +14,7 @@
 ### Phase 2 — Features
 - [x] Contact book with CRUD, QR scan, format badges
 - [x] Payment requests (BIP21 URIs with QR)
+- [x] Requests that know when they're paid: keypad in DGB or your currency, a Paid! moment, Your requests with filters (specs/036)
 - [x] Digi-ID passwordless authentication
 - [x] Configurable fee rates (Low/Normal/Fast presets, sat/vB control)
 - [x] Fiat/DGB amount toggle with CoinGecko pricing
@@ -68,6 +69,7 @@
 - [x] QR code scanner (camera-based + file upload)
 - [x] Paste / Scan on desktop: paste codes or screenshots, drop pictures, read a QR code from another tab (specs/030)
 - [x] Payment links (`/pay#digibyte:…`) that open Send for wallet users and a read-only payment page for anyone else
+- [x] Seasonal themes: nine seasons with scenery, a costumed Baku and logo, holiday moments, and a Settings switch (specs/037)
 - [x] Recovery phrase input — masked textarea, word-by-word mode, BIP39 auto-suggest, multi-separator paste
 - [x] Loading skeletons (balance, price, transactions)
 - [x] Send page form disabled during loading
