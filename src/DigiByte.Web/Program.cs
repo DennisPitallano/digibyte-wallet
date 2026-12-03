@@ -101,7 +101,10 @@ builder.Services.AddScoped<PaymentRequestService>();
 builder.Services.AddScoped<RequestWatcher>();
 builder.Services.AddScoped<RequestAnnouncer>();
 // The "+N DGB received" notice: one for the app, so leaving and reopening Home or Receive never says it twice.
-builder.Services.AddScoped<IncomingPaymentAnnouncer>();
+builder.Services.AddScoped(sp => new IncomingPaymentAnnouncer(
+    sp.GetRequiredService<NotificationService>(), sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(),
+    sp.GetRequiredService<SoundService>(),
+    () => sp.GetRequiredService<DigiByte.Web.Services.Seasons.SeasonalThemeService>().PaymentToastStyle));
 builder.Services.AddScoped<RequestAttentionState>();
 builder.Services.AddScoped<PriceQuoteService>();
 // Multisig follows the network chosen in Settings (mainnet / testnet / regtest), like the rest of the wallet.
@@ -348,6 +351,16 @@ builder.Services.AddScoped<NfcService>();
 builder.Services.AddSingleton<NotificationService>();
 builder.Services.AddScoped<LocalizationService>();
 builder.Services.AddScoped<NetworkStatusService>();
+// Seasonal themes (spec 037): text comes from LocalizationService, and the seasonal Baku notes follow a language change.
+builder.Services.AddScoped(sp =>
+{
+    var l = sp.GetRequiredService<LocalizationService>();
+    var seasons = new DigiByte.Web.Services.Seasons.SeasonalThemeService(
+        sp.GetRequiredService<Microsoft.JSInterop.IJSRuntime>(), sp.GetRequiredService<BakuService>(),
+        sp.GetRequiredService<TimeProvider>(), (key, args) => args.Length == 0 ? l.T(key) : l.T(key, args));
+    l.OnLocaleChanged += seasons.RefreshText;
+    return seasons;
+});
 
 var host = builder.Build();
 

@@ -36,6 +36,36 @@ public class IncomingPaymentAnnouncerTests
         return (new IncomingPaymentAnnouncer(toasts, new NullJs()), toasts, shown);
     }
 
+    /// <summary>Spec 037: gift-wrapped on 24–25 December (FR-018), hearts at Valentine's; only the look changes.</summary>
+    [Theory]
+    [InlineData(ToastStyle.Gift)]
+    [InlineData(ToastStyle.Hearts)]
+    [InlineData(ToastStyle.Envelope)]
+    [InlineData(ToastStyle.Treat)]
+    [InlineData(ToastStyle.Glitter)]
+    [InlineData(ToastStyle.Default)]
+    public async Task TheSeasonalStyle_ChangesOnlyHowTheNoticeLooks(ToastStyle expected)
+    {
+        var toasts = new NotificationService();
+        var announcer = new IncomingPaymentAnnouncer(toasts, new NullJs(), seasonalStyle: () => expected);
+        await announcer.AnnounceAsync("w", [Tx("old", 50)], hideAmounts: false);
+        await announcer.AnnounceAsync("w", [Tx("new"), Tx("old", 50)], hideAmounts: false);
+        var toast = Assert.Single(toasts.Active);
+        Assert.Equal(expected, toast.Style);
+        Assert.Equal("+10 DGB received", toast.Message);
+    }
+
+    /// <summary>Spec 037 quickstart row 18: a wallet's first payment on Christmas gets the spec 025 celebration, not a gift.</summary>
+    [Fact]
+    public async Task TheFirstPayment_OnGiftDay_IsCelebrated_NotGiftWrapped()
+    {
+        var toasts = new NotificationService();
+        var announcer = new IncomingPaymentAnnouncer(toasts, new NullJs(), seasonalStyle: () => ToastStyle.Gift);
+        await announcer.AnnounceAsync("w", [], hideAmounts: false);
+        await announcer.AnnounceAsync("w", [Tx("first")], hideAmounts: false, celebrated: ["first"]);
+        Assert.Empty(toasts.Active);
+    }
+
     [Fact]
     public async Task APayment_IsAnnouncedOnce()
     {

@@ -1,11 +1,39 @@
 @page "/test-animations"
 @inject ThemeService Theme
 @inject WalletService WalletService
+@inject SeasonalThemeService Seasons
+@inject NotificationService Notifications
+@implements IDisposable
 @using DigiByte.Web.Components.Dev
 
 <PageTitle>Animation Test — DigiByte Wallet</PageTitle>
 
 <div class="flex flex-col gap-6 p-4 pb-24">
+    @* ===== Seasons (spec 037): preview any season and its payment notice in one tap. Debug builds only. ===== *@
+    @if (IsDebug)
+    {
+        <section id="season-switcher" class="flex flex-col gap-3">
+            <div>
+                <h2 class="text-xl font-bold text-slate-900 dark:text-white">Seasons</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Showing: <strong>@(Seasons.Active?.Id ?? "everyday")</strong> on @Seasons.Now.ToString("yyyy-MM-dd HH:mm")
+                </p>
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @foreach (var (label, date) in SeasonPreviews)
+                {
+                    <button type="button" class="btn-secondary btn-sm" data-testid="season-preview" @onclick="() => PreviewSeasonAsync(date)">@label</button>
+                }
+            </div>
+            <div class="flex flex-wrap gap-2">
+                @foreach (var style in Enum.GetValues<ToastStyle>())
+                {
+                    <button type="button" class="btn-secondary btn-sm" @onclick="() => ShowNotice(style)">@style notice</button>
+                }
+            </div>
+        </section>
+    }
+
     @* ===== Style gallery: the shared primitives from app.css (see docs/UI_STYLE.md) ===== *@
     <section id="style-gallery" class="flex flex-col gap-6">
         <div class="flex items-center justify-between gap-3">
@@ -210,7 +238,7 @@
 
             <span class="text-xs font-medium text-slate-600 dark:text-slate-300">The sheet "More" would open (static mock-up; C2 lists Request in place of ID)</span>
             <div class="card-raised p-2" aria-hidden="true">
-                <div class="w-10 h-1 rounded-full bg-slate-300 dark:bg-dgb-700 mx-auto mt-1 mb-2"></div>
+                <div class="sheet-grip w-10 h-1 rounded-full bg-slate-300 dark:bg-dgb-700 mx-auto mt-1 mb-2"></div>
                 @foreach (var item in MoreItems)
                 {
                     <div class="flex items-center justify-between px-3 min-h-[48px] text-sm font-medium">
@@ -441,6 +469,32 @@
 }
 
 @code {
+#if DEBUG
+    private const bool IsDebug = true;
+#else
+    private const bool IsDebug = false;
+#endif
+
+    private static readonly (string Label, string Date)[] SeasonPreviews =
+    [
+        ("Today", "clear"), ("Winter", "2026-12-15"), ("Christmas", "2026-12-24"), ("New Year's Eve", "2026-12-31T22:30"),
+        ("New Year", "2027-01-01T00:05"), ("Birthday", "2027-01-10"), ("Lunar", "2027-02-07"),
+        ("Valentine's", "2027-02-13"), ("Easter", "2027-03-27"), ("Halloween", "2026-10-31"),
+        ("Diwali", "2026-11-08"), ("Thanksgiving", "2026-11-26"),
+    ];
+
+    private void ShowNotice(ToastStyle style) => Notifications.Success("+125.00 DGB received", style);
+
+    private async Task PreviewSeasonAsync(string date)
+    {
+#if DEBUG
+        await Seasons.SetDateOverrideAsync(date);
+#else
+        await Task.CompletedTask;
+#endif
+        StateHasChanged();
+    }
+
     private bool showSuccess;
     private FirstPayment? firstReceivePreview;
     private bool animKey = true;
@@ -467,8 +521,13 @@
 
     protected override async Task OnInitializedAsync()
     {
+        Seasons.OnChanged += OnSeasonChanged;
         try { await Theme.InitializeAsync(); } catch { }
     }
+
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
 
     // Confirmation badge preview
     private int _previewConf = 0;

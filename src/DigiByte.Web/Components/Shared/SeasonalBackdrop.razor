@@ -1,0 +1,291 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+
+@* The season's layer behind the page (spec 037 FR-010): string lights and snow in winter, lanterns at Lunar New Year,
+   hearts at Valentine's, blossom petals at Easter, a moon, fog and bats at Halloween (the moon and bats fly in front),
+   lamps and embers at Diwali, and falling leaves at Thanksgiving. Decorative only: hidden from screen readers, never takes a
+   tap. seasons.css freezes it under reduced motion, on low-power devices and while the app is hidden, and removes it
+   while a calm screen is open (FR-011, FR-014). Everything is drawn with CSS and inline SVG: no extra downloads. *@
+@if (Seasons.Active is { } season)
+{
+    <div class="season-backdrop" aria-hidden="true">
+        @switch (season.Id)
+        {
+            case "winter":
+                @* Faint stars behind the snow; seasons.css shows them only in dark mode. They twinkle in place. *@
+                @foreach (var s in Stars)
+                {
+                    <span class="night-star" style="--x:@(s.X)%;--y:@(s.Sway)%;--s:@(s.Size)px;--t:@(s.Seconds)s;--d:-@(s.Delay)s"></span>
+                }
+                @foreach (var f in Snow)
+                {
+                    <span class="snowflake depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
+                }
+                <div class="xmas-lights">
+                    <svg class="xmas-wire" viewBox="0 0 100 30" preserveAspectRatio="none">
+                        <path class="xmas-wire-main" d="@WirePath" />
+                        <path class="xmas-wire-twist" d="@WirePath" />
+                    </svg>
+                    @foreach (var b in Bulbs)
+                    {
+                        <span class="xmas-bulb" style="left:@(b.X)%;top:@(b.Y)px;--rot:@(b.Rotation)deg;--c:@b.Color;--tw:@(b.Twinkle)s;--td:-@(b.Delay)s">
+                            <span class="xmas-bulb-halo"></span>
+                            <span class="xmas-bulb-glass"></span>
+                        </span>
+                    }
+                </div>
+                break;
+
+            case "lunar":
+                <div class="season-lanterns">
+                    @for (var i = 0; i < LanternCount; i++)
+                    {
+                        <span class="lantern" style="--i:@i">
+                            <span class="lantern-glow"></span>
+                            <span class="lantern-cap lantern-cap-top"></span>
+                            <span class="lantern-body"><span class="lantern-ribs"></span></span>
+                            <span class="lantern-cap lantern-cap-bottom"></span>
+                            <span class="lantern-tassel"></span>
+                        </span>
+                    }
+                </div>
+                break;
+
+            case "valentine":
+                <svg class="season-defs" width="0" height="0">
+                    <defs>
+                        <radialGradient id="heart-fill" cx="35%" cy="30%" r="80%">
+                            <stop offset="0" stop-color="#ffb3c4" />
+                            <stop offset="0.35" stop-color="#f43f5e" />
+                            <stop offset="0.8" stop-color="#be123c" />
+                            <stop offset="1" stop-color="#881337" />
+                        </radialGradient>
+                        <path id="heart-shape" d="M16 28.5C9 23.3 1.5 17.6 1.5 9.8 1.5 5.2 5 1.5 9.4 1.5c2.8 0 5.2 1.5 6.6 3.8 1.4-2.3 3.8-3.8 6.6-3.8 4.4 0 7.9 3.7 7.9 8.3 0 7.8-7.5 13.5-14.5 18.7Z" />
+                    </defs>
+                </svg>
+                @foreach (var h in Hearts)
+                {
+                    <span class="heart-float depth-@h.Depth" style="--x:@(h.X)%;--s:@(h.Size)px;--t:@(h.Seconds)s;--d:-@(h.Delay)s;--sway:@(h.Sway)px">
+                        <svg viewBox="0 0 32 30">
+                            <use href="#heart-shape" fill="url(#heart-fill)" />
+                            <ellipse cx="10" cy="8" rx="4.2" ry="2.6" transform="rotate(-35 10 8)" fill="#fff" opacity="0.55" />
+                        </svg>
+                    </span>
+                }
+                break;
+
+            case "halloween":
+                <span class="season-fog"></span>
+                break;
+
+            case "easter":
+                @* Blossom petals drift down in three depths, each turning as it falls. *@
+                @foreach (var f in Petals)
+                {
+                    <span class="petal depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
+                }
+                break;
+
+            case "diwali":
+                @* Warm embers float up the night sky; a row of clay lamps (diyas) glows along the bottom edge. *@
+                @foreach (var f in Embers)
+                {
+                    <span class="ember depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px"></span>
+                }
+                <div class="diyas">
+                    @for (var i = 0; i < DiyaCount; i++)
+                    {
+                        <span class="diya" style="--i:@i"><span class="diya-flame"></span><span class="diya-bowl"></span></span>
+                    }
+                </div>
+                break;
+
+            case "thanksgiving":
+                @* Maple and oak leaves tumble down in autumn colours. *@
+                @foreach (var (f, i) in Leaves.Select((f, i) => (f, i)))
+                {
+                    <span class="leaf depth-@f.Depth" style="--x:@(f.X)%;--s:@(f.Size)px;--t:@(f.Seconds)s;--d:-@(f.Delay)s;--sway:@(f.Sway)px;--c:@LeafColours[i % LeafColours.Length]">
+                        <svg viewBox="0 0 32 32"><path d="@(i % 2 == 0 ? MaplePath : OakPath)" /></svg>
+                    </span>
+                }
+                break;
+        }
+    </div>
+    @if (season.Id == "halloween")
+    {
+        @* The moon and bats fly in front of the page, under sheets, dialogs and the nav; they still never take a tap.
+           Being a .season-backdrop too, they freeze and hide under the same rules as the layer behind. *@
+        <div class="season-backdrop season-front" aria-hidden="true">
+            <span class="season-moon"><span class="moon-cloud"></span></span>
+            @foreach (var b in Bats)
+            {
+                <span class="bat depth-@b.Depth" style="--x:@(b.X)%;--y:@(b.Y)%;--s:@(b.Size)px;--t:@(b.Seconds)s;--d:-@(b.Delay)s;--flap:@(b.Flap)ms">
+                    <svg viewBox="0 0 64 32">
+                        <path class="bat-wing bat-wing-l" d="M30 14C24 6 14 4 2 8c5 1 7 4 7 7 3-2 6-1 7 2 2-2 5-2 7 1 2-1 5-1 7 0Z" />
+                        <path class="bat-wing bat-wing-r" d="M34 14c6-8 16-10 28-6-5 1-7 4-7 7-3-2-6-1-7 2-2-2-5-2-7 1-2-1-5-1-7 0Z" />
+                        <path class="bat-body" d="M32 9c-1.2 0-2 .8-2.4 1.8l-1-2.3-.4 3.6c-.6 1.4-.8 3.2-.2 5.2.8 2.6 2.4 4.2 4 4.2s3.2-1.6 4-4.2c.6-2 .4-3.8-.2-5.2l-.4-3.6-1 2.3C34 9.8 33.2 9 32 9Z" />
+                    </svg>
+                </span>
+            }
+        </div>
+    }
+}
+
+@code {
+    private const int LanternCount = 5;
+    private const int DiyaCount = 7;
+
+    // A maple leaf and a rounded oak leaf, both with a short stem, in a 32 × 32 box.
+    private const string MaplePath = "M16 2l2.4 5.2 3.6-1.4-.8 5 4.8-1.4-1.6 4.4 4 1.2-5.2 3.6 1.4 2.6-5.6-.8-1.6 3.4V31h-1.6v-3.2l-1.6-3.4-5.6.8 1.4-2.6L4.6 16l4-1.2-1.6-4.4 4.8 1.4-.8-5 3.6 1.4Z";
+    private const string OakPath = "M16 2c2 1 2.6 3 1.8 4.6 2.4-.6 4 1 3.4 3 2.2 0 3.4 2 2.2 3.8 2 .6 2.4 3 .6 4.2 1.4 1.6.4 3.8-1.6 3.8.4 2.2-1.6 3.6-3.6 2.6L17 30.5h-2l.2-4.5c-2 1-4-.4-3.6-2.6-2 0-3-2.2-1.6-3.8-1.8-1.2-1.4-3.6.6-4.2-1.2-1.8 0-3.8 2.2-3.8-.6-2 1-3.6 3.4-3C15.4 5 14 3 16 2Z";
+    private static readonly string[] LeafColours = ["#c2410c", "#d97706", "#b91c1c", "#ca8a04", "#9a3412"];
+
+    private readonly record struct Flake(int X, int Size, int Seconds, int Delay, int Sway, int Depth);
+    private readonly record struct Bulb(double X, double Y, double Rotation, string Color, double Twinkle, double Delay);
+    private readonly record struct BatSpec(int X, int Y, int Size, int Seconds, int Delay, int Flap, int Depth);
+
+    // Three swags of wire hanging from the top edge, in viewBox units (x in %, y in px).
+    private const double SwagTop = 2, SwagControl = 26;
+    private static readonly double[] SwagEdges = [0, 100.0 / 3, 200.0 / 3, 100];
+    private static readonly string WirePath = BuildWire();
+
+    // Classic C9 colours: red, amber, green, blue, warm white.
+    private static readonly string[] BulbColours = ["#ff3b30", "#ffb020", "#2ecc71", "#3b82f6", "#fff1c1"];
+
+    private static readonly Flake[] Snow = BuildSnow();
+    private static readonly Bulb[] Bulbs = BuildBulbs();
+    private static readonly Flake[] Hearts = BuildHearts();
+    private static readonly BatSpec[] Bats = BuildBats();
+    private static readonly Flake[] Stars = BuildStars();
+    private static readonly Flake[] Petals = BuildFalling(0x2027_0328, 18, sizes: [(6, 8), (9, 11), (12, 15)], seconds: [(18, 24), (13, 17), (9, 12)]);
+    private static readonly Flake[] Leaves = BuildFalling(0x2026_1126, 14, sizes: [(12, 15), (17, 21), (24, 30)], seconds: [(20, 26), (14, 18), (10, 13)]);
+    private static readonly Flake[] Embers = BuildFalling(0x2026_1108, 20, sizes: [(2, 3), (3, 4), (5, 6)], seconds: [(16, 22), (11, 15), (8, 10)]);
+
+    /// <summary>Particles in three depths spread across the width: far ones small and slow, near ones big and fast.</summary>
+    private static Flake[] BuildFalling(uint seed, int count, (int Min, int Max)[] sizes, (int Min, int Max)[] seconds)
+    {
+        var rng = new Lcg(seed);
+        var list = new Flake[count];
+        for (var i = 0; i < count; i++)
+        {
+            var depth = i % 3;
+            var t = rng.Next(seconds[depth].Min, seconds[depth].Max);
+            list[i] = new Flake(Math.Clamp(i * 100 / count + rng.Next(0, 4), 1, 96), rng.Next(sizes[depth].Min, sizes[depth].Max),
+                t, rng.Next(0, t), rng.Next(14, 34) + depth * 10, depth);
+        }
+        return list;
+    }
+
+    /// <summary>14 still stars across the upper sky (below the lights), each twinkling on its own slow rhythm. Sway holds the height (% from the top).</summary>
+    private static Flake[] BuildStars()
+    {
+        var rng = new Lcg(0x2026_1221);
+        var list = new Flake[14];
+        for (var i = 0; i < list.Length; i++)
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 6), 2, 97), rng.Next(1, 3),
+                rng.Next(3, 7), rng.Next(0, 6), rng.Next(8, 45), 0);
+        return list;
+    }
+
+    private static string BuildWire()
+    {
+        var sb = new System.Text.StringBuilder(FormattableString.Invariant($"M0,{SwagTop}"));
+        for (var i = 0; i < 3; i++)
+        {
+            var mid = (SwagEdges[i] + SwagEdges[i + 1]) / 2;
+            sb.Append(FormattableString.Invariant($" Q{mid:0.##},{SwagControl} {SwagEdges[i + 1]:0.##},{SwagTop}"));
+        }
+        return sb.ToString();
+    }
+
+    private static Bulb[] BuildBulbs()
+    {
+        // Seven bulbs per swag, clipped to the wire along its curve and tilted with it, as real sockets hang.
+        var rng = new Lcg(0x2026_1224);
+        var list = new List<Bulb>();
+        var n = 0;
+        for (var s = 0; s < 3; s++)
+        {
+            double x0 = SwagEdges[s], x1 = SwagEdges[s + 1], cx = (x0 + x1) / 2;
+            for (var k = 0; k < 7; k++)
+            {
+                var t = 0.08 + k * (0.84 / 6);
+                var x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * cx + t * t * x1;
+                var y = (1 - t) * (1 - t) * SwagTop + 2 * (1 - t) * t * SwagControl + t * t * SwagTop;
+                // Slope at a typical 420 px width (1 % ≈ 4.2 px); bulbs follow about half of it.
+                var dx = (2 * (1 - t) * (cx - x0) + 2 * t * (x1 - cx)) * 4.2;
+                var dy = 2 * (1 - t) * (SwagControl - SwagTop) + 2 * t * (SwagTop - SwagControl);
+                var rotation = Math.Atan2(dy, dx) * 180 / Math.PI * 0.55 + rng.Next(-6, 6);
+                list.Add(new Bulb(Math.Round(x, 2), Math.Round(y, 1), Math.Round(rotation, 1),
+                    BulbColours[n++ % BulbColours.Length], rng.Next(26, 52) / 10.0, rng.Next(0, 40) / 10.0));
+            }
+        }
+        return [.. list];
+    }
+
+    /// <summary>30 soft flakes (FR-012) in three depths: far ones small, faint and slow, near ones big, soft and fast.</summary>
+    private static Flake[] BuildSnow()
+    {
+        var rng = new Lcg(0x2026_1225);
+        var list = new Flake[30];
+        for (var i = 0; i < list.Length; i++)
+        {
+            var depth = i % 3; // 0 far, 1 mid, 2 near
+            var (size, seconds) = depth switch
+            {
+                0 => (rng.Next(2, 3), rng.Next(20, 26)),
+                1 => (rng.Next(4, 5), rng.Next(13, 17)),
+                _ => (rng.Next(7, 10), rng.Next(8, 11)),
+            };
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 3), 1, 98), size, seconds,
+                rng.Next(0, seconds), rng.Next(8, 26) + depth * 8, depth);
+        }
+        return list;
+    }
+
+    private static Flake[] BuildHearts()
+    {
+        var rng = new Lcg(0x2027_0214);
+        var list = new Flake[16];
+        for (var i = 0; i < list.Length; i++)
+        {
+            var depth = i % 3;
+            var size = depth switch { 0 => rng.Next(9, 12), 1 => rng.Next(14, 18), _ => rng.Next(20, 26) };
+            var seconds = depth switch { 0 => rng.Next(22, 28), 1 => rng.Next(16, 20), _ => rng.Next(12, 15) };
+            list[i] = new Flake(Math.Clamp(i * 100 / list.Length + rng.Next(0, 5), 2, 94), size, seconds,
+                rng.Next(0, seconds), rng.Next(10, 30), depth);
+        }
+        return list;
+    }
+
+    private static BatSpec[] BuildBats()
+    {
+        var rng = new Lcg(0x2026_1031);
+        var list = new BatSpec[9];
+        for (var i = 0; i < list.Length; i++)
+        {
+            var depth = i % 3;
+            var size = depth switch { 0 => rng.Next(16, 20), 1 => rng.Next(24, 30), _ => rng.Next(34, 42) };
+            list[i] = new BatSpec(rng.Next(0, 90), rng.Next(4, 34), size, rng.Next(14, 24), rng.Next(0, 20),
+                rng.Next(150, 230), depth);
+        }
+        return list;
+    }
+
+    /// <summary>A tiny fixed-seed generator, so every device and every visit draws the same scene.</summary>
+    private sealed class Lcg(uint seed)
+    {
+        private uint _state = seed;
+        public int Next(int min, int max)
+        {
+            _state = _state * 1664525 + 1013904223;
+            return min + (int)((_state >> 8) % (uint)(max - min + 1));
+        }
+    }
+
+    protected override void OnInitialized() => Seasons.OnChanged += OnSeasonChanged;
+
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Seasons.OnChanged -= OnSeasonChanged;
+}

@@ -11,6 +11,8 @@
 @inject IJSRuntime JS
 @inject LocalizationService L
 @inject FirstReceiveCoordinator FirstReceive
+@inject SeasonalThemeService Seasons
+@inject BakuService Baku
 
 <PageTitle>@L.T("nav.activity") — @L.T("app.name")</PageTitle>
 
@@ -180,6 +182,14 @@
     else if (shown.Count == 0)
     {
         <div class="bg-white dark:bg-dgb-900/50 rounded-2xl border border-slate-200/80 dark:border-dgb-800 p-6 text-center">
+            @* In a season, a brand-new wallet's empty Activity gets Baku in costume and the season's greeting (spec 037). *@
+            @if (all.Count == 0 && !refreshFailed && Seasons.Active is { } season && Baku.Mode == BakuMode.Full)
+            {
+                <BakuImage Pose="greeting" Class="block w-20 mx-auto mb-2" />
+                <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 mb-1" data-testid="activity-empty-season">
+                    @L.T($"season.{season.Id}.greeting.title")
+                </p>
+            }
             <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
                 @EmptyText
             </p>

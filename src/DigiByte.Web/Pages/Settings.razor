@@ -15,6 +15,7 @@
 @inject BakuService Baku
 @inject ClipboardService Clipboard
 @inject SoundService Sounds
+@inject SeasonalThemeService Seasons
 
 <PageTitle>@L.T("settings.page_title")</PageTitle>
 
@@ -352,6 +353,26 @@
                             @onclick="() => Theme.SetModeAsync(mode)">@L.T(labelKey)</button>
                 }
             </div>
+            @* Seasonal themes (spec 037 US2): on by default; separate from light / dark, which it never changes. *@
+            <div class="flex items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-dgb-800">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-9 h-9 shrink-0 rounded-xl bg-slate-100 dark:bg-dgb-800 flex items-center justify-center">
+                        <svg class="w-5 h-5 text-sky-500 dark:text-sky-300" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 2.25v19.5M3.56 7.125l16.88 9.75M3.56 16.875l16.88-9.75M9.75 3.75 12 6l2.25-2.25M9.75 20.25 12 18l2.25 2.25M3.3 10.4l3.07-.8-.82-3.08M20.7 13.6l-3.07.8.82 3.08M5.55 17.48l.82-3.08-3.07-.8M18.45 6.52l-.82 3.08 3.07.8" />
+                        </svg>
+                    </div>
+                    <div class="min-w-0">
+                        <p id="seasonal-label" class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("settings.seasonal")</p>
+                        <p id="seasonal-hint" class="text-xs text-slate-500 dark:text-slate-400">@SeasonalHint</p>
+                    </div>
+                </div>
+                <button type="button" role="switch" aria-checked="@(Seasons.Enabled ? "true" : "false")" aria-labelledby="seasonal-label" aria-describedby="seasonal-hint"
+                        data-testid="seasonal-switch"
+                        class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(Seasons.Enabled ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")"
+                        @onclick="() => Seasons.SetEnabledAsync(!Seasons.Enabled)">
+                    <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(Seasons.Enabled ? "translate-x-5" : "translate-x-0")"></span>
+                </button>
+            </div>
         </div>
 
         @* Display Mode *@
@@ -425,7 +446,7 @@
         @* Baku — how much of the mascot guide and guardian to show. Warnings always stay visible as text. *@
         <div class="card slide-up p-4 flex flex-col gap-3">
             <div class="flex items-center gap-3">
-                <img src="@BakuCatalog.PosePath("greeting")" alt="" class="w-9 h-9 shrink-0 object-contain" loading="lazy" />
+                <BakuImage Pose="greeting" Class="w-9 h-9 shrink-0" />
                 <div>
                     <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("settings.baku")</p>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("settings.baku.hint")</p>
@@ -572,7 +593,7 @@
 
         @* About & Info *@
         <div class="mt-4 pt-4 border-t border-slate-200 dark:border-dgb-800">
-            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2 px-1">@L.T("settings.section.about")</p>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400 mb-2 px-1">@L.T("settings.section.about")</p>
             <div class="flex flex-col gap-2">
                 <a href="/about" class="card card-interactive flex items-center gap-3 w-full p-4 text-left no-underline">
                     <div class="w-9 h-9 rounded-xl bg-dgb-50 dark:bg-dgb-900/40 flex items-center justify-center">
@@ -680,7 +701,7 @@
         @if (HostEnv.IsDevelopment())
         {
         <div class="mt-4 pt-4 border-t border-slate-200 dark:border-dgb-800">
-            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-2 px-1">@L.T("settings.section.developer")</p>
+            <p class="text-[11px] font-bold uppercase tracking-widest text-slate-600 dark:text-slate-400 mb-2 px-1">@L.T("settings.section.developer")</p>
             <button class="w-full flex items-center gap-3 p-4 bg-amber-50 dark:bg-amber-900/10 rounded-2xl border border-amber-200 dark:border-amber-900/30 hover:bg-amber-100 dark:hover:bg-amber-900/20 transition-colors text-left disabled:opacity-50"
                     @onclick="ClearAllCaches" disabled="@isCacheClearing">
                 <div class="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/20 flex items-center justify-center">
@@ -766,6 +787,22 @@
         "light" => L.T("settings.light_mode"),
         _ => L.T("settings.dark_mode"),
     };
+
+    // "Winter Holidays · until December 30", or the next season when none is on today (FR-007).
+    private string SeasonalHint
+    {
+        get
+        {
+            if (!Seasons.Enabled) return L.T("settings.seasonal.hint_off");
+            string Day(DateOnly d) => d.ToString("M", L.CurrentCulture);
+            if (Seasons.ActiveRun is { } run) return L.T("settings.seasonal.hint_active", L.T(run.Season.NameKey), Day(run.End));
+            return Seasons.Next is { } next
+                ? L.T("settings.seasonal.hint_next", L.T(next.Season.NameKey), Day(next.Start))
+                : "";
+        }
+    }
+
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
 
     private bool bakuTipsReset;
 
@@ -903,6 +940,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Seasons.OnChanged -= OnSeasonChanged;
         try { if (installRef is not null) await JS.InvokeVoidAsync("pwaInstall.unsubscribe", installRef); } catch { }
         installRef?.Dispose();
     }
@@ -926,6 +964,7 @@
     protected override async Task OnInitializedAsync()
     {
         try { await Theme.InitializeAsync(); } catch { }
+        Seasons.OnChanged += OnSeasonChanged;
         try { walletCount = (await WalletService.GetAllWalletsAsync()).Count; } catch { walletCount = 1; }
         soundsOn = await Sounds.IsEnabledAsync();
         try { requestNotifyDetails = await JS.InvokeAsync<string?>("localStorage.getItem", RequestAnnouncer.DetailsKey) == "true"; }

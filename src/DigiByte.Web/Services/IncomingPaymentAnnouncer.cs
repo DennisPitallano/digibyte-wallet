@@ -11,7 +11,10 @@ namespace DigiByte.Web.Services;
 /// from saved history that did not have the payment yet, and the same notice came back on each visit
 /// (spec 025, FR-022, FR-026).
 /// </summary>
-public sealed class IncomingPaymentAnnouncer(NotificationService notifications, IJSRuntime js, SoundService? sounds = null)
+/// <param name="seasonalStyle">How the notice is drawn today (spec 037): gift-wrapped on 24–25 December (FR-018), with
+/// rising hearts at Valentine's. Only how it looks changes; the text and the once-per-payment rule stay the same.</param>
+public sealed class IncomingPaymentAnnouncer(NotificationService notifications, IJSRuntime js, SoundService? sounds = null,
+    Func<ToastStyle>? seasonalStyle = null)
 {
     private string? _walletId;
     // Transaction IDs already seen for the wallet; null until the first list (saved or from the network) has been recorded.
@@ -57,9 +60,10 @@ public sealed class IncomingPaymentAnnouncer(NotificationService notifications, 
             : arrived.Count == 1
                 ? $"+{arrived[0].AmountDgb:0.########} DGB received"
                 : $"{arrived.Count} payments received, +{arrived.Sum(t => t.AmountDgb):0.########} DGB";
-        notifications.Success(message);
+        var style = seasonalStyle?.Invoke() ?? ToastStyle.Default;
+        notifications.Success(message, style);
         try { await js.InvokeVoidAsync("domHelpers.haptic", new[] { 15, 40, 25 }); } catch { }
-        if (sounds is not null) await sounds.PlayAsync(Sound.Receive);
+        if (sounds is not null) await sounds.PlayAsync(Sound.Receive, SoundService.FlourishFor(style));
     }
 
     private void Follow(string walletId)

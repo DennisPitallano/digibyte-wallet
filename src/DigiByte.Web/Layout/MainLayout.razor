@@ -10,17 +10,20 @@
 @inject WalletSnapshotCache Snapshots
 @inject ShellChrome Chrome
 @inject LocalizationService L
+@inject SeasonalThemeService Seasons
 
 @* Every component that shows translated text takes this value, so it re-renders when the language changes
    without a page reload (spec 028). It wraps the whole shell, so navigation and banners switch too. *@
 <CascadingValue Name="Locale" Value="L.CurrentLocale">
 <ToastContainer />
 <BakuWarningDialog />
+<SeasonMomentHost />
 <PwaInstallBanner />
 <PwaUpdateBanner />
 
 <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[999] focus:px-4 focus:py-2 focus:bg-dgb-500 focus:text-white focus:rounded-lg focus:text-sm focus:font-semibold">@L.T("layout.skip_to_content")</a>
-<div class="flex flex-col h-dvh max-w-[480px] mx-auto relative bg-slate-50 dark:bg-dgb-950">
+<div class="season-shell flex flex-col h-dvh max-w-[480px] mx-auto relative bg-slate-50 dark:bg-dgb-950">
+    <SeasonalBackdrop />
     <NodeSourceIndicator />
     <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 safe-area-top @(ShowNav ? (InSharedWallet ? "main-with-nav main-with-shared-nav" : "main-with-nav") : "pb-4") scroll-smooth thin-scrollbar"
           role="main" @onclick="AppState.ResetLockTimer" @ontouchstart="AppState.ResetLockTimer">
@@ -175,8 +178,26 @@
         return false;
     }
 
+    private DotNetObjectReference<SeasonalThemeService>? seasonRef;
+
+    // Seasonal themes (spec 037): apply today's season, then re-check at local midnight and when the app comes back.
+    private async Task StartSeasonsAsync()
+    {
+        await Seasons.InitializeAsync();
+#if DEBUG
+        // Debug builds only: ?season-date=2026-12-24 (or =clear) previews another day (research R7).
+        foreach (var pair in new Uri(Nav.Uri).Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+            if (pair.StartsWith("season-date=", StringComparison.Ordinal))
+                await Seasons.SetDateOverrideAsync(Uri.UnescapeDataString(pair["season-date=".Length..]));
+#endif
+        seasonRef = DotNetObjectReference.Create(Seasons);
+        try { await JS.InvokeVoidAsync("seasonManager.armMidnight", seasonRef); } catch { }
+    }
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender) await StartSeasonsAsync();
+
         // The first-payment celebration must not cover this window (spec 025, FR-023).
         FirstReceive.OtherDialogOpen = showVersionInfo;
 
@@ -258,5 +279,6 @@
         AppState.OnAutoLocked -= OnAutoLocked;
         VersionBadge.OnShowModal -= OnShowVersionInfo;
         L.OnLocaleChanged -= OnLocaleChanged;
+        seasonRef?.Dispose();
     }
 }

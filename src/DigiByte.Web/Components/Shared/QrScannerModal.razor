@@ -12,6 +12,7 @@
 *@
 @if (IsOpen)
 {
+    <CalmScreen />
     <div id="@PanelId" @ref="panelRef" class="modal-overlay scan-overlay" role="dialog" aria-modal="true" aria-labelledby="qr-panel-title">
         @if (view == View.Paste)
         {

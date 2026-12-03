@@ -68,6 +68,20 @@ public class BakuServiceTests
         Assert.Null(svc.Current);
     }
 
+    /// <summary>The unlock page can ask for its seasonal note before the season is resolved and the note registered.</summary>
+    [Fact]
+    public void Request_BeforeRegister_ShowsOnceRegistered()
+    {
+        var (svc, _) = Create();
+        var changed = 0;
+        svc.OnChanged += () => changed++;
+        svc.Request(SeasonNote().Id);
+        Assert.Null(svc.Current);
+        svc.Register(SeasonNote());
+        Assert.Equal(SeasonNote().Id, svc.Current!.Id);
+        Assert.True(changed >= 2);
+    }
+
     // ── Mode filtering (FR-010, FR-011) ──
 
     [Theory]
@@ -333,6 +347,72 @@ public class BakuServiceTests
         return dir == null
             ? throw new DirectoryNotFoundException("repo root not found")
             : Path.Combine(dir.FullName, "src", "DigiByte.Web");
+    }
+
+    // ── Runtime messages (spec 037 T008: localized seasonal notes) ──
+
+    private static BakuMessage SeasonNote(string title = "Happy holidays") =>
+        new("season.greeting.winter.2026", BakuSeverity.Tip, "greeting", title, "Body");
+
+    [Fact]
+    public void Register_MakesFindAndCurrentSeeTheMessage()
+    {
+        var (svc, _) = Create();
+        Assert.Null(svc.Find("season.greeting.winter.2026"));
+        svc.Register(SeasonNote());
+        svc.Request("season.greeting.winter.2026");
+        Assert.Equal("Happy holidays", svc.Find("season.greeting.winter.2026")!.Title);
+        Assert.Equal("season.greeting.winter.2026", svc.Current!.Id);
+    }
+
+    [Fact]
+    public void Find_StillReturnsCatalogMessages()
+    {
+        var (svc, _) = Create();
+        Assert.Equal("home.tip", svc.Find("home.tip")!.Id);
+    }
+
+    [Fact]
+    public void RegisteredTip_NeverBeatsARequestedWarning()
+    {
+        var (svc, _) = Create();
+        svc.Register(SeasonNote());
+        svc.Request("send.new-address");
+        svc.Request("season.greeting.winter.2026");
+        Assert.Equal("send.new-address", svc.Current!.Id);
+    }
+
+    [Fact]
+    public void Register_SameId_ReplacesTheText()
+    {
+        var (svc, _) = Create();
+        svc.Register(SeasonNote("Happy holidays"));
+        svc.Register(SeasonNote("Felices fiestas"));
+        Assert.Equal("Felices fiestas", svc.Find("season.greeting.winter.2026")!.Title);
+    }
+
+    [Fact]
+    public async Task DismissRegistered_PersistsInTheDismissedList()
+    {
+        var (svc, js) = Create();
+        svc.Register(SeasonNote());
+        await svc.DismissAsync("season.greeting.winter.2026");
+        Assert.True(svc.IsDismissed("season.greeting.winter.2026"));
+        Assert.Contains("season.greeting.winter.2026", js.Store["dgb-baku-dismissed"]);
+    }
+
+    [Fact]
+    public void Register_CannotReplaceACatalogMessage()
+    {
+        var (svc, _) = Create();
+        Assert.Throws<ArgumentException>(() =>
+            svc.Register(new BakuMessage("seed.reveal", BakuSeverity.Tip, "greeting", "x", "y")));
+    }
+
+    [Fact]
+    public void GuardPoses_AreTheFourProtectivePoses()
+    {
+        Assert.Equal(new HashSet<string> { "guard", "protective", "locked", "error" }, BakuCatalog.GuardPoses);
     }
 
     private sealed class FakeStorageJs : IJSRuntime

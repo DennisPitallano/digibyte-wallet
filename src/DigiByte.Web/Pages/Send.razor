@@ -552,6 +552,7 @@ else
     @* Confirm Modal — centered card *@
     @if (showConfirm)
     {
+        <CalmScreen />
         <div class="modal-overlay" role="dialog" aria-modal="true" @onclick="() => { if (!isSending) { showConfirm = false; sendError = null; } }">
             <div class="modal-card flex flex-col gap-5" @onclick:stopPropagation="true">
                 @* Header *@

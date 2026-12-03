@@ -21,10 +21,83 @@
             _ => "m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z"
         };
 
-        <div role="@(t.Type == ToastType.Error ? "alert" : "status")" class="slide-up @bgClass text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto">
-            <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" d="@iconPath" />
-            </svg>
+        var gift = t.Style == ToastStyle.Gift;
+        var hearts = t.Style == ToastStyle.Hearts;
+        var seasonal = t.Style switch
+        {
+            ToastStyle.Gift => "gift-toast",
+            ToastStyle.Hearts => "hearts-toast",
+            ToastStyle.Envelope => "envelope-toast",
+            ToastStyle.Treat => "treat-toast",
+            ToastStyle.Glitter => "glitter-toast",
+            _ => null
+        };
+        @* A gift (24–25 December, spec 037 FR-018): the box unwraps into the same text. A tap opens it at once. *@
+        <div role="@(t.Type == ToastType.Error ? "alert" : "status")"
+             class="slide-up @(seasonal ?? bgClass) @(gift && opened.Contains(t.Id) ? "is-open" : "") text-white rounded-2xl px-4 py-3 shadow-lg flex items-center gap-3 pointer-events-auto"
+             @onclick="() => { if (gift) opened.Add(t.Id); }">
+            @if (gift)
+            {
+                <span class="gift-box" aria-hidden="true">
+                    <span class="gift-body"></span>
+                    <span class="gift-lid"></span>
+                    <span class="gift-burst"></span>
+                </span>
+            }
+            else if (hearts)
+            {
+                @* Valentine's (spec 037): a heart in place of the tick, and a few small hearts floating up off the notice. *@
+                <span class="hearts-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 30"><path d="M16 28.5C9 23.3 1.5 17.6 1.5 9.8 1.5 5.2 5 1.5 9.4 1.5c2.8 0 5.2 1.5 6.6 3.8 1.4-2.3 3.8-3.8 6.6-3.8 4.4 0 7.9 3.7 7.9 8.3 0 7.8-7.5 13.5-14.5 18.7Z" /></svg>
+                    @for (var h = 0; h < 6; h++)
+                    {
+                        <span class="hearts-float" style="--h:@h"></span>
+                    }
+                </span>
+            }
+            else if (t.Style == ToastStyle.Envelope)
+            {
+                @* Lunar New Year (spec 037): a red envelope whose flap opens and lets a few gold coins out. *@
+                <span class="envelope-icon" aria-hidden="true">
+                    <span class="envelope-body"></span>
+                    <span class="envelope-flap"></span>
+                    <span class="envelope-seal"></span>
+                    @for (var c = 0; c < 5; c++)
+                    {
+                        <span class="envelope-coin" style="--c:@c"></span>
+                    }
+                </span>
+            }
+            else if (t.Style == ToastStyle.Treat)
+            {
+                @* Halloween (spec 037): a wrapped sweet in place of the tick, with a little wiggle. *@
+                <span class="treat-icon" aria-hidden="true">
+                    <svg viewBox="0 0 32 20">
+                        <path d="M9 10 1.5 3.5c-.6 2.6-.6 10.4 0 13Z" fill="#fde68a" />
+                        <path d="M23 10l7.5-6.5c.6 2.6.6 10.4 0 13Z" fill="#fde68a" />
+                        <circle cx="16" cy="10" r="7.5" fill="#7e22ce" />
+                        <path d="M10.5 6.5c3 1 8 1 11 0M10.2 13.2c3.2-1 8.4-1 11.6 0" stroke="#e9d5ff" stroke-width="1.6" fill="none" stroke-linecap="round" />
+                        <ellipse cx="13.5" cy="7.2" rx="2.2" ry="1.2" fill="#fff" opacity=".45" />
+                    </svg>
+                </span>
+            }
+            else if (t.Style == ToastStyle.Glitter)
+            {
+                @* New Year (spec 037): a gold star that pops a ring of glitter. *@
+                <span class="glitter-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24"><path d="M12 1.8l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 16.9l-6 3.3 1.3-6.7-5-4.7 6.8-.8Z" /></svg>
+                    @for (var g = 0; g < 8; g++)
+                    {
+                        <span class="glitter-bit" style="--g:@g"></span>
+                    }
+                </span>
+            }
+            else
+            {
+                <svg class="w-5 h-5 flex-shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="@iconPath" />
+                </svg>
+            }
             @if (t.OnTap is { } tap)
             {
                 <button type="button" class="text-sm font-medium flex-1 text-left underline-offset-2 hover:underline" data-testid="toast-action"
@@ -32,7 +105,7 @@
             }
             else
             {
-                <p class="text-sm font-medium flex-1">@t.Message</p>
+                <p class="text-sm font-medium flex-1 @(gift ? "gift-text" : "")">@t.Message</p>
             }
             <button class="text-white/70 hover:text-white" aria-label="@L.T("banner.toast.dismiss")" @onclick="() => Notifications.Dismiss(t.Id)">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
@@ -46,6 +119,9 @@
 @code {
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    // Gifts the person tapped open, so they skip the rest of the unwrap.
+    private readonly HashSet<string> opened = [];
 
     protected override void OnInitialized() => Notifications.OnChange += StateHasChanged;
     public void Dispose() => Notifications.OnChange -= StateHasChanged;

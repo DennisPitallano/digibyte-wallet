@@ -1,0 +1,146 @@
+@implements IDisposable
+@inject SeasonalThemeService Seasons
+@inject IJSRuntime JS
+@inject SoundService Sounds
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject WalletService WalletService
+
+@* One-time seasonal moments that cover the screen (spec 037 US4, FR-019), each once a year (SeasonMoments.Due):
+   - New Year: fireworks, when the clock passes midnight into 1 January with the app open, or on the first visit that day.
+   - Lunar New Year: two strings of firecrackers popping from the bottom up, on the first visit during the festival.
+   About 3.5 s; a tap, Enter or Escape ends it. Under reduced motion, a still card that closes after 3 s. *@
+@if (showing)
+{
+    <div @ref="overlayRef" class="season-moment @(kind == SeasonMoments.Lunar ? "lunar-moment" : "fireworks-moment") @(still ? "is-still" : "")"
+         role="dialog" aria-modal="true" aria-labelledby="moment-title" tabindex="-1" @onclick="CloseAsync" @onkeydown="OnKeyDown">
+        @if (!still && kind == SeasonMoments.NewYear)
+        {
+            <div class="fireworks" aria-hidden="true">
+                @for (var b = 0; b < Bursts.Length; b++)
+                {
+                    var burst = Bursts[b];
+                    <span class="firework-trail" style="--x:@(burst.X)%;--y:@(burst.Y)%;--delay:@(burst.Delay)ms"></span>
+                    <span class="firework" style="--x:@(burst.X)%;--y:@(burst.Y)%;--c:@burst.Color;--delay:@(burst.Delay)ms">
+                        @for (var s = 0; s < SparksPerBurst; s++)
+                        {
+                            // Every other spark flies a little shorter, so the shell looks round and full, not a wheel.
+                            <span class="spark-fall"><span class="spark" style="--r:@(s * 360 / SparksPerBurst + b * 7)deg;--dist:@(s % 2 == 0 ? 62 : 46)px"></span></span>
+                        }
+                    </span>
+                }
+            </div>
+        }
+        @if (!still && kind == SeasonMoments.Lunar)
+        {
+            <div class="firecrackers" aria-hidden="true">
+                @for (var side = 0; side < 2; side++)
+                {
+                    <span class="firecracker-string side-@side">
+                        @for (var i = 0; i < CrackersPerString; i++)
+                        {
+                            // Popped from the bottom up, the two strings a beat apart.
+                            <span class="firecracker" style="--pop:@((CrackersPerString - 1 - i) * 170 + side * 85 + 350)ms"><i></i></span>
+                        }
+                    </span>
+                }
+            </div>
+        }
+        <div class="fireworks-card">
+            <BakuImage Pose="celebrating" Class="w-28 mx-auto" Lazy="false" />
+            <p id="moment-title" class="fireworks-title">@L.T(kind == SeasonMoments.Lunar ? "season.lunar.greeting.title" : "season.newyear.title")</p>
+            <p class="fireworks-year">@Seasons.Today.Year</p>
+        </div>
+    </div>
+}
+
+@code {
+    private readonly record struct Burst(int X, int Y, string Color, int Delay);
+
+    private const int SparksPerBurst = 18;
+    private const int CrackersPerString = 9;
+
+    // Five bursts across the top half, in DigiByte blue, gold, white, sky and rose.
+    private static readonly Burst[] Bursts =
+    [
+        new(22, 24, "#3b82f6", 0), new(74, 18, "#f5b83d", 450), new(50, 34, "#f8fafc", 900),
+        new(30, 46, "#38bdf8", 1400), new(70, 42, "#fb7185", 1850),
+    ];
+
+    private bool showing;
+    private string kind = SeasonMoments.NewYear;
+    private bool still;
+    private bool checking;
+    private ElementReference overlayRef;
+    private bool focusPending;
+    private CancellationTokenSource? closeTimer;
+
+    protected override void OnInitialized()
+    {
+        Seasons.OnChanged += OnSeasonChanged;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    // A moment waits while a calm screen is open (unlock, a confirmation, the recovery phrase), and is checked again on
+    // the next page, so it is neither shown over money or secrets nor spent on the lock screen (FR-011, FR-019).
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        InvokeAsync(async () => { await Task.Delay(400); await CheckAsync(); }); // let the new page's calm screen register
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await CheckAsync(); // the service may have started before this component
+        if (focusPending)
+        {
+            focusPending = false;
+            try { await JS.InvokeVoidAsync("seasonManager.focusMoment", overlayRef); } catch { }
+        }
+    }
+
+    private void OnSeasonChanged() => InvokeAsync(CheckAsync);
+
+    private async Task CheckAsync()
+    {
+        if (showing || checking) return;
+        if (SeasonMoments.Due(Seasons.ActiveRun, Seasons.Today) is not { } key) return;
+        checking = true;
+        try
+        {
+            try { if (await JS.InvokeAsync<bool>("seasonManager.isCalm")) return; } catch { return; }
+            // Opening the app renders "/" for a moment before the lock screen takes over, so a wallet that is still
+            // locked waits too; the move to Home after unlocking checks again.
+            if (!WalletService.IsUnlocked && await WalletService.HasWalletAsync()) return;
+            if (!await Seasons.TryClaimMomentAsync(key)) return;
+            kind = SeasonMoments.Kind(key);
+            try { still = await JS.InvokeAsync<bool>("seasonManager.reducedMotion"); } catch { still = false; }
+            showing = true;
+            focusPending = true;
+            StateHasChanged();
+            _ = Sounds.PlayAsync(Sound.Receive);
+            closeTimer = new CancellationTokenSource();
+            var token = closeTimer.Token;
+            _ = Task.Delay(still ? 3000 : kind == SeasonMoments.Lunar ? 3600 : 4200, token).ContinueWith(t =>
+            {
+                if (!t.IsCanceled) InvokeAsync(CloseAsync);
+            }, TaskScheduler.Default);
+        }
+        finally { checking = false; }
+    }
+
+    private async Task CloseAsync()
+    {
+        if (!showing) return;
+        closeTimer?.Cancel();
+        showing = false;
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("seasonManager.restoreFocus"); } catch { }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key is "Escape" or "Enter" or " " ? CloseAsync() : Task.CompletedTask;
+
+    public void Dispose()
+    {
+        Seasons.OnChanged -= OnSeasonChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+        closeTimer?.Cancel();
+    }
+}

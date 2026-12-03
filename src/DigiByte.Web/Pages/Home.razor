@@ -20,6 +20,7 @@
 @inject IncomingPaymentAnnouncer Announcer
 @inject MultisigAttentionState MultisigAttention
 @inject ActiveWalletContext ActiveWalletContext
+@inject SeasonalThemeService Seasons
 
 <PageTitle>@L.T("app.name") — @L.T("home.page_title")</PageTitle>
 
@@ -58,6 +59,8 @@
                 }
             </div>
 
+            <SeasonalBanner />
+
             @* Balance Card Stack *@
             <div class="relative">
             @if (allWallets.Count > 1)
@@ -74,7 +77,7 @@
                edge and a metal snap that locks the app. The material is the wallet's finish (smooth leather by default;
                pebbled leather, cotton, plastic or metal from Manage Wallets). Light text in both themes. *@
             @{ var cardTexture = WalletInfo.NormalizeTexture(WalletService.ActiveWallet?.Texture); }
-            <div class="dark wallet-card wallet-card-textured relative overflow-hidden px-5 py-4"
+            <div class="dark wallet-card wallet-card-textured season-card relative overflow-hidden px-5 py-4"
                  style="--wc: @(WalletService.ActiveWallet?.Color ?? "#0066FF"); z-index: 10; transform: translateX(@(cardSwipeOffset)px); @(isCardAnimating ? "transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);" : "")">
                 @* The wallet's chosen finish (leather, cotton, plastic, metal), set in Manage Wallets. "smooth" is the plain glossy card. *@
                 <div class="wallet-tex wallet-tex-@cardTexture" style="--wc: @(WalletService.ActiveWallet?.Color ?? "#0066FF");" aria-hidden="true"></div>
@@ -420,7 +423,7 @@
                 {
                     @* Nothing here yet: the address to share is the next step (spec 025, FR-003). The mascot's message is the
                        only explanatory copy; the empty state stands on its own when the mascot is off or the tip was dismissed. *@
-                    <BakuMessage MessageId="home.empty" Class="mb-3" />
+                    <BakuMessage MessageId="home.empty" Class="mb-3" Interactive="true" />
                     @* A wallet brought onto this device that a completed load found empty: offer the wider search (spec 027).
                        Only in this branch, so it cannot appear before a load has completed. *@
                     <SearchFurtherOffer WalletId="@ActiveWalletId" WalletType="@WalletService.ActiveWallet?.WalletType"
@@ -430,6 +433,12 @@
             }
             else
             {
+                @* The season's greeting, or from 13 to 24 December the day's safety tip (spec 037 US1, US5). Funded wallets
+                   only: an empty wallet keeps its "how to receive" message (spec 025 FR-005). *@
+                @if (Seasons.HomeNoteId is { } seasonNote)
+                {
+                    <BakuMessage MessageId="@seasonNote" Class="mb-3" Interactive="true" />
+                }
                 <div id="tx-list" class="overflow-y-auto thin-scrollbar flex flex-col gap-0.5 rounded-xl">
                     <Virtualize Items="@transactions" Context="tx" OverscanCount="5">
                         <TransactionRow @key="tx.TxId" Tx="tx" OnOpen="OpenTxDetail" Name="@NameFor(tx)"
@@ -516,6 +525,7 @@
     @* Address QR Code Modal *@
     @if (showAddressQr)
     {
+        <CalmScreen />
         <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm" role="dialog" aria-modal="true" @onclick="() => showAddressQr = false">
             <div class="scale-in bg-white dark:bg-dgb-900 rounded-2xl shadow-2xl p-5 mx-4 max-w-xs w-full flex flex-col items-center gap-3"
                  @onclick:stopPropagation="true">
@@ -631,6 +641,7 @@
     {
         // Reset auto-lock timer on page load
         AppState.ResetLockTimer();
+        Seasons.OnChanged += OnSeasonChanged;
 
         // Anonymous aggregate count of home-screen views (denominator of SC-005); fire and forget.
         _ = UsageCounter.RecordAsync("home_view");
@@ -704,8 +715,11 @@
         await JS.InvokeVoidAsync("domHelpers.autoSizeTxList");
     }
 
+    private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
+
     public async ValueTask DisposeAsync()
     {
+        Seasons.OnChanged -= OnSeasonChanged;
         _animToken++; // stop any running count-up
         // Stop pending-tx confirmation poller
         if (_confirmationPollTimer != null)

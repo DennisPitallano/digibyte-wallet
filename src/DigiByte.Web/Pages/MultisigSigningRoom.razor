@@ -231,6 +231,7 @@
             {
                 @if (confirmSign && facts is not null && CanSign)
                 {
+                    <CalmScreen />
                     <StickyAction DisabledReason="@ConnectionReason">
                         <div class="p-3 bg-white dark:bg-dgb-900 border border-dgb-300 dark:border-dgb-700 rounded-2xl flex flex-col gap-3" role="alertdialog" aria-label="@L.T("ms.signing.confirm_aria")">
                             <p class="text-sm font-semibold text-slate-800 dark:text-slate-100">@L.T("ms.signing.confirm_question", MultisigFormat.Dgb(facts.AmountSat), facts.Recipients.Count > 1 ? L.T("send.confirm.recipients", facts.Recipients.Count) : MultisigFormat.Short(facts.DestinationAddress))</p>

@@ -14,8 +14,8 @@
             <div class="flex items-center gap-3">
                 @if (Baku.ShowsImage && !imageFailed)
                 {
-                    <img src="@BakuCatalog.PosePath(m.PoseId)" alt="" decoding="async" draggable="false"
-                         class="baku-pose w-20 flex-shrink-0 object-contain select-none" @onerror="OnImageError" />
+                    <BakuImage Pose="@m.PoseId" Class="baku-pose w-20 flex-shrink-0" ForceEveryday="true" Lazy="false"
+                               OnImageError="OnImageError" />
                 }
                 <div class="min-w-0">
                     <h3 id="baku-dialog-title" class="text-base font-bold @(critical ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400")">@m.Title</h3>
