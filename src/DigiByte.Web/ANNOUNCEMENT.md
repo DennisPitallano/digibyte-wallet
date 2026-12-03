@@ -1,3 +1,35 @@
+# DigiByte Wallet v0.11.0 - Seasonal themes and requests that know when they're paid
+
+> Release date: December 2026
+> Live at: https://dgbwallet.app
+> Release page: https://github.com/DennisPitallano/digibyte-wallet/releases/tag/wallet-v0.11.0
+
+## Short post (~280 chars)
+
+🟦 DigiByte Wallet v0.11.0: the wallet dresses up for the holidays. Snow, lights and Baku in a Santa hat all December, then eight more seasons through the year. Plus requests that turn Paid! the moment you're paid, in your own currency.
+
+→ https://dgbwallet.app
+
+---
+
+## Medium post
+
+**Seasonal themes, and requests that know when they're paid**
+
+**The wallet dresses up.** From 1 to 30 December it turns wintry: soft snow, a string of lights, frost on the wallet card, and Baku in a Santa hat. The DigiByte logo wears one too. From 13 to 24 December Baku counts down to Christmas with one safety tip a day, and on 24 and 25 December a received payment arrives as a gift that unwraps.
+
+**Nine seasons through the year.** New Year (with fireworks at midnight), DigiByte's birthday on 10 January, Lunar New Year, Valentine's, Easter, Halloween, Diwali and Thanksgiving, each with its own colours, scenery, a costumed Baku and a costumed logo. With app sounds on, a received payment's chime ends with a little seasonal flourish. It all runs on your device and never touches your balances, addresses or confirmations; sensitive screens stay calm, reduced motion is respected, and **Settings → Seasonal themes** turns it off.
+
+**Requests that know when they're paid.** **Request** opens on a keypad: type an amount in DGB or your own currency, add a note, and show the receipt. When the payment arrives, it turns **Paid!** on the spot. **Your requests** lists them with Open, Paid and Expired filters, and you can cancel or remove any of them.
+
+**Safer auto-lock.** When the wallet locks itself, it now clears its keys from memory, not just the screen.
+
+**DigiPay** stores can take DigiDollar straight into their own wallet, at checkout, on the POS till, in payment links and on donation buttons.
+
+Details: [`CHANGELOG.md`](https://github.com/DennisPitallano/digibyte-wallet/blob/main/CHANGELOG.md)
+
+---
+
 # DigiByte Wallet v0.10.0 - Español, paste on desktop, payment links and CSV export
 
 > Release date: November 2026
