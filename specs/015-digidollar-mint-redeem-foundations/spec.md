@@ -18,7 +18,11 @@ Three things stand between the wallet and minting or redeeming:
 2. **The wallet has no way to build or read them.** The wallet's cryptography layer can build and sign DigiDollar sends. It has no mint or redeem transaction, and no way to read a locked collateral position back from the chain.
 3. **The price a mint or redeem depends on is third-party today.** The network checks a mint or redeem against an oracle price that miners commit into blocks. Spec 014 shows that price from digibyte.io, display only. A transaction that locks real funds must not rest on an unverified third-party price. The chain data the gateway already downloads may contain the same price, signed by the oracle set, which would let the wallet use a price it can verify and drop digibyte.io.
 
-This spec produces the foundations: the verified formats, the transaction builders and reader, and an answer about the on-chain oracle price. It adds nothing a wallet user can see or press.
+A fourth gap was found on 2026-12-05:
+
+4. **The collateral a mint needs also depends on system health, which no light source can compute.** The network multiplies the tier's ratio by a health-based factor (1.0× at 150% health or more, up to 2.0× below 110%), blocks mints below 100% health (the emergency state) and during a large price swing, and checks the mint against the health for the block that mines it. Health is a total over every open collateral vault. The explorer and the gateway can give the price but not this total. The wallet needs a source for it (Story 6).
+
+This spec produces the foundations: the verified formats, the transaction builders and reader, an answer about the on-chain oracle price, and the inputs for a collateral quote. It adds nothing a wallet user can see or press.
 
 Terms: "the gateway" is the project's SPV gateway. "Golden vector" means a real transaction from the chain (raw bytes plus the facts it should decode to) used as the test that the builders and reader are right. "Position" means one locked collateral output together with the DigiDollar minted against it.
 
@@ -30,6 +34,12 @@ Terms: "the gateway" is the project's SPV gateway. "Golden vector" means a real 
 - Q: Should the gateway's new oracle price endpoint be deployed to the live gateway in this spec, or only built and tested? → A: Deployed to the live gateway, read-only, and not used by the wallet yet (option B), because the gateway's API is not shared with anyone outside the project.
 - Q: Should the builders also support multisig wallets for minting and redeeming, or only single-key wallets? → A: Single-key wallets only (option A). Multisig mint and redeem is recorded as a later follow-up.
 - Q: If the gateway can read the oracle commitment but cannot verify its signatures by itself, should it still serve the price marked "unverified"? → A: No (option A). The endpoint serves only verified prices; if verification is not possible it serves nothing and the research records why.
+
+### Session 2026-12-05
+
+- Q: Without a full node of our own, where does the system health for a mint quote come from? → A: digibyte.io, through the existing `DigiByte.Api` oracle relay (spec 014), with checks the wallet can make on its own (Story 6). Observed 2026-12-05: `GET https://digibyte.io/api/getdigidollarstats` and `/api/getprotectionstatus` return the next-block health and the factor the network will apply; `estimatecollateral` and `getdcamultiplier` are not served (404), so the wallet computes the collateral itself.
+- Q: Is it safe to lock funds on a health figure the wallet cannot verify? → A: Yes, with the margins in FR-029. A health figure that is too high makes the network reject the mint (`insufficient-collateral`, DigiByte Core `src/digidollar/validation.cpp`, which only rejects collateral below the requirement) and the DGB stays in the wallet; one that is too low locks more DGB than needed, all of which comes back on redeem. Neither loses funds.
+- Q: What if digibyte.io is unavailable? → A: No quote (option A). A worst-case quote at 2.0× could double the DGB locked for up to ten years without the user knowing it was avoidable, so the later mint screen says minting is unavailable instead.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -125,8 +135,31 @@ If the gateway can supply a verified price, a decision is recorded on whether th
 
 ---
 
+### User Story 6 - Quote the collateral a mint needs, without our own node (Priority: P1)
+
+A maintainer can ask the cryptography layer how much DGB a mint of a given DigiDollar amount and tier needs, given a price and a health snapshot, and get the same figure a DigiByte Core node gives. The relay supplies the health snapshot from digibyte.io, and the wallet checks it before trusting it. Spec 016 turns this into the quote a user sees.
+
+**Why this priority**: The mint builder (Story 2) takes the collateral as an input. Without a correct quote, a light wallet either locks too little (rejected) or must guess high (DGB locked needlessly for years).
+
+**Independent Test**: For every tier and every health factor (1.0, 1.25, 1.5, 2.0), compare the calculator with `estimatecollateral` on a regtest node at a set mock price; they must agree to the satoshi before margins. Feed the relay recorded digibyte.io answers (normal, emergency, volatility pause, malformed, stale) and check what reaches the wallet.
+
+**Acceptance Scenarios**:
+
+1. **Given** a price, a tier, an amount and a health factor, **When** the calculator runs, **Then** the minimum collateral equals the node's `estimatecollateral` for the same inputs, and the quoted collateral adds the margins in FR-029 on top.
+2. **Given** a health snapshot from digibyte.io whose block is not on the chain the wallet sees, or is more than the freshness limit behind its tip, **When** the wallet checks it, **Then** it is refused and no quote is given.
+3. **Given** a snapshot where the emergency state is active, the volatility pause is on, or minting is restricted, **When** a quote is asked for, **Then** none is given and the reason is returned.
+4. **Given** health within 5 percentage points above a factor boundary (150%, 120%, 110%), **When** a quote is computed, **Then** it uses the next-higher factor.
+5. **Given** digibyte.io is down, or answers with a missing or wrong-typed field, **When** a quote is asked for, **Then** the answer is "unavailable", never a guessed factor.
+6. **Given** a redeem under the emergency rule, **When** the burn is computed, **Then** it uses `err.required_burn_per_10000` from the same snapshot and agrees with FR-008's rule.
+
+---
+
 ### Edge Cases
 
+- digibyte.io and the chain disagree on the price for the same block (for example digibyte.io is behind). When the gateway's verified price (Story 4) or the coinbase price read through the explorer is available, a difference beyond the price margin refuses the quote; the chain wins.
+- Health moves across a factor boundary between the quote and the block that mines the mint. The boundary margin (FR-029) covers small moves; a larger move gets the mint rejected with the DGB kept, and the later screen offers a fresh quote.
+- The health digibyte.io reports is computed for the next block, but the mint is mined a few blocks later. The freshness limit and margins apply; nothing waits for an exact block.
+- digibyte.io changes or renames a field. The relay treats the answer as unusable (FR-027), as spec 014 already does for the price.
 - The documentation, the code and the chain disagree on a field size, an order or a limit. The chain wins; the conflict is recorded.
 - A tier or limit in the documentation has never appeared on the chain (for example the longest locks). It is marked unconfirmed and the builder keeps it behind the documented rule.
 - The format changes in a later network release, including the post-quantum mint plan in the DigiByte Core documentation. The builders target only the format real mainnet transactions use today; a planned layout is recorded as "planned, not built". The research records which version the formats were verified against, and the builder's tests fail loudly if a vector stops matching.
@@ -176,8 +209,18 @@ If the gateway can supply a verified price, a decision is recorded on whether th
 
 **Decision on digibyte.io**
 
-- **FR-021**: The research MUST record a decision on whether the oracle display from spec 014 moves to the gateway's price: for each item that display shows (price, update block and age, stale state, volatility, emergency state, minting restricted, all operations restricted) it MUST say what supplies it afterward or that it is dropped.
+- **FR-021**: The research MUST record a decision on whether the oracle display from spec 014 moves to the gateway's price: for each item that display shows (price, update block and age, stale state, volatility, emergency state, minting restricted, all operations restricted) it MUST say what supplies it afterward or that it is dropped. Whatever is decided, system health for mint quotes (Story 6) still comes from digibyte.io until the project runs its own node, so digibyte.io cannot be removed entirely.
 - **FR-022**: This spec MUST NOT remove or change the digibyte.io feed. Any switch is made by a later change once the decision is accepted.
+
+**Collateral quote and the health source (Story 6)**
+
+- **FR-026**: The cryptography layer MUST provide a pure collateral calculator: from the DigiDollar amount in cents, the tier, the price in micro-USD per DGB and the health factor, it returns the minimum collateral in satoshis by the same rule and rounding as DigiByte Core's `CalculateRequiredCollateral`. It MUST be tested against `estimatecollateral` on a regtest node for every tier and every factor (1.0, 1.25, 1.5, 2.0).
+- **FR-027**: The `DigiByte.Api` oracle relay (spec 014) MUST also pass through, from `getdigidollarstats`: `next_block_health.health_percentage`, `next_block_health.oracle_price_micro_usd`, `next_block_health.minting_restricted`, `next_block_health.canonical_health.block_hash`, `dca_tier.multiplier`, `is_emergency`; and from `getprotectionstatus`: `err.required_burn_per_10000`. A missing or wrong-typed field makes the whole answer unusable, with spec 014's caching and outage rules. This widens spec 014's "collateral and supply figures are out of scope"; the display from spec 014 does not change.
+- **FR-028**: Before a health snapshot is used for a quote, the wallet MUST check that its block hash is on the chain it reads (explorer, or gateway headers when available) and no more than 20 blocks behind the tip. When a chain-read price is available (Story 4, or the coinbase price read through the explorer), the snapshot's price MUST be within 2% of it. A snapshot that fails any check gives no quote.
+- **FR-029**: A quote MUST add, on top of the calculator's minimum: a 1% price margin (as DigiByte Core's wallet does), and the next-higher health factor when health is within 5 percentage points above a factor boundary. The quote MUST say which price, health, factor and block it used.
+- **FR-030**: No quote MUST be given when the snapshot shows the emergency state, `minting_restricted`, or the volatility pause, or when no usable snapshot is available. The wallet MUST NOT fall back to an assumed factor.
+- **FR-031**: The redeem builder's emergency burn (FR-008) MUST be checkable against `err.required_burn_per_10000` from the snapshot; a disagreement refuses the redeem.
+- **FR-032**: The relay change MAY be deployed in this spec. No wallet flow MUST call the quote (FR-023 still holds); spec 016 wires it up.
 
 **Boundaries**
 
@@ -195,6 +238,8 @@ If the gateway can supply a verified price, a decision is recorded on whether th
 - **Oracle commitment**: The signed price data a miner puts in a block. Facts: block, price, the oracle keys that signed, how many signatures.
 - **Verified oracle price**: The latest price from a commitment the gateway checked: value, block it applies to, age in blocks, signature count, state (current, stale or unavailable).
 - **Source decision**: The record of whether the oracle display moves to the gateway's price and what each displayed item's source becomes.
+- **Health snapshot**: What the relay passes through from digibyte.io for one moment: health percentage, health factor, price, the block the health was computed at, emergency state, minting restricted, volatility pause, emergency burn rate, and when it was fetched. Unverified until FR-028's checks pass.
+- **Collateral quote**: The DGB a mint needs: the minimum, the margins added, the total, and the price, health, factor and block it was based on; or "no quote" with the reason.
 
 ## Success Criteria *(mandatory)*
 
@@ -207,6 +252,7 @@ If the gateway can supply a verified price, a decision is recorded on whether th
 - **SC-005**: Over at least 100 consecutive real blocks that include commitments, the gateway's verified price equals the full node's price for every one of them (or the document explains each difference), and every deliberately altered commitment is refused.
 - **SC-006**: The research gives a yes or no answer, with evidence, to "can the gateway supply a verified oracle price", and a recorded decision for each item the oracle display shows.
 - **SC-007**: No wallet screen, route or flow changes: a review of the change finds no user-reachable difference, and the existing wallet and gateway test suites still pass.
+- **SC-008**: The collateral calculator equals `estimatecollateral` on a regtest node to the satoshi for all 10 tiers × 4 health factors, and every unusable or failing health snapshot in the tests (stale, off-chain block, price mismatch, emergency, minting restricted, volatility pause, missing field, digibyte.io down) gives "no quote".
 
 ## Assumptions
 
@@ -218,3 +264,5 @@ If the gateway can supply a verified price, a decision is recorded on whether th
 - Wallet users are not affected in this spec. Spec 016 (price cross-check, position tracking and the wallet service) and spec 017 (screens, behind a switch) follow, and each gets its own spec and review.
 - The cryptography layer's current dependencies suffice for the transaction shapes; any new dependency (for example for the signature scheme) is proposed in the plan and flagged as security-relevant under the project's rules.
 - Testnet26 and test funds are available for the live check, per spec 001 FR-029.
+- digibyte.io keeps serving `getdigidollarstats` and `getprotectionstatus` as observed on 2026-12-05 (health 181%, factor 1.0, `selected_health_denominator` "open_vault_principal", 660 open vaults), with no availability promise. If it stops, minting is unavailable until another health source exists (our own node and NodeApi, which already expose these calls).
+- The health factor boundaries (150 / 120 / 110%) and the 1% price margin are from the DigiByte Core source and wallet guide; the 5-point boundary margin, the 20-block freshness limit and the 2% price tolerance are this project's choices and can be tuned in the plan.
