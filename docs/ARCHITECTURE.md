@@ -55,7 +55,7 @@ The DigiByte Wallet is a self-custodial Progressive Web App (PWA) built with Bla
 | `DigiByte.Web` | Blazor WASM PWA | The wallet UI — all pages, components, JS interop |
 | `DigiByte.UI` | Razor Class Library (static assets only) | The shared style layer: `css/ui.css` (tokens and component classes), the two self-hosted fonts and the Baku poses DigiPay uses. Referenced by `DigiByte.Web` and `DigiByte.Pay.Web`, which copy it in at build time and serve it from their own origin at `_content/DigiByte.UI/...`. References no other project. See `docs/UI_STYLE.md`. |
 | `DigiByte.Api` | Web API | P2P marketplace backend (future) |
-| `DigiByte.NodeApi` | Web API | Wraps 87 digibyted RPC methods into REST + Scalar docs |
+| `DigiByte.NodeApi` | Web API | Wraps digibyted RPC methods into REST + Scalar docs; serves a status page and read-only test console |
 | `DigiByte.P2P.Shared` | Class Library | Shared models for P2P exchange |
 
 ## Key Design Decisions
@@ -190,6 +190,8 @@ The Sponsors page reads `data/sponsors.json` live from the `sponsors` branch of 
 - RPC password **must** be changed before deploying (`digibyte-mainnet.conf`)
 
 **Railway full node (separate project):** a second, preferred setup runs an unpruned `txindex` node (DigiByte Core v9.26.7, wallet disabled) with its own copy of the node API in a dedicated Railway project. The node's RPC port is only reachable over that project's private network; the node API is the single public surface. Operator-only routes (keys, wallet, mining, node control, block invalidate, costly reads) need `X-NodeApi-Key` outside Development. See [RAILWAY_NODE.md](RAILWAY_NODE.md).
+
+**Node API status page and console (spec 038):** the node API also serves two static pages from its `wwwroot`: a status page at `/` and a read-only test console at `/console`, plus a public `GET /api/status` (one shared reading, refreshed at most every 5 s) and the API description at `/openapi/v1.json` in every environment. The console sends requests with `X-NodeApi-Console`; `ConsoleGuard` limits those to 30 a minute per visitor and refuses any route that changes something, even with the operator key. The wallet and DigiPay don't use any of this and their requests are unaffected. See [HOME_NODE.md](HOME_NODE.md#status-page-and-test-console).
 
 **Railway services (existing project):**
 1. `digibyted` — Pruned mainnet node (entrypoint override: `entrypoint-mainnet.sh`)

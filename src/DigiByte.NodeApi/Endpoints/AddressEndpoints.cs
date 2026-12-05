@@ -7,11 +7,11 @@ public static class AddressEndpoints
 {
     public static RouteGroupBuilder MapAddressEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/{address}/balance", GetBalance).WithName("GetAddressBalance");
-        group.MapGet("/{address}/utxos", GetUtxos).WithName("GetAddressUtxos");
-        group.MapGet("/{address}/validate", ValidateAddress).WithName("ValidateAddress");
-        group.MapPost("/utxos", GetBatchUtxos).WithName("GetBatchUtxos");
-        group.MapPost("/balances", GetBatchBalances).WithName("GetBatchBalances");
+        group.MapGet("/{address}/balance", GetBalance).WithName("GetAddressBalance").WithSummary("Balance of any address, from the UTXO set");
+        group.MapGet("/{address}/utxos", GetUtxos).WithName("GetAddressUtxos").WithSummary("Unspent outputs of any address");
+        group.MapGet("/{address}/validate", ValidateAddress).WithName("ValidateAddress").WithSummary("Check whether an address is valid on this network");
+        group.MapPost("/utxos", GetBatchUtxos).WithName("GetBatchUtxos").WithSummary("Unspent outputs for up to 100 addresses");
+        group.MapPost("/balances", GetBatchBalances).WithName("GetBatchBalances").WithSummary("Balances for up to 100 addresses");
         return group;
     }
 

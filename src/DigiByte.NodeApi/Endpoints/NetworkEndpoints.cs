@@ -7,15 +7,15 @@ public static class NetworkEndpoints
 {
     public static RouteGroupBuilder MapNetworkEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/info", GetNetworkInfo).WithName("GetNetworkInfo");
-        group.MapGet("/peers", GetPeerInfo).WithName("GetPeerInfo");
-        group.MapGet("/connections", GetConnectionCount).WithName("GetConnectionCount");
-        group.MapGet("/mempool", GetMempoolInfo).WithName("GetMempoolInfo");
-        group.MapGet("/mempool/raw", GetRawMempool).WithName("GetRawMempool");
-        group.MapGet("/mempool/entry/{txid}", GetMempoolEntry).WithName("GetMempoolEntry");
-        group.MapGet("/fee/{blocks:int}", EstimateFee).WithName("EstimateFee");
-        group.MapGet("/totals", GetNetTotals).WithName("GetNetTotals");
-        group.MapPost("/ping", Ping).WithName("PingNode");
+        group.MapGet("/info", GetNetworkInfo).WithName("GetNetworkInfo").WithSummary("Node version and network settings");
+        group.MapGet("/peers", GetPeerInfo).WithName("GetPeerInfo").WithSummary("Connected peers and their addresses");
+        group.MapGet("/connections", GetConnectionCount).WithName("GetConnectionCount").WithSummary("Number of connected peers");
+        group.MapGet("/mempool", GetMempoolInfo).WithName("GetMempoolInfo").WithSummary("Mempool size and usage");
+        group.MapGet("/mempool/raw", GetRawMempool).WithName("GetRawMempool").WithSummary("Every transaction id in the mempool");
+        group.MapGet("/mempool/entry/{txid}", GetMempoolEntry).WithName("GetMempoolEntry").WithSummary("One mempool transaction");
+        group.MapGet("/fee/{blocks:int}", EstimateFee).WithName("EstimateFee").WithSummary("Fee estimate for confirming within N blocks");
+        group.MapGet("/totals", GetNetTotals).WithName("GetNetTotals").WithSummary("Bytes sent and received");
+        group.MapPost("/ping", Ping).WithName("PingNode").WithSummary("Ask peers to measure ping time");
         return group;
     }
 

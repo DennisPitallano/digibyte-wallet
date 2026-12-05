@@ -7,14 +7,14 @@ public static class TransactionEndpoints
 {
     public static RouteGroupBuilder MapTransactionEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/{txid}", GetTransaction).WithName("GetTransaction");
-        group.MapGet("/{txid}/raw", GetRawTransaction).WithName("GetRawTransaction");
-        group.MapPost("/broadcast", BroadcastTransaction).WithName("BroadcastTransaction");
-        group.MapPost("/decode", DecodeTransaction).WithName("DecodeTransaction");
-        group.MapPost("/create", CreateRawTransaction).WithName("CreateRawTransaction");
-        group.MapPost("/fund", FundRawTransaction).WithName("FundRawTransaction");
+        group.MapGet("/{txid}", GetTransaction).WithName("GetTransaction").WithSummary("A transaction by id, decoded");
+        group.MapGet("/{txid}/raw", GetRawTransaction).WithName("GetRawTransaction").WithSummary("A transaction by id, as hex");
+        group.MapPost("/broadcast", BroadcastTransaction).WithName("BroadcastTransaction").WithSummary("Broadcast a signed transaction");
+        group.MapPost("/decode", DecodeTransaction).WithName("DecodeTransaction").WithSummary("Decode a raw transaction without sending it");
+        group.MapPost("/create", CreateRawTransaction).WithName("CreateRawTransaction").WithSummary("Create an unsigned transaction");
+        group.MapPost("/fund", FundRawTransaction).WithName("FundRawTransaction").WithSummary("Add node-wallet inputs to a transaction");
         // Tier 2
-        group.MapPost("/testmempool", TestMempoolAccept).WithName("TestMempoolAccept");
+        group.MapPost("/testmempool", TestMempoolAccept).WithName("TestMempoolAccept").WithSummary("Check whether the mempool would accept a transaction");
         return group;
     }
 

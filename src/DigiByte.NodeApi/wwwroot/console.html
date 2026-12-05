@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>DigiByte Node API test console</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/console.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <h1>Test console</h1>
+      <nav aria-label="Pages">
+        <a href="/">Status</a>
+        <a href="/console" aria-current="page">Test console</a>
+      </nav>
+    </header>
+
+    <p class="muted small">
+      Read-only: requests that change the node or its wallet are listed for reference but can't be sent from here.
+      Up to 30 requests a minute.
+    </p>
+
+    <div class="console">
+      <aside class="card endpoints" aria-label="Endpoints">
+        <label for="filter">Filter endpoints</label>
+        <input id="filter" type="search" placeholder="e.g. balance, block, peers" autocomplete="off">
+        <p id="list-status" class="muted small" role="status">Loading endpoints…</p>
+        <div id="list"></div>
+      </aside>
+
+      <div>
+        <section class="card keybox" aria-labelledby="key-title">
+          <h2 id="key-title" class="flush small">Operator key</h2>
+          <p class="flush muted small">
+            Needed only for operator and wallet-scoped endpoints. Kept for this tab only: never saved, and gone when you reload or close it.
+          </p>
+          <div class="row">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Operator key" placeholder="Paste the operator key">
+            <button type="button" id="key-set">Use key</button>
+            <button type="button" id="key-forget">Forget key</button>
+          </div>
+          <p id="key-status" class="flush muted small" role="status">No key entered.</p>
+        </section>
+
+        <section class="mt card detail" id="detail" aria-live="polite">
+          <p class="muted">Choose an endpoint from the list.</p>
+        </section>
+
+        <section class="mt card response hidden" id="response" aria-live="polite">
+          <div class="meta">
+            <span id="res-status" class="badge neutral"></span>
+            <span id="res-time" class="muted small"></span>
+            <span id="res-kind" class="muted small"></span>
+            <span class="ml-auto actions">
+              <button type="button" id="res-collapse" aria-pressed="false">Collapse</button>
+              <button type="button" id="res-download">Download</button>
+            </span>
+          </div>
+          <details id="res-headers-box">
+            <summary>Response headers</summary>
+            <pre class="body" id="res-headers"></pre>
+          </details>
+          <pre class="body" id="res-body" tabindex="0" aria-label="Response body"></pre>
+        </section>
+
+        <section class="mt card history" aria-labelledby="history-title">
+          <h2 id="history-title" class="mb8 small">History (this tab, last 20)</h2>
+          <ol id="history"></ol>
+          <p id="history-empty" class="flush muted small">Nothing sent yet.</p>
+        </section>
+      </div>
+    </div>
+  </div>
+</body>
+</html>

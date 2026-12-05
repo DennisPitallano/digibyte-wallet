@@ -1,0 +1,235 @@
+using System.Text.Json;
+using DigiByte.NodeApi.DigiDollar;
+
+namespace DigiByte.NodeApi.Services;
+
+/// <summary>Calls one RPC method with arguments and returns the raw result. Lets the status service be tested without a node.</summary>
+public delegate Task<JsonElement> StatusRpcCall(string method, object?[] args);
+
+/// <summary>
+/// One shared reading of the node for the status page (specs/038, research R2, contracts/status-endpoint.md).
+/// <list type="bullet">
+/// <item>The node is asked at most once every <see cref="CacheFor"/> (5 s) however many people have the page open (S1).</item>
+/// <item>Only one refresh runs at a time. Callers that arrive while it runs get the previous reading with <c>Refreshing = true</c>.</item>
+/// <item>Each figure is fetched separately: one failing call marks only that figure unavailable (S2, FR-002a).</item>
+/// <item>Answers within <see cref="TimeLimit"/> (10 s) even when the node hangs (S5); the very first caller with no
+/// reading yet gets an "unreachable" reading with <c>Refreshing = true</c> if the first refresh isn't done in time (S6).</item>
+/// </list>
+/// </summary>
+public sealed class NodeStatusService
+{
+    public const int DefaultOracleStaleSeconds = 1800;
+    public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(5);
+    public static readonly TimeSpan TimeLimit = TimeSpan.FromSeconds(10);
+
+    private readonly StatusRpcCall _rpc;
+    private readonly Func<Task<NodeHealth>> _health;
+    private readonly bool _isTestnet;
+    private readonly bool _ddEnabled;
+    private readonly DdIndexStatus _ddIndex;
+    private readonly TimeProvider _clock;
+    private readonly int _oracleStaleSeconds;
+    private readonly TimeSpan _callTimeout;
+    private readonly TimeSpan _timeLimit;
+
+    private readonly object _gate = new();
+    private NodeStatusSnapshot? _snapshot;
+    private Task<NodeStatusSnapshot>? _refresh;
+
+    public NodeStatusService(
+        StatusRpcCall rpc,
+        Func<Task<NodeHealth>> health,
+        bool isTestnet,
+        bool ddEnabled,
+        DdIndexStatus ddIndex,
+        TimeProvider clock,
+        int oracleStaleSeconds = DefaultOracleStaleSeconds,
+        TimeSpan? timeLimit = null)
+    {
+        _rpc = rpc;
+        _health = health;
+        _isTestnet = isTestnet;
+        _ddEnabled = ddEnabled;
+        _ddIndex = ddIndex;
+        _clock = clock;
+        _oracleStaleSeconds = oracleStaleSeconds;
+        _timeLimit = timeLimit ?? TimeLimit;
+        // Each sub-call gets most of the budget, so one slow call can't eat the whole answer time.
+        _callTimeout = _timeLimit * 0.8;
+    }
+
+    public async Task<NodeStatusSnapshot> GetAsync()
+    {
+        Task<NodeStatusSnapshot> refresh;
+        NodeStatusSnapshot? previous;
+        lock (_gate)
+        {
+            previous = _snapshot;
+            if (previous is not null && _clock.GetUtcNow() - previous.TakenAt < CacheFor)
+                return previous;
+
+            if (_refresh is { IsCompleted: false } running)
+            {
+                // Someone else is already reading the node: don't ask it again.
+                if (previous is not null) return previous with { Refreshing = true };
+                refresh = running;
+            }
+            else
+            {
+                refresh = _refresh = RefreshAsync();
+            }
+        }
+
+        var finished = await Task.WhenAny(refresh, Task.Delay(_timeLimit, _clock)) == refresh;
+        if (finished) return await refresh;
+
+        return previous is not null
+            ? previous with { Refreshing = true }
+            : Unreachable(_clock.GetUtcNow()) with { Refreshing = true };
+    }
+
+    private async Task<NodeStatusSnapshot> RefreshAsync()
+    {
+        await Task.Yield();
+        var snapshot = await ReadAsync();
+        lock (_gate) _snapshot = snapshot;
+        return snapshot;
+    }
+
+    private async Task<NodeStatusSnapshot> ReadAsync()
+    {
+        var takenAt = _clock.GetUtcNow();
+
+        NodeHealth health;
+        try
+        {
+            health = await _health().WaitAsync(_callTimeout, _clock);
+        }
+        catch (Exception)
+        {
+            return Unreachable(takenAt);
+        }
+
+        if (health.Status == NodeHealth.Unhealthy)
+            return Unreachable(takenAt);
+
+        var lastBlockAge = LastBlockAgeAsync(takenAt);
+        var mempool = MempoolCountAsync();
+        var dd = DigiDollarAsync(health.Blocks);
+        await Task.WhenAll(lastBlockAge, mempool, dd);
+
+        decimal? progress = health.Blocks is { } b && health.Headers is { } h && h > 0
+            ? Math.Min(1m, Math.Round((decimal)b / h, 6))
+            : null;
+
+        return new NodeStatusSnapshot(
+            State: health.Status,
+            Network: Network,
+            NodeVersion: health.NodeVersion,
+            RecommendedVersion: health.RecommendedVersion,
+            VersionOk: health.VersionOk,
+            Blocks: health.Blocks,
+            Headers: health.Headers,
+            Lag: health.Lag,
+            SyncProgress: progress,
+            Peers: health.Peers,
+            Txindex: health.Txindex,
+            LastBlockAgeSeconds: lastBlockAge.Result,
+            MempoolTxCount: mempool.Result,
+            DigiDollar: dd.Result,
+            Build: BuildInfo.Commit,
+            TakenAt: takenAt,
+            Refreshing: false);
+    }
+
+    private string Network => _isTestnet ? "testnet" : "mainnet";
+
+    private NodeStatusSnapshot Unreachable(DateTimeOffset takenAt) => new(
+        State: NodeStatusSnapshot.Unreachable,
+        Network: Network,
+        NodeVersion: null,
+        RecommendedVersion: null,
+        VersionOk: true,
+        Blocks: null,
+        Headers: null,
+        Lag: null,
+        SyncProgress: null,
+        Peers: null,
+        Txindex: false,
+        LastBlockAgeSeconds: Figure<long>.Missing,
+        MempoolTxCount: Figure<int>.Missing,
+        DigiDollar: _ddEnabled ? new DdStatus(true, null, null, Figure<decimal>.Missing, null, null) : DdStatus.Off,
+        Build: BuildInfo.Commit,
+        TakenAt: takenAt,
+        Refreshing: false);
+
+    private Task<JsonElement> Call(string method, params object?[] args) =>
+        _rpc(method, args).WaitAsync(_callTimeout, _clock);
+
+    private async Task<Figure<long>> LastBlockAgeAsync(DateTimeOffset now)
+    {
+        try
+        {
+            var hash = (await Call("getbestblockhash")).GetString();
+            if (string.IsNullOrEmpty(hash)) return Figure<long>.Missing;
+            var header = await Call("getblockheader", hash);
+            if (!header.TryGetProperty("time", out var time) || !time.TryGetInt64(out var unix)) return Figure<long>.Missing;
+            return Figure<long>.Of(Math.Max(0, now.ToUnixTimeSeconds() - unix));
+        }
+        catch (Exception)
+        {
+            return Figure<long>.Missing;
+        }
+    }
+
+    private async Task<Figure<int>> MempoolCountAsync()
+    {
+        try
+        {
+            var info = await Call("getmempoolinfo");
+            return info.TryGetProperty("size", out var size) && size.TryGetInt32(out var n)
+                ? Figure<int>.Of(n)
+                : Figure<int>.Missing;
+        }
+        catch (Exception)
+        {
+            return Figure<int>.Missing;
+        }
+    }
+
+    private async Task<DdStatus> DigiDollarAsync(int? nodeHeight)
+    {
+        if (!_ddEnabled) return DdStatus.Off;
+
+        bool? deploymentActive = null;
+        try
+        {
+            var deployment = await Call("getdigidollardeploymentinfo");
+            if (deployment.TryGetProperty("enabled", out var e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                deploymentActive = e.GetBoolean();
+        }
+        catch (Exception) { /* leave unknown */ }
+
+        var price = Figure<decimal>.Missing;
+        long? age = null;
+        try
+        {
+            var oracle = await Call("getoracleprice");
+            if (oracle.TryGetProperty("price_usd", out var pu))
+            {
+                if (pu.ValueKind == JsonValueKind.Number) price = Figure<decimal>.Of(pu.GetDecimal());
+                else if (pu.ValueKind == JsonValueKind.String && decimal.TryParse(pu.GetString(),
+                             System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
+                    price = Figure<decimal>.Of(parsed);
+            }
+            if (oracle.TryGetProperty("age_seconds", out var a) && a.TryGetInt64(out var seconds) && seconds >= 0)
+                age = seconds;
+        }
+        catch (Exception) { /* price stays unavailable */ }
+
+        int? indexBehind = nodeHeight is { } height && _ddIndex.LastIndexedHeight is { } indexed ? Math.Max(0, height - indexed) : null;
+        bool? stale = age is { } ageSeconds ? ageSeconds > _oracleStaleSeconds : null;
+
+        return new DdStatus(true, deploymentActive, indexBehind, price, age, stale);
+    }
+}

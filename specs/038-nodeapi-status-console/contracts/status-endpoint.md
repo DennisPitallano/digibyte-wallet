@@ -1,0 +1,50 @@
+# Contract: `GET /api/status`
+
+Public, read-only, no key. It isn't rate-limited because it's served from the shared reading (FR-021). It sits beside `/api/health` and doesn't replace it: `/api/health` is unchanged (FR-020).
+
+## Response
+
+- **200** while the node is `ok`, `syncing` or `starting`.
+- **503** when it's `unreachable`. The body is still the full shape below, with figures `available: false`, so the page can render it.
+
+```json
+{
+  "state": "syncing",
+  "network": "mainnet",
+  "nodeVersion": "9.26.0",
+  "recommendedVersion": "9.26.0",
+  "versionOk": true,
+  "blocks": 22104511,
+  "headers": 22104590,
+  "lag": 79,
+  "syncProgress": 0.999996,
+  "peers": 11,
+  "txindex": true,
+  "lastBlockAgeSeconds": { "value": 42, "available": true },
+  "mempoolTxCount":      { "value": 17, "available": true },
+  "digiDollar": {
+    "enabled": true,
+    "deploymentActive": true,
+    "indexBehind": 0,
+    "oraclePriceUsd": { "value": 0.01234, "available": true },
+    "oracleAgeSeconds": 240,
+    "oracleStale": false
+  },
+  "build": "00a9b80",
+  "takenAt": "2026-12-06T08:15:02Z",
+  "refreshing": false
+}
+```
+
+When DigiDollar is off: `"digiDollar": { "enabled": false }`.
+
+## Guarantees
+
+| # | Guarantee | Spec |
+|---|-----------|------|
+| S1 | The node is asked for status at most once every 5 seconds, however many callers there are; concurrent callers share one refresh | FR-021, SC-008 |
+| S2 | One failing sub-call sets only that figure's `available: false`; `state` changes only from the health call | FR-002a |
+| S3 | The body never contains a wallet name, fee reserve, peer addresses, host names, paths or keys | FR-005 |
+| S4 | `Cache-Control: no-store` (freshness is handled by the server's shared reading) | FR-003 |
+| S5 | Answers within 10 s even if the node hangs (sub-calls time out; the previous snapshot is returned with `refreshing: true`) | Edge case "health check is slow" |
+| S6 | First request after startup, with no snapshot yet: waits up to 10 s for the first reading; if it isn't ready, answers 503 with `state: "unreachable"`, all figures `available: false`, `refreshing: true` | research R2 |

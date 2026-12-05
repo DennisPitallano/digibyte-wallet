@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>DigiByte Node API status</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/status.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <h1>DigiByte Node API</h1>
+      <nav aria-label="Pages">
+        <a href="/" aria-current="page">Status</a>
+        <a href="/console">Test console</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="status-head">
+        <div class="state" aria-live="polite">
+          <span id="state" class="badge neutral">Checking…</span>
+        </div>
+        <span id="network" class="badge info hidden"></span>
+        <span class="muted small">Last checked: <span id="checked">never</span> <span id="checking" class="hidden">· checking…</span></span>
+        <div class="controls">
+          <button type="button" id="pause" aria-pressed="false">Pause</button>
+          <button type="button" id="refresh">Refresh now</button>
+        </div>
+      </div>
+
+      <p id="cause" class="notice error cause hidden" role="status"></p>
+
+      <div id="figures">
+        <div class="grid">
+          <div class="card figure">
+            <div class="label">Block height</div>
+            <div class="value" id="blocks">–</div>
+            <div class="note" id="headers"></div>
+          </div>
+          <div class="card figure">
+            <div class="label">Blocks behind</div>
+            <div class="value" id="lag">–</div>
+            <div class="note" id="progress"></div>
+          </div>
+          <div class="card figure">
+            <div class="label">Last block</div>
+            <div class="value" id="lastblock">–</div>
+          </div>
+          <div class="card figure">
+            <div class="label">Peers</div>
+            <div class="value" id="peers">–</div>
+          </div>
+          <div class="card figure">
+            <div class="label">Mempool</div>
+            <div class="value" id="mempool">–</div>
+            <div class="note">transactions waiting</div>
+          </div>
+          <div class="card figure">
+            <div class="label">Transaction index</div>
+            <div class="value" id="txindex">–</div>
+          </div>
+          <div class="card figure">
+            <div class="label">Node version</div>
+            <div class="value" id="version">–</div>
+            <div class="note" id="version-note"></div>
+          </div>
+        </div>
+
+        <section class="block" aria-labelledby="dd-title">
+          <h2 id="dd-title">DigiDollar <span id="dd-state" class="badge neutral">–</span></h2>
+          <div class="grid" id="dd-figures">
+            <div class="card figure">
+              <div class="label">Oracle price</div>
+              <div class="value" id="dd-price">–</div>
+              <div class="note" id="dd-age"></div>
+            </div>
+            <div class="card figure">
+              <div class="label">Index</div>
+              <div class="value" id="dd-index">–</div>
+            </div>
+            <div class="card figure">
+              <div class="label">Deployment</div>
+              <div class="value" id="dd-deployment">–</div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer class="foot muted small">
+      Build <span id="build" class="mono">–</span>. The page checks every 15 seconds; every visitor sees the same reading.
+    </footer>
+  </div>
+</body>
+</html>

@@ -7,16 +7,16 @@ public static class UtilityEndpoints
 {
     public static RouteGroupBuilder MapUtilityEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/version", GetVersion).WithName("GetVersion");
-        group.MapPost("/verify", VerifyMessage).WithName("VerifyMessage");
-        group.MapPost("/stop", StopNode).WithName("StopNode");
-        group.MapGet("/uptime", GetUptime).WithName("GetUptime");
-        group.MapPost("/rescan", RescanBlockchain).WithName("RescanBlockchain");
-        group.MapGet("/txout/{txid}/{n:int}", GetTxOut).WithName("GetTxOut");
-        group.MapGet("/txoutset", GetTxOutSetInfo).WithName("GetTxOutSetInfo");
+        group.MapGet("/version", GetVersion).WithName("GetVersion").WithSummary("Node and API version");
+        group.MapPost("/verify", VerifyMessage).WithName("VerifyMessage").WithSummary("Verify a signed message");
+        group.MapPost("/stop", StopNode).WithName("StopNode").WithSummary("Stop the DigiByte node");
+        group.MapGet("/uptime", GetUptime).WithName("GetUptime").WithSummary("Node uptime");
+        group.MapPost("/rescan", RescanBlockchain).WithName("RescanBlockchain").WithSummary("Rescan the chain for node-wallet transactions");
+        group.MapGet("/txout/{txid}/{n:int}", GetTxOut).WithName("GetTxOut").WithSummary("One unspent output");
+        group.MapGet("/txoutset", GetTxOutSetInfo).WithName("GetTxOutSetInfo").WithSummary("UTXO set statistics (slow)");
         // UTXO locking
-        group.MapPost("/utxo/lock", LockUnspent).WithName("LockUnspent");
-        group.MapPost("/utxo/unlock", UnlockUnspent).WithName("UnlockUnspent");
+        group.MapPost("/utxo/lock", LockUnspent).WithName("LockUnspent").WithSummary("Lock node-wallet outputs");
+        group.MapPost("/utxo/unlock", UnlockUnspent).WithName("UnlockUnspent").WithSummary("Unlock node-wallet outputs");
         return group;
     }
 

@@ -1,0 +1,286 @@
+/* DigiByte Node API: status page and test console (specs/038).
+   Self-hosted, system fonts only, light and dark via prefers-color-scheme. Mobile first (works from 375 px). */
+
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --text: #16202c;
+  --muted: #5a6675;
+  --border: #d9dee5;
+  --accent: #0057b8;
+  --accent-text: #ffffff;
+  --ok: #17733a;
+  --ok-bg: #e3f4e8;
+  --warn: #8a5a00;
+  --warn-bg: #fdf1d8;
+  --bad: #b3261e;
+  --bad-bg: #fbe4e2;
+  --info: #1d4f91;
+  --info-bg: #e3ecf8;
+  --code-bg: #f0f2f5;
+  --radius: 10px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1419;
+    --surface: #171d24;
+    --surface-2: #1f2731;
+    --text: #e6ebf1;
+    --muted: #9aa6b4;
+    --border: #2c3643;
+    --accent: #5aa2ff;
+    --accent-text: #0b1520;
+    --ok: #6fd38e;
+    --ok-bg: #16301f;
+    --warn: #f2c15b;
+    --warn-bg: #352a10;
+    --bad: #ff8a80;
+    --bad-bg: #3a1a18;
+    --info: #9cc4ff;
+    --info-bg: #182a44;
+    --code-bg: #10161c;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 var(--sans);
+}
+
+a { color: var(--accent); }
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+header.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+header.top h1 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+header.top nav a { margin-left: 12px; }
+
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.mono { font-family: var(--mono); }
+.hidden { display: none !important; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+}
+
+/* State badge: always a word, never colour alone (FR-019b). */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.badge::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.badge.ok { color: var(--ok); background: var(--ok-bg); }
+.badge.warn { color: var(--warn); background: var(--warn-bg); }
+.badge.bad { color: var(--bad); background: var(--bad-bg); }
+.badge.info { color: var(--info); background: var(--info-bg); }
+.badge.neutral { color: var(--muted); background: var(--surface-2); }
+
+button, .button {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 6px 12px;
+  cursor: pointer;
+  min-height: 36px;
+}
+button:hover { background: var(--surface-2); }
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+input, select, textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 10px;
+  width: 100%;
+}
+textarea { font-family: var(--mono); font-size: 0.85rem; min-height: 120px; resize: vertical; }
+input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--bad); outline-color: var(--bad); }
+
+label { display: block; font-weight: 600; font-size: 0.9rem; margin-bottom: 4px; }
+
+/* ---------- status page ---------- */
+
+.status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  margin-bottom: 16px;
+}
+.status-head .state { font-size: 1.1rem; }
+.status-head .state .badge { font-size: 1rem; padding: 4px 14px; }
+.status-head .controls { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+
+.cause { margin: 0 0 16px; }
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 12px;
+}
+
+.figure .label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+.figure .value { font-size: 1.3rem; font-weight: 600; font-variant-numeric: tabular-nums; word-break: break-word; }
+.figure .note { font-size: 0.85rem; color: var(--muted); }
+.figure .note.warn { color: var(--warn); }
+.figure .value.unavailable { color: var(--muted); font-weight: 400; font-size: 1rem; }
+.figure .value.unavailable + .note { display: none; } /* "transactions waiting" makes no sense under "unavailable" */
+
+.stale .figure .value { color: var(--muted); }
+
+section.block { margin-top: 20px; }
+section.block h2 { font-size: 1rem; margin: 0 0 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+footer.foot { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* ---------- console ---------- */
+
+.console {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+@media (min-width: 900px) {
+  .console { grid-template-columns: 320px 1fr; }
+}
+
+.endpoints { max-height: none; overflow: visible; }
+@media (min-width: 900px) {
+  .endpoints { max-height: calc(100vh - 140px); overflow: auto; position: sticky; top: 12px; }
+}
+.endpoints h3 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin: 14px 0 6px; }
+.endpoints ul { list-style: none; margin: 0; padding: 0; }
+.endpoints li button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 6px 8px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  min-height: 32px;
+}
+.endpoints li button[aria-current="true"] { background: var(--surface-2); outline: 1px solid var(--border); }
+.endpoints .path { font-family: var(--mono); font-size: 0.82rem; word-break: break-all; }
+
+.method {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  min-width: 44px;
+  text-align: center;
+  background: var(--info-bg);
+  color: var(--info);
+}
+.method.post { background: var(--warn-bg); color: var(--warn); }
+
+.tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.tag { font-size: 0.72rem; padding: 0 6px; border-radius: 4px; background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+.tag.change { color: var(--bad); }
+.tag.locked { color: var(--warn); }
+
+.detail h2 { font-size: 1.05rem; margin: 0 0 6px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; word-break: break-all; }
+.fields { display: grid; gap: 12px; margin: 14px 0; }
+.field-error { color: var(--bad); font-size: 0.85rem; margin-top: 2px; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.notice { padding: 10px 12px; border-radius: 8px; margin: 10px 0; }
+.notice.readonly { background: var(--bad-bg); color: var(--bad); }
+.notice.locked { background: var(--warn-bg); color: var(--warn); }
+.notice.error { background: var(--bad-bg); color: var(--bad); }
+
+.response { margin-top: 16px; }
+.response .meta { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+pre.body {
+  font-family: var(--mono);
+  font-size: 0.82rem;
+  background: var(--code-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  margin: 0;
+  max-height: 480px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+pre.body.collapsed { max-height: 160px; }
+.response.is-error pre.body { border-color: var(--bad); }
+
+details summary { cursor: pointer; font-weight: 600; margin: 8px 0; }
+
+.keybox { display: grid; gap: 8px; }
+.keybox .row { display: flex; gap: 8px; }
+.keybox .row input { flex: 1; }
+
+.history ol { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 6px; }
+.history li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.85rem; }
+.history li .path { font-family: var(--mono); word-break: break-all; }
+
+/* Spacing helpers (no inline styles: the CSP allows styles from this file only). */
+.flush { margin: 0; }
+.mt { margin-top: 16px; }
+.mb8 { margin: 0 0 8px; }
+.ml-auto { margin-left: auto; }

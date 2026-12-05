@@ -7,10 +7,10 @@ public static class MiningEndpoints
 {
     public static RouteGroupBuilder MapMiningEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/info", GetMiningInfo).WithName("GetMiningInfo");
-        group.MapGet("/difficulty", GetDifficulty).WithName("GetDifficulty");
-        group.MapPost("/generate/{count:int}", GenerateToAddress).WithName("GenerateToAddress");
-        group.MapGet("/hashrate", GetNetworkHashPs).WithName("GetNetworkHashPs");
+        group.MapGet("/info", GetMiningInfo).WithName("GetMiningInfo").WithSummary("Mining state");
+        group.MapGet("/difficulty", GetDifficulty).WithName("GetDifficulty").WithSummary("Current difficulty");
+        group.MapPost("/generate/{count:int}", GenerateToAddress).WithName("GenerateToAddress").WithSummary("Mine blocks to an address (test networks)");
+        group.MapGet("/hashrate", GetNetworkHashPs).WithName("GetNetworkHashPs").WithSummary("Estimated network hash rate");
         return group;
     }
 

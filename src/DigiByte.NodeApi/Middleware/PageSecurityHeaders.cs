@@ -1,0 +1,42 @@
+namespace DigiByte.NodeApi.Middleware;
+
+/// <summary>
+/// Security headers for the status page and test console (specs/038, research R8): everything from this address
+/// only, no framing, no referrer. API responses keep their own headers (FR-020), so this only touches the page
+/// paths: <c>/</c>, <c>/index.html</c>, <c>/console</c>, <c>/console.html</c> and <c>/assets/*</c>.
+/// </summary>
+public class PageSecurityHeaders
+{
+    public const string ContentSecurityPolicy =
+        "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
+
+    private readonly RequestDelegate _next;
+
+    public PageSecurityHeaders(RequestDelegate next) => _next = next;
+
+    public static bool IsPagePath(PathString path)
+    {
+        var p = path.Value ?? "";
+        return p is "/" or "/index.html" or "/console" or "/console/" or "/console.html"
+            || p.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public Task InvokeAsync(HttpContext context)
+    {
+        if (IsPagePath(context.Request.Path))
+        {
+            context.Response.OnStarting(() =>
+            {
+                var headers = context.Response.Headers;
+                headers.ContentSecurityPolicy = ContentSecurityPolicy;
+                headers.XContentTypeOptions = "nosniff";
+                headers["Referrer-Policy"] = "no-referrer";
+                // Revalidate every load (cheap with the ETag) so a deploy never leaves visitors on old scripts.
+                if (string.IsNullOrEmpty(headers.CacheControl)) headers.CacheControl = "no-cache";
+                return Task.CompletedTask;
+            });
+        }
+        return _next(context);
+    }
+}

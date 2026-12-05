@@ -7,16 +7,16 @@ public static class BlockchainEndpoints
 {
     public static RouteGroupBuilder MapBlockchainEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/info", GetBlockchainInfo).WithName("GetBlockchainInfo");
-        group.MapGet("/height", GetBlockCount).WithName("GetBlockCount");
-        group.MapGet("/block/{hashOrHeight}", GetBlock).WithName("GetBlock");
-        group.MapGet("/blockhash/{height:int}", GetBlockHash).WithName("GetBlockHash");
-        group.MapGet("/chaintips", GetChainTips).WithName("GetChainTips");
+        group.MapGet("/info", GetBlockchainInfo).WithName("GetBlockchainInfo").WithSummary("Chain, height, headers and sync state");
+        group.MapGet("/height", GetBlockCount).WithName("GetBlockCount").WithSummary("Current block height");
+        group.MapGet("/block/{hashOrHeight}", GetBlock).WithName("GetBlock").WithSummary("A block by hash or height");
+        group.MapGet("/blockhash/{height:int}", GetBlockHash).WithName("GetBlockHash").WithSummary("Block hash at a height");
+        group.MapGet("/chaintips", GetChainTips).WithName("GetChainTips").WithSummary("Known chain tips");
         // Tier 2
-        group.MapGet("/block/{hash}/header", GetBlockHeader).WithName("GetBlockHeader");
-        group.MapGet("/block/{hash}/filter", GetBlockFilter).WithName("GetBlockFilter");
-        group.MapPost("/block/invalidate", InvalidateBlock).WithName("InvalidateBlock");
-        group.MapPost("/block/reconsider", ReconsiderBlock).WithName("ReconsiderBlock");
+        group.MapGet("/block/{hash}/header", GetBlockHeader).WithName("GetBlockHeader").WithSummary("A block header by hash");
+        group.MapGet("/block/{hash}/filter", GetBlockFilter).WithName("GetBlockFilter").WithSummary("Compact block filter for a block");
+        group.MapPost("/block/invalidate", InvalidateBlock).WithName("InvalidateBlock").WithSummary("Mark a block invalid (changes the chain)");
+        group.MapPost("/block/reconsider", ReconsiderBlock).WithName("ReconsiderBlock").WithSummary("Undo an invalidate (changes the chain)");
         return group;
     }
 
