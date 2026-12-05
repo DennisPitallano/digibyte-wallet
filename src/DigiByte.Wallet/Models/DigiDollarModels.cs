@@ -54,7 +54,7 @@ public sealed record DigiDollarAccount(
 }
 
 /// <summary>
-/// Persisted. Uniqueness is on (WalletId, Chain, Index) and Address is unique per wallet.
+/// Persisted. Uniqueness is on (WalletId, CoinType, Chain, Index) and Address is unique per wallet.
 /// Address is valid per <c>DigiDollarAddressValidator</c> for the account network (FR-006).
 /// </summary>
 public sealed record DigiDollarAddress
@@ -72,6 +72,13 @@ public sealed record DigiDollarAddress
 
     /// <summary>Derivation index on <c>m/86'/{coin}'/0'/{chain}/{index}</c>.</summary>
     public required int Index { get; init; }
+
+    /// <summary>
+    /// Null for this wallet's own path. Set (to <c>DigiDollarKeyDerivation.CoreMainnetCoinType</c>) for an address on DigiByte
+    /// Core's mainnet path that the restore scan found in use: its DD counts and can be spent, but it is never handed out to
+    /// receive and DD change always goes back to the wallet's own path.
+    /// </summary>
+    public int? CoinType { get; init; }
 
     /// <summary>Optional, at most 64 characters.</summary>
     public string? Label

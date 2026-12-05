@@ -41,6 +41,7 @@ The only plaintext item is the boolean `dd.used` (per wallet, no addresses or am
 | Address | string | Valid per `DigiDollarAddressValidator` for `Network` (FR-006) |
 | Chain | enum {Receive, Change} | Change addresses are hidden from the Receive list |
 | Index | int | Derivation index on `m/86'/20'/0'/{chain}/{index}` |
+| CoinType | int? | Null for the wallet's own path (`m/86'/20'` mainnet, `m/86'/1'` testnet). `0` for an address on DigiByte Core's mainnet path found by the restore scan: counted and spendable, never handed out to receive (research R2) |
 | Label | string? | Optional, ≤ 64 chars |
 | CreatedAt | DateTimeOffset | |
 
