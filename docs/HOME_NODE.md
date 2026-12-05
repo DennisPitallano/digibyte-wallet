@@ -47,23 +47,42 @@ Never paste secret values (auth keys, RPC password, write key) into the repo, ch
    | Name | Value |
    |---|---|
    | `TS_AUTHKEY` | the auth key from step 2 (secret) |
-   | `UPSTREAM` | `100.x.y.z:5260` (your machine's tailnet IP) |
+   | `UPSTREAM` | `100.x.y.z:5260`, your machine's tailnet IP. For several nodes, list them space separated in order of preference (see "Adding another node") |
    | `TS_HOSTNAME` | optional; default `railway-node-proxy` |
 
 3. **Attach the domain.** Add the custom domain `nodeapi.dgbwallet.app` (port 8080) to this service. The wallet's `NodeApiUrl` (`src/DigiByte.Web/wwwroot/appsettings.json`) and the `connect-src` in `index.html` point at it. If the wallet's own-node source is used, set `WALLET_NODE_API_URL=https://nodeapi.dgbwallet.app` on the web service too.
 
    `node.dgbwallet.app` was the original name. Its certificate stayed stuck at "validating challenges" after the domain had pointed at a deleted service, so the wallet moved to `nodeapi`. `node` is still allowed in `connect-src` and can stay attached.
-4. **Set the health check.** Use the path `/api/health`. The proxy passes it through, so the check also confirms your machine is reachable.
+4. **Set the health check.** Use the path `/api/health`. Railway's check (`Host: healthcheck.railway.app`) is answered by Caddy itself, so a deploy goes live even while the home machines are off.
 
 ## 4. Check
 
-- `https://nodeapi.dgbwallet.app/api/health` returns `"status":"ok"` and `"network":"mainnet"`.
+- `https://nodeapi.dgbwallet.app/api/health` returns `"network":"mainnet"`, from the first node that answers (`"status":"syncing"` until it catches up).
 - The live wallet loads balances and history.
 - `node-proxy` shows as connected in the Tailscale admin console.
-- If the home machine is off, the proxy answers 502 within about 5 seconds instead of hanging.
+- Other routes go only to a node reporting `"status":"ok"`. With none synced (or all off) they answer 503 within about 2 seconds, and the wallet falls back to its other sources.
+
+## Adding another node
+
+Each extra node is a Windows machine with DigiByte Core (mainnet, `prune=0`, `txindex=1`), its own NodeApi and Tailscale. The proxy sends wallet traffic to the first node in `UPSTREAM` whose health says `"status":"ok"`, checks every 15 seconds, and moves on when a node stops answering or falls behind.
+
+1. **Node config.** In that node's `digibyte.conf`: `server=1`, `rpcuser`, a long random `rpcpassword`, `rpcbind=127.0.0.1`, `rpcallowip=127.0.0.1`. Restart the node after changing it.
+2. **Tailscale.** Install it (`winget install Tailscale.Tailscale`), sign in with the same account, and turn on **Run unattended**. Note the address from `tailscale ip -4`.
+3. **NodeApi.** Build the package on a machine with the .NET SDK:
+   ```powershell
+   dotnet publish src/DigiByte.NodeApi -c Release -r win-x64 --self-contained true -o artifacts/nodeapi-win-x64
+   Copy-Item scripts/home-node/Install-NodeApi.ps1 artifacts/nodeapi-win-x64
+   ```
+   Copy the folder to the node machine and run `Install-NodeApi.ps1` from it in an **elevated** Windows PowerShell (add `-ConfPath` if `digibyte.conf` is not in `%APPDATA%\DigiByte`). The script checks RPC on 127.0.0.1, installs to `C:\DigiByteNodeApi`, starts NodeApi at boot as SYSTEM (scheduled task "DigiByte NodeApi", restarted on failure), allows port 5260 from `100.64.0.0/10` only, and prints the health check and the tailnet address. Logs are in `C:\DigiByteNodeApi\data\nodeapi.log`. Re-running it updates the program and keeps the settings.
+4. **Access rule.** Add the node's tailnet IP to the proxy's grant:
+   ```jsonc
+   {"src": ["tag:node-proxy"], "dst": ["100.64.145.94", "<new node IP>"], "ip": ["tcp:5260"]},
+   ```
+5. **Proxy.** Set `UPSTREAM` on the Railway service to every node, preferred first, e.g. `100.a.b.c:5260 100.64.145.94:5260`, and redeploy. The deploy log lists each node's probe: `HTTP/1.1 200 OK`, `Server: Kestrel` and its `"status"`.
 
 ## Files
 
 - `docker/node-proxy/Dockerfile`: Caddy image plus the Tailscale binaries.
-- `docker/node-proxy/entrypoint.sh`: starts tailscaled in userspace mode (Railway has no TUN device), logs in, logs a startup probe of the home NodeApi through the tailnet (expect `HTTP/1.1 200` and `Server: Kestrel`), then runs Caddy.
-- `docker/node-proxy/Caddyfile`: plain HTTP on `$PORT` (Railway terminates TLS). Railway's health check (`Host: healthcheck.railway.app`) and `/proxy-health` get a 200 from Caddy itself. Everything else goes to `$UPSTREAM` through tailscaled's outbound proxy (`network_proxy`), with `Host` rewritten to the upstream address: tailscaled connects to whatever the `Host` header names, and the public hostname would loop back to Railway's edge (HTTP 301).
+- `docker/node-proxy/entrypoint.sh`: starts tailscaled in userspace mode (Railway has no TUN device) with a SOCKS5 proxy (1055) and an HTTP proxy (1056), logs in, probes each node in `UPSTREAM` through the tailnet, writes one local Caddy listener per node (`127.0.0.1:15001`, `15002`, ...) to `/etc/caddy/nodes.caddy`, then runs Caddy.
+- `docker/node-proxy/Caddyfile`: plain HTTP on `$PORT` (Railway terminates TLS). Railway's health check and `/proxy-health` get a 200 from Caddy itself. `/api/health` goes to the first node that answers. Every other route goes only to nodes whose health reports `"status":"ok"`. Each local listener forwards over SOCKS5 to its node. Why it is built this way: tailscaled's HTTP proxy routes by the `Host` header (it sent requests to Railway's edge, which answered 301, and with several nodes to the wrong node), and Caddy's active health checks break when combined with a SOCKS proxy, so the checks only ever talk to the local listeners.
+- `scripts/home-node/Install-NodeApi.ps1`: installs NodeApi next to an existing Windows full node (see "Adding another node").

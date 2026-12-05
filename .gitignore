@@ -62,3 +62,6 @@ tests/DigiByte.Pay.E2E/lighthouse-results/
 
 # Spec 037: raw costumed Baku renders (large source images) and the import preview
 tools/seasonal-art/renders/
+
+# Local build outputs (e.g. the self-contained NodeApi package from docs/HOME_NODE.md)
+artifacts/
