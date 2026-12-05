@@ -75,11 +75,21 @@ the wallet's transaction format.
 - Receive: `m/86'/{coin}'/0'/0/i`
 - Change: `m/86'/{coin}'/0'/1/i`
 
-with `coin = 20` on mainnet. For testnet the wallet's existing `HdKeyDerivation` uses coin type 20 for every
-network, whereas DigiByte Core descriptor wallets use coin type 1 on testnet (`tr(.../86h/1h/0h/0/*)`, as in
-quickstart step 2). **Open decision, gated by T002**: the DD derivation takes the coin type as an explicit
-parameter, defaulting to Core's convention (20 mainnet, 1 testnet) so keys restore into Core; confirm against a
-Core-generated vector before shipping.
+with `coin = 20` on mainnet and `coin = 1` on testnet. The coin type is an explicit parameter.
+
+**Resolved 2026-12-05 (T002), with one difference from Core.** DigiByte Core v9.26.7 takes DD keys from its
+ordinary bech32m keypool (`GetHDKeyForDigiDollar` → `GetNewDestination(BECH32M)`), whose descriptor is
+`tr(xprv/86h/{0h|1h}/0h/{0|1}/*)`: coin type **0 on mainnet** (inherited from Bitcoin Core) and 1 on test chains
+(`src/wallet/scriptpubkeyman.cpp`, upstream `develop`). Core-generated vectors for the test mnemonic at coin types
+0, 1 and 20 match this wallet's tweak and encoding byte for byte (`DigiDollarCoreVectorsTests`). So:
+
+- **Testnet**: same keys as Core.
+- **Mainnet**: this wallet keeps 20 (changing it would strand DD already received), so a Core wallet and this
+  wallet hold DD at different keys for the same seed. The restore scan therefore also gap-scans Core's path
+  `m/86'/0'/0'` on mainnet; DD found there is counted and spendable, but those addresses are never handed out
+  to receive and DD change returns to the wallet's own path (`DigiDollarAddress.CoinType`).
+- Core cannot import a BIP39 phrase, so moving the other way means importing
+  `tr(xprv/86h/20h/0h/0/*)` and `tr(xprv/86h/20h/0h/1/*)` as active descriptors.
 
 **The address encodes the final output key.** Per `CreateDigiDollarP2TR`, the DD output key is the BIP86
 tweak of the internal key with no script tree (`CreateTapTweak(nullptr)`), and a recipient's DD address

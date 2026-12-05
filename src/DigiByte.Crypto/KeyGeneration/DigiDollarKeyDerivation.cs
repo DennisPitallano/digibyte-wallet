@@ -62,9 +62,9 @@ public sealed class DigiDollarKey
 /// BIP341 key-path-tweaked output key, and signing uses the tweaked private key, matching DigiByte Core's
 /// <c>CreateDigiDollarP2TR</c> (<c>CreateTapTweak(nullptr)</c>).
 ///
-/// Coin type defaults to 20 on mainnet and 1 on testnet (Core descriptor-wallet convention). The wallet's
-/// BIP84 code uses 20 on every network, so the coin type is an explicit parameter; confirm the testnet
-/// default against a Core-generated testnet26 vector (tasks T002) before shipping.
+/// Coin type defaults to 20 on mainnet and 1 on testnet; it is an explicit parameter. Testnet matches DigiByte Core;
+/// on mainnet Core uses 0 (<see cref="CoreMainnetCoinType"/>), so the restore scan checks that path too. Both checked
+/// against Core-generated vectors (specs/001 T002, research R2).
 /// </summary>
 public sealed class DigiDollarKeyDerivation
 {
@@ -107,6 +107,20 @@ public sealed class DigiDollarKeyDerivation
 
     /// <summary>Network this derivation encodes addresses for ("mainnet" or "testnet").</summary>
     public string Network => _network;
+
+    /// <summary>
+    /// The coin type DigiByte Core's descriptor wallet uses for DigiDollar on mainnet: <c>tr(xprv/86h/0h/0h/…)</c>, inherited
+    /// from Bitcoin Core (<c>src/wallet/scriptpubkeyman.cpp</c>). This wallet uses 20 there, so the same seed holds DD at
+    /// different keys in each; the restore scan also checks this path. On test chains both use 1.
+    /// </summary>
+    public const int CoreMainnetCoinType = 0;
+
+    /// <summary>The coin type in <c>m/86'/{coin}'/…</c> this derivation uses.</summary>
+    public int CoinType => _coinType;
+
+    /// <summary>The same seed and network on another coin type (for example <see cref="CoreMainnetCoinType"/>).</summary>
+    public DigiDollarKeyDerivation WithCoinType(int coinType) =>
+        coinType == _coinType ? this : new DigiDollarKeyDerivation(_master, _network, coinType);
 
     /// <summary>Derive the key at <c>m/86'/{coin}'/0'/{chain}/{index}</c>.</summary>
     public DigiDollarKey Derive(DigiDollarChain chain, int index)

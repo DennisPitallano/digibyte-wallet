@@ -151,7 +151,14 @@ public sealed class DigiDollarService : IDigiDollarService
     }
 
     private static IReadOnlyList<DigiDollarAddress> ReceiveOf(DigiDollarState state) =>
-        state.Addresses.Where(a => a.Chain == DigiDollarChain.Receive).OrderBy(a => a.Index).ToList();
+        state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive).OrderBy(a => a.Index).ToList();
+
+    /// <summary>The derivation for an address record: the wallet's own path, or the Core path the restore scan found it on.</summary>
+    private static DigiDollarKeyDerivation HdFor(Ctx c, DigiDollarAddress record) =>
+        record.CoinType is int coinType ? c.Hd.WithCoinType(coinType) : c.Hd;
+
+    private static IOrderedEnumerable<DigiDollarAddress> Ordered(IEnumerable<DigiDollarAddress> addresses) =>
+        addresses.OrderBy(a => a.CoinType.HasValue).ThenBy(a => a.Chain).ThenBy(a => a.Index);
 
     private static DdDashboard Fallback(DigiDollarState state, NetworkHealth health)
     {
@@ -176,7 +183,7 @@ public sealed class DigiDollarService : IDigiDollarService
             if (c is null) return new DdScanResult(DdScanOutcome.NotSupported, 0);
 
             var state = await LoadStateAsync(c);
-            var known = state.Addresses.Select(a => (a.Chain, a.Index)).ToHashSet();
+            var known = state.Addresses.Select(a => (a.CoinType, a.Chain, a.Index)).ToHashSet();
             try
             {
                 var (scanned, active) = await ScanChainsAsync(c, state, progress, receiveGapLimit, ct);
@@ -214,17 +221,82 @@ public sealed class DigiDollarService : IDigiDollarService
     /// <summary>
     /// The restore scan. The receive chain goes <paramref name="receiveGap"/> unused addresses past the last used one, counting
     /// from the highest used receive index any earlier scan found (specs/035 W3); the change chain uses the normal gap.
+    /// On mainnet it then scans DigiByte Core's path (<c>m/86'/0'/0'</c>) with the normal gap on both chains, so DD that a
+    /// Core wallet on the same seed received shows up and can be spent; addresses there are recorded only up to the last used.
     /// </summary>
-    private async Task<(DigiDollarState State, IReadOnlyCollection<(DigiDollarChain Chain, int Index)> Active)> ScanChainsAsync(
+    private async Task<(DigiDollarState State, IReadOnlyCollection<(int? CoinType, DigiDollarChain Chain, int Index)> Active)> ScanChainsAsync(
         Ctx c, DigiDollarState state, IProgress<DdScanProgress>? progress, int receiveGap, CancellationToken ct)
+    {
+        var counter = new ScanCounter(progress);
+
+        var own = await ScanPathAsync(c.Hd, null, receiveGap, Math.Max(-1, state.Account.HighestUsedReceiveIndex), -1, counter, ct);
+
+        (int Receive, int Change)? core = null;
+        if (c.Hd.Network == "mainnet" && c.Hd.CoinType != DigiDollarKeyDerivation.CoreMainnetCoinType)
+        {
+            var coreCoin = DigiDollarKeyDerivation.CoreMainnetCoinType;
+            int LastKnown(DigiDollarChain chain) =>
+                state.Addresses.Where(a => a.CoinType == coreCoin && a.Chain == chain).Select(a => a.Index).DefaultIfEmpty(-1).Max();
+            core = await ScanPathAsync(c.Hd.WithCoinType(coreCoin), coreCoin, GapLimit,
+                LastKnown(DigiDollarChain.Receive), LastKnown(DigiDollarChain.Change), counter, ct);
+        }
+
+        // Rebuild the address list: 0..lastActive on each chain, merged with anything the user already generated here.
+        var known = state.Addresses.ToDictionary(a => (a.CoinType, a.Chain, a.Index));
+        void Fill(DigiDollarKeyDerivation hd, int? coinType, DigiDollarChain chain, int last)
+        {
+            for (var i = 0; i <= last; i++)
+                if (!known.ContainsKey((coinType, chain, i)))
+                    known[(coinType, chain, i)] = NewAddressRecord(c, hd, coinType, chain, i);
+        }
+        Fill(c.Hd, null, DigiDollarChain.Receive, own.Receive);
+        Fill(c.Hd, null, DigiDollarChain.Change, own.Change);
+        if (core is { } coreLast)
+        {
+            var coreHd = c.Hd.WithCoinType(DigiDollarKeyDerivation.CoreMainnetCoinType);
+            Fill(coreHd, DigiDollarKeyDerivation.CoreMainnetCoinType, DigiDollarChain.Receive, coreLast.Receive);
+            Fill(coreHd, DigiDollarKeyDerivation.CoreMainnetCoinType, DigiDollarChain.Change, coreLast.Change);
+        }
+
+        var scanned = state with
+        {
+            Account = state.Account with
+            {
+                NextReceiveIndex = Math.Max(state.Account.NextReceiveIndex, own.Receive + 1),
+                NextChangeIndex = Math.Max(state.Account.NextChangeIndex, own.Change + 1),
+                HighestUsedReceiveIndex = Math.Max(state.Account.HighestUsedReceiveIndex, own.Receive),
+                ScanComplete = true,
+                LastScanAt = _now(),
+            },
+            Addresses = Ordered(known.Values).ToList(),
+        };
+        return (scanned, counter.Found);
+    }
+
+    /// <summary>Progress across every path a scan checks.</summary>
+    private sealed class ScanCounter(IProgress<DdScanProgress>? progress)
+    {
+        public HashSet<(int? CoinType, DigiDollarChain Chain, int Index)> Found { get; } = [];
+        private int _checked;
+
+        public void Add(int checkedCount, IEnumerable<(int? CoinType, DigiDollarChain Chain, int Index)> found)
+        {
+            _checked += checkedCount;
+            Found.UnionWith(found);
+            progress?.Report(new DdScanProgress(_checked, Found.Count));
+        }
+    }
+
+    /// <summary>Gap-scans both chains of one derivation path; returns the last used index on each (-1 when none).</summary>
+    private async Task<(int Receive, int Change)> ScanPathAsync(
+        DigiDollarKeyDerivation hd, int? coinType, int receiveGap, int receiveLastKnown, int changeLastKnown,
+        ScanCounter counter, CancellationToken ct)
     {
         var chains = new Dictionary<DigiDollarChain, ChainScan>
         {
-            [DigiDollarChain.Receive] = new(receiveGap, Math.Max(-1, state.Account.HighestUsedReceiveIndex)),
-            [DigiDollarChain.Change] = new(GapLimit, -1),
+            [DigiDollarChain.Receive] = new(receiveGap, receiveLastKnown),
+            [DigiDollarChain.Change] = new(GapLimit, changeLastKnown),
         };
-        var checkedCount = 0;
-        var activeFound = new HashSet<(DigiDollarChain Chain, int Index)>();
 
         while (chains.Values.Any(s => !s.Done))
         {
@@ -236,12 +308,13 @@ public sealed class DigiDollarService : IDigiDollarService
             {
                 var end = Math.Min(scan.Scanned + scan.Step, scan.End);
                 for (var i = scan.Scanned; i < end; i++)
-                    batch[c.Hd.GetAddress(c.Hd.Derive(chain, i))] = (chain, i);
+                    batch[hd.GetAddress(hd.Derive(chain, i))] = (chain, i);
                 batchEnd[chain] = end;
             }
 
             var active = await ActiveAddressesAsync(batch.Keys.ToList(), ct);
 
+            var foundAll = new List<(int? CoinType, DigiDollarChain Chain, int Index)>();
             foreach (var (chain, end) in batchEnd)
             {
                 var scan = chains[chain];
@@ -249,36 +322,15 @@ public sealed class DigiDollarService : IDigiDollarService
                 if (found.Count > 0)
                 {
                     scan.LastActive = Math.Max(scan.LastActive, found.Max(f => f.Index));
-                    activeFound.UnionWith(found);
+                    foundAll.AddRange(found.Select(f => (coinType, f.Chain, f.Index)));
                 }
                 scan.Scanned = end;
             }
 
-            checkedCount += batch.Count;
-            progress?.Report(new DdScanProgress(checkedCount, activeFound.Count));
+            counter.Add(batch.Count, foundAll);
         }
 
-        // Rebuild the address list: 0..lastActive on each chain, merged with anything the user already generated here.
-        var known = state.Addresses.ToDictionary(a => (a.Chain, a.Index));
-        foreach (var (chain, scan) in chains)
-            for (var i = 0; i <= scan.LastActive; i++)
-                if (!known.ContainsKey((chain, i)))
-                    known[(chain, i)] = NewAddressRecord(c, chain, i);
-
-        var receiveLast = chains[DigiDollarChain.Receive].LastActive;
-        var scanned = state with
-        {
-            Account = state.Account with
-            {
-                NextReceiveIndex = Math.Max(state.Account.NextReceiveIndex, receiveLast + 1),
-                NextChangeIndex = Math.Max(state.Account.NextChangeIndex, chains[DigiDollarChain.Change].LastActive + 1),
-                HighestUsedReceiveIndex = Math.Max(state.Account.HighestUsedReceiveIndex, receiveLast),
-                ScanComplete = true,
-                LastScanAt = _now(),
-            },
-            Addresses = known.Values.OrderBy(a => a.Chain).ThenBy(a => a.Index).ToList(),
-        };
-        return (scanned, activeFound);
+        return (chains[DigiDollarChain.Receive].LastActive, chains[DigiDollarChain.Change].LastActive);
     }
 
     /// <summary>Which of <paramref name="addresses"/> appear anywhere in their on-chain history (spent or not).</summary>
@@ -303,12 +355,13 @@ public sealed class DigiDollarService : IDigiDollarService
         return active;
     }
 
-    private DigiDollarAddress NewAddressRecord(Ctx c, DigiDollarChain chain, int index) => new()
+    private DigiDollarAddress NewAddressRecord(Ctx c, DigiDollarKeyDerivation hd, int? coinType, DigiDollarChain chain, int index) => new()
     {
         WalletId = c.Session.WalletId,
-        Address = c.Hd.GetAddress(c.Hd.Derive(chain, index)),
+        Address = hd.GetAddress(hd.Derive(chain, index)),
         Chain = chain,
         Index = index,
+        CoinType = coinType,
         CreatedAt = _now(),
     };
 
@@ -568,15 +621,15 @@ public sealed class DigiDollarService : IDigiDollarService
                 "DigiDollar requires an unlocked wallet created from a recovery phrase.");
             var state = await LoadStateAsync(c);
 
-            var taken = state.Addresses.Where(a => a.Chain == DigiDollarChain.Receive).Select(a => a.Index).ToHashSet();
+            var taken = state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive).Select(a => a.Index).ToHashSet();
             var index = state.Account.NextReceiveIndex;
             while (taken.Contains(index)) index++;
 
-            var address = NewAddressRecord(c, DigiDollarChain.Receive, index);
+            var address = NewAddressRecord(c, c.Hd, null, DigiDollarChain.Receive, index);
             await SaveAsync(c, state with
             {
                 Account = state.Account with { NextReceiveIndex = index + 1 },
-                Addresses = state.Addresses.Append(address).OrderBy(a => a.Chain).ThenBy(a => a.Index).ToList(),
+                Addresses = Ordered(state.Addresses.Append(address)).ToList(),
             });
             return address;
         }
@@ -698,7 +751,7 @@ public sealed class DigiDollarService : IDigiDollarService
             await SaveAsync(p.Ctx, state with
             {
                 Account = account,
-                Addresses = addressList.OrderBy(a => a.Chain).ThenBy(a => a.Index).ToList(),
+                Addresses = Ordered(addressList).ToList(),
                 PendingSends = state.PendingSends.Append(pending).ToList(),
             });
             _limiter.Record(now);
@@ -781,7 +834,7 @@ public sealed class DigiDollarService : IDigiDollarService
             var u = spendable[index];
             var record = state.Addresses.FirstOrDefault(a => a.Address == u.Address);
             if (record is null) return Fail(DdSendIssue.InsufficientDd, available, own, degraded); // not one of our addresses: never spend it
-            inputs.Add(new DdInput(u.Txid, u.Vout, u.AmountCents, c.Hd.Derive(record.Chain, record.Index)));
+            inputs.Add(new DdInput(u.Txid, u.Vout, u.AmountCents, HdFor(c, record).Derive(record.Chain, record.Index)));
         }
 
         // 6. DGB fee (FR-013)
@@ -802,7 +855,7 @@ public sealed class DigiDollarService : IDigiDollarService
         // 8. build, sign locally, and quote
         var changeNeeded = inputs.Sum(i => i.AmountCents) - amountCents > 0;
         var changeIndex = state.Account.NextChangeIndex;
-        while (state.Addresses.Any(a => a.Chain == DigiDollarChain.Change && a.Index == changeIndex)) changeIndex++;
+        while (state.Addresses.Any(a => a.CoinType is null && a.Chain == DigiDollarChain.Change && a.Index == changeIndex)) changeIndex++;
         var changeKey = changeNeeded ? c.Hd.Derive(DigiDollarChain.Change, changeIndex) : null;
 
         DdTransferResult built;
