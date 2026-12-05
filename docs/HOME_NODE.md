@@ -64,25 +64,40 @@ Never paste secret values (auth keys, RPC password, write key) into the repo, ch
 
 ## Adding another node
 
-Each extra node is a Windows machine with DigiByte Core (mainnet, `prune=0`, `txindex=1`), its own NodeApi and Tailscale. The proxy sends wallet traffic to the first node in `UPSTREAM` whose health says `"status":"ok"`, checks every 15 seconds, and moves on when a node stops answering or falls behind.
+Each extra node is a Windows machine with DigiByte Core on mainnet (a full node: no pruning), its own NodeApi and Tailscale. The proxy sends wallet traffic to the first node in `UPSTREAM` whose health says `"status":"ok"`, checks every 15 seconds, and moves on when a node stops answering or falls behind.
 
-1. **Node config.** In that node's `digibyte.conf`: `server=1`, `rpcuser`, a long random `rpcpassword`, `rpcbind=127.0.0.1`, `rpcallowip=127.0.0.1`. Restart the node after changing it.
-2. **Tailscale.** Install it (`winget install Tailscale.Tailscale`), sign in with the same account, and turn on **Run unattended**. Note the address from `tailscale ip -4`.
-3. **NodeApi.** Build the package on a machine with the .NET SDK:
+**On the node machine (one script)**
+
+1. Build the package on a machine with the .NET SDK:
    ```powershell
    dotnet publish src/DigiByte.NodeApi -c Release -r win-x64 --self-contained true -o artifacts/nodeapi-win-x64
-   Copy-Item scripts/home-node/Install-NodeApi.ps1 artifacts/nodeapi-win-x64
+   Copy-Item scripts/home-node/Setup-HomeNode.ps1 artifacts/nodeapi-win-x64
+   Compress-Archive -Path artifacts/nodeapi-win-x64/* -DestinationPath artifacts/nodeapi-win-x64.zip -Force
    ```
-   Copy the folder to the node machine and run `Install-NodeApi.ps1` from it in an **elevated** Windows PowerShell (add `-ConfPath` if `digibyte.conf` is not in `%APPDATA%\DigiByte`). The script checks RPC on 127.0.0.1, installs to `C:\DigiByteNodeApi`, starts NodeApi at boot as SYSTEM (scheduled task "DigiByte NodeApi", restarted on failure), allows port 5260 from `100.64.0.0/10` only, and prints the health check and the tailnet address. Logs are in `C:\DigiByteNodeApi\data\nodeapi.log`. Re-running it updates the program and keeps the settings.
-4. **Access rule.** Add the node's tailnet IP to the proxy's grant:
+2. Copy `nodeapi-win-x64.zip` to the node machine, extract it, and run from that folder in an **elevated** PowerShell:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\Setup-HomeNode.ps1
+   ```
+   `Setup-HomeNode.ps1` does the following:
+   - **Node config:** finds `digibyte.conf` in any user profile (or takes `-ConfPath`), backs it up, and adds whatever is missing of `server=1`, `txindex=1`, `rpcuser`, a generated `rpcpassword`, `rpcbind=127.0.0.1` and `rpcallowip=127.0.0.1`. If it changed anything, it waits while you restart DigiByte Core. It never turns pruning off by itself (that needs a full re-download with `-reindex`): with `prune` set, it stops and explains.
+   - **RPC check:** checks the node's RPC on 127.0.0.1 (mainnet, not pruned).
+   - **Tailscale:** installs it with winget if missing, signs in (a browser opens; use the same account as the other nodes) and turns on **Run unattended**.
+   - **NodeApi:** installs it to `C:\DigiByteNodeApi`, with settings readable by SYSTEM and Administrators only, and a scheduled task "DigiByte NodeApi" that starts it at boot as SYSTEM and restarts it on failure. It allows TCP 5260 from `100.64.0.0/10` only. Logs are in `C:\DigiByteNodeApi\data\nodeapi.log`.
+   - **Output:** prints the exact lines for the next two steps.
+
+   It is safe to re-run: it keeps the settings, data and RPC credentials, and updates the program. Use `-SkipTailscale` once Tailscale is set up.
+
+**Then, from any browser**
+
+3. **Access rule** (Tailscale admin console → Access controls → JSON editor). Add the node's tailnet IP to the proxy's grant, as the script prints it:
    ```jsonc
    {"src": ["tag:node-proxy"], "dst": ["100.64.145.94", "<new node IP>"], "ip": ["tcp:5260"]},
    ```
-5. **Proxy.** Set `UPSTREAM` on the Railway service to every node, preferred first, e.g. `100.a.b.c:5260 100.64.145.94:5260`, and redeploy. The deploy log lists each node's probe: `HTTP/1.1 200 OK`, `Server: Kestrel` and its `"status"`.
+4. **Proxy.** Set `UPSTREAM` on the Railway service to every node, preferred first, e.g. `100.a.b.c:5260 100.64.145.94:5260`, and redeploy. The deploy log lists each node's probe: `HTTP/1.1 200 OK`, `Server: Kestrel` and its `"status"`.
 
 ## Files
 
 - `docker/node-proxy/Dockerfile`: Caddy image plus the Tailscale binaries.
 - `docker/node-proxy/entrypoint.sh`: starts tailscaled in userspace mode (Railway has no TUN device) with a SOCKS5 proxy (1055) and an HTTP proxy (1056), logs in, probes each node in `UPSTREAM` through the tailnet, writes one local Caddy listener per node (`127.0.0.1:15001`, `15002`, ...) to `/etc/caddy/nodes.caddy`, then runs Caddy.
 - `docker/node-proxy/Caddyfile`: plain HTTP on `$PORT` (Railway terminates TLS). Railway's health check and `/proxy-health` get a 200 from Caddy itself. `/api/health` goes to the first node that answers. Every other route goes only to nodes whose health reports `"status":"ok"`. Each local listener forwards over SOCKS5 to its node. Why it is built this way: tailscaled's HTTP proxy routes by the `Host` header (it sent requests to Railway's edge, which answered 301, and with several nodes to the wrong node), and Caddy's active health checks break when combined with a SOCKS proxy, so the checks only ever talk to the local listeners.
-- `scripts/home-node/Install-NodeApi.ps1`: installs NodeApi next to an existing Windows full node (see "Adding another node").
+- `scripts/home-node/Setup-HomeNode.ps1`: sets up a Windows full node machine as an extra node in one run: node config, Tailscale and NodeApi (see "Adding another node").
