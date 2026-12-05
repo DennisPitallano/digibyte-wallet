@@ -1,0 +1,17 @@
+# Railway terminates TLS and sends plain HTTP to $PORT.
+{
+	auto_https off
+	admin off
+}
+
+:{$PORT:8080} {
+	# UPSTREAM is the home machine's tailnet address and NodeApi port, e.g. 100.101.102.103:5260.
+	# Requests reach it through tailscaled's outbound HTTP proxy (HTTP_PROXY, set in entrypoint.sh).
+	reverse_proxy {$UPSTREAM} {
+		# If the home machine is off, fail fast instead of hanging the wallet.
+		transport http {
+			dial_timeout 5s
+			response_header_timeout 60s
+		}
+	}
+}
