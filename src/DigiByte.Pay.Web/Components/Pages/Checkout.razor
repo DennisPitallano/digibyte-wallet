@@ -71,7 +71,7 @@
                         @if (ddAvailable)
                         {
                             <button type="button" class="segmented-item" aria-pressed="@(viewCurrency == "DD" ? "true" : "false")"
-                                    disabled="@switching" @onclick='() => SwitchToAsync("DD")'>DigiDollar</button>
+                                    disabled="@switching" @onclick='() => SwitchToAsync("DD")'><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
                         }
                     </div>
                 }
@@ -87,10 +87,7 @@
                 {
                     @* DigiDollar: the amount is already USD ($1 = 1 DD), so no conversion and no drift banner. *@
                     <div class="ui-checkout-amount">
-                        <img src="/images/digidollar-logo-128.png"
-                             srcset="/images/digidollar-logo-64.png 64w, /images/digidollar-logo-96.png 96w, /images/digidollar-logo-128.png 128w, /images/digidollar-logo-192.png 192w, /images/digidollar-logo-256.png 256w"
-                             sizes="56px" width="56" height="56" alt="DigiDollar" decoding="async" class="w-14 h-14 rounded-full"
-                             onerror="this.style.display='none'" />
+                        <DdLogo Size="56" Alt="DigiDollar" Class="ui-dd-hero" />
                         <p class="ui-checkout-big"><span id="checkout-amount">@FormatUsdPlain(ddCents)</span> <span class="ui-checkout-unit">USD</span></p>
                         <p class="ui-checkout-muted">DigiDollar payment</p>
                         @if (RateLine is { } rateLine)
@@ -169,7 +166,7 @@
                        under a fifth of the code's width. *@
                     <div class="qr-frame">
                         <img src="@qrDataUrl" alt="Scan to pay" width="224" height="224" class="w-56 h-56" />
-                        <span class="qr-frame-logo"><img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /></span>
+                        <span class="qr-frame-logo">@if (session.Currency == "DD") { <DdLogo Size="32" Class="block w-8 h-8" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /> }</span>
                     </div>
 
                     <WalletButtons Uri="@session.Uri" ReturnUrl="@SelfUrl" />

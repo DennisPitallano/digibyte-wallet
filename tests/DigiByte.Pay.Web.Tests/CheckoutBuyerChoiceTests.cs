@@ -50,6 +50,33 @@ public class CheckoutBuyerChoiceTests : BunitContext
     }
 
     [Fact]
+    public void The_DigiDollar_mark_shows_on_the_switch_and_replaces_the_DGB_mark_on_a_DD_code()
+    {
+        var cut = Render();
+        Assert.NotNull(SwitchButton(cut, "DigiDollar").Single().QuerySelector("[data-dd-logo]"));
+        Assert.Contains("digibyte-logo.svg", cut.Find(".qr-frame-logo").InnerHtml);
+
+        SwitchButton(cut, "DigiDollar").Single().Click();
+        cut.WaitForAssertion(() => Assert.Equal(ChoiceApi.DdAddress, Address(cut)));
+        var qrLogo = cut.Find(".qr-frame-logo");
+        Assert.NotNull(qrLogo.QuerySelector("[data-dd-logo]"));
+        Assert.DoesNotContain("digibyte-logo.svg", qrLogo.InnerHtml);
+        Assert.NotNull(cut.Find(".ui-checkout-amount [data-dd-logo]"));
+    }
+
+    [Fact]
+    public void DdLogo_picks_a_sharp_file_and_stays_decorative_by_default()
+    {
+        var small = Render<DdLogo>();
+        Assert.Equal("/images/digidollar-logo-64.png", small.Find("img").GetAttribute("src"));
+        Assert.Equal("", small.Find("img").GetAttribute("alt"));
+
+        var hero = Render<DdLogo>(p => p.Add(x => x.Size, 56).Add(x => x.Alt, "DigiDollar"));
+        Assert.Equal("/images/digidollar-logo-128.png", hero.Find("img").GetAttribute("src"));
+        Assert.Equal("DigiDollar", hero.Find("img").GetAttribute("alt"));
+    }
+
+    [Fact]
     public void A_converted_DD_amount_shows_the_rate_it_was_worked_out_at()
     {
         api.FiatCurrency = "PHP";

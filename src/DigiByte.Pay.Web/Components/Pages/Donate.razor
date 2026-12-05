@@ -36,11 +36,11 @@
                         }
                         @if (ddAvailable)
                         {
-                            <a href="@SwitchHref("DD")" class="segmented-item" aria-pressed="@(viewDd ? "true" : "false")">DigiDollar</a>
+                            <a href="@SwitchHref("DD")" class="segmented-item" aria-pressed="@(viewDd ? "true" : "false")"><span class="ui-dd-label"><DdLogo />DigiDollar</span></a>
                         }
                         else
                         {
-                            <span class="segmented-item" aria-disabled="true" data-dd-unavailable>DigiDollar</span>
+                            <span class="segmented-item" aria-disabled="true" data-dd-unavailable><span class="ui-dd-label"><DdLogo />DigiDollar</span></span>
                         }
                     </div>
                     @if (!ddAvailable)
@@ -52,6 +52,10 @@
                 @if (ShownAmount is { } shownAmount)
                 {
                     <div class="ui-checkout-amount">
+                        @if (viewDd)
+                        {
+                            <DdLogo Size="56" Alt="DigiDollar" Class="ui-dd-hero" />
+                        }
                         <p class="ui-checkout-big"><span id="donate-amount">@shownAmount</span> <span class="ui-checkout-unit">@Unit</span></p>
                     </div>
                 }
@@ -64,7 +68,7 @@
                 {
                 <div class="qr-frame">
                     <img src="@qrDataUrl" alt="Scan to pay" width="224" height="224" class="w-56 h-56" />
-                    <span class="qr-frame-logo"><img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /></span>
+                    <span class="qr-frame-logo">@if (viewDd) { <DdLogo Size="32" Class="block w-8 h-8" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /> }</span>
                 </div>
 
                 @* This tip page's own address, so the wallet can offer "Return to" it after paying. *@

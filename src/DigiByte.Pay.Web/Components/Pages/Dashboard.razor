@@ -154,7 +154,7 @@ else
                                 <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "DGB" ? "true" : "false")"
                                         @onclick='() => SetNewCurrency("DGB")'>DGB</button>
                                 <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "DD" ? "true" : "false")"
-                                        @onclick='() => SetNewCurrency("DD")'>DigiDollar</button>
+                                        @onclick='() => SetNewCurrency("DD")'><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
                             </div>
                         }
                         <div class="field">
@@ -372,7 +372,7 @@ else
                             @if (DdOffered)
                             {
                                 <button type="button" class="segmented-item" aria-pressed="@(linkPriceMode == "dd" ? "true" : "false")"
-                                        @onclick="UseDdPrice">DigiDollar</button>
+                                        @onclick="UseDdPrice"><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
                             }
                         </div>
 
@@ -587,7 +587,7 @@ else
                             @* specs/033 US4: the tip page can also take DigiDollar, from the store's fixed DD donation address. *@
                             <label class="inline-flex items-center gap-2 cursor-pointer mt-2">
                                 <input type="checkbox" id="don-accept-dd" checked="@donAcceptDd" disabled="@donDdBusy" @onchange="ToggleDonationDdAsync" class="w-5 h-5 accent-dgb-500" />
-                                <span class="text-sm">Accept DigiDollar too</span>
+                                <span class="text-sm ui-dd-label"><DdLogo Size="18" />Accept DigiDollar too</span>
                             </label>
                             @if (donDdError != null) { <p class="field-error" role="alert">@donDdError</p> }
                             @if (donAcceptDd && ddDonationAddress is not null)
@@ -1237,7 +1237,7 @@ else
                 </section>
 
                 <section class="@Card mt-4">
-                    <h2 class="@H2">Accept DigiDollar (DD) <span class="text-[0.625rem] font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 align-middle ml-1">Beta</span></h2>
+                    <h2 class="@H2 ui-dd-heading"><DdLogo Size="28" />Accept DigiDollar (DD) <span class="text-[0.625rem] font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 align-middle ml-1">Beta</span></h2>
                     <p id="dd-setting-text" class="@Muted m-0">@Merchant.DigiDollarSettingText.Description(DdSurfacesEnabled)</p>
                     <DdKeyCard Token="@(token ?? string.Empty)" StoreId="@activeStore.Id" Network="@activeStore.Network"
                                DdKey="@activeStore.DdKey" OnChanged="OnDdKeyChangedAsync" />

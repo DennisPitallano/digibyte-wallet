@@ -7,8 +7,8 @@
 }
 else if (string.Equals(Code, "DD", StringComparison.OrdinalIgnoreCase))
 {
-    @* DigiDollar: a USD-pegged coin, so a dollar badge rather than a country flag. *@
-    <span class="ui-flag ui-flag-badge @Class" aria-hidden="true">$</span>
+    @* DigiDollar: its own coin mark, the same round footprint as the DGB mark. *@
+    <DdLogo Size="24" Class="@($"ui-flag ui-flag-round {Class}")" />
 }
 else if (FiatCurrencies.FlagFor(Code) is { } flag)
 {
