@@ -1,6 +1,6 @@
 # Railway proxy for a self-hosted node API
 #
-# Serves node.dgbwallet.app on Railway and forwards every request over a private
+# Serves nodeapi.dgbwallet.app on Railway and forwards every request over a private
 # Tailscale network to a NodeApi running on an operator's own machine. The home
 # machine opens no ports to the internet; only this container is public.
 #

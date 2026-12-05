@@ -1,9 +1,9 @@
-# Home Node Runbook (node.dgbwallet.app → your own machine)
+# Home Node Runbook (nodeapi.dgbwallet.app → your own machine)
 
-Serve the wallet's node API from a DigiByte node on your own machine, while the public hostname `node.dgbwallet.app` stays on Railway.
+Serve the wallet's node API from a DigiByte node on your own machine, while the public hostname `nodeapi.dgbwallet.app` stays on Railway.
 
 ```
-wallet ──HTTPS──► node.dgbwallet.app  (Railway: node-proxy = Caddy + Tailscale)
+wallet ──HTTPS──► nodeapi.dgbwallet.app  (Railway: node-proxy = Caddy + Tailscale)
                         │  private tailnet (WireGuard)
                         ▼
                   your machine: NodeApi :5260 ──RPC (localhost only)──► digibyted
@@ -50,12 +50,14 @@ Never paste secret values (auth keys, RPC password, write key) into the repo, ch
    | `UPSTREAM` | `100.x.y.z:5260` (your machine's tailnet IP) |
    | `TS_HOSTNAME` | optional; default `railway-node-proxy` |
 
-3. **Attach the domain.** Add the custom domain `node.dgbwallet.app` to this service. If Railway still lists it on a deleted service, remove it there first.
+3. **Attach the domain.** Add the custom domain `nodeapi.dgbwallet.app` (port 8080) to this service. The wallet's `NodeApiUrl` (`src/DigiByte.Web/wwwroot/appsettings.json`) and the `connect-src` in `index.html` point at it. If the wallet's own-node source is used, set `WALLET_NODE_API_URL=https://nodeapi.dgbwallet.app` on the web service too.
+
+   `node.dgbwallet.app` was the original name. Its certificate stayed stuck at "validating challenges" after the domain had pointed at a deleted service, so the wallet moved to `nodeapi`. `node` is still allowed in `connect-src` and can stay attached.
 4. **Set the health check.** Use the path `/api/health`. The proxy passes it through, so the check also confirms your machine is reachable.
 
 ## 4. Check
 
-- `https://node.dgbwallet.app/api/health` returns `"status":"ok"` and `"network":"mainnet"`.
+- `https://nodeapi.dgbwallet.app/api/health` returns `"status":"ok"` and `"network":"mainnet"`.
 - The live wallet loads balances and history.
 - `node-proxy` shows as connected in the Tailscale admin console.
 - If the home machine is off, the proxy answers 502 within about 5 seconds instead of hanging.
