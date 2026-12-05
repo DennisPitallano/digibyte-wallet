@@ -27,7 +27,11 @@ tailscale --socket=/var/run/tailscale/tailscaled.sock up \
   --hostname="${TS_HOSTNAME:-railway-node-proxy}" \
   --accept-dns=false
 
-export HTTP_PROXY=http://127.0.0.1:1055
-export http_proxy=$HTTP_PROXY
+# Startup probe (informational, never fatal): does the home NodeApi answer through the tailnet?
+# A working path shows "HTTP/1.1 200" and "Server: Kestrel"; anything else is logged for diagnosis.
+echo "node-proxy: probing http://$UPSTREAM/api/health through the tailnet"
+http_proxy=http://127.0.0.1:1055 wget -S -q -O /dev/null -T 10 "http://$UPSTREAM/api/health" 2>&1 \
+  | grep -iE '^ *(HTTP/|Server:|Location:)|wget:' | sed 's/^ */node-proxy: probe: /' || true
 
+# Caddy sets its upstream proxy explicitly in the Caddyfile (network_proxy), not via HTTP_PROXY.
 exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile

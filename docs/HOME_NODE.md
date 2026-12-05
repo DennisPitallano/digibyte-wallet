@@ -63,5 +63,5 @@ Never paste secret values (auth keys, RPC password, write key) into the repo, ch
 ## Files
 
 - `docker/node-proxy/Dockerfile`: Caddy image plus the Tailscale binaries.
-- `docker/node-proxy/entrypoint.sh`: starts tailscaled in userspace mode (Railway has no TUN device), logs in, then runs Caddy with `HTTP_PROXY` pointed at tailscaled's outbound proxy.
-- `docker/node-proxy/Caddyfile`: plain HTTP on `$PORT` (Railway terminates TLS), with `reverse_proxy` to `$UPSTREAM`.
+- `docker/node-proxy/entrypoint.sh`: starts tailscaled in userspace mode (Railway has no TUN device), logs in, logs a startup probe of the home NodeApi through the tailnet (expect `HTTP/1.1 200` and `Server: Kestrel`), then runs Caddy.
+- `docker/node-proxy/Caddyfile`: plain HTTP on `$PORT` (Railway terminates TLS). Railway's health check (`Host: healthcheck.railway.app`) and `/proxy-health` get a 200 from Caddy itself. Everything else goes to `$UPSTREAM` through tailscaled's outbound proxy (`network_proxy`), with `Host` rewritten to the upstream address: tailscaled connects to whatever the `Host` header names, and the public hostname would loop back to Railway's edge (HTTP 301).

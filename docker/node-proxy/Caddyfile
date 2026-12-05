@@ -31,11 +31,18 @@
 
 	# Everything else goes to the home NodeApi.
 	# UPSTREAM is the home machine's tailnet address and NodeApi port, e.g. 100.101.102.103:5260.
-	# Requests reach it through tailscaled's outbound HTTP proxy (HTTP_PROXY, set in entrypoint.sh).
 	handle {
 		reverse_proxy {$UPSTREAM} {
-			# If the home machine is off, fail fast instead of hanging the wallet.
+			# tailscaled's outbound proxy connects to the host in the Host header, not the
+			# request URL. Keeping the visitor's Host (node.dgbwallet.app) sent every request
+			# back to Railway's edge, which answered 301. The original name still travels in
+			# X-Forwarded-Host, which Caddy adds.
+			header_up Host {upstream_hostport}
 			transport http {
+				# Always through tailscaled's outbound proxy (started in entrypoint.sh), set here
+				# rather than via HTTP_PROXY so the environment cannot bypass it.
+				network_proxy url http://127.0.0.1:1055
+				# If the home machine is off, fail fast instead of hanging the wallet.
 				dial_timeout 5s
 				response_header_timeout 60s
 			}
