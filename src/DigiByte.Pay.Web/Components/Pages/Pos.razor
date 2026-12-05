@@ -358,7 +358,7 @@
                             <button type="button" class="segmented-item" aria-pressed="@(posView == "DGB" ? "true" : "false")"
                                     disabled="@posSwitching" @onclick='() => SwitchPosToAsync("DGB")'>DGB</button>
                             <button type="button" class="segmented-item" aria-pressed="@(posView == "DD" ? "true" : "false")"
-                                    disabled="@posSwitching" @onclick='() => SwitchPosToAsync("DD")'>DigiDollar</button>
+                                    disabled="@posSwitching" @onclick='() => SwitchPosToAsync("DD")'><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
                         </div>
                     }
                     @if (posSwitchError != null)
@@ -379,7 +379,7 @@
                         {
                             <div class="qr-frame dp-pos-qr-frame">
                                 <img src="@qrDataUrl" alt="Scan to pay" class="dp-pos-qr" />
-                                <span class="qr-frame-logo"><img src="/digibyte-logo.svg" alt="" width="32" height="32" class="dp-pos-qr-logo" /></span>
+                                <span class="qr-frame-logo">@if (IsDdSession(session)) { <DdLogo Size="32" Class="dp-pos-qr-logo" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="dp-pos-qr-logo" /> }</span>
                             </div>
                         }
                     </div>

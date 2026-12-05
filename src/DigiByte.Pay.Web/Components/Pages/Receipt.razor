@@ -72,6 +72,7 @@
                 <div class="ui-checkout-amount">
                     @if (isDd && session.AmountCentsDd is { } ddCents)
                     {
+                        <DdLogo Size="56" Alt="DigiDollar" Class="ui-dd-hero" />
                         <p class="ui-checkout-big">@FormatUsd(ddCents) <span class="ui-checkout-unit">USD</span></p>
                         <p class="ui-checkout-muted">Paid in DigiDollar</p>
                     }

@@ -1,0 +1,17 @@
+@* The DigiDollar coin mark (the wallet's bundled PNGs, so nothing is fetched from a third party). Size is the
+   rendered width in CSS pixels; srcset lets the browser pick a sharp file for the screen's density. Decorative by
+   default (alt=""), because every place it appears also says "DigiDollar" or "DD" in text. *@
+<img src="@Src" srcset="@SrcSet" sizes="@(Size)px" width="@Size" height="@Size" alt="@Alt" decoding="async"
+     class="ui-dd-logo @Class" data-dd-logo />
+
+@code {
+    [Parameter] public int Size { get; set; } = 16;
+    [Parameter] public string Alt { get; set; } = "";
+    [Parameter] public string Class { get; set; } = "";
+
+    private static readonly int[] Widths = [64, 96, 128, 192, 256];
+
+    // The smallest file at least twice the rendered size, so it stays crisp on a 2x screen without srcset support.
+    private string Src => $"/images/digidollar-logo-{Widths.FirstOrDefault(w => w >= Size * 2, 256)}.png";
+    private static string SrcSet => string.Join(", ", Widths.Select(w => $"/images/digidollar-logo-{w}.png {w}w"));
+}

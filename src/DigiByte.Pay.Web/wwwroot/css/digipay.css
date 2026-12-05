@@ -630,6 +630,21 @@ html:not(.dark) .field-label .opacity-70 { opacity: 1; color: #475569; }
     background: color-mix(in srgb, var(--ui-text-muted) 16%, transparent);
 }
 
+/* DigiDollar coin mark (Shared/Ui/DdLogo). In a DGB | DigiDollar switch the mark sits before the word and is
+   dimmed until that side is chosen, so the selected side reads first; an unavailable side shows it in grey. */
+.ui-dd-logo { display: inline-block; flex-shrink: 0; border-radius: 9999px; object-fit: contain; vertical-align: middle; }
+.ui-dd-label { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+.segmented-item .ui-dd-logo { opacity: 0.7; transition: opacity var(--motion-base) var(--ease-out); }
+.segmented-item[aria-pressed="true"] .ui-dd-logo,
+.segmented-item:hover .ui-dd-logo { opacity: 1; }
+.segmented-item[aria-disabled="true"] .ui-dd-logo { filter: grayscale(1); opacity: 0.45; }
+/* The flag slot in currency lists: same footprint as the round DGB mark. */
+.ui-flag.ui-dd-logo { box-shadow: none; }
+/* The hero mark above a DigiDollar amount (checkout, tip page, receipt). */
+.ui-dd-hero { width: 3.5rem; height: 3.5rem; }
+/* The coin beside a DigiDollar heading in the dashboard. */
+.ui-dd-heading { display: inline-flex; align-items: center; gap: 0.5rem; }
+
 .ui-picker-overlay {
     position: fixed; inset: 0; z-index: 70;
     display: flex; align-items: flex-end; justify-content: center;
