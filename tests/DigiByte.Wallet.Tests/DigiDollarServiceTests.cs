@@ -136,6 +136,63 @@ public class DigiDollarServiceTests
     }
 
     [Fact]
+    public async Task Refresh_ScansAgain_OnceTheLastScanIsOld_AndFindsDdThatArrivedSince()
+    {
+        // The seed was restored here before another wallet on it received DD: the first scan found nothing.
+        var env = new Env();
+        Assert.Equal(DdViewState.Empty, (await env.Service.RefreshAsync()).State);
+
+        env.Fund(env.Recv(0), 10000, 3, "late");
+        env.Api.History.Add(Entry("hl", 3, [(External, 10000)], [(env.Recv(0), 10000)]));
+
+        // Within the interval the device keeps using the addresses it knows.
+        env.Clock = Now + DigiDollarService.RescanInterval - TimeSpan.FromSeconds(1);
+        Assert.Equal(DdViewState.Empty, (await env.Service.RefreshAsync()).State);
+
+        env.Clock = Now + DigiDollarService.RescanInterval;
+        var d = await env.Service.RefreshAsync();
+
+        Assert.Equal(DdViewState.Ready, d.State);
+        Assert.Equal(10000, d.Balance!.ConfirmedCents);
+        var saved = await env.Saved();
+        Assert.Equal(env.Clock, saved!.Account.LastScanAt);
+        Assert.Contains(saved.Addresses, a => a.Address == env.Recv(0));
+    }
+
+    [Fact]
+    public async Task Refresh_ScansAgain_WhenAnOlderStateHasNoScanTime()
+    {
+        var env = new Env();
+        await env.Service.RefreshAsync();
+        var state = (await env.Saved())!;
+        await env.Store.SaveAsync(state with { Account = state.Account with { LastScanAt = null } }, env.Secret());
+
+        env.Fund(env.Recv(2), 700, 3, "t2");
+        env.Api.History.Add(Entry("h2", 3, [(External, 700)], [(env.Recv(2), 700)]));
+
+        var d = await env.Service.RefreshAsync();
+
+        Assert.Equal(700, d.Balance!.ConfirmedCents);
+    }
+
+    [Fact]
+    public async Task Refresh_ARescanThatFails_StillShowsTheKnownBalance()
+    {
+        var env = new Env();
+        env.Fund(env.Recv(0), 2500, 10, "t0");
+        env.Api.History.Add(Entry("h0", 10, [(External, 2500)], [(env.Recv(0), 2500)]));
+        await env.Service.RefreshAsync();
+
+        env.Clock = Now + DigiDollarService.RescanInterval;
+        env.Api.FailAfterDataCalls = env.Api.DataCalls; // the rescan's first request fails
+        var d = await env.Service.RefreshAsync();
+
+        Assert.Equal(DdViewState.UnavailableCached, d.State); // the build fails too, so the cache answers
+        Assert.Equal(2500, d.Balance!.ConfirmedCents);
+        Assert.Equal(Now, (await env.Saved())!.Account.LastScanAt); // not counted as a scan: the next refresh tries again
+    }
+
+    [Fact]
     public async Task Scan_KeepsGoing_WhileActivityKeepsExtendingTheWindow()
     {
         var env = new Env();

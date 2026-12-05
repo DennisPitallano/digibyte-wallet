@@ -36,6 +36,12 @@ public sealed class DigiDollarService : IDigiDollarService
     /// <summary>DGB's minimum relay fee rate is 100 sat/vB; the DigiDollar fee is dominated by the 0.1 DGB floor anyway.</summary>
     private const long FeeRateSatPerVByte = 100;
 
+    /// <summary>
+    /// After the first restore scan, a refresh scans again once the last scan is this old. Without it a device only ever knows
+    /// the addresses it found on first open or handed out itself, and misses DD that another wallet on the same seed received.
+    /// </summary>
+    public static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(10);
+
     private const int MaxAddressesPerRequest = 200;
     private const int HistoryPageSize = 50;
     private const int MaxScanHistoryPages = 100;
@@ -131,6 +137,13 @@ public sealed class DigiDollarService : IDigiDollarService
             {
                 if (!state.Account.ScanComplete)
                     state = await ScanAsync(c, state, progress, ct);
+                else if (RescanDue(state.Account))
+                {
+                    // Quietly look again: DD may have arrived on addresses this device has not recorded, e.g. the seed was
+                    // restored here before another wallet on it was paid. A failed look keeps the addresses already known.
+                    try { state = await ScanAsync(c, state, null, ct); }
+                    catch (DdBackendUnavailableException) { }
+                }
 
                 var (reconciled, newlyFailed) = await ReconcilePendingAsync(state, ct);
                 state = reconciled;
@@ -149,6 +162,9 @@ public sealed class DigiDollarService : IDigiDollarService
             _gate.Release();
         }
     }
+
+    private bool RescanDue(DigiDollarAccount account) =>
+        account.LastScanAt is not { } last || _now() - last >= RescanInterval;
 
     private static IReadOnlyList<DigiDollarAddress> ReceiveOf(DigiDollarState state) =>
         state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive).OrderBy(a => a.Index).ToList();
