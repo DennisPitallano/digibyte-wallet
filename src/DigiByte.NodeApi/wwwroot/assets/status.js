@@ -1,33 +1,40 @@
 // Status page (specs/038, User Story 1). Polls the shared reading at /api/status every 15 s.
-// Writes with textContent only. Same-origin requests only (CSP connect-src 'self').
+// Writes with textContent only. Same-origin requests only (CSP connect-src 'self'). Stores nothing.
 
 const POLL_MS = 15000;
+const BASE_TITLE = "DigiByte Node API status";
 
 const $ = (id) => document.getElementById(id);
 
 const STATES = {
-  ok: { text: "Healthy", cls: "ok" },
-  syncing: { text: "Syncing", cls: "warn" },
-  starting: { text: "Starting", cls: "warn" },
-  unreachable: { text: "Unreachable", cls: "bad" },
+  ok: { text: "Healthy", title: "The node is healthy", cls: "ok" },
+  syncing: { text: "Syncing", title: "The node is catching up", cls: "warn" },
+  starting: { text: "Starting", title: "The node is starting up", cls: "warn" },
+  unreachable: { text: "Unreachable", title: "The node isn't answering", cls: "bad" },
 };
 
 let inFlight = false;
 let paused = false;
 let timer = null;
 let last = null; // last good snapshot
+let lastTakenAt = null; // time of the reading on screen
+
+// ---------------------------------------------------------------- formatting
 
 function fmtInt(n) {
   return typeof n === "number" ? n.toLocaleString("en-US") : "–";
 }
 
-function fmtAge(seconds) {
-  if (typeof seconds !== "number") return "–";
-  if (seconds < 60) return `${seconds} s ago`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} min ago`;
+function fmtDuration(seconds) {
+  if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
-  return `${h} h ${m} min ago`;
+  return m ? `${h} h ${m} min` : `${h} h`;
+}
+
+function fmtAge(seconds) {
+  return typeof seconds === "number" ? `${fmtDuration(seconds)} ago` : "–";
 }
 
 function fmtTime(iso) {
@@ -35,9 +42,18 @@ function fmtTime(iso) {
   return isNaN(d) ? "–" : d.toLocaleTimeString("en-US");
 }
 
+// ---------------------------------------------------------------- small helpers
+
 function setBadge(el, text, cls) {
   el.textContent = text;
   el.className = `badge ${cls}`;
+}
+
+/** Colours a card's edge: ok, warn, bad, or none. */
+function tone(id, cls) {
+  const card = $(id);
+  card.classList.remove("tone-ok", "tone-warn", "tone-bad");
+  if (cls) card.classList.add(`tone-${cls}`);
 }
 
 function setFigure(id, figure, format) {
@@ -45,39 +61,121 @@ function setFigure(id, figure, format) {
   if (figure && figure.available) {
     el.textContent = format(figure.value);
     el.classList.remove("unavailable");
-  } else {
-    el.textContent = "unavailable";
-    el.classList.add("unavailable");
+    return true;
+  }
+  el.textContent = "unavailable";
+  el.classList.add("unavailable");
+  return false;
+}
+
+function setHero(cls, title, summary) {
+  $("hero").className = `card hero ${cls}`;
+  $("state-title").textContent = title;
+  $("summary").textContent = summary;
+}
+
+function tickUpdated() {
+  const t = $("checked");
+  if (!lastTakenAt) return;
+  const seconds = (Date.now() - lastTakenAt.getTime()) / 1000;
+  t.textContent = seconds < 5 ? "just now" : `${fmtDuration(seconds)} ago`;
+  t.dateTime = lastTakenAt.toISOString();
+  t.title = lastTakenAt.toLocaleString("en-US");
+}
+
+function restartCountdown() {
+  const bar = $("countdown");
+  bar.classList.remove("run");
+  if (paused || document.hidden) return;
+  void bar.offsetWidth; // restart the CSS animation
+  bar.classList.add("run");
+}
+
+// ---------------------------------------------------------------- render
+
+function summaryOf(s) {
+  switch (s.state) {
+    case "ok":
+      return `In sync at block ${fmtInt(s.blocks)} with ${fmtInt(s.peers)} peer${s.peers === 1 ? "" : "s"}.`;
+    case "syncing":
+      return typeof s.blocks === "number" && typeof s.headers === "number"
+        ? `Catching up: block ${fmtInt(s.blocks)} of ${fmtInt(s.headers)}${typeof s.syncProgress === "number" ? ` (${(s.syncProgress * 100).toFixed(2)}%)` : ""}.`
+        : "Catching up with the network.";
+    case "starting":
+      return "Loading the block index. This can take a few minutes after a restart.";
+    default:
+      return "No answer from the node.";
   }
 }
 
 function render(s) {
-  const state = STATES[s.state] || { text: s.state, cls: "neutral" };
+  document.body.classList.remove("loading");
+  const state = STATES[s.state] || { text: s.state, title: s.state, cls: "neutral" };
   setBadge($("state"), state.text, state.cls);
+  setHero(state.cls, state.title, summaryOf(s));
+  document.title = `${state.text} · ${BASE_TITLE}`;
 
   const net = $("network");
   net.textContent = s.network === "testnet" ? "Testnet" : "Mainnet";
   net.classList.remove("hidden");
 
-  $("checked").textContent = fmtTime(s.takenAt);
-  $("blocks").textContent = fmtInt(s.blocks);
-  $("headers").textContent = typeof s.headers === "number" ? `best header ${fmtInt(s.headers)}` : "";
-  $("lag").textContent = fmtInt(s.lag);
-  $("progress").textContent =
-    typeof s.syncProgress === "number" ? `${(s.syncProgress * 100).toFixed(2)}% synced` : "";
-  setFigure("lastblock", s.lastBlockAgeSeconds, fmtAge);
-  $("peers").textContent = fmtInt(s.peers);
-  setFigure("mempool", s.mempoolTxCount, fmtInt);
-  $("txindex").textContent = s.state === "unreachable" ? "–" : s.txindex ? "Ready" : "Building";
-  $("version").textContent = s.nodeVersion || "–";
+  lastTakenAt = new Date(s.takenAt);
+  tickUpdated();
 
+  const down = s.state === "unreachable";
+
+  // Chain
+  $("blocks").textContent = fmtInt(s.blocks);
+  $("headers").textContent = typeof s.headers === "number" ? `best known header ${fmtInt(s.headers)}` : "";
+  tone("f-blocks", down ? null : "ok");
+
+  const lag = $("lag");
+  const bar = $("sync-bar");
+  if (typeof s.lag === "number") {
+    lag.textContent = s.lag === 0 ? "Up to date" : `${fmtInt(s.lag)} behind`;
+    tone("f-lag", s.lag === 0 ? "ok" : s.lag > 10 ? "warn" : "ok");
+  } else {
+    lag.textContent = "–";
+    tone("f-lag", null);
+  }
+  if (typeof s.syncProgress === "number") {
+    $("progress").textContent = `${(s.syncProgress * 100).toFixed(2)}% synced`;
+    bar.value = s.syncProgress;
+    bar.classList.remove("hidden");
+  } else {
+    $("progress").textContent = "";
+    bar.classList.add("hidden");
+  }
+
+  if (setFigure("lastblock", s.lastBlockAgeSeconds, fmtDuration)) {
+    const age = s.lastBlockAgeSeconds.value;
+    tone("f-lastblock", age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
+  } else tone("f-lastblock", null);
+
+  // Network
+  $("peers").textContent = fmtInt(s.peers);
+  if (typeof s.peers === "number") {
+    tone("f-peers", s.peers === 0 ? "bad" : s.peers < 4 ? "warn" : "ok");
+    $("peers-note").textContent = s.peers === 0 ? "no connections" : s.peers < 4 ? "few connections" : "connected nodes";
+  } else {
+    tone("f-peers", null);
+    $("peers-note").textContent = "connected nodes";
+  }
+  tone("f-mempool", setFigure("mempool", s.mempoolTxCount, fmtInt) ? "ok" : null);
+
+  // Node
+  $("txindex").textContent = down ? "–" : s.txindex ? "Ready" : "Building";
+  tone("f-txindex", down ? null : s.txindex ? "ok" : "warn");
+  $("version").textContent = s.nodeVersion || "–";
   const vnote = $("version-note");
   if (s.versionOk === false && s.recommendedVersion) {
-    vnote.textContent = `⚠ Older than the recommended ${s.recommendedVersion}`;
+    vnote.textContent = `Older than the recommended ${s.recommendedVersion}`;
     vnote.className = "note warn";
+    tone("f-version", "warn");
   } else {
     vnote.textContent = s.recommendedVersion ? `recommended ${s.recommendedVersion}` : "";
     vnote.className = "note";
+    tone("f-version", s.nodeVersion ? "ok" : null);
   }
 
   renderDigiDollar(s.digiDollar || { enabled: false });
@@ -87,7 +185,7 @@ function render(s) {
 function renderDigiDollar(dd) {
   const figures = $("dd-figures");
   if (!dd.enabled) {
-    setBadge($("dd-state"), "DigiDollar off", "neutral");
+    setBadge($("dd-state"), "Off on this node", "neutral");
     figures.classList.add("hidden");
     return;
   }
@@ -97,7 +195,7 @@ function renderDigiDollar(dd) {
   const healthy = dd.deploymentActive === true && dd.indexBehind === 0 && dd.oracleStale === false;
   setBadge($("dd-state"), healthy ? "Healthy" : "Needs attention", healthy ? "ok" : "warn");
 
-  setFigure("dd-price", dd.oraclePriceUsd, (v) => `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 })}`);
+  const hasPrice = setFigure("dd-price", dd.oraclePriceUsd, (v) => `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 })}`);
   const age = $("dd-age");
   if (typeof dd.oracleAgeSeconds === "number") {
     age.textContent = `updated ${fmtAge(dd.oracleAgeSeconds)}${dd.oracleStale ? " · stale" : ""}`;
@@ -105,22 +203,35 @@ function renderDigiDollar(dd) {
   } else {
     age.textContent = "";
   }
+  tone("f-dd-price", !hasPrice ? null : dd.oracleStale ? "warn" : "ok");
+
   $("dd-index").textContent =
-    typeof dd.indexBehind === "number" ? (dd.indexBehind === 0 ? "Caught up" : `${fmtInt(dd.indexBehind)} blocks behind`) : "–";
+    typeof dd.indexBehind === "number" ? (dd.indexBehind === 0 ? "Caught up" : `${fmtInt(dd.indexBehind)} behind`) : "–";
+  tone("f-dd-index", typeof dd.indexBehind !== "number" ? null : dd.indexBehind === 0 ? "ok" : "warn");
+
   $("dd-deployment").textContent =
     dd.deploymentActive === true ? "Active" : dd.deploymentActive === false ? "Not active" : "–";
+  tone("f-dd-deployment", dd.deploymentActive === true ? "ok" : dd.deploymentActive === false ? "warn" : null);
 }
 
 // Keeps the last values on screen, greyed out with their time, and says which part is down (FR-004, research R6a).
 function showUnreachable(cause) {
+  document.body.classList.remove("loading");
   setBadge($("state"), "Unreachable", "bad");
+  document.title = `Unreachable · ${BASE_TITLE}`;
+  const since = last ? ` The figures below are from ${fmtTime(last.takenAt)}.` : "";
+  if (cause === "node") {
+    setHero("bad", "The node isn't answering", "The Node API is up, but the DigiByte node behind it doesn't respond.");
+  } else {
+    setHero("bad", "The Node API isn't reachable", "The home node may be offline or restarting. This page keeps trying.");
+  }
+  // The hero already says what's down; the notice only matters when older figures are still on screen.
   const c = $("cause");
-  const since = last ? ` Last values shown are from ${fmtTime(last.takenAt)}.` : "";
   c.textContent =
     cause === "node"
       ? `The DigiByte node is not answering. The Node API is up.${since}`
       : `The Node API is not reachable (the home node may be offline).${since}`;
-  c.classList.remove("hidden");
+  c.classList.toggle("hidden", !last);
   $("figures").classList.add("stale");
 }
 
@@ -129,10 +240,13 @@ function clearUnreachable() {
   $("figures").classList.remove("stale");
 }
 
+// ---------------------------------------------------------------- polling
+
 async function poll() {
   if (inFlight) return;
   inFlight = true;
   $("checking").classList.remove("hidden");
+  $("refresh").disabled = true;
   try {
     let res;
     try {
@@ -162,26 +276,49 @@ async function poll() {
   } finally {
     inFlight = false;
     $("checking").classList.add("hidden");
+    $("refresh").disabled = false;
   }
 }
 
 function schedule() {
   clearTimeout(timer);
-  if (!paused) timer = setTimeout(async () => { await poll(); schedule(); }, POLL_MS);
+  if (!paused && !document.hidden) {
+    timer = setTimeout(async () => { await poll(); schedule(); }, POLL_MS);
+  }
+  restartCountdown();
 }
 
-$("pause").addEventListener("click", () => {
+async function refreshNow() {
+  await poll();
+  schedule();
+}
+
+function togglePause() {
   paused = !paused;
   const btn = $("pause");
   btn.textContent = paused ? "Resume" : "Pause";
   btn.setAttribute("aria-pressed", String(paused));
-  if (paused) clearTimeout(timer);
-  else { poll(); schedule(); }
+  if (paused) {
+    clearTimeout(timer);
+    restartCountdown();
+  } else refreshNow();
+}
+
+$("pause").addEventListener("click", togglePause);
+$("refresh").addEventListener("click", refreshNow);
+
+// Don't poll a tab nobody is looking at; catch up as soon as it's visible again.
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { clearTimeout(timer); restartCountdown(); }
+  else if (!paused) refreshNow();
 });
 
-$("refresh").addEventListener("click", async () => {
-  await poll();
-  schedule();
+document.addEventListener("keydown", (ev) => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest("input, textarea")) return;
+  if (ev.key === "r" || ev.key === "R") { ev.preventDefault(); refreshNow(); }
+  else if (ev.key === "p" || ev.key === "P") { ev.preventDefault(); togglePause(); }
 });
 
-poll().then(schedule);
+$("host").textContent = location.host;
+setInterval(tickUpdated, 1000);
+refreshNow();
