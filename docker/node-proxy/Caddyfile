@@ -5,13 +5,40 @@
 }
 
 :{$PORT:8080} {
+	# One line per request on stdout (Railway deploy logs): method, path, status, duration.
+	# Request headers are dropped: NodeApi's operator key travels in X-NodeApi-Key, which
+	# Caddy does not redact on its own.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>headers delete
+		}
+	}
+
+	# Railway's deploy health check (sent with Host: healthcheck.railway.app) and /proxy-health
+	# only prove that this proxy is up. They never depend on the home machine, so a redeploy
+	# succeeds while that machine is asleep, and the domain stays attached to a live service.
+	@proxyHealth {
+		host healthcheck.railway.app
+	}
+	handle @proxyHealth {
+		respond "node-proxy up" 200
+	}
+	handle /proxy-health {
+		respond "node-proxy up" 200
+	}
+
+	# Everything else goes to the home NodeApi.
 	# UPSTREAM is the home machine's tailnet address and NodeApi port, e.g. 100.101.102.103:5260.
 	# Requests reach it through tailscaled's outbound HTTP proxy (HTTP_PROXY, set in entrypoint.sh).
-	reverse_proxy {$UPSTREAM} {
-		# If the home machine is off, fail fast instead of hanging the wallet.
-		transport http {
-			dial_timeout 5s
-			response_header_timeout 60s
+	handle {
+		reverse_proxy {$UPSTREAM} {
+			# If the home machine is off, fail fast instead of hanging the wallet.
+			transport http {
+				dial_timeout 5s
+				response_header_timeout 60s
+			}
 		}
 	}
 }
