@@ -68,6 +68,45 @@ public class DdTxParserTests
     }
 
     [Fact]
+    public void FullRedeemWithoutOpReturn_IsARedeemWithNoOutputs_ThatKeepsItsSpends()
+    {
+        var tx = FullRedeem((Txid(1), 0), (Txid(2), 1), (Txid(3), 2)); // collateral, DD input, fee input
+
+        var parsed = DdTxParser.Parse(tx);
+
+        Assert.NotNull(parsed);
+        Assert.Equal(DigiDollarTxType.Redeem, parsed!.Type);
+        Assert.Empty(parsed.Outputs);
+        Assert.Equal([new DdOutpointRef(Txid(1), 0), new DdOutpointRef(Txid(2), 1), new DdOutpointRef(Txid(3), 2)],
+            parsed.Spends);
+    }
+
+    [Fact]
+    public void RedeemWithDdOutputButNoOpReturn_IsNull()
+    {
+        var tx = FullRedeem((Txid(1), 0));
+        tx.Outputs.Add(new TxOut(Money.Zero, DigiDollarScripts.CreateOutputScript(Key(1))));
+        Assert.Null(DdTxParser.Parse(tx));
+    }
+
+    [Fact]
+    public void RedeemWithDdChange_PairsTheChangeAmount()
+    {
+        var tx = FullRedeem((Txid(1), 0), (Txid(2), 1));
+        tx.Outputs.Add(new TxOut(Money.Zero, DigiDollarScripts.CreateOutputScript(Key(1))));
+        tx.Outputs.Add(new TxOut(Money.Zero, DigiDollarScripts.BuildOpReturn(DigiDollarTxType.Redeem, [700])));
+
+        var parsed = DdTxParser.Parse(tx)!;
+
+        Assert.Equal(DigiDollarTxType.Redeem, parsed.Type);
+        Assert.Equal(700, Assert.Single(parsed.Outputs).AmountCents);
+    }
+
+    [Fact]
+    public void MintWithoutOpReturn_IsNull() =>
+        Assert.Null(DdTxParser.Parse(NewTx(DigiDollarScripts.MakeVersion(DigiDollarTxType.Mint), (Txid(1), 0))));
+
+    [Fact]
     public void TwoDdOpReturns_IsNull()
     {
         var tx = Transfer([(Txid(1), 0)], [(Key(1), 100)]);

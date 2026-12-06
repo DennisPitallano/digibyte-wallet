@@ -36,5 +36,17 @@ internal static class DdTestTx
         return tx;
     }
 
+    /// <summary>
+    /// A full redeem shaped like Core's redeem builder with no DigiDollar change: it spends the collateral and the DD
+    /// inputs, pays the unlocked DGB and the fee change to ordinary outputs, and has no DD output and no OP_RETURN.
+    /// </summary>
+    public static Transaction FullRedeem(params (string Txid, int Vout)[] inputs)
+    {
+        var tx = NewTx(DigiDollarScripts.MakeVersion(DigiDollarTxType.Redeem), inputs);
+        tx.Outputs.Add(new TxOut(Money.Satoshis(5_000_000_000), new Key().PubKey.WitHash.ScriptPubKey)); // unlocked collateral
+        tx.Outputs.Add(new TxOut(Money.Satoshis(4_000_000), new Key().PubKey.WitHash.ScriptPubKey));     // fee change
+        return tx;
+    }
+
     public static string Txid(int n) => n.ToString("x").PadLeft(64, '0');
 }

@@ -23,6 +23,52 @@ public class DdIndexStoreTests : IDisposable
         _store.ApplyBlock(height, "hash" + height, 1_700_000_000 + height, txs.Select(t => (t, (long?)10_000_000)).ToList());
 
     [Fact]
+    public void FullRedeem_MarksTheBurnedDdOutputSpent_AndShowsInHistory()
+    {
+        var fund = Mint(1, Key(1), 2500);
+        Apply(100, fund);
+
+        var redeem = DdTxParser.Parse(FullRedeem((Txid(900), 0), (fund.Txid, 0), (Txid(901), 1)))!;
+        Apply(101, redeem);
+
+        Assert.Empty(_store.GetOutputsByKeys([Key(1)], unspentOnly: true));
+        Assert.Equal(fund.Txid, Assert.Single(_store.GetOutputsSpentBy(redeem.Txid)).Txid);
+    }
+
+    [Fact]
+    public void OpeningAnIndexFromAnOlderVersion_ClearsItForARebuild()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dd-index-{Guid.NewGuid():N}.db");
+        var cs = $"Data Source={path};Pooling=False";
+        try
+        {
+            using (var old = new DdIndexStore(cs))
+            {
+                old.ApplyBlock(100, "hash100", 1_700_000_100, [(Mint(1, Key(1), 2500), (long?)null)]);
+                using var downgrade = new Microsoft.Data.Sqlite.SqliteConnection(cs);
+                downgrade.Open();
+                using var cmd = downgrade.CreateCommand();
+                cmd.CommandText = "PRAGMA user_version = 1";
+                cmd.ExecuteNonQuery();
+            }
+
+            using (var reopened = new DdIndexStore(cs))
+            {
+                Assert.Equal(new DdIndexerState(null, null), reopened.GetState());
+                Assert.Empty(reopened.GetOutputsByKeys([Key(1)], unspentOnly: false));
+                reopened.ApplyBlock(100, "hash100", 1_700_000_100, [(Mint(1, Key(1), 2500), (long?)null)]);
+            }
+
+            using (var current = new DdIndexStore(cs)) // same version: kept
+                Assert.Equal(new DdIndexerState(100, "hash100"), current.GetState());
+        }
+        finally
+        {
+            foreach (var f in new[] { path, path + "-wal", path + "-shm" }) File.Delete(f);
+        }
+    }
+
+    [Fact]
     public void ApplyBlock_IndexesOutputsByKey_AndAdvancesState()
     {
         var a = Mint(1, Key(1), 2500);
