@@ -360,8 +360,9 @@ progress.meter.big::-moz-progress-bar {
 .group-head h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0; font-weight: 700; }
 .group-head .line { flex: 1; height: 1px; background: var(--border); min-width: 20px; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 10px; }
-@media (min-width: 760px) { .grid { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; } }
+/* auto-fit, not auto-fill: a row with fewer cards than fit stretches them across instead of leaving empty slots. */
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 10px; }
+@media (min-width: 760px) { .grid { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; } }
 @media (max-width: 480px) { .figure .value { font-size: 1.3rem; } .figure { padding: 13px 14px 12px; } }
 
 .figure { position: relative; padding: 15px 16px 14px; transition: border-color 0.2s, transform 0.2s, box-shadow 0.2s; }
