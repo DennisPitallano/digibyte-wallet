@@ -8,6 +8,7 @@
   <title>DigiByte Node API status</title>
   <link rel="stylesheet" href="/assets/app.css">
   <script type="module" src="/assets/status.js"></script>
+  <script type="module" src="/assets/theme.js"></script>
 </head>
 <body class="loading">
   <a class="skip" href="#main">Skip to content</a>
@@ -18,10 +19,13 @@
         <span class="logo" aria-hidden="true">D</span>
         <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">node status</span></span>
       </a>
-      <nav class="tabs" aria-label="Pages">
-        <a href="/" aria-current="page">Status</a>
-        <a href="/console">Test console</a>
-      </nav>
+      <div class="top-actions">
+        <nav class="tabs" aria-label="Pages">
+          <a href="/" aria-current="page">Status</a>
+          <a href="/console">Test console</a>
+        </nav>
+        <button type="button" id="theme" class="theme-switch"><span class="icon" aria-hidden="true"></span><span>System</span></button>
+      </div>
     </div>
   </header>
 

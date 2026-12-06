@@ -1,5 +1,5 @@
 /* DigiByte Node API: status page and test console (specs/038).
-   Self-hosted, system fonts only, light and dark via prefers-color-scheme. Mobile first (works from 375 px).
+   Self-hosted, system fonts only, light and dark follow the device unless switched for this tab (theme.js). Mobile first (works from 375 px).
    No inline styles anywhere: the page CSP allows styles from this file only. */
 
 :root {
@@ -41,8 +41,9 @@
   color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] {
+  color-scheme: dark;
     --bg: #0a111e;
     --bg-glow: rgba(40, 120, 255, 0.12);
     --surface: #101a2b;
@@ -72,6 +73,40 @@
     --j-lit: #d7a6ff;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.2);
     --shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.3);
+}
+
+/* System setting, unless the visitor picked a theme on this tab. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+      --bg: #0a111e;
+      --bg-glow: rgba(40, 120, 255, 0.12);
+      --surface: #101a2b;
+      --surface-2: #152237;
+      --surface-3: #1c2b44;
+      --text: #e8eef8;
+      --muted: #96a6bd;
+      --faint: #6d7d95;
+      --border: #1f2e47;
+      --border-strong: #2c3e5c;
+      --accent: #5c9eff;
+      --accent-strong: #86b6ff;
+      --accent-soft: #15284a;
+      --accent-text: #06101f;
+      --ok: #5fd394;
+      --ok-bg: #10301f;
+      --warn: #f3c159;
+      --warn-bg: #33270d;
+      --bad: #ff8d84;
+      --bad-bg: #3a1716;
+      --info: #9cc3ff;
+      --info-bg: #142846;
+      --code-bg: #0c1524;
+      --j-key: #8dbaff;
+      --j-str: #7fdba7;
+      --j-num: #ffb86b;
+      --j-lit: #d7a6ff;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 4px 16px rgba(0, 0, 0, 0.2);
+      --shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 12px 32px rgba(0, 0, 0, 0.3);
   }
 }
 
@@ -475,3 +510,19 @@ details summary:hover { color: var(--text); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ---------- theme switch ---------- */
+
+.top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.theme-switch {
+  min-height: 34px; padding: 4px 10px; font-size: 0.82rem; border-radius: 10px;
+  background: var(--surface-2); border-color: var(--border); color: var(--muted);
+}
+.theme-switch:hover { color: var(--text); }
+.theme-switch .icon {
+  width: 14px; height: 14px; border-radius: 50%; flex: none;
+  border: 2px solid currentColor;
+  background: linear-gradient(90deg, currentColor 50%, transparent 50%);
+}
+.theme-switch[data-mode="light"] .icon { background: transparent; }
+.theme-switch[data-mode="dark"] .icon { background: currentColor; }

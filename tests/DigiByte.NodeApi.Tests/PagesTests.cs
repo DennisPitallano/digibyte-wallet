@@ -18,6 +18,7 @@ public class PagesTests
     [InlineData("/assets/app.css", "text/css")]
     [InlineData("/assets/status.js", "javascript")]
     [InlineData("/assets/console.js", "javascript")]
+    [InlineData("/assets/theme.js", "javascript")]
     public async Task Page_IsServed_InProduction_WithSecurityHeaders(string path, string contentType)
     {
         await using var h = await NodeApiTestHost.StartAsync();
@@ -93,6 +94,19 @@ public class PagesTests
         Assert.DoesNotContain("document.cookie", js);
         Assert.DoesNotContain("indexedDB", js);
         Assert.DoesNotContain("innerHTML", js);
+    }
+
+    [Fact]
+    public void ThemeSwitch_LastsForTheTabOnly_AndStoresNothing()
+    {
+        var js = File.ReadAllText(Path.Combine(WwwRoot, "assets", "theme.js"));
+
+        Assert.DoesNotContain("localStorage", js);
+        Assert.DoesNotContain("sessionStorage", js);
+        Assert.DoesNotContain("document.cookie", js);
+        Assert.DoesNotContain("indexedDB", js);
+        foreach (var page in new[] { "index.html", "console.html" })
+            Assert.Contains("/assets/theme.js", File.ReadAllText(Path.Combine(WwwRoot, page)));
     }
 
     [Fact]
