@@ -417,6 +417,89 @@ function renderChain(c) {
 
 const seenBlocks = new Set(); // heights already drawn, so only new ones slide in
 
+// ---------------------------------------------------------------- recent blocks carousel
+
+function blockGap(strip) {
+  return parseFloat(getComputedStyle(strip).columnGap) || 0;
+}
+
+/** Enables the arrows and "Latest" for where the strip is, and fades the edges that have more. */
+function updateCarousel() {
+  const strip = $("block-strip");
+  const max = strip.scrollWidth - strip.clientWidth;
+  const atStart = strip.scrollLeft <= 4;
+  const atEnd = strip.scrollLeft >= max - 4;
+  $("blocks-prev").disabled = atStart;
+  $("blocks-latest").disabled = atStart;
+  $("blocks-next").disabled = atEnd || max <= 0;
+  const c = $("blocks-carousel");
+  c.classList.toggle("more-before", !atStart);
+  c.classList.toggle("more-after", !atEnd && max > 0);
+}
+
+let glide = 0; // id of the running glide, so a newer one takes over
+
+/**
+ * Scrolls the strip to a position with an eased glide. Done by hand rather than with smooth scrolling, which some
+ * browsers don't run on a snapping strip; snapping is paused while it glides and settles on a block after.
+ */
+function glideTo(left) {
+  const strip = $("block-strip");
+  const target = Math.max(0, Math.min(left, strip.scrollWidth - strip.clientWidth));
+  const from = strip.scrollLeft;
+  const id = ++glide;
+  if (reduceMotion.matches || Math.abs(target - from) < 2) { strip.scrollLeft = target; return; }
+  strip.classList.add("gliding");
+  const start = performance.now();
+  const ms = 520;
+  const step = (now) => {
+    if (id !== glide) return;
+    const t = Math.min(1, (now - start) / ms);
+    strip.scrollLeft = from + (target - from) * (1 - Math.pow(1 - t, 3));
+    if (t < 1) requestAnimationFrame(step);
+    else strip.classList.remove("gliding");
+  };
+  requestAnimationFrame(step);
+}
+
+/** Moves by about a screenful of whole blocks. */
+function pageBlocks(direction) {
+  const strip = $("block-strip");
+  const first = strip.firstElementChild;
+  const step = first ? first.getBoundingClientRect().width + blockGap(strip) : 120;
+  const perPage = Math.max(1, Math.floor(strip.clientWidth / step) - 1);
+  const index = Math.round(strip.scrollLeft / step) + direction * perPage;
+  glideTo(index * step);
+}
+
+(function wireCarousel() {
+  const strip = $("block-strip");
+  $("blocks-prev").addEventListener("click", () => pageBlocks(-1));
+  $("blocks-next").addEventListener("click", () => pageBlocks(1));
+  $("blocks-latest").addEventListener("click", () => glideTo(0));
+  strip.addEventListener("scroll", updateCarousel, { passive: true });
+  window.addEventListener("resize", updateCarousel);
+
+  // Mouse drag to scroll (touch and trackpads already scroll natively).
+  let drag = null;
+  strip.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "mouse" || e.button !== 0) return;
+    drag = { x: e.clientX, left: strip.scrollLeft, moved: false };
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.abs(dx) < 4) return;
+    if (!drag.moved) { drag.moved = true; strip.classList.add("dragging"); }
+    strip.scrollLeft = drag.left - dx;
+  });
+  window.addEventListener("pointerup", () => {
+    if (!drag) return;
+    if (drag.moved) strip.classList.remove("dragging"); // snapping resumes and settles on a block
+    drag = null;
+  });
+})();
+
 function renderRecentBlocks(blocks, s) {
   const panel = $("recent");
   panel.classList.toggle("hidden", blocks.length === 0);
@@ -424,28 +507,33 @@ function renderRecentBlocks(blocks, s) {
 
   const now = new Date(s.takenAt).getTime() / 1000;
   const firstDraw = seenBlocks.size === 0;
+  const added = blocks.filter((b) => !seenBlocks.has(b.height)).length;
+  const template = $("block-template");
   const items = blocks.map((b) => {
-    const li = document.createElement("li");
-    li.className = `block ${algoClass(b.algo)}`;
+    const li = template.content.firstElementChild.cloneNode(true);
+    li.classList.add(algoClass(b.algo));
     if (!firstDraw && !seenBlocks.has(b.height) && !reduceMotion.matches) li.classList.add("new");
     const age = isNum(b.time) ? Math.max(0, now - b.time) : null;
     li.title = `Block ${fmtInt(b.height)} · ${algoName(b.algo)} · ${fmtInt(b.txs)} tx${age !== null ? ` · ${fmtAge(age)}` : ""}`;
-
-    const h = document.createElement("span");
-    h.className = "b-height";
-    h.textContent = fmtInt(b.height);
-    const a = document.createElement("span");
-    a.className = "b-algo";
-    a.textContent = algoName(b.algo);
-    const t = document.createElement("span");
-    t.className = "b-meta";
-    t.textContent = `${isNum(b.txs) ? `${fmtInt(b.txs)} tx` : "– tx"}${age !== null ? ` · ${fmtDuration(age)}` : ""}`;
-    li.append(h, a, t);
+    li.querySelector(".b-height").textContent = fmtInt(b.height);
+    li.querySelector(".b-algo").textContent = algoName(b.algo);
+    li.querySelector(".b-meta").textContent =
+      `${isNum(b.txs) ? `${fmtInt(b.txs)} tx` : "– tx"}${age !== null ? ` · ${fmtDuration(age)}` : ""}`;
     return li;
   });
-  $("block-strip").replaceChildren(...items);
+
+  // Someone looking at older blocks keeps their place when a new one arrives at the front;
+  // at the start, the new block slides in where they're looking.
+  const strip = $("block-strip");
+  const atStart = strip.scrollLeft < 8;
+  const before = strip.scrollLeft;
+  strip.replaceChildren(...items);
+  if (!firstDraw && !atStart && added > 0 && items[0]) {
+    strip.scrollLeft = before + added * (items[0].getBoundingClientRect().width + blockGap(strip));
+  }
   seenBlocks.clear();
   blocks.forEach((b) => seenBlocks.add(b.height));
+  updateCarousel();
 
   const times = blocks.map((b) => b.time).filter(isNum);
   $("recent-note").textContent = times.length > 1

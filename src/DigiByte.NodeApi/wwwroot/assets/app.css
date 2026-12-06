@@ -624,29 +624,103 @@ details summary:hover { color: var(--text); }
 }
 .bar.high span { background: var(--warn); }
 
-/* Recent blocks: a row of tiles, coloured by the algorithm that mined each one. */
-.blocks-panel { margin-top: 12px; }
+/* Recent blocks: a carousel of 3D blocks, each with the DigiByte mark, coloured by the algorithm that mined it,
+   joined like a chain. Sizes: cube face --c, depth --d, item width --w, gap --g. */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.blocks-panel { margin-top: 12px; --c: 56px; --d: 12px; --w: 112px; --g: 14px; }
+.panel-title { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; min-width: 0; }
+.carousel-nav { display: flex; align-items: center; gap: 6px; flex: none; }
+.nav-btn {
+  min-height: 32px; min-width: 32px; padding: 0; border-radius: 50%; font-size: 1.25rem; line-height: 1;
+  display: inline-grid; place-items: center; background: var(--surface-2);
+}
+.nav-btn.small { border-radius: 99px; padding: 0 12px; font-size: 0.78rem; min-height: 30px; }
+.nav-btn:disabled { opacity: 0.35; }
+
+.carousel { position: relative; margin: 4px -6px 0; }
+.carousel::before, .carousel::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 36px; z-index: 1; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s;
+}
+.carousel::before { left: 0; background: linear-gradient(90deg, var(--surface), transparent); }
+.carousel::after { right: 0; background: linear-gradient(270deg, var(--surface), transparent); }
+.carousel.more-before::before, .carousel.more-after::after { opacity: 1; }
+
 .block-strip {
-  list-style: none; margin: 6px 0 0; padding: 2px 0 6px; display: flex; gap: 8px; overflow-x: auto;
-  scrollbar-width: thin;
+  list-style: none; margin: 0; padding: 6px 6px 8px; display: flex; gap: var(--g);
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 6px; scrollbar-width: none;
+  cursor: grab; overscroll-behavior-x: contain;
 }
+.block-strip::-webkit-scrollbar { display: none; }
+.block-strip:focus-visible { outline-offset: -2px; }
+.block-strip.dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.block-strip.gliding { scroll-snap-type: none; }
+.block-strip.dragging .block { pointer-events: none; }
+
 .block {
-  flex: none; width: 104px; padding: 9px 10px 8px; border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--algo) 12%, var(--surface));
-  border: 1px solid color-mix(in srgb, var(--algo) 35%, var(--border));
-  border-top: 3px solid var(--algo);
-  display: grid; gap: 1px; font-variant-numeric: tabular-nums;
+  position: relative; flex: none; width: var(--w); scroll-snap-align: start;
+  display: grid; justify-items: center; gap: 1px; text-align: center; font-variant-numeric: tabular-nums;
 }
-.block:first-child { box-shadow: 0 0 0 2px color-mix(in srgb, var(--algo) 40%, transparent), var(--shadow); }
+/* The chain link to the next (older) block. */
+.block:not(:last-child)::after {
+  content: ""; position: absolute; top: calc(var(--d) + var(--c) / 2 + 2px); height: 3px; border-radius: 3px;
+  left: calc(50% + (var(--c) + var(--d)) / 2 + 3px); width: calc(var(--w) - var(--c) - var(--d) + var(--g) - 6px);
+  background: repeating-linear-gradient(90deg, var(--border-strong) 0 7px, transparent 7px 11px);
+}
+
+.cube {
+  position: relative; width: var(--c); height: var(--c); margin: var(--d) 0 9px; margin-right: var(--d);
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.cube .front {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 3px;
+  background: linear-gradient(150deg,
+    color-mix(in srgb, var(--algo) 78%, #fff) 0%, var(--algo) 48%, color-mix(in srgb, var(--algo) 72%, #000) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 -6px 12px rgba(0, 0, 0, 0.12);
+}
+/* Top face. */
+.cube::before {
+  content: ""; position: absolute; left: 0; bottom: 100%; width: 100%; height: var(--d);
+  background: color-mix(in srgb, var(--algo) 55%, #fff); transform-origin: bottom left; transform: skewX(-45deg);
+  border-radius: 2px 2px 0 0;
+}
+/* Side face. */
+.cube::after {
+  content: ""; position: absolute; left: 100%; top: 0; width: var(--d); height: 100%;
+  background: color-mix(in srgb, var(--algo) 62%, #000); transform-origin: top left; transform: skewY(-45deg);
+  border-radius: 0 2px 2px 0;
+}
+.dgb-mark { width: 34px; height: 34px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35)); }
+
+.block:hover .cube { transform: translateY(-4px); }
+.block:first-child .cube { filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--algo) 55%, transparent)); }
+/* Every block keeps room for the label so the rows line up; only the newest shows it. */
+.b-height::before {
+  content: "Latest"; display: block; margin: -2px auto 2px; width: max-content; padding: 0 6px; border-radius: 99px;
+  font-size: 0.6rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--algo); background: color-mix(in srgb, var(--algo) 15%, transparent); visibility: hidden;
+}
+.block:first-child .b-height::before { visibility: visible; }
 .b-height { font-weight: 700; font-size: 0.86rem; }
 .b-algo { font-size: 0.74rem; font-weight: 650; color: var(--algo); }
 .b-meta { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
-.block.new { animation: block-in 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+/* A new block: its slot opens, the cube drops in and settles, the text fades up. */
+.block.new { animation: block-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.block.new .cube { animation: cube-drop 0.9s cubic-bezier(0.25, 0.9, 0.3, 1) 0.15s both; }
+.block.new .b-height, .block.new .b-algo, .block.new .b-meta { animation: rise 0.4s ease-out 0.55s both; }
 @keyframes block-in {
-  0% { opacity: 0; transform: translateX(-26px) scale(0.92); }
-  60% { opacity: 1; transform: translateX(3px) scale(1.02); }
-  100% { opacity: 1; transform: none; }
+  from { opacity: 0; margin-left: calc(-1 * (var(--w) + var(--g))); }
+  to { opacity: 1; margin-left: 0; }
 }
+@keyframes cube-drop {
+  0% { opacity: 0; transform: translateY(-46px) rotate(-8deg); }
+  55% { opacity: 1; transform: translateY(4px) rotate(1deg); }
+  75% { transform: translateY(-3px); }
+  100% { transform: none; }
+}
+
+@media (max-width: 480px) { .blocks-panel { --c: 48px; --d: 10px; --w: 100px; --g: 12px; } .dgb-mark { width: 28px; height: 28px; } }
 #algo-key, .strip-key:empty { display: none; }
 
 /* Mining: one card per algorithm. The one that mined the newest block glows. */
