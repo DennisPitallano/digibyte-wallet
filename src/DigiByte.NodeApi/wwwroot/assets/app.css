@@ -770,7 +770,9 @@ details summary:hover { color: var(--text); }
 #algo-key, .strip-key:empty { display: none; }
 
 /* Mining: one card per algorithm. The one that mined the newest block glows. */
-.algo-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+/* Five algorithms, so wide screens get exactly five columns and no empty slot; narrower ones fill what fits. */
+.algo-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+@media (min-width: 880px) { .algo-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 .figure.algo::before { background: var(--algo); }
 .figure.algo .label { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 .figure.algo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--algo); }
