@@ -128,6 +128,7 @@ public class DigiDollarWalletScopedAuthTests
         builder.Services.AddSingleton<DigiByteRpcClient>();
         builder.Services.AddSingleton<DigiByte.NodeApi.DigiDollar.IDdIndex>(new FakeDdIndex());
         builder.Services.AddSingleton<DigiByte.NodeApi.DigiDollar.DdIndexStatus>();
+        builder.Services.AddSingleton(TimeProvider.System);
         var app = builder.Build();
         app.MapGroup("/api/digidollar").MapDigiDollarEndpoints();
 
