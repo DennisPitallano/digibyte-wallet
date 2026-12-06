@@ -772,7 +772,7 @@ details summary:hover { color: var(--text); }
 /* Mining: one card per algorithm. The one that mined the newest block glows. */
 .algo-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .figure.algo::before { background: var(--algo); }
-.figure.algo .label { display: flex; align-items: center; gap: 7px; }
+.figure.algo .label { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
 .figure.algo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--algo); }
 .figure.algo .value { font-size: 1.25rem; }
 .figure.algo .share { margin-top: 8px; font-size: 0.74rem; color: var(--muted); }
@@ -784,7 +784,7 @@ details summary:hover { color: var(--text); }
 .figure.algo.tip { border-color: color-mix(in srgb, var(--algo) 60%, var(--border)); }
 .figure.algo.tip .dot { animation: algo-pulse 1.8s ease-out infinite; }
 .figure.algo.tip .label::after {
-  content: "last block"; margin-left: auto; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 6px;
+  content: "last block"; margin-left: auto; white-space: nowrap; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 6px;
   border-radius: 99px; color: var(--algo); background: color-mix(in srgb, var(--algo) 14%, transparent);
 }
 @keyframes algo-pulse {
