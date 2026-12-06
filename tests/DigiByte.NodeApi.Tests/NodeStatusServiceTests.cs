@@ -117,6 +117,29 @@ public class NodeStatusServiceTests
     }
 
     [Fact]
+    public async Task DiskSize_ComesFromTheHealthReading()
+    {
+        var (service, node, _, _) = Create();
+        node.Health = () => Task.FromResult(Healthy() with { SizeOnDiskBytes = 48_318_382_080, Pruned = false });
+
+        var s = await service.GetAsync();
+
+        Assert.Equal(new Figure<long>(48_318_382_080, true), s.SizeOnDiskBytes);
+        Assert.False(s.Pruned);
+    }
+
+    [Fact]
+    public async Task UnknownDiskSize_IsUnavailable()
+    {
+        var (service, _, _, _) = Create();
+
+        var s = await service.GetAsync();
+
+        Assert.False(s.SizeOnDiskBytes.Available);
+        Assert.Null(s.Pruned);
+    }
+
+    [Fact]
     public async Task OneFailingCall_MarksOnlyThatFigure()
     {
         var (service, node, _, _) = Create();

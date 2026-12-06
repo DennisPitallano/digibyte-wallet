@@ -22,7 +22,20 @@ public class StatusEndpointTests
         Assert.True(json.GetProperty("lastBlockAgeSeconds").GetProperty("available").GetBoolean());
         Assert.Equal(5, json.GetProperty("mempoolTxCount").GetProperty("value").GetInt32());
         Assert.False(json.GetProperty("digiDollar").GetProperty("enabled").GetBoolean());
+        Assert.Equal(48_318_382_080L, json.GetProperty("sizeOnDiskBytes").GetProperty("value").GetInt64());
+        Assert.False(json.GetProperty("pruned").GetBoolean());
         Assert.True(json.TryGetProperty("takenAt", out _));
+    }
+
+    [Fact]
+    public async Task Health_KeepsItsShape_WithoutTheDiskSize()
+    {
+        await using var h = await NodeApiTestHost.StartAsync();
+
+        var body = await h.Http.GetStringAsync("/api/health");
+
+        Assert.DoesNotContain("sizeOnDisk", body);
+        Assert.DoesNotContain("pruned", body);
     }
 
     [Fact]

@@ -22,6 +22,8 @@ Public, read-only, no key. It isn't rate-limited because it's served from the sh
   "txindex": true,
   "lastBlockAgeSeconds": { "value": 42, "available": true },
   "mempoolTxCount":      { "value": 17, "available": true },
+  "sizeOnDiskBytes":     { "value": 48318382080, "available": true },
+  "pruned":              false,
   "digiDollar": {
     "enabled": true,
     "deploymentActive": true,

@@ -117,6 +117,29 @@ function summaryOf(s) {
   }
 }
 
+function fmtBytes(bytes) {
+  const gb = bytes / 1e9;
+  if (gb >= 1000) return `${(gb / 1000).toFixed(2)} TB`;
+  if (gb >= 1) return `${gb.toFixed(gb < 10 ? 2 : 1)} GB`;
+  return `${(bytes / 1e6).toFixed(0)} MB`;
+}
+
+function renderDisk(s) {
+  const note = $("disk-note");
+  if (!setFigure("disk", s.sizeOnDiskBytes, fmtBytes)) {
+    tone("f-disk", null);
+    note.textContent = "blockchain on disk";
+    return;
+  }
+  const kind = s.pruned === true ? "pruned node" : s.pruned === false ? "full node" : "blockchain on disk";
+  // While catching up, a straight-line guess at the final size. Later blocks are bigger, so it's a floor, not a forecast.
+  const progress = typeof s.syncProgress === "number" ? s.syncProgress : null;
+  note.textContent = s.state === "syncing" && s.pruned !== true && progress && progress > 0.05 && progress < 0.999
+    ? `${kind} · at least ${fmtBytes(s.sizeOnDiskBytes.value / progress)} when synced`
+    : kind;
+  tone("f-disk", "ok");
+}
+
 function fmtPct(p) {
   const pct = p * 100;
   // Enough digits to see it move between checks, without false precision.
@@ -231,6 +254,7 @@ function render(s) {
     tone("f-version", s.nodeVersion ? "ok" : null);
   }
 
+  renderDisk(s);
   renderDigiDollar(s.digiDollar || { enabled: false });
   renderSync(s);
   $("build").textContent = s.build || "–";

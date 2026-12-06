@@ -42,6 +42,8 @@ public sealed record NodeStatusSnapshot(
     bool Txindex,
     Figure<long> LastBlockAgeSeconds,
     Figure<int> MempoolTxCount,
+    Figure<long> SizeOnDiskBytes,
+    bool? Pruned,
     DdStatus DigiDollar,
     string Build,
     DateTimeOffset TakenAt,
