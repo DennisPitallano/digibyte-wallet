@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Fixed
+- **DigiDollar index: full redeems** — DigiByte Core writes a redeem's DigiDollar data output only when there is DigiDollar change, so a redeem that burns its DigiDollar exactly has none. The node API's DigiDollar index skipped those transactions, so the DigiDollar they burned still showed as unspent (balances too high, and sends built from it refused by the network). They are now indexed as redeems and their spends recorded. An index built by an older version is cleared and rebuilt once on start, so DigiDollar reads report the index as catching up until it reaches the tip again.
+
 ## [0.11.0] - 2026-12-03
 
 The wallet dresses up for the holidays, and Request knows when you've been paid. From 1 December the wallet turns wintry with snow, string lights and Baku in a Santa hat, then moves through a calendar of nine seasons: New Year, DigiByte's birthday, Lunar New Year, Valentine's, Easter, Halloween, Diwali and Thanksgiving, each with its own colours, scenery, a costumed Baku and a costumed DigiByte logo. **Settings → Seasonal themes** turns it off. **Request** opens on a keypad, shows a printed-style receipt that turns **Paid!** when the payment arrives, and can be priced in your own currency. Auto-lock now really clears the wallet's keys from memory. DigiPay stores can take DigiDollar straight into their own wallet.

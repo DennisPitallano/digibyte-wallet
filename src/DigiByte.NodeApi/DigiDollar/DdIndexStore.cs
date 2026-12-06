@@ -28,6 +28,12 @@ public sealed class DdIndexStore : IDisposable
     /// <summary>How many recent block hashes are kept for reorg detection.</summary>
     public const int BlockRetention = 500;
 
+    /// <summary>
+    /// Bumped whenever the parser starts reading blocks differently, so an index built by an older parser is cleared
+    /// and rebuilt from the start height. 2: redeems with no DigiDollar change (no OP_RETURN) are indexed.
+    /// </summary>
+    public const int IndexVersion = 2;
+
     private const string OutputColumns =
         "txid, vout, output_key, amount_cents, script_pubkey, value_sats, block_height, spent_by_txid, spent_height";
 
@@ -56,6 +62,25 @@ public sealed class DdIndexStore : IDisposable
               id INTEGER PRIMARY KEY CHECK (id = 1), last_height INTEGER NULL, last_hash TEXT NULL);
             INSERT OR IGNORE INTO indexer_state (id, last_height, last_hash) VALUES (1, NULL, NULL);
             """);
+        ResetIfOlderVersion();
+    }
+
+    /// <summary>Clear an index built by an older parser so the indexer rebuilds it, then record the current version.</summary>
+    private void ResetIfOlderVersion()
+    {
+        using var get = _db.CreateCommand();
+        get.CommandText = "PRAGMA user_version";
+        if (Convert.ToInt32(get.ExecuteScalar()) >= IndexVersion) return;
+
+        using var tx = _db.BeginTransaction();
+        Exec("""
+            DELETE FROM dd_output;
+            DELETE FROM dd_tx;
+            DELETE FROM dd_block;
+            UPDATE indexer_state SET last_height = NULL, last_hash = NULL WHERE id = 1;
+            """, tx);
+        Exec($"PRAGMA user_version = {IndexVersion}", tx);
+        tx.Commit();
     }
 
     public static DdIndexStore InMemory() => new("Data Source=:memory:");
