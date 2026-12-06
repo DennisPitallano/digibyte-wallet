@@ -33,9 +33,16 @@ public class NodeStatusServiceTests
             Answers["getoracleprice"] = () => Json("{\"price_usd\":0.01234,\"age_seconds\":240}");
         }
 
+        /// <summary>Block headers by hash; when set, getblockheader answers from here.</summary>
+        public Dictionary<string, string> Headers { get; } = new();
+
         public Task<JsonElement> Rpc(string method, object?[] args)
         {
             Calls.AddOrUpdate(method, 1, (_, n) => n + 1);
+            if (method == "getblockheader" && Headers.Count > 0)
+                return Headers.TryGetValue(args[0] as string ?? "", out var header)
+                    ? Json(header)
+                    : Task.FromException<JsonElement>(new RpcException(-5, "Block not found"));
             return Answers.TryGetValue(method, out var answer)
                 ? answer()
                 : Task.FromException<JsonElement>(new RpcException(-32601, "Method not found"));
@@ -301,6 +308,154 @@ public class NodeStatusServiceTests
 
         Assert.Equal(0, dd.OracleAgeSeconds);
         Assert.False(dd.OracleStale);
+    }
+
+    /// <summary>A chain of headers h{from}..h{to}, each pointing at the one before.</summary>
+    private static void Chain(FakeNode node, int from, int to, string prefix = "h")
+    {
+        for (var h = from; h <= to; h++)
+            node.Headers[$"{prefix}{h}"] = NodeDetailsTests.Header(h, $"{prefix}{h}", h == from ? null : $"{prefix}{h - 1}",
+                NodeDetailsReader.Algorithms[h % 5], txs: h % 3 + 1);
+    }
+
+    [Fact]
+    public async Task NodeDetails_AreRead_FromTheNode()
+    {
+        var (service, node, _, _) = Create();
+        node.Answers["getmempoolinfo"] = () => Json(NodeDetailsTests.Mempool);
+        node.Answers["getnetworkinfo"] = () => Json(NodeDetailsTests.NetworkInfo);
+        node.Answers["getnettotals"] = () => Json(NodeDetailsTests.NetTotals);
+        node.Answers["uptime"] = () => Json("11856");
+        node.Answers["getmininginfo"] = () => Json(NodeDetailsTests.Mining);
+        node.Answers["getchaintxstats"] = () => Json(NodeDetailsTests.TxStats);
+
+        var s = await service.GetAsync();
+
+        Assert.Equal(1, s.MempoolTxCount.Value);
+        Assert.Equal(1143, s.Details!.Mempool!.Bytes);
+        Assert.Equal(16, s.Details.Network!.PeersOut);
+        Assert.Equal(5, s.Details.Algorithms!.Count);
+        Assert.Equal(55_066_509, s.Details.Chain!.TxCount);
+    }
+
+    [Fact]
+    public async Task NodeDetails_FailingCalls_LeaveOnlyTheirPartOut()
+    {
+        var (service, _, _, _) = Create(); // the fake node answers none of the detail calls
+
+        var s = await service.GetAsync();
+
+        Assert.Equal("ok", s.State);
+        Assert.Null(s.Details!.Network);
+        Assert.Null(s.Details.Algorithms);
+        Assert.Equal(17, s.MempoolTxCount.Value);
+    }
+
+    [Fact]
+    public async Task RecentBlocks_WalkBackFromTheTip_NewestFirst()
+    {
+        var (service, node, _, _) = Create();
+        Chain(node, 100, 140);
+        node.Answers["getbestblockhash"] = () => Json("\"h140\"");
+
+        var recent = (await service.GetAsync()).Details!.RecentBlocks!;
+
+        Assert.Equal(NodeStatusService.RecentBlockCount, recent.Count);
+        Assert.Equal(Enumerable.Range(0, 16).Select(i => 140 - i), recent.Select(b => b.Height));
+        Assert.Equal(NodeDetailsReader.Algorithms[140 % 5], recent[0].Algo);
+    }
+
+    [Fact]
+    public async Task RecentBlocks_AfterTheFirstReading_AskOnlyForNewHeaders()
+    {
+        var (service, node, clock, _) = Create();
+        Chain(node, 100, 142);
+        node.Answers["getbestblockhash"] = () => Json("\"h140\"");
+        await service.GetAsync();
+        var before = node.Calls.GetValueOrDefault("getblockheader");
+
+        node.Answers["getbestblockhash"] = () => Json("\"h142\"");
+        clock.Now = clock.Now.AddSeconds(6);
+        var recent = (await service.GetAsync()).Details!.RecentBlocks!;
+
+        Assert.Equal(2, node.Calls.GetValueOrDefault("getblockheader") - before); // the tip, and 141; 140 was known
+        Assert.Equal(Enumerable.Range(0, 16).Select(i => 142 - i), recent.Select(b => b.Height));
+    }
+
+    [Fact]
+    public async Task RecentBlocks_FollowAReorg_ByHash()
+    {
+        var (service, node, clock, _) = Create();
+        Chain(node, 100, 140);
+        node.Answers["getbestblockhash"] = () => Json("\"h140\"");
+        await service.GetAsync();
+
+        // A competing chain replaces 139 and 140 with r139, r140, r141, on top of h138.
+        node.Headers["r139"] = NodeDetailsTests.Header(139, "r139", "h138", "odo");
+        node.Headers["r140"] = NodeDetailsTests.Header(140, "r140", "r139", "odo");
+        node.Headers["r141"] = NodeDetailsTests.Header(141, "r141", "r140", "odo");
+        node.Answers["getbestblockhash"] = () => Json("\"r141\"");
+        clock.Now = clock.Now.AddSeconds(6);
+        var recent = (await service.GetAsync()).Details!.RecentBlocks!;
+
+        Assert.Equal(["r141", "r140", "r139", "h138"], recent.Take(4).Select(b => b.Hash));
+        Assert.Equal(16, recent.Count);
+    }
+
+    [Fact]
+    public async Task RecentBlocks_StopAtTheFirstBlock_OfAShortChain()
+    {
+        var (service, node, _, _) = Create();
+        Chain(node, 0, 4);
+        node.Answers["getbestblockhash"] = () => Json("\"h4\"");
+
+        var recent = (await service.GetAsync()).Details!.RecentBlocks!;
+
+        Assert.Equal([4, 3, 2, 1, 0], recent.Select(b => b.Height));
+    }
+
+    [Fact]
+    public async Task DigiDollarDetails_AreRead_FromTheNode()
+    {
+        var (service, node, _, _) = Create(dd: true);
+        node.Answers["getdigidollarstats"] = () => Json(DdStatusDetailsTests.Stats);
+        node.Answers["getprotectionstatus"] = () => Json(DdStatusDetailsTests.Protection);
+        node.Answers["getoracles"] = () => Json(DdStatusDetailsTests.Oracles);
+        node.Answers["getdigidollardeploymentinfo"] = () => Json(DdStatusDetailsTests.Deployment);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Equal(661, dd.System!.Positions);
+        Assert.Equal("secure", dd.Protection!.Overall);
+        Assert.Equal(3, dd.Oracles!.List.Count);
+        Assert.True(dd.DeploymentActive);
+    }
+
+    [Fact]
+    public async Task DigiDollarDetails_OneFailingCall_LeavesOnlyItsPartOut()
+    {
+        var (service, node, _, _) = Create(dd: true);
+        node.Answers["getdigidollarstats"] = () => Json(DdStatusDetailsTests.Stats);
+        node.Answers["getoracles"] = () => Json(DdStatusDetailsTests.Oracles);
+        // getprotectionstatus is not answered: the fake node errors for it.
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.NotNull(dd.System);
+        Assert.Null(dd.Protection);
+        Assert.NotNull(dd.Oracles);
+        Assert.Equal(new Figure<decimal>(0.01234m, true), dd.OraclePriceUsd);
+    }
+
+    [Fact]
+    public async Task DigiDollarOff_AsksForNoDetails()
+    {
+        var (service, node, _, _) = Create(dd: false);
+
+        await service.GetAsync();
+
+        Assert.False(node.Calls.ContainsKey("getoracles"));
+        Assert.False(node.Calls.ContainsKey("getdigidollarstats"));
     }
 
     [Theory]

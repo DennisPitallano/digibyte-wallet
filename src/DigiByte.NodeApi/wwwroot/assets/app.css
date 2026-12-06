@@ -392,6 +392,60 @@ progress.meter::-webkit-progress-bar { background: var(--surface-3); border-radi
 progress.meter::-webkit-progress-value { background: linear-gradient(90deg, var(--brand-1), var(--accent)); border-radius: 99px; }
 progress.meter::-moz-progress-bar { background: linear-gradient(90deg, var(--brand-1), var(--accent)); border-radius: 99px; }
 
+/* ---------- DigiDollar details ---------- */
+
+#dd-more { display: grid; gap: 12px; margin-top: 12px; }
+.dd-panels { display: grid; gap: 12px; grid-template-columns: 1fr; }
+@media (min-width: 760px) { .dd-panels { grid-template-columns: 1fr 1fr; } }
+
+.panel { padding: 15px 18px 14px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.panel-head h3 { margin: 0; font-size: 0.95rem; }
+
+.facts { margin: 0; display: grid; }
+.facts > div {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  padding: 8px 0; border-top: 1px solid var(--border);
+}
+.facts > div:first-child { border-top: 0; }
+.facts dt { color: var(--muted); font-size: 0.88rem; }
+.facts dt[title] { text-decoration: underline dotted var(--faint); text-underline-offset: 3px; cursor: help; }
+.facts dd { margin: 0; font-weight: 650; text-align: right; font-variant-numeric: tabular-nums; min-width: 0; }
+.facts dd .meter.thin { width: 140px; max-width: 100%; margin: 6px 0 0 auto; }
+.is-ok { color: var(--ok); }
+.is-warn { color: var(--warn); }
+.is-bad { color: var(--bad); }
+
+progress.meter.thin { height: 4px; }
+progress.meter.over::-webkit-progress-value { background: var(--warn); }
+progress.meter.over::-moz-progress-bar { background: var(--warn); }
+
+.oracle-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
+.dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--surface-3); flex: none; }
+.oracle-strip .dot { width: 16px; height: 16px; }
+.dot.reporting { background: var(--ok); }
+.dot.online { background: color-mix(in srgb, var(--info) 55%, var(--surface-3)); }
+.dot.offline { background: transparent; border: 1.5px dashed var(--bad); }
+.strip-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+.strip-key span { display: inline-flex; align-items: center; gap: 6px; }
+
+.oracle-list { padding: 4px 18px 10px; }
+.oracle-list summary { margin: 10px 0; }
+.table-scroll { overflow-x: auto; margin: 0 -4px; }
+.oracle-list table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
+.oracle-list th {
+  text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--muted); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border-strong); white-space: nowrap;
+}
+.oracle-list td { padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.oracle-list tbody tr:hover { background: var(--surface-2); }
+.oracle-list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.oracle-list .is-warn { font-weight: 650; }
+.table-note { margin: 10px 0 2px; }
+.tag.reporting { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
+.tag.online { color: var(--info); background: var(--info-bg); border-color: transparent; }
+.tag.offline { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
+
 .stale .figure .value { color: var(--faint); }
 .stale .figure { opacity: 0.8; }
 
@@ -545,6 +599,215 @@ details summary:hover { color: var(--text); }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .response:not(.hidden), .detail > * { animation: rise 0.18s ease-out; }
+
+/* ---------- node details ---------- */
+
+/* Algorithm colours, readable on both themes. */
+.algo-sha256d { --algo: #e8892c; }
+.algo-scrypt { --algo: #3b82f6; }
+.algo-skein { --algo: #8b5cf6; }
+.algo-qubit { --algo: #14b8a6; }
+.algo-odo { --algo: #e0529c; }
+.algo-other { --algo: var(--muted); }
+
+.figure .value.small-value { font-size: 1.15rem; padding-top: 5px; }
+.figure .value.traffic { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 1.2rem; padding-top: 3px; }
+.traffic .down { color: var(--ok); }
+.traffic .up { color: var(--info); }
+
+/* A bar whose fill is set with --fill (0–1) and slides when it changes. */
+.bar { height: 6px; margin-top: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.bar span {
+  display: block; height: 100%; width: calc(var(--fill, 0) * 100%); min-width: 3px; border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand-1), var(--accent));
+  transition: width 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.bar.high span { background: var(--warn); }
+
+/* Recent blocks: a carousel of 3D blocks, each with the DigiByte mark, coloured by the algorithm that mined it,
+   joined like a chain. Sizes: cube face --c, depth --d, item width --w, gap --g. */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.blocks-panel { margin-top: 12px; --c: 56px; --d: 12px; --w: 112px; --g: 14px; }
+.panel-title { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; min-width: 0; }
+.carousel-nav { display: flex; align-items: center; gap: 6px; flex: none; }
+.nav-btn {
+  min-height: 32px; min-width: 32px; padding: 0; border-radius: 50%; font-size: 1.25rem; line-height: 1;
+  display: inline-grid; place-items: center; background: var(--surface-2);
+}
+.nav-btn.small { border-radius: 99px; padding: 0 12px; font-size: 0.78rem; min-height: 30px; }
+.nav-btn:disabled { opacity: 0.35; }
+
+.carousel { position: relative; margin: 4px -6px 0; }
+.carousel::before, .carousel::after {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 36px; z-index: 1; pointer-events: none;
+  opacity: 0; transition: opacity 0.25s;
+}
+.carousel::before { left: 0; background: linear-gradient(90deg, var(--surface), transparent); }
+.carousel::after { right: 0; background: linear-gradient(270deg, var(--surface), transparent); }
+.carousel.more-before::before, .carousel.more-after::after { opacity: 1; }
+
+.block-strip {
+  list-style: none; margin: 0; padding: 6px 6px 8px; display: flex; gap: var(--g);
+  overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 6px; scrollbar-width: none;
+  cursor: grab; overscroll-behavior-x: contain;
+}
+.block-strip::-webkit-scrollbar { display: none; }
+.block-strip:focus-visible { outline-offset: -2px; }
+.block-strip.dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; }
+.block-strip.gliding { scroll-snap-type: none; }
+.block-strip.dragging .block { pointer-events: none; }
+
+.block {
+  position: relative; flex: none; width: var(--w); scroll-snap-align: start;
+  display: grid; justify-items: center; gap: 1px; text-align: center; font-variant-numeric: tabular-nums;
+}
+/* The chain to the next (older) block: face-on rings and side-on links, interlocked, sagging a little.
+   It starts under this block's side and ends under the next block's front. */
+.cube { z-index: 1; }
+.chain {
+  position: absolute; z-index: 0; top: calc(var(--d) + var(--c) / 2 - 6px); height: 12px;
+  left: calc(50% + (var(--c) + var(--d)) / 2 - 8px); width: calc(var(--w) - var(--c) - var(--d) + var(--g) + 16px);
+  display: flex; align-items: center; justify-content: center;
+  --metal: color-mix(in srgb, var(--muted) 62%, var(--surface));
+  --metal-hi: color-mix(in srgb, var(--muted) 30%, #fff);
+  --metal-lo: color-mix(in srgb, var(--muted) 55%, #000);
+  --glow: var(--accent);
+  animation: chain-sway 5s ease-in-out infinite; animation-delay: calc(var(--n, 0) * -0.6s);
+}
+.block:last-child .chain { mask-image: linear-gradient(90deg, #000 25%, transparent 85%); }
+.link { flex: none; position: relative; display: block; }
+.link.ring {
+  width: 22px; height: 13px; border-radius: 99px; border: 3px solid var(--metal);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--metal-hi) 70%, transparent), 0 1px 1.5px rgba(0, 0, 0, 0.35);
+}
+.link.bar {
+  width: 20px; height: 5px; margin: 0 -8px; border-radius: 3px; z-index: 1;
+  background: linear-gradient(180deg, var(--metal-hi), var(--metal) 45%, var(--metal-lo));
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.35);
+}
+/* The sag: the middle hangs lowest. */
+.link:nth-child(1) { --k: 0; top: 0; }
+.link:nth-child(2) { --k: 1; top: 1px; }
+.link:nth-child(3) { --k: 2; top: 2px; }
+.link:nth-child(4) { --k: 3; top: 1px; }
+.link:nth-child(5) { --k: 4; top: 0; }
+
+/* A pulse runs down the chain from the newest block to the oldest, link by link, over and over. */
+.link { animation: link-glow 6s ease-in-out infinite; animation-delay: calc(var(--n, 0) * 0.34s + var(--k, 0) * 0.07s); }
+@keyframes link-glow {
+  0%, 9%, 100% { filter: none; }
+  4% { filter: brightness(1.9) drop-shadow(0 0 4px var(--glow)); border-color: color-mix(in srgb, var(--glow) 70%, var(--metal)); }
+}
+@keyframes chain-sway {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.5px); }
+}
+
+/* A new block: once its cube has landed, the links of its chain snap in one by one, then flash. */
+.block.new .link {
+  animation: link-in 0.38s cubic-bezier(0.3, 1.6, 0.5, 1) both, link-glow 6s ease-in-out infinite;
+  animation-delay: calc(0.75s + var(--k, 0) * 0.08s), calc(1.3s + var(--k, 0) * 0.07s);
+}
+@keyframes link-in {
+  0% { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+  100% { opacity: 1; transform: none; }
+}
+.block.new .chain { --glow: var(--algo); }
+
+.cube {
+  position: relative; width: var(--c); height: var(--c); margin: var(--d) 0 9px; margin-right: var(--d);
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.cube .front {
+  position: absolute; inset: 0; display: grid; place-items: center; border-radius: 3px;
+  background: linear-gradient(150deg,
+    color-mix(in srgb, var(--algo) 78%, #fff) 0%, var(--algo) 48%, color-mix(in srgb, var(--algo) 72%, #000) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18), inset 0 -6px 12px rgba(0, 0, 0, 0.12);
+}
+/* Top face. */
+.cube::before {
+  content: ""; position: absolute; left: 0; bottom: 100%; width: 100%; height: var(--d);
+  background: color-mix(in srgb, var(--algo) 55%, #fff); transform-origin: bottom left; transform: skewX(-45deg);
+  border-radius: 2px 2px 0 0;
+}
+/* Side face. */
+.cube::after {
+  content: ""; position: absolute; left: 100%; top: 0; width: var(--d); height: 100%;
+  background: color-mix(in srgb, var(--algo) 62%, #000); transform-origin: top left; transform: skewY(-45deg);
+  border-radius: 0 2px 2px 0;
+}
+.dgb-mark { width: 34px; height: 34px; filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.35)); }
+
+.block:hover .cube { transform: translateY(-4px); }
+.block:first-child .cube { filter: drop-shadow(0 6px 14px color-mix(in srgb, var(--algo) 55%, transparent)); }
+/* Every block keeps room for the label so the rows line up; only the newest shows it. */
+.b-height::before {
+  content: "Latest"; display: block; margin: -2px auto 2px; width: max-content; padding: 0 6px; border-radius: 99px;
+  font-size: 0.6rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase;
+  color: var(--algo); background: color-mix(in srgb, var(--algo) 15%, transparent); visibility: hidden;
+}
+.block:first-child .b-height::before { visibility: visible; }
+.b-height { font-weight: 700; font-size: 0.86rem; }
+.b-algo { font-size: 0.74rem; font-weight: 650; color: var(--algo); }
+.b-meta { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+
+/* A new block: its slot opens, the cube drops in and settles, the text fades up. */
+.block.new { animation: block-in 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.block.new .cube { animation: cube-drop 0.9s cubic-bezier(0.25, 0.9, 0.3, 1) 0.15s both; }
+.block.new .b-height, .block.new .b-algo, .block.new .b-meta { animation: rise 0.4s ease-out 0.55s both; }
+@keyframes block-in {
+  from { opacity: 0; margin-left: calc(-1 * (var(--w) + var(--g))); }
+  to { opacity: 1; margin-left: 0; }
+}
+@keyframes cube-drop {
+  0% { opacity: 0; transform: translateY(-46px) rotate(-8deg); }
+  55% { opacity: 1; transform: translateY(4px) rotate(1deg); }
+  75% { transform: translateY(-3px); }
+  100% { transform: none; }
+}
+
+@media (max-width: 480px) { .blocks-panel { --c: 48px; --d: 10px; --w: 100px; --g: 12px; } .dgb-mark { width: 28px; height: 28px; } }
+#algo-key, .strip-key:empty { display: none; }
+
+/* Mining: one card per algorithm. The one that mined the newest block glows. */
+.algo-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.figure.algo::before { background: var(--algo); }
+.figure.algo .label { display: flex; align-items: center; gap: 7px; }
+.figure.algo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--algo); }
+.figure.algo .value { font-size: 1.25rem; }
+.figure.algo .share { margin-top: 8px; font-size: 0.74rem; color: var(--muted); }
+.figure.algo .share::after {
+  content: ""; display: block; height: 4px; margin-top: 4px; border-radius: 99px;
+  width: calc(var(--share, 0) * 100%); min-width: 3px; background: var(--algo);
+  transition: width 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.figure.algo.tip { border-color: color-mix(in srgb, var(--algo) 60%, var(--border)); }
+.figure.algo.tip .dot { animation: algo-pulse 1.8s ease-out infinite; }
+.figure.algo.tip .label::after {
+  content: "last block"; margin-left: auto; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 6px;
+  border-radius: 99px; color: var(--algo); background: color-mix(in srgb, var(--algo) 14%, transparent);
+}
+@keyframes algo-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--algo) 70%, transparent); }
+  100% { box-shadow: 0 0 0 9px transparent; }
+}
+
+/* A value that just changed flashes the accent colour; a card that just changed glows. */
+.bump { animation: bump 1.1s ease-out; }
+@keyframes bump {
+  0% { color: var(--accent); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { text-shadow: none; }
+}
+@keyframes card-bump {
+  0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--algo, var(--accent)) 45%, transparent), var(--shadow-lg); }
+  100% { box-shadow: var(--shadow); }
+}
+
+/* First real figures: cards rise in one after another. */
+.entered #figures .card { animation: card-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* Once in, a card's own glow takes over (the rise has finished by then). */
+.entered #figures .card.bump, .card.bump { animation: card-bump 1.1s ease-out; animation-delay: 0s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
