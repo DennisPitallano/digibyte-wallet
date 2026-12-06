@@ -7,10 +7,10 @@ public static class PsbtEndpoints
 {
     public static RouteGroupBuilder MapPsbtEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/create", CreateFundedPsbt).WithName("CreateFundedPsbt");
-        group.MapPost("/process", ProcessPsbt).WithName("ProcessPsbt");
-        group.MapPost("/combine", CombinePsbt).WithName("CombinePsbt");
-        group.MapPost("/finalize", FinalizePsbt).WithName("FinalizePsbt");
+        group.MapPost("/create", CreateFundedPsbt).WithName("CreateFundedPsbt").WithSummary("Create a funded PSBT from the node wallet");
+        group.MapPost("/process", ProcessPsbt).WithName("ProcessPsbt").WithSummary("Sign a PSBT with the node wallet");
+        group.MapPost("/combine", CombinePsbt).WithName("CombinePsbt").WithSummary("Combine several PSBTs");
+        group.MapPost("/finalize", FinalizePsbt).WithName("FinalizePsbt").WithSummary("Finalize a PSBT");
         return group;
     }
 

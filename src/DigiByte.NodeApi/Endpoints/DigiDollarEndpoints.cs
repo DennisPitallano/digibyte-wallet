@@ -21,40 +21,40 @@ public static class DigiDollarEndpoints
     public static RouteGroupBuilder MapDigiDollarEndpoints(this RouteGroupBuilder group)
     {
         // Status (no wallet needed)
-        group.MapGet("/deployment", GetDeploymentInfo).WithName("GetDdDeploymentInfo");
-        group.MapGet("/stats", GetStats).WithName("GetDdStats");
-        group.MapGet("/oracle/price", GetOraclePrice).WithName("GetDdOraclePrice");
-        group.MapGet("/protection", GetProtectionStatus).WithName("GetDdProtectionStatus");
-        group.MapGet("/health", GetHealth).WithName("GetDdHealth");
+        group.MapGet("/deployment", GetDeploymentInfo).WithName("GetDdDeploymentInfo").WithSummary("DigiDollar deployment state");
+        group.MapGet("/stats", GetStats).WithName("GetDdStats").WithSummary("DigiDollar network statistics");
+        group.MapGet("/oracle/price", GetOraclePrice).WithName("GetDdOraclePrice").WithSummary("Current DigiDollar oracle price");
+        group.MapGet("/protection", GetProtectionStatus).WithName("GetDdProtectionStatus").WithSummary("DigiDollar protection flags");
+        group.MapGet("/health", GetHealth).WithName("GetDdHealth").WithSummary("DigiDollar health for the wallet and DigiPay");
 
         // Wallet-facing, address-scoped read surface (public chain data; addresses only in POST bodies).
-        group.MapPost("/addresses/utxos", DigiDollarReadHandlers.Utxos).WithName("GetDdAddressesUtxos");
-        group.MapPost("/addresses/history", DigiDollarReadHandlers.History).WithName("GetDdAddressesHistory");
-        group.MapGet("/tx/{txid}/status", DigiDollarReadHandlers.TxStatus).WithName("GetDdTxStatus");
+        group.MapPost("/addresses/utxos", DigiDollarReadHandlers.Utxos).WithName("GetDdAddressesUtxos").WithSummary("DigiDollar outputs for a list of addresses");
+        group.MapPost("/addresses/history", DigiDollarReadHandlers.History).WithName("GetDdAddressesHistory").WithSummary("DigiDollar history for a list of addresses");
+        group.MapGet("/tx/{txid}/status", DigiDollarReadHandlers.TxStatus).WithName("GetDdTxStatus").WithSummary("Status of a DigiDollar transaction");
 
         // Address
-        group.MapPost("/address/new", GetNewAddress).WithName("GetNewDdAddress").RequireCors("DdWalletScoped");
-        group.MapPost("/address/validate", ValidateAddress).WithName("ValidateDdAddress");
-        group.MapGet("/addresses", ListAddresses).WithName("ListDdAddresses").RequireCors("DdWalletScoped");
+        group.MapPost("/address/new", GetNewAddress).WithName("GetNewDdAddress").WithSummary("New DigiDollar address in the node wallet").RequireCors("DdWalletScoped");
+        group.MapPost("/address/validate", ValidateAddress).WithName("ValidateDdAddress").WithSummary("Check whether a DigiDollar address is valid");
+        group.MapGet("/addresses", ListAddresses).WithName("ListDdAddresses").WithSummary("DigiDollar addresses in the node wallet").RequireCors("DdWalletScoped");
 
         // Balance & UTXOs (wallet)
-        group.MapGet("/balance", GetBalance).WithName("GetDdBalance").RequireCors("DdWalletScoped");
-        group.MapGet("/balance/{address}", GetAddressBalance).WithName("GetDdAddressBalance").RequireCors("DdWalletScoped");
-        group.MapGet("/unspent", ListUnspent).WithName("ListDdUnspent").RequireCors("DdWalletScoped");
+        group.MapGet("/balance", GetBalance).WithName("GetDdBalance").WithSummary("DigiDollar balance of the node wallet").RequireCors("DdWalletScoped");
+        group.MapGet("/balance/{address}", GetAddressBalance).WithName("GetDdAddressBalance").WithSummary("DigiDollar balance of one node-wallet address").RequireCors("DdWalletScoped");
+        group.MapGet("/unspent", ListUnspent).WithName("ListDdUnspent").WithSummary("Unspent DigiDollar outputs in the node wallet").RequireCors("DdWalletScoped");
 
         // Transactions (wallet)
-        group.MapGet("/transactions", ListTransactions).WithName("ListDdTransactions").RequireCors("DdWalletScoped");
-        group.MapPost("/send", SendDigiDollar).WithName("SendDigiDollar").RequireCors("DdWalletScoped");
-        group.MapPost("/send-many", SendManyDigiDollar).WithName("SendManyDigiDollar").RequireCors("DdWalletScoped");
+        group.MapGet("/transactions", ListTransactions).WithName("ListDdTransactions").WithSummary("DigiDollar transactions in the node wallet").RequireCors("DdWalletScoped");
+        group.MapPost("/send", SendDigiDollar).WithName("SendDigiDollar").WithSummary("Send DigiDollar from the node wallet").RequireCors("DdWalletScoped");
+        group.MapPost("/send-many", SendManyDigiDollar).WithName("SendManyDigiDollar").WithSummary("Send DigiDollar to several recipients").RequireCors("DdWalletScoped");
 
         // Mint / Redeem (wallet, Phase 5)
-        group.MapPost("/mint", MintDigiDollar).WithName("MintDigiDollar").RequireCors("DdWalletScoped");
-        group.MapPost("/redeem", RedeemDigiDollar).WithName("RedeemDigiDollar").RequireCors("DdWalletScoped");
-        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral");
+        group.MapPost("/mint", MintDigiDollar).WithName("MintDigiDollar").WithSummary("Mint DigiDollar against DGB collateral").RequireCors("DdWalletScoped");
+        group.MapPost("/redeem", RedeemDigiDollar).WithName("RedeemDigiDollar").WithSummary("Redeem a DigiDollar position").RequireCors("DdWalletScoped");
+        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral").WithSummary("Estimate collateral needed to mint");
 
         // Positions (wallet)
-        group.MapGet("/positions", ListPositions).WithName("ListDdPositions").RequireCors("DdWalletScoped");
-        group.MapGet("/positions/{positionId}/redemption", GetRedemptionInfo).WithName("GetDdRedemptionInfo").RequireCors("DdWalletScoped");
+        group.MapGet("/positions", ListPositions).WithName("ListDdPositions").WithSummary("DigiDollar positions in the node wallet").RequireCors("DdWalletScoped");
+        group.MapGet("/positions/{positionId}/redemption", GetRedemptionInfo).WithName("GetDdRedemptionInfo").WithSummary("Redemption details for a position").RequireCors("DdWalletScoped");
 
         return group;
     }

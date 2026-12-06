@@ -10,9 +10,9 @@ public static class FaucetEndpoints
 
     public static RouteGroupBuilder MapFaucetEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/send", SendTestCoins).WithName("FaucetSend");
-        group.MapGet("/balance", GetFaucetBalance).WithName("FaucetBalance");
-        group.MapGet("/status", GetFaucetStatus).WithName("FaucetStatus");
+        group.MapPost("/send", SendTestCoins).WithName("FaucetSend").WithSummary("Send test coins from the faucet");
+        group.MapGet("/balance", GetFaucetBalance).WithName("FaucetBalance").WithSummary("Faucet balance");
+        group.MapGet("/status", GetFaucetStatus).WithName("FaucetStatus").WithSummary("Whether the faucet is on, and its limits");
         return group;
     }
 

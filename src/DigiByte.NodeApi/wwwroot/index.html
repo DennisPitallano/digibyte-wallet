@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Live status of the DigiByte node behind the DigiByte Wallet's Node API.">
+  <title>DigiByte Node API status</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/status.js"></script>
+  <script type="module" src="/assets/theme.js"></script>
+</head>
+<body class="loading">
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="DigiByte Node API status">
+        <span class="logo" aria-hidden="true">D</span>
+        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">node status</span></span>
+      </a>
+      <div class="top-actions">
+        <nav class="tabs" aria-label="Pages">
+          <a href="/" aria-current="page">Status</a>
+          <a href="/console">Test console</a>
+        </nav>
+        <button type="button" id="theme" class="theme-switch"><span class="icon" aria-hidden="true"></span><span>System</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <section id="hero" class="card hero" aria-labelledby="state-title">
+      <div class="hero-main">
+        <span class="pulse" aria-hidden="true"></span>
+        <div>
+          <h1 id="state-title" aria-live="polite">Checking the node…</h1>
+          <p id="summary" class="summary">Asking the node for its current state.</p>
+          <div class="chips">
+            <span id="state" class="badge neutral">Checking…</span>
+            <span id="network" class="badge info plain hidden"></span>
+          </div>
+        </div>
+      </div>
+      <div class="hero-side">
+        <div class="updated" aria-live="off">
+          Updated <time id="checked">never</time><span id="checking" class="hidden"> · checking…</span>
+        </div>
+        <div class="controls">
+          <button type="button" id="pause" aria-pressed="false" title="Pause automatic checks (P)">Pause</button>
+          <button type="button" id="refresh" title="Check now (R)">Refresh now</button>
+        </div>
+      </div>
+      <div class="countdown" id="countdown" aria-hidden="true"><span></span></div>
+    </section>
+
+    <p id="cause" class="notice error cause hidden" role="status"></p>
+
+    <div id="figures">
+      <section class="group" aria-labelledby="g-chain">
+        <div class="group-head"><h2 id="g-chain">Chain</h2><span class="line"></span></div>
+        <div class="grid">
+          <div class="card figure" id="f-blocks">
+            <div class="label">Block height</div>
+            <div class="value" id="blocks">–</div>
+            <div class="note" id="headers"></div>
+          </div>
+          <div class="card figure" id="f-lag">
+            <div class="label">Sync</div>
+            <div class="value" id="lag">–</div>
+            <div class="note" id="progress"></div>
+            <progress class="meter" id="sync-bar" max="1" value="0" aria-label="Sync progress"></progress>
+          </div>
+          <div class="card figure" id="f-lastblock">
+            <div class="label">Last block</div>
+            <div class="value" id="lastblock">–</div>
+            <div class="note">age of the newest block</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-network">
+        <div class="group-head"><h2 id="g-network">Network</h2><span class="line"></span></div>
+        <div class="grid">
+          <div class="card figure" id="f-peers">
+            <div class="label">Peers</div>
+            <div class="value" id="peers">–</div>
+            <div class="note" id="peers-note">connected nodes</div>
+          </div>
+          <div class="card figure" id="f-mempool">
+            <div class="label">Mempool</div>
+            <div class="value" id="mempool">–</div>
+            <div class="note">transactions waiting</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-node">
+        <div class="group-head"><h2 id="g-node">Node</h2><span class="line"></span></div>
+        <div class="grid">
+          <div class="card figure" id="f-txindex">
+            <div class="label">Transaction index</div>
+            <div class="value" id="txindex">–</div>
+            <div class="note">needed for wallet history</div>
+          </div>
+          <div class="card figure" id="f-version">
+            <div class="label">Node version</div>
+            <div class="value" id="version">–</div>
+            <div class="note" id="version-note"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="dd-title">
+        <div class="group-head"><h2 id="dd-title">DigiDollar</h2><span id="dd-state" class="badge neutral">–</span><span class="line"></span></div>
+        <div class="grid" id="dd-figures">
+          <div class="card figure" id="f-dd-price">
+            <div class="label">Oracle price</div>
+            <div class="value" id="dd-price">–</div>
+            <div class="note" id="dd-age"></div>
+          </div>
+          <div class="card figure" id="f-dd-index">
+            <div class="label">Index</div>
+            <div class="value" id="dd-index">–</div>
+            <div class="note">DigiDollar outputs</div>
+          </div>
+          <div class="card figure" id="f-dd-deployment">
+            <div class="label">Deployment</div>
+            <div class="value" id="dd-deployment">–</div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <div class="foot muted small">
+      <span>Build <span id="build" class="mono">–</span> · checks every 15 s · every visitor sees the same reading · <kbd>R</kbd> refresh <kbd>P</kbd> pause</span>
+      <nav aria-label="More">
+        <a href="/console">Test console</a>
+        <a href="/openapi/v1.json">API description</a>
+        <a href="/api/status">Raw status</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

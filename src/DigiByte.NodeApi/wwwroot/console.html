@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Try the DigiByte Node API's read endpoints from your browser.">
+  <title>DigiByte Node API test console</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <script type="module" src="/assets/console.js"></script>
+  <script type="module" src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#detail">Skip to the request</a>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="DigiByte Node API status">
+        <span class="logo" aria-hidden="true">D</span>
+        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">test console</span></span>
+      </a>
+      <div class="top-actions">
+        <nav class="tabs" aria-label="Pages">
+          <a href="/">Status</a>
+          <a href="/console" aria-current="page">Test console</a>
+        </nav>
+        <button type="button" id="theme" class="theme-switch"><span class="icon" aria-hidden="true"></span><span>System</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>Test console</h1>
+        <p class="muted">
+          Send read requests to the node and see the answer. Requests that change the node or its wallet are listed for
+          reference but can't be sent from here.
+        </p>
+      </div>
+      <div class="meters">
+        <span id="budget" class="badge ok" role="status" title="The console allows 30 requests a minute per visitor">30 of 30 requests left</span>
+        <span id="key-badge" class="badge neutral">No operator key</span>
+      </div>
+    </div>
+
+    <div class="console">
+      <aside class="card endpoints" aria-label="Endpoints">
+        <label for="filter" class="sr-only">Filter endpoints</label>
+        <div class="search">
+          <input id="filter" type="search" placeholder="Search endpoints…" autocomplete="off" spellcheck="false">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <div class="segmented" role="group" aria-label="Show">
+          <button type="button" data-view="all" aria-pressed="true">All</button>
+          <button type="button" data-view="sendable" aria-pressed="false">Can send</button>
+          <button type="button" data-view="public" aria-pressed="false">No key</button>
+        </div>
+        <p id="list-status" class="muted small" role="status">Loading endpoints…</p>
+        <div id="list"></div>
+      </aside>
+
+      <div>
+        <section class="card keybox" aria-labelledby="key-title">
+          <div class="head">
+            <h2 id="key-title">Operator key</h2>
+            <span class="muted small">only for operator and wallet-scoped endpoints</span>
+          </div>
+          <div class="row">
+            <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Operator key" aria-describedby="key-status" placeholder="Paste the operator key">
+            <button type="button" id="key-set">Use key</button>
+            <button type="button" id="key-forget" class="ghost">Forget key</button>
+          </div>
+          <p id="key-status" class="flush muted small" role="status">Kept for this tab only: never saved, and gone when you reload or close it.</p>
+        </section>
+
+        <section class="mt card detail" id="detail" tabindex="-1" aria-live="polite">
+          <div class="welcome">
+            <h2>Pick an endpoint to try</h2>
+            <p class="muted">Choose one from the list, or start with one of these.</p>
+            <div class="quick" id="quick"></div>
+            <ul class="tips">
+              <li><kbd>/</kbd> search endpoints</li>
+              <li><kbd>Ctrl</kbd> + <kbd>Enter</kbd> send the request</li>
+              <li><kbd>Esc</kbd> clear the search</li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="card response hidden" id="response" aria-live="polite">
+          <div class="meta">
+            <span id="res-status" class="badge neutral"></span>
+            <span id="res-time" class="stat"></span>
+            <span id="res-size" class="stat"></span>
+            <span id="res-type" class="stat"></span>
+            <span class="ml-auto actions">
+              <button type="button" class="small" id="res-copy">Copy</button>
+              <button type="button" class="small" id="res-collapse" aria-pressed="false">Collapse</button>
+              <button type="button" class="small" id="res-download">Download</button>
+            </span>
+            <span id="res-kind"></span>
+          </div>
+          <details id="res-headers-box">
+            <summary>Response headers</summary>
+            <pre class="body" id="res-headers"></pre>
+          </details>
+          <pre class="body" id="res-body" tabindex="0" aria-label="Response body"></pre>
+        </section>
+
+        <section class="mt card history" aria-labelledby="history-title">
+          <div class="head">
+            <h2 id="history-title">History</h2>
+            <span class="muted small">this tab, last 20</span>
+          </div>
+          <ol id="history"></ol>
+          <p id="history-empty" class="flush muted small">Nothing sent yet.</p>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer class="wrap">
+    <div class="foot muted small">
+      <span>Up to 30 console requests a minute. The wallet's own traffic isn't affected.</span>
+      <nav aria-label="More">
+        <a href="/">Node status</a>
+        <a href="/openapi/v1.json">API description</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

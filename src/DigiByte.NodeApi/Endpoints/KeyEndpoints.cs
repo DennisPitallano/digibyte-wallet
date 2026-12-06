@@ -7,13 +7,13 @@ public static class KeyEndpoints
 {
     public static RouteGroupBuilder MapKeyEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("/dump/{address}", DumpPrivKey).WithName("DumpPrivKey");
-        group.MapPost("/import/privkey", ImportPrivKey).WithName("ImportPrivKey");
-        group.MapPost("/import/pubkey", ImportPubKey).WithName("ImportPubKey");
-        group.MapPost("/import/address", ImportAddress).WithName("ImportAddress");
-        group.MapPost("/import/multi", ImportMulti).WithName("ImportMulti");
-        group.MapPost("/multisig", AddMultisigAddress).WithName("AddMultisigAddress");
-        group.MapPost("/refill", KeyPoolRefill).WithName("KeyPoolRefill");
+        group.MapGet("/dump/{address}", DumpPrivKey).WithName("DumpPrivKey").WithSummary("Reveal a node-wallet private key");
+        group.MapPost("/import/privkey", ImportPrivKey).WithName("ImportPrivKey").WithSummary("Import a private key into the node wallet");
+        group.MapPost("/import/pubkey", ImportPubKey).WithName("ImportPubKey").WithSummary("Import a public key into the node wallet");
+        group.MapPost("/import/address", ImportAddress).WithName("ImportAddress").WithSummary("Watch an address in the node wallet");
+        group.MapPost("/import/multi", ImportMulti).WithName("ImportMulti").WithSummary("Import several keys or scripts");
+        group.MapPost("/multisig", AddMultisigAddress).WithName("AddMultisigAddress").WithSummary("Add a multisig address to the node wallet");
+        group.MapPost("/refill", KeyPoolRefill).WithName("KeyPoolRefill").WithSummary("Refill the node wallet key pool");
         return group;
     }
 

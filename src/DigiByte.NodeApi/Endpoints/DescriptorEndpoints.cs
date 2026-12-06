@@ -7,9 +7,9 @@ public static class DescriptorEndpoints
 {
     public static RouteGroupBuilder MapDescriptorEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/info", GetDescriptorInfo).WithName("GetDescriptorInfo");
-        group.MapPost("/derive", DeriveAddresses).WithName("DeriveAddresses");
-        group.MapPost("/scan", ScanTxOutSet).WithName("ScanTxOutSet");
+        group.MapPost("/info", GetDescriptorInfo).WithName("GetDescriptorInfo").WithSummary("Analyse an output descriptor");
+        group.MapPost("/derive", DeriveAddresses).WithName("DeriveAddresses").WithSummary("Derive addresses from a descriptor");
+        group.MapPost("/scan", ScanTxOutSet).WithName("ScanTxOutSet").WithSummary("Scan the UTXO set for descriptors (slow)");
         return group;
     }
 

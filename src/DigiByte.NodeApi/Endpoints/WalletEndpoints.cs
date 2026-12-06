@@ -8,24 +8,24 @@ public static class WalletEndpoints
     public static RouteGroupBuilder MapWalletEndpoints(this RouteGroupBuilder group)
     {
         // Tier 1
-        group.MapGet("/info", GetWalletInfo).WithName("GetWalletInfo");
-        group.MapGet("/balance", GetBalance).WithName("GetWalletBalance");
-        group.MapGet("/balances", GetBalances).WithName("GetWalletBalances");
-        group.MapGet("/newaddress", GetNewAddress).WithName("GetNewAddress");
-        group.MapGet("/addressinfo/{address}", GetAddressInfo).WithName("GetWalletAddressInfo");
-        group.MapGet("/unspent", ListUnspent).WithName("ListUnspent");
-        group.MapPost("/send", SendToAddress).WithName("SendToAddress");
-        group.MapGet("/transactions", ListTransactions).WithName("ListTransactions");
-        group.MapGet("/sinceblock/{hash}", ListSinceBlock).WithName("ListSinceBlock");
-        group.MapPost("/sign", SignRawTransaction).WithName("SignRawTransaction");
-        group.MapPost("/create", CreateWallet).WithName("CreateWallet");
+        group.MapGet("/info", GetWalletInfo).WithName("GetWalletInfo").WithSummary("Node wallet state");
+        group.MapGet("/balance", GetBalance).WithName("GetWalletBalance").WithSummary("Node wallet balance");
+        group.MapGet("/balances", GetBalances).WithName("GetWalletBalances").WithSummary("Node wallet balances by kind");
+        group.MapGet("/newaddress", GetNewAddress).WithName("GetNewAddress").WithSummary("New address in the node wallet");
+        group.MapGet("/addressinfo/{address}", GetAddressInfo).WithName("GetWalletAddressInfo").WithSummary("Details of a node-wallet address");
+        group.MapGet("/unspent", ListUnspent).WithName("ListUnspent").WithSummary("Unspent outputs in the node wallet");
+        group.MapPost("/send", SendToAddress).WithName("SendToAddress").WithSummary("Send DGB from the node wallet");
+        group.MapGet("/transactions", ListTransactions).WithName("ListTransactions").WithSummary("Recent node-wallet transactions");
+        group.MapGet("/sinceblock/{hash}", ListSinceBlock).WithName("ListSinceBlock").WithSummary("Node-wallet transactions since a block");
+        group.MapPost("/sign", SignRawTransaction).WithName("SignRawTransaction").WithSummary("Sign a transaction with the node wallet");
+        group.MapPost("/create", CreateWallet).WithName("CreateWallet").WithSummary("Create a node wallet");
         // Tier 2
-        group.MapPost("/load", LoadWallet).WithName("LoadWallet");
-        group.MapPost("/unload", UnloadWallet).WithName("UnloadWallet");
-        group.MapGet("/list", ListWallets).WithName("ListWallets");
-        group.MapPost("/backup", BackupWallet).WithName("BackupWallet");
-        group.MapPost("/encrypt", EncryptWallet).WithName("EncryptWallet");
-        group.MapPost("/setlabel", SetLabel).WithName("SetLabel");
+        group.MapPost("/load", LoadWallet).WithName("LoadWallet").WithSummary("Load a node wallet");
+        group.MapPost("/unload", UnloadWallet).WithName("UnloadWallet").WithSummary("Unload a node wallet");
+        group.MapGet("/list", ListWallets).WithName("ListWallets").WithSummary("Loaded node wallets");
+        group.MapPost("/backup", BackupWallet).WithName("BackupWallet").WithSummary("Back up the node wallet");
+        group.MapPost("/encrypt", EncryptWallet).WithName("EncryptWallet").WithSummary("Encrypt the node wallet");
+        group.MapPost("/setlabel", SetLabel).WithName("SetLabel").WithSummary("Label a node-wallet address");
         return group;
     }
 

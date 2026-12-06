@@ -25,8 +25,8 @@ public static class MetricsEndpoints
 
     public static RouteGroupBuilder MapMetricsEndpoints(this RouteGroupBuilder group)
     {
-        group.MapPost("/event/{name}", RecordEvent).WithName("RecordMetricEvent").RequireCors(CorsPolicy);
-        group.MapGet("/summary", Summary).WithName("GetMetricsSummary");
+        group.MapPost("/event/{name}", RecordEvent).WithName("RecordMetricEvent").WithSummary("Count one anonymous usage event").RequireCors(CorsPolicy);
+        group.MapGet("/summary", Summary).WithName("GetMetricsSummary").WithSummary("Daily usage counts");
         return group;
     }
 

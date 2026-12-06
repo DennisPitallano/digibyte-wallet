@@ -2,6 +2,12 @@
 {
 	auto_https off
 	admin off
+	servers {
+		# Railway's edge is a private address in front of us. Trusting it lets {client_ip} be the real
+		# visitor (from Railway's X-Forwarded-For), which NodeApi needs for per-visitor rate limits
+		# (specs/038, research R6). Only addresses from private ranges are believed.
+		trusted_proxies static private_ranges
+	}
 }
 
 :{$PORT:8080} {
@@ -38,6 +44,9 @@
 			# back to Railway's edge, which answered 301. The original name still travels in
 			# X-Forwarded-Host, which Caddy adds.
 			header_up Host {upstream_hostport}
+			# The real visitor, worked out above. Replaces anything the visitor sent in this header.
+			# NodeApi believes it only from the tailnet (specs/038, research R6).
+			header_up X-Visitor-IP {client_ip}
 			transport http {
 				# Always through tailscaled's outbound proxy (started in entrypoint.sh), set here
 				# rather than via HTTP_PROXY so the environment cannot bypass it.
@@ -46,6 +55,26 @@
 				dial_timeout 5s
 				response_header_timeout 60s
 			}
+		}
+	}
+
+	# When the home NodeApi can't be reached, the page addresses get a small "offline" page instead of an
+	# empty 502, so a fresh visit still says what's wrong (specs/038, research R6a). Every other path keeps
+	# Caddy's plain 502, so the wallet and DigiPay see no change.
+	handle_errors 502 504 {
+		@page path / /index.html /console /console.html
+		handle @page {
+			header Content-Type "text/html; charset=utf-8"
+			header Retry-After 30
+			header Cache-Control no-store
+			respond <<HTML
+				<!DOCTYPE html>
+				<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+				<title>Node API offline</title></head>
+				<body><main><h1>Node API offline</h1>
+				<p>The home node can't be reached right now. This page doesn't refresh on its own: try again in a minute.</p>
+				</main></body></html>
+				HTML 503
 		}
 	}
 }

@@ -39,6 +39,15 @@ public sealed class MetricsRateLimiter
         return entry.Count <= _limit;
     }
 
+    /// <summary>How long until this client's current window ends (zero when it has none).</summary>
+    public TimeSpan RetryAfter(IPAddress? client, DateTimeOffset now)
+    {
+        var key = client ?? IPAddress.None;
+        if (!_clients.TryGetValue(key, out var entry)) return TimeSpan.Zero;
+        var left = entry.Start + _window - now;
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
+
     private void PruneIfDue(DateTimeOffset now)
     {
         if (now - _lastPrune < _window) return;

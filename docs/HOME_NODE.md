@@ -61,6 +61,26 @@ Never paste secret values (auth keys, RPC password, write key) into the repo, ch
 - The live wallet loads balances and history.
 - `node-proxy` shows as connected in the Tailscale admin console.
 - If the home machine is off, the proxy answers 502 within about 5 seconds instead of hanging.
+- `https://nodeapi.dgbwallet.app/` shows the status page and `/console` the test console (see below).
+
+## Status page and test console
+
+NodeApi serves two pages of its own (spec 038), open to everyone:
+
+- **`/`**: the node's state (ok, syncing, starting or not answering), height, peers, version, last-block age, mempool size and, when DigiDollar is on, the oracle price and its age. It reads `GET /api/status`, a single shared reading refreshed at most every 5 seconds however many people have the page open.
+- **`/console`**: lists every route from `/openapi/v1.json` and lets you send read requests and see the answer. It is **read-only**: routes that change anything (sends, mints, imports, new addresses, stop, rescan, key dumps) are listed but can't be sent. Operator-only reads work once you paste the operator key into the page; the key stays in the page's memory only and is never stored or put in a copied command. Console requests are limited to **30 a minute per visitor**; the wallet's own traffic is not affected.
+
+Setting:
+
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `NODEAPI_ORACLE_STALE_SECONDS` | `1800` | Oracle price older than this shows as stale on the status page. |
+
+### Why the Caddyfile changed
+
+- **`trusted_proxies static private_ranges`** and **`header_up X-Visitor-IP {client_ip}`**: requests reach NodeApi from the proxy's tailnet address, so without this every visitor looked like one client. Caddy works out the real visitor through Railway's edge and sends it in `X-Visitor-IP`, replacing anything the visitor sent. NodeApi believes that header only from the tailnet (100.64.0.0/10) or loopback.
+- As a result the **usage-counter and faucet limits now count per visitor** too. Before, all visitors behind the proxy shared one bucket.
+- **Offline page**: when the home machine doesn't answer (502/504), the page addresses (`/`, `/index.html`, `/console`, `/console.html`) get a small "node is offline" page with status 503 and `Retry-After: 30`. API addresses still get the plain 502, so the wallet's error handling is unchanged.
 
 ## Files
 
