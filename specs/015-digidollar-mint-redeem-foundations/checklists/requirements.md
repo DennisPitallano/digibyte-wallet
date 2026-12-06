@@ -31,7 +31,7 @@
 
 ## Notes
 
-- This is a foundations spec for maintainers, so it names protocol concepts (collateral output, data payload, tiers, oracle commitment, signatures) because they are the subject, not an implementation choice. It names no language, library or class.
-- No [NEEDS CLARIFICATION] markers were needed. Scope decisions came from the request: no UI, no mainnet sends, spec 001 FR-028 unchanged, digibyte.io untouched until a later change (FR-022).
-- Open facts the research must settle, not spec questions: the signature threshold (7 or 9 of 35 per differing release notes), the oracle commitment layout, how one price is chosen, whether the gateway can verify the signature scheme, and the effect of the post-quantum mint plan on the mint payload.
-- Next: `/speckit-clarify` (optional) or `/speckit-plan`.
+- This is a foundations spec for maintainers, so it names protocol concepts (collateral output, script leaves, data payload, tiers, health factor) and the DigiByte Core calls it depends on, because they are the subject, not an implementation choice. It names no language, library or class.
+- Revised 2026-12-07 after the project's own full node went live: the gateway oracle-verification story and the digibyte.io health story are removed; the node's `estimatecollateral` is the quote source, checked by a wallet-side calculator; two public node API reads (positions by owner key, redeem requirement) are added; the operator routes get small corrections. The "What changed in this revision" table in the spec records each change and why.
+- No [NEEDS CLARIFICATION] markers. Open facts the research must settle, not spec questions: exact collateral rounding, the minimum DigiDollar output per network, whether mainnet accepts tier 0, which wallet key path serves as owner key, and whether mainnet already has a full redeem, a redeem with change and an emergency redeem to use as vectors.
+- Next: `/speckit-plan`.
