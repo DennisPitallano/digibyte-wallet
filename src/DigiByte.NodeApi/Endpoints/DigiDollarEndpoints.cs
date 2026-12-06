@@ -107,7 +107,7 @@ public static class DigiDollarEndpoints
     /// Combined health check: deployment status + wallet load + DGB fee reserve + oracle freshness.
     /// Consumed by Railway health checks, wallet UI banner, and DigiPay dashboard.
     /// </summary>
-    private static async Task<IResult> GetHealth(DigiByteRpcClient rpc, DigiDollarConfig config, DdIndexStatus indexStatus)
+    private static async Task<IResult> GetHealth(DigiByteRpcClient rpc, DigiDollarConfig config, DdIndexStatus indexStatus, TimeProvider clock)
     {
         if (!config.Enabled)
         {
@@ -154,7 +154,8 @@ public static class DigiDollarEndpoints
             else if (oracle.TryGetProperty("price_usd", out var puStr) && puStr.ValueKind == JsonValueKind.String
                      && decimal.TryParse(puStr.GetString(), out var parsed))
                 oraclePriceUsd = parsed;
-            if (oracle.TryGetProperty("age_seconds", out var age)) oraclePriceAgeSeconds = age.GetInt64();
+            if (DdHealthMapper.ReadOracleAge(oracle, clock.GetUtcNow().ToUnixTimeSeconds()).AgeSeconds is { } age)
+                oraclePriceAgeSeconds = age;
         }
         catch { /* leave defaults */ }
 

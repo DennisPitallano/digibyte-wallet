@@ -216,6 +216,7 @@ public sealed class NodeStatusService
 
         var price = Figure<decimal>.Missing;
         long? age = null;
+        bool? nodeStale = null;
         try
         {
             var oracle = await Call("getoracleprice");
@@ -226,13 +227,19 @@ public sealed class NodeStatusService
                              System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
                     price = Figure<decimal>.Of(parsed);
             }
-            if (oracle.TryGetProperty("age_seconds", out var a) && a.TryGetInt64(out var seconds) && seconds >= 0)
-                age = seconds;
+            (age, nodeStale) = DdHealthMapper.ReadOracleAge(oracle, _clock.GetUtcNow().ToUnixTimeSeconds());
         }
         catch (Exception) { /* price stays unavailable */ }
 
         int? indexBehind = nodeHeight is { } height && _ddIndex.LastIndexedHeight is { } indexed ? Math.Max(0, height - indexed) : null;
-        bool? stale = age is { } ageSeconds ? ageSeconds > _oracleStaleSeconds : null;
+        // Stale when the node says so, or when the price is older than our own limit.
+        bool? stale = (nodeStale, age) switch
+        {
+            (true, _) => true,
+            (_, { } ageSeconds) => ageSeconds > _oracleStaleSeconds,
+            (false, null) => false,
+            _ => null,
+        };
 
         return new DdStatus(true, deploymentActive, indexBehind, price, age, stale);
     }

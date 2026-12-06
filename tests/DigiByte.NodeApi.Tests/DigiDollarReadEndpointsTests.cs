@@ -316,6 +316,22 @@ public class DigiDollarReadEndpointsTests
     }
 
     [Theory]
+    // DigiByte Core's real getoracleprice: last_update_time + is_stale, no age_seconds.
+    [InlineData("""{"price_usd":0.002401,"last_update_time":1796582270,"is_stale":false}""", 1796582300L, 30L, false)]
+    [InlineData("""{"price_usd":0.002401,"last_update_time":1796582270,"is_stale":true}""", 1796582270L, 0L, true)]
+    [InlineData("""{"price_usd":0.002401,"last_update_time":1796582400}""", 1796582300L, 0L, null)] // future → 0
+    [InlineData("""{"price_usd":0.01,"age_seconds":240,"last_update_time":1}""", 1796582300L, 240L, null)] // age wins
+    [InlineData("""{"price_usd":0.01}""", 1796582300L, null, null)]
+    [InlineData("""{"price_usd":0.01,"last_update_time":0}""", 1796582300L, null, null)]
+    public void OracleAge_IsReadFromWhatTheNodeSends(string json, long now, long? age, bool? stale)
+    {
+        var (a, s) = DdHealthMapper.ReadOracleAge(JsonDocument.Parse(json).RootElement, now);
+
+        Assert.Equal(age, a);
+        Assert.Equal(stale, s);
+    }
+
+    [Theory]
     [InlineData("""{"err_active":true,"volatility_freeze":false}""", true, false)]
     [InlineData("""{"errActive":false,"volatilityFreeze":true}""", false, true)]
     [InlineData("""{"err":"true","freeze_active":"true"}""", true, true)]

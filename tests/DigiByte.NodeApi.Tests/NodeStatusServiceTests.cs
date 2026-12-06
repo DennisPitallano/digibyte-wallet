@@ -251,6 +251,73 @@ public class NodeStatusServiceTests
         Assert.Equal(stale, (await service.GetAsync()).DigiDollar.OracleStale);
     }
 
+    /// <summary>What DigiByte Core's getoracleprice really sends (mainnet, 2026-12): a time, not an age.</summary>
+    private static Task<JsonElement> RealOracle(long lastUpdateTime, bool isStale) => Json(
+        $"{{\"price_micro_usd\":2401,\"price_cents\":0,\"price_usd\":0.002401,\"last_update_height\":24690199," +
+        $"\"last_update_time\":{lastUpdateTime},\"validity_blocks\":20,\"is_stale\":{(isStale ? "true" : "false")}," +
+        "\"oracle_count\":34,\"status\":\"active\"}");
+
+    [Fact]
+    public async Task OracleAge_ComesFromTheLastUpdateTime_WhenTheNodeSendsNoAge()
+    {
+        var (service, node, clock, _) = Create(dd: true);
+        node.Answers["getoracleprice"] = () => RealOracle(clock.Now.ToUnixTimeSeconds() - 95, isStale: false);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Equal(new Figure<decimal>(0.002401m, true), dd.OraclePriceUsd);
+        Assert.Equal(95, dd.OracleAgeSeconds);
+        Assert.False(dd.OracleStale);
+    }
+
+    [Fact]
+    public async Task OracleIsStale_WhenTheNodeSaysSo_EvenIfRecent()
+    {
+        var (service, node, clock, _) = Create(dd: true);
+        node.Answers["getoracleprice"] = () => RealOracle(clock.Now.ToUnixTimeSeconds() - 30, isStale: true);
+
+        Assert.True((await service.GetAsync()).DigiDollar.OracleStale);
+    }
+
+    [Fact]
+    public async Task OracleIsStale_WhenOlderThanTheLimit_EvenIfTheNodeSaysNot()
+    {
+        var (service, node, clock, _) = Create(dd: true, oracleStale: 1800);
+        node.Answers["getoracleprice"] = () => RealOracle(clock.Now.ToUnixTimeSeconds() - 1801, isStale: false);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Equal(1801, dd.OracleAgeSeconds);
+        Assert.True(dd.OracleStale);
+    }
+
+    [Fact]
+    public async Task OracleTimeInTheFuture_CountsAsJustUpdated()
+    {
+        var (service, node, clock, _) = Create(dd: true);
+        node.Answers["getoracleprice"] = () => RealOracle(clock.Now.ToUnixTimeSeconds() + 20, isStale: false);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Equal(0, dd.OracleAgeSeconds);
+        Assert.False(dd.OracleStale);
+    }
+
+    [Theory]
+    [InlineData("{\"price_usd\":0.01,\"is_stale\":false}", false)]
+    [InlineData("{\"price_usd\":0.01,\"is_stale\":true}", true)]
+    [InlineData("{\"price_usd\":0.01}", null)]
+    public async Task OracleWithNoTime_UsesTheNodesWordAlone(string answer, bool? stale)
+    {
+        var (service, node, _, _) = Create(dd: true);
+        node.Answers["getoracleprice"] = () => Json(answer);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Null(dd.OracleAgeSeconds);
+        Assert.Equal(stale, dd.OracleStale);
+    }
+
     [Fact]
     public async Task HangingCall_ReturnsThePreviousReading_WithinTheTimeLimit()
     {

@@ -18,6 +18,30 @@ public static class DdHealthMapper
 
     public sealed record ProtectionInfo(bool ErrActive, bool VolatilityFreeze, decimal? SystemCollateralPercent);
 
+    /// <summary>
+    /// How old the oracle price is, in seconds, and whether the node itself calls it stale.
+    /// DigiByte Core's <c>getoracleprice</c> gives <c>last_update_time</c> (unix seconds) and <c>is_stale</c>;
+    /// an <c>age_seconds</c> field, if a node ever sends one, is used as is. Either part is null when the node
+    /// does not say. A time in the future counts as age 0.
+    /// </summary>
+    public static (long? AgeSeconds, bool? NodeSaysStale) ReadOracleAge(JsonElement oracle, long nowUnixSeconds)
+    {
+        if (oracle.ValueKind != JsonValueKind.Object) return (null, null);
+
+        long? age = null;
+        if (oracle.TryGetProperty("age_seconds", out var a) && a.ValueKind == JsonValueKind.Number
+            && a.TryGetInt64(out var seconds) && seconds >= 0)
+            age = seconds;
+        else if (oracle.TryGetProperty("last_update_time", out var t) && t.ValueKind == JsonValueKind.Number
+                 && t.TryGetInt64(out var updated) && updated > 0)
+            age = Math.Max(0, nowUnixSeconds - updated);
+
+        bool? nodeStale = oracle.TryGetProperty("is_stale", out var s) && s.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? s.GetBoolean()
+            : null;
+        return (age, nodeStale);
+    }
+
     /// <summary>The oracle, or null when there is no usable (positive) price.</summary>
     public static OracleInfo? MapOracle(decimal priceUsd, long ageSeconds, int nodeHeight)
     {
