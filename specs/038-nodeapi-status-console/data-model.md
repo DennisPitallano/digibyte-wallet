@@ -23,6 +23,8 @@ One shared reading, served by `GET /api/status` ([contracts/status-endpoint.md](
 | `txindex` | bool | health | |
 | `lastBlockAgeSeconds` | `Figure<long>` | `getbestblockhash` → `getblockheader.time` | |
 | `mempoolTxCount` | `Figure<int>` | `getmempoolinfo.size` | |
+| `sizeOnDiskBytes` | `Figure<long>` | `getblockchaininfo.size_on_disk` | read by the health check; not shown in `/api/health` |
+| `pruned` | bool? | `getblockchaininfo.pruned` | null when the node doesn't say |
 | `digiDollar` | `DdStatus` | see below | |
 | `build` | string | `BuildInfo.Commit` | |
 | `takenAt` | UTC timestamp | clock | When this reading was taken |

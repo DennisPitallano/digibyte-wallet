@@ -41,6 +41,29 @@ public class NodeHealthTests
     }
 
     [Fact]
+    public async Task DiskSize_AndPruned_AreRead_ButNotShownInTheHealthResponse()
+    {
+        var chain = """{"blocks":100,"headers":100,"initialblockdownload":false,"size_on_disk":48318382080,"pruned":false}""";
+
+        var health = await new NodeHealthService(Node(chain: chain), null).GetAsync();
+
+        Assert.Equal(48_318_382_080L, health.SizeOnDiskBytes);
+        Assert.False(health.Pruned);
+        var json = JsonSerializer.Serialize(health, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("size", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("pruned", json, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task MissingDiskSize_IsNull()
+    {
+        var health = await new NodeHealthService(Node(), null).GetAsync();
+
+        Assert.Null(health.SizeOnDiskBytes);
+        Assert.Null(health.Pruned);
+    }
+
+    [Fact]
     public async Task Lag_IsHeadersMinusBlocks_AndIsSyncing()
     {
         var chain = """{"blocks":1000,"headers":1500,"initialblockdownload":false}""";

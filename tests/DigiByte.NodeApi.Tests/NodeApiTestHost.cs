@@ -69,7 +69,7 @@ public sealed class StubRpcServer : IAsyncDisposable
     /// <summary>A current mainnet node: 100 blocks, 100 headers, 8 peers, txindex ready, 5 in the mempool.</summary>
     public void UseHealthyDefaults()
     {
-        Results["getblockchaininfo"] = new { blocks = 100, headers = 100, initialblockdownload = false };
+        Results["getblockchaininfo"] = new { blocks = 100, headers = 100, initialblockdownload = false, size_on_disk = 48318382080L, pruned = false };
         Results["getnetworkinfo"] = new { connections = 8, subversion = "/DigiByte:9.26.0/" };
         Results["getindexinfo"] = new { txindex = new { synced = true } };
         Results["getbestblockhash"] = "00000000000000000000000000000000000000000000000000000000000000aa";

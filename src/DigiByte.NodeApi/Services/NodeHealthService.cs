@@ -20,7 +20,10 @@ public sealed record NodeHealth(
     int? Peers,
     bool Txindex,
     string? RecommendedVersion,
-    bool VersionOk)
+    bool VersionOk,
+    // Used by the status page (specs/038); kept out of /api/health so its contract doesn't change.
+    [property: System.Text.Json.Serialization.JsonIgnore] long? SizeOnDiskBytes = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] bool? Pruned = null)
 {
     public const string Starting = "starting";
     public const string Ok = "ok";
@@ -85,9 +88,12 @@ public sealed partial class NodeHealthService
         var current = !initialDownload && lag is { } l && l <= MaxLagForOk;
         var status = current && txindex ? NodeHealth.Ok : NodeHealth.Syncing;
 
+        long? sizeOnDisk = chain.TryGetProperty("size_on_disk", out var size) && size.TryGetInt64(out var bytes) && bytes >= 0 ? bytes : null;
+        bool? pruned = chain.TryGetProperty("pruned", out var pr) && pr.ValueKind is JsonValueKind.True or JsonValueKind.False ? pr.GetBoolean() : null;
+
         return new NodeHealth(
             status, version, blocks, headers, lag, peers, txindex,
-            _recommendedVersion, VersionIsAtLeastRecommended(version));
+            _recommendedVersion, VersionIsAtLeastRecommended(version), sizeOnDisk, pruned);
     }
 
     private NodeHealth Empty(string status) =>
