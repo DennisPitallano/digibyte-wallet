@@ -51,6 +51,21 @@
           <button type="button" id="refresh" title="Check now (R)">Refresh now</button>
         </div>
       </div>
+      <div id="sync-panel" class="sync-panel hidden" aria-labelledby="sync-label">
+        <div class="sync-top">
+          <div class="sync-pct" aria-live="off"><span id="sync-pct">–</span><span class="unit">%</span></div>
+          <div class="sync-words">
+            <span id="sync-label" class="sync-label">synced</span>
+            <span id="sync-blocks" class="sync-blocks"></span>
+          </div>
+          <div class="sync-eta">
+            <span id="sync-eta" class="eta-main">Measuring speed…</span>
+            <span id="sync-rate" class="eta-sub"></span>
+          </div>
+        </div>
+        <progress class="meter big" id="hero-bar" max="1" value="0" aria-label="Sync progress"></progress>
+        <div class="sync-scale" aria-hidden="true"><span>Block 0</span><span id="sync-target"></span></div>
+      </div>
       <div class="countdown" id="countdown" aria-hidden="true"><span></span></div>
     </section>
 

@@ -18,6 +18,8 @@ let paused = false;
 let timer = null;
 let last = null; // last good snapshot
 let lastTakenAt = null; // time of the reading on screen
+const samples = []; // { t, blocks } from this tab's readings, to estimate sync speed (memory only)
+const SAMPLE_WINDOW_MS = 10 * 60 * 1000;
 
 // ---------------------------------------------------------------- formatting
 
@@ -28,6 +30,15 @@ function fmtInt(n) {
 function fmtDuration(seconds) {
   if (seconds < 60) return `${Math.max(0, Math.round(seconds))} s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
+  if (seconds >= 365 * 86400) {
+    const years = seconds / (365.25 * 86400);
+    return `${years.toFixed(years < 10 ? 1 : 0)} years`;
+  }
+  if (seconds >= 86400) {
+    const d = Math.floor(seconds / 86400);
+    const hours = Math.floor((seconds % 86400) / 3600);
+    return hours ? `${d} d ${hours} h` : `${d} d`;
+  }
   const h = Math.floor(seconds / 3600);
   const m = Math.floor((seconds % 3600) / 60);
   return m ? `${h} h ${m} min` : `${h} h`;
@@ -98,14 +109,55 @@ function summaryOf(s) {
     case "ok":
       return `In sync at block ${fmtInt(s.blocks)} with ${fmtInt(s.peers)} peer${s.peers === 1 ? "" : "s"}.`;
     case "syncing":
-      return typeof s.blocks === "number" && typeof s.headers === "number"
-        ? `Catching up: block ${fmtInt(s.blocks)} of ${fmtInt(s.headers)}${typeof s.syncProgress === "number" ? ` (${(s.syncProgress * 100).toFixed(2)}%)` : ""}.`
-        : "Catching up with the network.";
+      return "It's working through the chain to reach the network. Wallet data from this node may be out of date until it's done.";
     case "starting":
       return "Loading the block index. This can take a few minutes after a restart.";
     default:
       return "No answer from the node.";
   }
+}
+
+function fmtPct(p) {
+  const pct = p * 100;
+  // Enough digits to see it move between checks, without false precision.
+  return pct >= 99.995 ? "100" : pct.toFixed(pct < 10 ? 3 : 2);
+}
+
+/** Blocks a minute over the last few minutes of readings, or null until there's enough to say. */
+function syncRate(s) {
+  const t = new Date(s.takenAt).getTime();
+  if (typeof s.blocks !== "number" || isNaN(t)) return null;
+  if (!samples.length || samples[samples.length - 1].t !== t) samples.push({ t, blocks: s.blocks });
+  while (samples.length > 2 && t - samples[0].t > SAMPLE_WINDOW_MS) samples.shift();
+  const first = samples[0];
+  const minutes = (t - first.t) / 60000;
+  if (minutes < 0.4 || s.blocks <= first.blocks) return null;
+  return (s.blocks - first.blocks) / minutes;
+}
+
+function renderSync(s) {
+  const panel = $("sync-panel");
+  const syncing = s.state === "syncing" && typeof s.blocks === "number" && typeof s.headers === "number" && s.headers > 0;
+  panel.classList.toggle("hidden", !syncing);
+  if (!syncing) { samples.length = 0; return; }
+
+  const progress = typeof s.syncProgress === "number" ? s.syncProgress : s.blocks / s.headers;
+  const left = Math.max(0, s.headers - s.blocks);
+  $("sync-pct").textContent = fmtPct(progress);
+  $("hero-bar").value = progress;
+  $("hero-bar").setAttribute("aria-valuetext", `${fmtPct(progress)}% synced`);
+  $("sync-blocks").textContent = `block ${fmtInt(s.blocks)} of ${fmtInt(s.headers)} · ${fmtInt(left)} to go`;
+  $("sync-target").textContent = `Block ${fmtInt(s.headers)}`;
+
+  const rate = syncRate(s);
+  if (rate === null) {
+    $("sync-eta").textContent = "Measuring speed…";
+    $("sync-rate").textContent = "keep this page open for a minute";
+  } else {
+    $("sync-eta").textContent = `about ${fmtDuration((left / rate) * 60)} left`;
+    $("sync-rate").textContent = `${fmtInt(Math.round(rate))} blocks a minute, estimated`;
+  }
+  document.title = `${fmtPct(progress).replace(/\.\d+$/, "")}% syncing · ${BASE_TITLE}`;
 }
 
 function render(s) {
@@ -149,7 +201,8 @@ function render(s) {
 
   if (setFigure("lastblock", s.lastBlockAgeSeconds, fmtDuration)) {
     const age = s.lastBlockAgeSeconds.value;
-    tone("f-lastblock", age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
+    // While catching up, the newest block it has is old by design: that's progress, not a fault.
+    tone("f-lastblock", s.state === "syncing" ? "warn" : age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
   } else tone("f-lastblock", null);
 
   // Network
@@ -179,6 +232,7 @@ function render(s) {
   }
 
   renderDigiDollar(s.digiDollar || { enabled: false });
+  renderSync(s);
   $("build").textContent = s.build || "–";
 }
 
@@ -217,6 +271,7 @@ function renderDigiDollar(dd) {
 // Keeps the last values on screen, greyed out with their time, and says which part is down (FR-004, research R6a).
 function showUnreachable(cause) {
   document.body.classList.remove("loading");
+  $("sync-panel").classList.add("hidden");
   setBadge($("state"), "Unreachable", "bad");
   document.title = `Unreachable · ${BASE_TITLE}`;
   const since = last ? ` The figures below are from ${fmtTime(last.takenAt)}.` : "";

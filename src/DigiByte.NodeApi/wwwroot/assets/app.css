@@ -315,6 +315,44 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 
 .cause { margin: 14px 0 0; }
 
+/* Sync panel: only while the node is catching up. */
+.sync-panel {
+  grid-column: 1 / -1;
+  margin-top: 2px; padding: 16px 18px 12px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, var(--warn-bg), color-mix(in srgb, var(--warn-bg) 30%, var(--surface)));
+  border: 1px solid color-mix(in srgb, var(--warn) 22%, transparent);
+}
+.sync-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 18px; }
+.sync-pct {
+  font-size: clamp(2.4rem, 7vw, 3.4rem); font-weight: 800; line-height: 1; letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums; color: var(--warn);
+}
+.sync-pct .unit { font-size: 0.5em; font-weight: 700; margin-left: 2px; letter-spacing: 0; opacity: 0.8; }
+.sync-words { display: grid; gap: 2px; padding-bottom: 4px; }
+.sync-label { font-weight: 700; color: var(--text); }
+.sync-blocks { font-size: 0.86rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sync-eta { margin-left: auto; display: grid; gap: 2px; text-align: right; padding-bottom: 4px; }
+.eta-main { font-weight: 700; font-variant-numeric: tabular-nums; }
+.eta-sub { font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .sync-eta { margin-left: 0; text-align: left; flex-basis: 100%; } }
+
+progress.meter.big { height: 12px; margin-top: 14px; background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+progress.meter.big::-webkit-progress-bar { background: color-mix(in srgb, var(--warn) 14%, var(--surface)); }
+progress.meter.big::-webkit-progress-value {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.22) 0 8px, transparent 8px 16px),
+    linear-gradient(90deg, #f2a516, #e07b00);
+  background-size: 32px 100%, 100% 100%;
+  animation: stripes 1s linear infinite;
+}
+progress.meter.big::-moz-progress-bar {
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.22) 0 8px, transparent 8px 16px),
+    linear-gradient(90deg, #f2a516, #e07b00);
+}
+.sync-scale { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.74rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+
 /* ---------- status page: figures ---------- */
 
 .group { margin-top: 26px; }
@@ -503,6 +541,7 @@ details summary:hover { color: var(--text); }
 @keyframes drain { from { width: 0; } to { width: 100%; } }
 @keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes stripes { from { background-position: 0 0, 0 0; } to { background-position: 32px 0, 0 0; } }
 @keyframes rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
 
 .response:not(.hidden), .detail > * { animation: rise 0.18s ease-out; }
