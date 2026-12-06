@@ -661,12 +661,58 @@ details summary:hover { color: var(--text); }
   position: relative; flex: none; width: var(--w); scroll-snap-align: start;
   display: grid; justify-items: center; gap: 1px; text-align: center; font-variant-numeric: tabular-nums;
 }
-/* The chain link to the next (older) block. */
-.block:not(:last-child)::after {
-  content: ""; position: absolute; top: calc(var(--d) + var(--c) / 2 + 2px); height: 3px; border-radius: 3px;
-  left: calc(50% + (var(--c) + var(--d)) / 2 + 3px); width: calc(var(--w) - var(--c) - var(--d) + var(--g) - 6px);
-  background: repeating-linear-gradient(90deg, var(--border-strong) 0 7px, transparent 7px 11px);
+/* The chain to the next (older) block: face-on rings and side-on links, interlocked, sagging a little.
+   It starts under this block's side and ends under the next block's front. */
+.cube { z-index: 1; }
+.chain {
+  position: absolute; z-index: 0; top: calc(var(--d) + var(--c) / 2 - 6px); height: 12px;
+  left: calc(50% + (var(--c) + var(--d)) / 2 - 8px); width: calc(var(--w) - var(--c) - var(--d) + var(--g) + 16px);
+  display: flex; align-items: center; justify-content: center;
+  --metal: color-mix(in srgb, var(--muted) 62%, var(--surface));
+  --metal-hi: color-mix(in srgb, var(--muted) 30%, #fff);
+  --metal-lo: color-mix(in srgb, var(--muted) 55%, #000);
+  --glow: var(--accent);
+  animation: chain-sway 5s ease-in-out infinite; animation-delay: calc(var(--n, 0) * -0.6s);
 }
+.block:last-child .chain { mask-image: linear-gradient(90deg, #000 25%, transparent 85%); }
+.link { flex: none; position: relative; display: block; }
+.link.ring {
+  width: 22px; height: 13px; border-radius: 99px; border: 3px solid var(--metal);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--metal-hi) 70%, transparent), 0 1px 1.5px rgba(0, 0, 0, 0.35);
+}
+.link.bar {
+  width: 20px; height: 5px; margin: 0 -8px; border-radius: 3px; z-index: 1;
+  background: linear-gradient(180deg, var(--metal-hi), var(--metal) 45%, var(--metal-lo));
+  box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.35);
+}
+/* The sag: the middle hangs lowest. */
+.link:nth-child(1) { --k: 0; top: 0; }
+.link:nth-child(2) { --k: 1; top: 1px; }
+.link:nth-child(3) { --k: 2; top: 2px; }
+.link:nth-child(4) { --k: 3; top: 1px; }
+.link:nth-child(5) { --k: 4; top: 0; }
+
+/* A pulse runs down the chain from the newest block to the oldest, link by link, over and over. */
+.link { animation: link-glow 6s ease-in-out infinite; animation-delay: calc(var(--n, 0) * 0.34s + var(--k, 0) * 0.07s); }
+@keyframes link-glow {
+  0%, 9%, 100% { filter: none; }
+  4% { filter: brightness(1.9) drop-shadow(0 0 4px var(--glow)); border-color: color-mix(in srgb, var(--glow) 70%, var(--metal)); }
+}
+@keyframes chain-sway {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(1.5px); }
+}
+
+/* A new block: once its cube has landed, the links of its chain snap in one by one, then flash. */
+.block.new .link {
+  animation: link-in 0.38s cubic-bezier(0.3, 1.6, 0.5, 1) both, link-glow 6s ease-in-out infinite;
+  animation-delay: calc(0.75s + var(--k, 0) * 0.08s), calc(1.3s + var(--k, 0) * 0.07s);
+}
+@keyframes link-in {
+  0% { opacity: 0; transform: scale(0.2) rotate(-40deg); }
+  100% { opacity: 1; transform: none; }
+}
+.block.new .chain { --glow: var(--algo); }
 
 .cube {
   position: relative; width: var(--c); height: var(--c); margin: var(--d) 0 9px; margin-right: var(--d);

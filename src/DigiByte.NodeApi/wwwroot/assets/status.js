@@ -509,9 +509,10 @@ function renderRecentBlocks(blocks, s) {
   const firstDraw = seenBlocks.size === 0;
   const added = blocks.filter((b) => !seenBlocks.has(b.height)).length;
   const template = $("block-template");
-  const items = blocks.map((b) => {
+  const items = blocks.map((b, i) => {
     const li = template.content.firstElementChild.cloneNode(true);
     li.classList.add(algoClass(b.algo));
+    li.style.setProperty("--n", String(i)); // its place in the chain: the pulse runs newest to oldest
     if (!firstDraw && !seenBlocks.has(b.height) && !reduceMotion.matches) li.classList.add("new");
     const age = isNum(b.time) ? Math.max(0, now - b.time) : null;
     li.title = `Block ${fmtInt(b.height)} · ${algoName(b.algo)} · ${fmtInt(b.txs)} tx${age !== null ? ` · ${fmtAge(age)}` : ""}`;
