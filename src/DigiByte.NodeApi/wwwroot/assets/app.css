@@ -600,6 +600,95 @@ details summary:hover { color: var(--text); }
 
 .response:not(.hidden), .detail > * { animation: rise 0.18s ease-out; }
 
+/* ---------- node details ---------- */
+
+/* Algorithm colours, readable on both themes. */
+.algo-sha256d { --algo: #e8892c; }
+.algo-scrypt { --algo: #3b82f6; }
+.algo-skein { --algo: #8b5cf6; }
+.algo-qubit { --algo: #14b8a6; }
+.algo-odo { --algo: #e0529c; }
+.algo-other { --algo: var(--muted); }
+
+.figure .value.small-value { font-size: 1.15rem; padding-top: 5px; }
+.figure .value.traffic { display: flex; flex-wrap: wrap; gap: 0 12px; font-size: 1.2rem; padding-top: 3px; }
+.traffic .down { color: var(--ok); }
+.traffic .up { color: var(--info); }
+
+/* A bar whose fill is set with --fill (0–1) and slides when it changes. */
+.bar { height: 6px; margin-top: 10px; border-radius: 99px; background: var(--surface-3); overflow: hidden; }
+.bar span {
+  display: block; height: 100%; width: calc(var(--fill, 0) * 100%); min-width: 3px; border-radius: inherit;
+  background: linear-gradient(90deg, var(--brand-1), var(--accent));
+  transition: width 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.bar.high span { background: var(--warn); }
+
+/* Recent blocks: a row of tiles, coloured by the algorithm that mined each one. */
+.blocks-panel { margin-top: 12px; }
+.block-strip {
+  list-style: none; margin: 6px 0 0; padding: 2px 0 6px; display: flex; gap: 8px; overflow-x: auto;
+  scrollbar-width: thin;
+}
+.block {
+  flex: none; width: 104px; padding: 9px 10px 8px; border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--algo) 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--algo) 35%, var(--border));
+  border-top: 3px solid var(--algo);
+  display: grid; gap: 1px; font-variant-numeric: tabular-nums;
+}
+.block:first-child { box-shadow: 0 0 0 2px color-mix(in srgb, var(--algo) 40%, transparent), var(--shadow); }
+.b-height { font-weight: 700; font-size: 0.86rem; }
+.b-algo { font-size: 0.74rem; font-weight: 650; color: var(--algo); }
+.b-meta { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
+.block.new { animation: block-in 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes block-in {
+  0% { opacity: 0; transform: translateX(-26px) scale(0.92); }
+  60% { opacity: 1; transform: translateX(3px) scale(1.02); }
+  100% { opacity: 1; transform: none; }
+}
+#algo-key, .strip-key:empty { display: none; }
+
+/* Mining: one card per algorithm. The one that mined the newest block glows. */
+.algo-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.figure.algo::before { background: var(--algo); }
+.figure.algo .label { display: flex; align-items: center; gap: 7px; }
+.figure.algo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--algo); }
+.figure.algo .value { font-size: 1.25rem; }
+.figure.algo .share { margin-top: 8px; font-size: 0.74rem; color: var(--muted); }
+.figure.algo .share::after {
+  content: ""; display: block; height: 4px; margin-top: 4px; border-radius: 99px;
+  width: calc(var(--share, 0) * 100%); min-width: 3px; background: var(--algo);
+  transition: width 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.figure.algo.tip { border-color: color-mix(in srgb, var(--algo) 60%, var(--border)); }
+.figure.algo.tip .dot { animation: algo-pulse 1.8s ease-out infinite; }
+.figure.algo.tip .label::after {
+  content: "last block"; margin-left: auto; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 6px;
+  border-radius: 99px; color: var(--algo); background: color-mix(in srgb, var(--algo) 14%, transparent);
+}
+@keyframes algo-pulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--algo) 70%, transparent); }
+  100% { box-shadow: 0 0 0 9px transparent; }
+}
+
+/* A value that just changed flashes the accent colour; a card that just changed glows. */
+.bump { animation: bump 1.1s ease-out; }
+@keyframes bump {
+  0% { color: var(--accent); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
+  100% { text-shadow: none; }
+}
+@keyframes card-bump {
+  0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--algo, var(--accent)) 45%, transparent), var(--shadow-lg); }
+  100% { box-shadow: var(--shadow); }
+}
+
+/* First real figures: cards rise in one after another. */
+.entered #figures .card { animation: card-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
+@keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+/* Once in, a card's own glow takes over (the rise has finished by then). */
+.entered #figures .card.bump, .card.bump { animation: card-bump 1.1s ease-out; animation-delay: 0s; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

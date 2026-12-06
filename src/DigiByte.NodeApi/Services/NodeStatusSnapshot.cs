@@ -50,7 +50,8 @@ public sealed record NodeStatusSnapshot(
     DdStatus DigiDollar,
     string Build,
     DateTimeOffset TakenAt,
-    bool Refreshing)
+    bool Refreshing,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null)
 {
     public const string Ok = "ok";
     public const string Syncing = "syncing";

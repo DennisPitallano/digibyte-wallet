@@ -89,9 +89,54 @@
           <div class="card figure" id="f-lastblock">
             <div class="label">Last block</div>
             <div class="value" id="lastblock">–</div>
-            <div class="note">age of the newest block</div>
+            <div class="note" id="lastblock-note">age of the newest block</div>
+          </div>
+          <div class="card figure" id="f-txcount">
+            <div class="label">Transactions</div>
+            <div class="value" id="txcount">–</div>
+            <div class="note" id="txrate">on the chain so far</div>
           </div>
         </div>
+        <section class="card panel blocks-panel" id="recent" aria-labelledby="recent-title">
+          <div class="panel-head">
+            <h3 id="recent-title">Recent blocks</h3>
+            <span class="small muted" id="recent-note">newest first</span>
+          </div>
+          <ol class="block-strip" id="block-strip" aria-label="Recent blocks, newest first"></ol>
+          <div class="strip-key small muted" id="algo-key" aria-hidden="true"></div>
+        </section>
+      </section>
+
+      <section class="group" aria-labelledby="g-mempool">
+        <div class="group-head"><h2 id="g-mempool">Mempool</h2><span class="line"></span></div>
+        <div class="grid">
+          <div class="card figure" id="f-mempool">
+            <div class="label">Waiting</div>
+            <div class="value" id="mempool">–</div>
+            <div class="note">transactions not yet in a block</div>
+          </div>
+          <div class="card figure" id="f-mempool-size">
+            <div class="label">Size</div>
+            <div class="value" id="mempool-size">–</div>
+            <div class="note" id="mempool-usage">memory used</div>
+            <div class="bar" id="mempool-bar" role="presentation"><span></span></div>
+          </div>
+          <div class="card figure" id="f-mempool-fees">
+            <div class="label">Fees waiting</div>
+            <div class="value" id="mempool-fees">–</div>
+            <div class="note">paid by those transactions</div>
+          </div>
+          <div class="card figure" id="f-mempool-minfee">
+            <div class="label">Minimum fee</div>
+            <div class="value" id="mempool-minfee">–</div>
+            <div class="note">DGB per kB to get in</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="group" aria-labelledby="g-mining">
+        <div class="group-head"><h2 id="g-mining">Mining</h2><span class="small muted">five algorithms take turns</span><span class="line"></span></div>
+        <div class="grid algo-grid" id="algos"></div>
       </section>
 
       <section class="group" aria-labelledby="g-network">
@@ -102,10 +147,20 @@
             <div class="value" id="peers">–</div>
             <div class="note" id="peers-note">connected nodes</div>
           </div>
-          <div class="card figure" id="f-mempool">
-            <div class="label">Mempool</div>
-            <div class="value" id="mempool">–</div>
-            <div class="note">transactions waiting</div>
+          <div class="card figure" id="f-traffic">
+            <div class="label">Traffic</div>
+            <div class="value traffic"><span class="down" id="traffic-in">–</span><span class="up" id="traffic-out">–</span></div>
+            <div class="note">received · sent since start</div>
+          </div>
+          <div class="card figure" id="f-uptime">
+            <div class="label">Uptime</div>
+            <div class="value" id="uptime">–</div>
+            <div class="note" id="uptime-note">since the node last started</div>
+          </div>
+          <div class="card figure" id="f-reach">
+            <div class="label">Reachable over</div>
+            <div class="value small-value" id="reach">–</div>
+            <div class="note" id="protocol"></div>
           </div>
         </div>
       </section>
@@ -129,6 +184,7 @@
             <div class="note" id="version-note"></div>
           </div>
         </div>
+        <p id="node-warning" class="notice locked hidden" role="status"></p>
       </section>
 
       <section class="group" aria-labelledby="dd-title">

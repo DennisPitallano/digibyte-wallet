@@ -113,10 +113,28 @@ public sealed class NodeStatusService
         if (health.Status == NodeHealth.Unhealthy)
             return Unreachable(takenAt);
 
-        var lastBlockAge = LastBlockAgeAsync(takenAt);
-        var mempool = MempoolCountAsync();
+        var tip = TipAsync(takenAt);
+        var mempool = TryCall("getmempoolinfo");
+        var networkInfo = TryCall("getnetworkinfo");
+        var netTotals = TryCall("getnettotals");
+        var uptime = TryCall("uptime");
+        var mining = TryCall("getmininginfo");
+        var txStats = TryCall("getchaintxstats");
         var dd = DigiDollarAsync(health.Blocks);
-        await Task.WhenAll(lastBlockAge, mempool, dd);
+        await Task.WhenAll(tip, mempool, networkInfo, netTotals, uptime, mining, txStats, dd);
+        var (lastBlockAge, tipHeader) = tip.Result;
+        var recent = await RecentBlocksAsync(tipHeader);
+
+        var mempoolCount = mempool.Result.ValueKind == JsonValueKind.Object
+                           && mempool.Result.TryGetProperty("size", out var size) && size.TryGetInt32(out var count)
+            ? Figure<int>.Of(count)
+            : Figure<int>.Missing;
+        var details = new NodeDetails(
+            Mempool: NodeDetailsReader.ReadMempool(mempool.Result),
+            Network: NodeDetailsReader.ReadNetwork(networkInfo.Result, netTotals.Result, uptime.Result),
+            Chain: NodeDetailsReader.ReadChain(txStats.Result, tipHeader),
+            Algorithms: NodeDetailsReader.ReadAlgorithms(mining.Result),
+            RecentBlocks: recent);
 
         decimal? progress = health.Blocks is { } b && health.Headers is { } h && h > 0
             ? Math.Min(1m, Math.Round((decimal)b / h, 6))
@@ -134,14 +152,15 @@ public sealed class NodeStatusService
             SyncProgress: progress,
             Peers: health.Peers,
             Txindex: health.Txindex,
-            LastBlockAgeSeconds: lastBlockAge.Result,
-            MempoolTxCount: mempool.Result,
+            LastBlockAgeSeconds: lastBlockAge,
+            MempoolTxCount: mempoolCount,
             SizeOnDiskBytes: health.SizeOnDiskBytes is { } bytes ? Figure<long>.Of(bytes) : Figure<long>.Missing,
             Pruned: health.Pruned,
             DigiDollar: dd.Result,
             Build: BuildInfo.Commit,
             TakenAt: takenAt,
-            Refreshing: false);
+            Refreshing: false,
+            Details: details);
     }
 
     private string Network => _isTestnet ? "testnet" : "mainnet";
@@ -170,35 +189,62 @@ public sealed class NodeStatusService
     private Task<JsonElement> Call(string method, params object?[] args) =>
         _rpc(method, args).WaitAsync(_callTimeout, _clock);
 
-    private async Task<Figure<long>> LastBlockAgeAsync(DateTimeOffset now)
+    /// <summary>The newest block's age, and its header (undefined if it couldn't be read).</summary>
+    private async Task<(Figure<long> Age, JsonElement Header)> TipAsync(DateTimeOffset now)
     {
         try
         {
             var hash = (await Call("getbestblockhash")).GetString();
-            if (string.IsNullOrEmpty(hash)) return Figure<long>.Missing;
+            if (string.IsNullOrEmpty(hash)) return (Figure<long>.Missing, default);
             var header = await Call("getblockheader", hash);
-            if (!header.TryGetProperty("time", out var time) || !time.TryGetInt64(out var unix)) return Figure<long>.Missing;
-            return Figure<long>.Of(Math.Max(0, now.ToUnixTimeSeconds() - unix));
+            if (header.ValueKind != JsonValueKind.Object) return (Figure<long>.Missing, default);
+            var age = header.TryGetProperty("time", out var time) && time.TryGetInt64(out var unix)
+                ? Figure<long>.Of(Math.Max(0, now.ToUnixTimeSeconds() - unix))
+                : Figure<long>.Missing;
+            return (age, header);
         }
         catch (Exception)
         {
-            return Figure<long>.Missing;
+            return (Figure<long>.Missing, default);
         }
     }
 
-    private async Task<Figure<int>> MempoolCountAsync()
+    /// <summary>How many recent blocks the page shows.</summary>
+    public const int RecentBlockCount = 16;
+
+    // Newest first. Only touched by the one running refresh, so no lock is needed.
+    private List<BlockBrief> _recent = [];
+
+    /// <summary>
+    /// The last <see cref="RecentBlockCount"/> blocks, newest first. Walks back from the tip through
+    /// <c>previousblockhash</c> until it meets a block it already has (matched by hash, so a reorg is followed),
+    /// so after the first reading it usually costs one header call per new block.
+    /// </summary>
+    private async Task<IReadOnlyList<BlockBrief>?> RecentBlocksAsync(JsonElement tipHeader)
     {
-        try
+        if (NodeDetailsReader.ReadBlock(tipHeader) is not { } tip)
+            return _recent.Count > 0 ? _recent : null;
+
+        var fresh = new List<BlockBrief> { tip };
+        var header = tipHeader;
+        while (fresh.Count < RecentBlockCount)
         {
-            var info = await Call("getmempoolinfo");
-            return info.TryGetProperty("size", out var size) && size.TryGetInt32(out var n)
-                ? Figure<int>.Of(n)
-                : Figure<int>.Missing;
+            var previousHash = NodeDetailsReader.Str(header, "previousblockhash");
+            if (previousHash is null) break;
+            var known = _recent.FindIndex(b => b.Hash == previousHash);
+            if (known >= 0)
+            {
+                fresh.AddRange(_recent.Skip(known));
+                break;
+            }
+            try { header = await Call("getblockheader", previousHash); }
+            catch (Exception) { break; }
+            if (NodeDetailsReader.ReadBlock(header) is not { } block) break;
+            fresh.Add(block);
         }
-        catch (Exception)
-        {
-            return Figure<int>.Missing;
-        }
+
+        _recent = fresh.Take(RecentBlockCount).ToList();
+        return _recent;
     }
 
     private async Task<DdStatus> DigiDollarAsync(int? nodeHeight)

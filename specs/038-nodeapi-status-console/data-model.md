@@ -114,3 +114,16 @@ History keeps the last 20 entries, oldest dropped first, and is lost when the ta
 ### OperatorKey
 
 A single string in module scope. It's cleared by "forget key", a reload or closing the tab, and is never written to storage, history, copied commands or the DOM after entry (R7).
+
+### NodeDetails (`details`)
+
+Absent when the node is unreachable. Each part is null when its call fails; the rest of the reading is unaffected.
+
+| Part | Source | Fields |
+|------|--------|--------|
+| `mempool` | `getmempoolinfo` (the same call as `mempoolTxCount`) | `bytes`, `usageBytes` (`usage`), `maxBytes` (`maxmempool`), `totalFeeDgb` (`total_fee`), `minFeeDgbPerKb` (`mempoolminfee`) |
+| `network` | `getnetworkinfo`, `getnettotals`, `uptime` | `peersIn`/`peersOut` (`connections_in`/`_out`), `protocolVersion`, `reachable` (names of networks with `reachable: true`), `bytesReceived`/`bytesSent`, `uptimeSeconds`, `warnings` ("" → null). No addresses. |
+| `chain` | `getchaintxstats`, newest block header | `txCount`, `txPerSecond` (`txrate`), `tipAlgo` (`pow_algo`), `tipTxs` (`nTx`) |
+| `algorithms` | `getmininginfo` | one per algorithm (sha256d, scrypt, skein, qubit, odo, then any other): `name`, `difficulty`, `hashesPerSecond` (`networkhashesps`) |
+| `recentBlocks` | block headers | the last 16 blocks, newest first: `height`, `hash`, `algo`, `txs`, `time`. Walked back from the tip through `previousblockhash` until a block already held (matched by hash, so reorgs are followed); after the first reading this is about one header call per new block. |
+

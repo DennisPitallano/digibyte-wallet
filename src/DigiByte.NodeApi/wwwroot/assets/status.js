@@ -67,13 +67,69 @@ function tone(id, cls) {
   if (cls) card.classList.add(`tone-${cls}`);
 }
 
-function setFigure(id, figure, format) {
+// ---------------------------------------------------------------- motion
+
+const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const shown = new WeakMap(); // element → number on screen
+
+/** Briefly highlights a value that just changed. */
+function bump(el) {
+  if (reduceMotion.matches) return;
+  el.classList.remove("bump");
+  void el.offsetWidth; // restart the animation
+  el.classList.add("bump");
+}
+
+/**
+ * Shows a number, counting from the previous one when it changes (about 0.7 s, eased).
+ * The first value and any value under reduced motion is shown at once.
+ */
+function countTo(el, value, format) {
+  const from = shown.get(el);
+  shown.set(el, value);
+  if (typeof value !== "number" || !isFinite(value)) { el.textContent = format(value); return; }
+  if (typeof from !== "number" || from === value || reduceMotion.matches || document.hidden) {
+    el.textContent = format(value);
+    return;
+  }
+  bump(el);
+  const start = performance.now();
+  const ms = 700;
+  const step = (now) => {
+    if (shown.get(el) !== value) return; // a newer value took over
+    const t = Math.min(1, (now - start) / ms);
+    const eased = 1 - Math.pow(1 - t, 3);
+    const v = from + (value - from) * eased;
+    el.textContent = format(t < 1 && Number.isInteger(value) && Number.isInteger(from) ? Math.round(v) : t < 1 ? v : value);
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+/** Sets text, and highlights it if it changed since the last reading. */
+function setText(el, text) {
+  if (el.textContent !== text && el.textContent !== "–" && el.textContent !== "") bump(el);
+  el.textContent = text;
+}
+
+/** Cards rise in one after another the first time real figures arrive. */
+let entered = false;
+function enterOnce() {
+  if (entered) return;
+  entered = true;
+  document.querySelectorAll("#figures .card").forEach((card, i) => card.style.setProperty("--i", String(Math.min(i, 24))));
+  document.body.classList.add("entered");
+}
+
+function setFigure(id, figure, format, animate) {
   const el = $(id);
   if (figure && figure.available) {
-    el.textContent = format(figure.value);
     el.classList.remove("unavailable");
+    if (animate) countTo(el, figure.value, format);
+    else el.textContent = format(figure.value);
     return true;
   }
+  shown.delete(el);
   el.textContent = "unavailable";
   el.classList.add("unavailable");
   return false;
@@ -200,7 +256,7 @@ function render(s) {
   const down = s.state === "unreachable";
 
   // Chain
-  $("blocks").textContent = fmtInt(s.blocks);
+  countTo($("blocks"), s.blocks, fmtInt);
   $("headers").textContent = typeof s.headers === "number" ? `best known header ${fmtInt(s.headers)}` : "";
   tone("f-blocks", down ? null : "ok");
 
@@ -229,7 +285,7 @@ function render(s) {
   } else tone("f-lastblock", null);
 
   // Network
-  $("peers").textContent = fmtInt(s.peers);
+  countTo($("peers"), s.peers, fmtInt);
   if (typeof s.peers === "number") {
     tone("f-peers", s.peers === 0 ? "bad" : s.peers < 4 ? "warn" : "ok");
     $("peers-note").textContent = s.peers === 0 ? "no connections" : s.peers < 4 ? "few connections" : "connected nodes";
@@ -237,7 +293,7 @@ function render(s) {
     tone("f-peers", null);
     $("peers-note").textContent = "connected nodes";
   }
-  tone("f-mempool", setFigure("mempool", s.mempoolTxCount, fmtInt) ? "ok" : null);
+  tone("f-mempool", setFigure("mempool", s.mempoolTxCount, fmtInt, true) ? "ok" : null);
 
   // Node
   $("txindex").textContent = down ? "–" : s.txindex ? "Ready" : "Building";
@@ -255,9 +311,191 @@ function render(s) {
   }
 
   renderDisk(s);
+  renderDetails(s.details, s);
   renderDigiDollar(s.digiDollar || { enabled: false });
   renderSync(s);
   $("build").textContent = s.build || "–";
+  if (!down) enterOnce();
+}
+
+// ---------------------------------------------------------------- node details
+
+function fmtSize(bytes) {
+  if (!isNum(bytes)) return "–";
+  if (bytes >= 1e9) return fmtBytes(bytes);
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(bytes < 1e7 ? 1 : 0)} MB`;
+  if (bytes >= 1e3) return `${(bytes / 1e3).toFixed(bytes < 1e4 ? 1 : 0)} kB`;
+  return `${bytes} B`;
+}
+
+function fmtHashrate(h) {
+  const units = ["H/s", "kH/s", "MH/s", "GH/s", "TH/s", "PH/s", "EH/s"];
+  let i = 0;
+  while (h >= 1000 && i < units.length - 1) { h /= 1000; i++; }
+  return `${h.toFixed(h < 10 ? 2 : h < 100 ? 1 : 0)} ${units[i]}`;
+}
+
+function fmtDgb(n) {
+  return `${n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 6 : 4 })} DGB`;
+}
+
+const ALGO_NAMES = { sha256d: "SHA-256", scrypt: "Scrypt", skein: "Skein", qubit: "Qubit", odo: "Odocrypt" };
+const algoName = (a) => ALGO_NAMES[a] || a || "unknown";
+const algoClass = (a) => `algo-${ALGO_NAMES[a] ? a : "other"}`;
+
+const NET_NAMES = { ipv4: "IPv4", ipv6: "IPv6", onion: "Tor", i2p: "I2P", cjdns: "CJDNS" };
+
+function renderDetails(d, s) {
+  d = d || {};
+  renderMempool(d.mempool);
+  renderNetwork(d.network);
+  renderChain(d.chain);
+  renderRecentBlocks(d.recentBlocks || [], s);
+  renderAlgorithms(d.algorithms, d.recentBlocks || [], d.chain);
+}
+
+function renderMempool(m) {
+  const bar = $("mempool-bar");
+  if (!m) {
+    ["mempool-size", "mempool-fees", "mempool-minfee"].forEach((id) => setValue(id, null));
+    $("mempool-usage").textContent = "memory used";
+    bar.classList.add("hidden");
+    ["f-mempool-size", "f-mempool-fees", "f-mempool-minfee"].forEach((id) => tone(id, null));
+    return;
+  }
+  countTo($("mempool-size"), m.bytes, fmtSize);
+  const fill = isNum(m.usageBytes) && isNum(m.maxBytes) && m.maxBytes > 0 ? Math.min(1, m.usageBytes / m.maxBytes) : null;
+  $("mempool-usage").textContent = isNum(m.usageBytes)
+    ? `${fmtSize(m.usageBytes)} of ${isNum(m.maxBytes) ? fmtSize(m.maxBytes) : "–"} memory`
+    : "memory used";
+  bar.classList.toggle("hidden", fill === null);
+  bar.classList.toggle("high", fill !== null && fill > 0.8);
+  if (fill !== null) bar.style.setProperty("--fill", String(fill));
+  tone("f-mempool-size", fill === null ? null : fill > 0.8 ? "warn" : "ok");
+
+  countTo($("mempool-fees"), m.totalFeeDgb, (v) => (isNum(v) ? fmtDgb(v) : "–"));
+  tone("f-mempool-fees", isNum(m.totalFeeDgb) ? "ok" : null);
+  setText($("mempool-minfee"), isNum(m.minFeeDgbPerKb) ? `${m.minFeeDgbPerKb}` : "–");
+  tone("f-mempool-minfee", isNum(m.minFeeDgbPerKb) ? "ok" : null);
+}
+
+function renderNetwork(n) {
+  if (!n) n = {};
+  if (isNum(n.peersIn) && isNum(n.peersOut)) $("peers-note").textContent = `${fmtInt(n.peersOut)} out · ${fmtInt(n.peersIn)} in`;
+
+  countTo($("traffic-in"), n.bytesReceived, (v) => `↓ ${fmtSize(v)}`);
+  countTo($("traffic-out"), n.bytesSent, (v) => `↑ ${fmtSize(v)}`);
+  tone("f-traffic", isNum(n.bytesReceived) ? "ok" : null);
+
+  setText($("uptime"), isNum(n.uptimeSeconds) ? fmtDuration(n.uptimeSeconds) : "–");
+  $("uptime-note").textContent = isNum(n.uptimeSeconds)
+    ? `started ${new Date(Date.now() - n.uptimeSeconds * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}`
+    : "since the node last started";
+  tone("f-uptime", isNum(n.uptimeSeconds) ? (n.uptimeSeconds < 600 ? "warn" : "ok") : null);
+
+  const reach = Array.isArray(n.reachable) ? n.reachable.map((x) => NET_NAMES[x] || x) : [];
+  setText($("reach"), reach.length ? reach.join(" · ") : "–");
+  $("protocol").textContent = isNum(n.protocolVersion) ? `protocol ${n.protocolVersion}` : "";
+  tone("f-reach", reach.length ? "ok" : null);
+
+  const warn = $("node-warning");
+  warn.textContent = n.warnings ? `The node warns: ${n.warnings}` : "";
+  warn.classList.toggle("hidden", !n.warnings);
+}
+
+function renderChain(c) {
+  c = c || {};
+  countTo($("txcount"), c.txCount, (v) => (isNum(v) ? fmtInt(Math.round(v)) : "–"));
+  $("txrate").textContent = isNum(c.txPerSecond)
+    ? `about ${fmtInt(Math.round(c.txPerSecond * 86400))} a day lately`
+    : "on the chain so far";
+  tone("f-txcount", isNum(c.txCount) ? "ok" : null);
+  $("lastblock-note").textContent = c.tipAlgo
+    ? `mined with ${algoName(c.tipAlgo)}${isNum(c.tipTxs) ? ` · ${fmtInt(c.tipTxs)} tx` : ""}`
+    : "age of the newest block";
+}
+
+const seenBlocks = new Set(); // heights already drawn, so only new ones slide in
+
+function renderRecentBlocks(blocks, s) {
+  const panel = $("recent");
+  panel.classList.toggle("hidden", blocks.length === 0);
+  if (!blocks.length) return;
+
+  const now = new Date(s.takenAt).getTime() / 1000;
+  const firstDraw = seenBlocks.size === 0;
+  const items = blocks.map((b) => {
+    const li = document.createElement("li");
+    li.className = `block ${algoClass(b.algo)}`;
+    if (!firstDraw && !seenBlocks.has(b.height) && !reduceMotion.matches) li.classList.add("new");
+    const age = isNum(b.time) ? Math.max(0, now - b.time) : null;
+    li.title = `Block ${fmtInt(b.height)} · ${algoName(b.algo)} · ${fmtInt(b.txs)} tx${age !== null ? ` · ${fmtAge(age)}` : ""}`;
+
+    const h = document.createElement("span");
+    h.className = "b-height";
+    h.textContent = fmtInt(b.height);
+    const a = document.createElement("span");
+    a.className = "b-algo";
+    a.textContent = algoName(b.algo);
+    const t = document.createElement("span");
+    t.className = "b-meta";
+    t.textContent = `${isNum(b.txs) ? `${fmtInt(b.txs)} tx` : "– tx"}${age !== null ? ` · ${fmtDuration(age)}` : ""}`;
+    li.append(h, a, t);
+    return li;
+  });
+  $("block-strip").replaceChildren(...items);
+  seenBlocks.clear();
+  blocks.forEach((b) => seenBlocks.add(b.height));
+
+  const times = blocks.map((b) => b.time).filter(isNum);
+  $("recent-note").textContent = times.length > 1
+    ? `newest first · one every ${fmtDuration((Math.max(...times) - Math.min(...times)) / (times.length - 1))} on average`
+    : "newest first";
+}
+
+function renderAlgorithms(algos, blocks, chain) {
+  const grid = $("algos");
+  const group = grid.closest(".group");
+  group.classList.toggle("hidden", !algos || algos.length === 0);
+  if (!algos || !algos.length) return;
+
+  const counts = {};
+  blocks.forEach((b) => { counts[b.algo] = (counts[b.algo] || 0) + 1; });
+  const tipAlgo = chain && chain.tipAlgo;
+
+  algos.forEach((a) => {
+    let card = grid.querySelector(`[data-algo="${CSS.escape(a.name)}"]`);
+    if (!card) {
+      card = document.createElement("div");
+      card.className = `card figure algo ${algoClass(a.name)}`;
+      card.dataset.algo = a.name;
+      const label = document.createElement("div");
+      label.className = "label";
+      const dot = document.createElement("i");
+      dot.className = "dot";
+      label.append(dot, document.createTextNode(algoName(a.name)));
+      const value = document.createElement("div");
+      value.className = "value";
+      const note = document.createElement("div");
+      note.className = "note";
+      const share = document.createElement("div");
+      share.className = "share";
+      card.append(label, value, note, share);
+      grid.append(card);
+    }
+    const [, value, note, share] = card.children;
+    countTo(value, a.hashesPerSecond, (v) => (isNum(v) ? fmtHashrate(v) : "–"));
+    note.textContent = isNum(a.difficulty)
+      ? `difficulty ${a.difficulty.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })}`
+      : "";
+    const n = counts[a.name] || 0;
+    share.textContent = blocks.length ? `${n} of the last ${blocks.length} blocks` : "";
+    share.style.setProperty("--share", String(blocks.length ? n / blocks.length : 0));
+
+    const wasTip = card.classList.contains("tip");
+    card.classList.toggle("tip", a.name === tipAlgo);
+    if (a.name === tipAlgo && !wasTip) bump(card);
+  });
 }
 
 function renderDigiDollar(dd) {
