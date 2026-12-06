@@ -303,6 +303,50 @@ public class NodeStatusServiceTests
         Assert.False(dd.OracleStale);
     }
 
+    [Fact]
+    public async Task DigiDollarDetails_AreRead_FromTheNode()
+    {
+        var (service, node, _, _) = Create(dd: true);
+        node.Answers["getdigidollarstats"] = () => Json(DdStatusDetailsTests.Stats);
+        node.Answers["getprotectionstatus"] = () => Json(DdStatusDetailsTests.Protection);
+        node.Answers["getoracles"] = () => Json(DdStatusDetailsTests.Oracles);
+        node.Answers["getdigidollardeploymentinfo"] = () => Json(DdStatusDetailsTests.Deployment);
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.Equal(661, dd.System!.Positions);
+        Assert.Equal("secure", dd.Protection!.Overall);
+        Assert.Equal(3, dd.Oracles!.List.Count);
+        Assert.True(dd.DeploymentActive);
+    }
+
+    [Fact]
+    public async Task DigiDollarDetails_OneFailingCall_LeavesOnlyItsPartOut()
+    {
+        var (service, node, _, _) = Create(dd: true);
+        node.Answers["getdigidollarstats"] = () => Json(DdStatusDetailsTests.Stats);
+        node.Answers["getoracles"] = () => Json(DdStatusDetailsTests.Oracles);
+        // getprotectionstatus is not answered: the fake node errors for it.
+
+        var dd = (await service.GetAsync()).DigiDollar;
+
+        Assert.NotNull(dd.System);
+        Assert.Null(dd.Protection);
+        Assert.NotNull(dd.Oracles);
+        Assert.Equal(new Figure<decimal>(0.01234m, true), dd.OraclePriceUsd);
+    }
+
+    [Fact]
+    public async Task DigiDollarOff_AsksForNoDetails()
+    {
+        var (service, node, _, _) = Create(dd: false);
+
+        await service.GetAsync();
+
+        Assert.False(node.Calls.ContainsKey("getoracles"));
+        Assert.False(node.Calls.ContainsKey("getdigidollarstats"));
+    }
+
     [Theory]
     [InlineData("{\"price_usd\":0.01,\"is_stale\":false}", false)]
     [InlineData("{\"price_usd\":0.01,\"is_stale\":true}", true)]

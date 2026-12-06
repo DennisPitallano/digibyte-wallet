@@ -262,12 +262,18 @@ function render(s) {
 
 function renderDigiDollar(dd) {
   const figures = $("dd-figures");
+  const more = $("dd-more");
   if (!dd.enabled) {
     setBadge($("dd-state"), "Off on this node", "neutral");
     figures.classList.add("hidden");
+    more.classList.add("hidden");
     return;
   }
   figures.classList.remove("hidden");
+  more.classList.toggle("hidden", !dd.system && !dd.protection && !dd.oracles);
+  renderDdSystem(dd.system);
+  renderDdProtection(dd.protection);
+  renderDdOracles(dd.oracles);
 
   // Healthy = active, index caught up, oracle price not stale (data-model.md).
   const healthy = dd.deploymentActive === true && dd.indexBehind === 0 && dd.oracleStale === false;
@@ -290,6 +296,169 @@ function renderDigiDollar(dd) {
   $("dd-deployment").textContent =
     dd.deploymentActive === true ? "Active" : dd.deploymentActive === false ? "Not active" : "–";
   tone("f-dd-deployment", dd.deploymentActive === true ? "ok" : dd.deploymentActive === false ? "warn" : null);
+}
+
+const isNum = (v) => typeof v === "number" && isFinite(v);
+
+function fmtCompact(n) {
+  return n.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 1 });
+}
+
+function fmtUsd(n, digits) {
+  return `$${n.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+/** "no_data" → "No data". Node words shown as they are, made readable. */
+function words(s) {
+  if (typeof s !== "string" || !s) return "–";
+  const t = s.replace(/_/g, " ");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/** A figure whose value may be missing: shows "–" and no colour then. */
+function setValue(id, text) {
+  const el = $(id);
+  el.textContent = text ?? "–";
+  el.classList.remove("unavailable");
+  return text != null;
+}
+
+function renderDdSystem(sys) {
+  $("dd-system").classList.toggle("hidden", !sys);
+  if (!sys) return;
+
+  const h = sys.healthPercent;
+  setValue("dd-health", isNum(h) ? `${fmtInt(h)}%` : null);
+  $("dd-health-note").textContent = sys.healthStatus ? `${words(sys.healthStatus)} · 100% means fully backed` : "100% means fully backed";
+  // 150% is where the node starts asking for extra collateral, below 100% DigiDollar isn't fully backed.
+  tone("f-dd-health", !isNum(h) ? null : h >= 150 ? "ok" : h >= 100 ? "warn" : "bad");
+
+  const supply = $("dd-supply");
+  if (setValue("dd-supply", isNum(sys.supplyCents) ? fmtUsd(sys.supplyCents / 100, sys.supplyCents >= 100000 ? 0 : 2) : null)) {
+    supply.title = `${fmtUsd(sys.supplyCents / 100, 2)} DigiDollar`;
+  }
+
+  const col = $("dd-collateral");
+  if (setValue("dd-collateral", isNum(sys.collateralDgb) ? `${fmtCompact(sys.collateralDgb)} DGB` : null)) {
+    col.title = `${sys.collateralDgb.toLocaleString("en-US", { maximumFractionDigits: 2 })} DGB`;
+  }
+  setValue("dd-positions", isNum(sys.positions) ? fmtInt(sys.positions) : null);
+}
+
+function setFact(id, text, cls) {
+  const el = $(id);
+  el.textContent = text;
+  el.className = cls ? `is-${cls}` : "";
+}
+
+function renderDdProtection(p) {
+  $("dd-protection").classList.toggle("hidden", !p);
+  if (!p) return;
+
+  const overall = p.overall;
+  setBadge($("dd-protection-state"), words(overall), overall === "secure" ? "ok" : overall ? "warn" : "neutral");
+
+  if (p.mintingRestricted === true) {
+    setFact("dd-minting", p.restrictedReason ? `Restricted · ${words(p.restrictedReason)}` : "Restricted", "warn");
+  } else {
+    setFact("dd-minting", p.mintingRestricted === false ? "Open" : "–", p.mintingRestricted === false ? "ok" : null);
+  }
+
+  const bar = $("dd-volatility-bar");
+  if (isNum(p.volatilityPercent)) {
+    const limit = isNum(p.volatilityLimitPercent) && p.volatilityLimitPercent > 0 ? p.volatilityLimitPercent : null;
+    const over = limit !== null && p.volatilityPercent >= limit;
+    setFact("dd-volatility", limit !== null ? `${p.volatilityPercent}% of ${limit}% limit` : `${p.volatilityPercent}%`, over ? "warn" : null);
+    bar.classList.toggle("hidden", limit === null);
+    bar.classList.toggle("over", over);
+    bar.value = limit !== null ? Math.min(1, p.volatilityPercent / limit) : 0;
+  } else {
+    setFact("dd-volatility", "–");
+    bar.classList.add("hidden");
+  }
+
+  if (isNum(p.dcaMultiplier)) {
+    const extra = p.dcaMultiplier > 1;
+    setFact("dd-dca", `${p.dcaMultiplier}×${p.dcaTier ? ` · ${words(p.dcaTier)}` : ""}`, extra ? "warn" : null);
+  } else {
+    setFact("dd-dca", "–");
+  }
+
+  setFact("dd-err", p.errActive === true ? "Active" : p.errActive === false ? "Off" : "–", p.errActive === true ? "bad" : p.errActive === false ? "ok" : null);
+}
+
+/** reporting = has sent a price; online = fresh heartbeat but no price; offline = neither. */
+function oracleKind(o) {
+  if (o.status === "reporting") return "reporting";
+  return o.heartbeat === "fresh" ? "online" : "offline";
+}
+
+const KIND_TEXT = { reporting: "Reporting", online: "Online, no price", offline: "Offline" };
+
+function cell(text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (cls) td.className = cls;
+  return td;
+}
+
+function renderDdOracles(o) {
+  const panel = $("dd-oracles");
+  const list = $("dd-oracle-list");
+  panel.classList.toggle("hidden", !o);
+  list.classList.toggle("hidden", !o || !o.list || o.list.length === 0);
+  if (!o) return;
+
+  const enough = isNum(o.required) ? o.reporting >= o.required : null;
+  setBadge($("dd-oracles-state"),
+    enough === null ? `${o.reporting} reporting` : enough ? "Enough to agree" : "Too few reporting",
+    enough === null ? "neutral" : enough ? "ok" : "bad");
+
+  setFact("dd-reporting", `${fmtInt(o.reporting)} of ${fmtInt(o.total)}`, enough === false ? "bad" : null);
+  setFact("dd-online", `${fmtInt(o.online)} of ${fmtInt(o.total)}`);
+  setFact("dd-required", isNum(o.required) ? fmtInt(o.required) : "–");
+  setFact("dd-price-height", isNum(o.priceHeight)
+    ? `${fmtInt(o.priceHeight)}${isNum(o.validityBlocks) ? ` · valid ${o.validityBlocks} blocks` : ""}`
+    : "–");
+
+  const oracles = Array.isArray(o.list) ? o.list : [];
+  const strip = $("dd-oracle-strip");
+  const counts = { reporting: 0, online: 0, offline: 0 };
+  const dots = oracles.map((x) => {
+    const kind = oracleKind(x);
+    counts[kind]++;
+    const dot = document.createElement("i");
+    dot.className = `dot ${kind}`;
+    dot.title = `#${x.id} ${x.name}: ${KIND_TEXT[kind]}`;
+    return dot;
+  });
+  strip.replaceChildren(...dots);
+  strip.setAttribute("aria-label",
+    `${counts.reporting} reporting, ${counts.online} online without a price, ${counts.offline} offline`);
+
+  $("dd-oracle-summary").textContent = `All ${oracles.length} oracles`;
+  const rows = oracles.map((x) => {
+    const kind = oracleKind(x);
+    const tr = document.createElement("tr");
+    tr.append(
+      cell(String(x.id), "num muted"),
+      cell(x.name),
+      (() => {
+        const td = document.createElement("td");
+        const tag = document.createElement("span");
+        tag.className = `tag ${kind}`;
+        tag.textContent = KIND_TEXT[kind];
+        td.append(tag);
+        return td;
+      })(),
+      cell(isNum(x.priceUsd) ? `$${x.priceUsd.toLocaleString("en-US", { maximumFractionDigits: 6 })}` : "–", "num"),
+      cell(isNum(x.updatedAgeSeconds) ? fmtAge(x.updatedAgeSeconds) : "–", "num"),
+      cell(isNum(x.heartbeatAgeSeconds) ? fmtAge(x.heartbeatAgeSeconds) : "–", x.heartbeat === "fresh" ? "num" : "num is-warn"),
+      cell(x.version || "–", "mono small"),
+    );
+    return tr;
+  });
+  $("dd-oracle-rows").replaceChildren(...rows);
 }
 
 // Keeps the last values on screen, greyed out with their time, and says which part is down (FR-004, research R6a).

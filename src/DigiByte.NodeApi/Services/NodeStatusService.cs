@@ -205,21 +205,27 @@ public sealed class NodeStatusService
     {
         if (!_ddEnabled) return DdStatus.Off;
 
+        // All asked at once; any one failing leaves only its own part out (undefined element).
+        var deploymentCall = TryCall("getdigidollardeploymentinfo");
+        var priceCall = TryCall("getoracleprice");
+        var statsCall = TryCall("getdigidollarstats");
+        var protectionCall = TryCall("getprotectionstatus");
+        var oraclesCall = TryCall("getoracles");
+        await Task.WhenAll(deploymentCall, priceCall, statsCall, protectionCall, oraclesCall);
+        var deployment = deploymentCall.Result;
+        var oracle = priceCall.Result;
+        var now = _clock.GetUtcNow().ToUnixTimeSeconds();
+
         bool? deploymentActive = null;
-        try
-        {
-            var deployment = await Call("getdigidollardeploymentinfo");
-            if (deployment.TryGetProperty("enabled", out var e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False)
-                deploymentActive = e.GetBoolean();
-        }
-        catch (Exception) { /* leave unknown */ }
+        if (deployment.ValueKind == JsonValueKind.Object
+            && deployment.TryGetProperty("enabled", out var e) && e.ValueKind is JsonValueKind.True or JsonValueKind.False)
+            deploymentActive = e.GetBoolean();
 
         var price = Figure<decimal>.Missing;
         long? age = null;
         bool? nodeStale = null;
-        try
+        if (oracle.ValueKind == JsonValueKind.Object)
         {
-            var oracle = await Call("getoracleprice");
             if (oracle.TryGetProperty("price_usd", out var pu))
             {
                 if (pu.ValueKind == JsonValueKind.Number) price = Figure<decimal>.Of(pu.GetDecimal());
@@ -227,9 +233,8 @@ public sealed class NodeStatusService
                              System.Globalization.NumberStyles.Number, System.Globalization.CultureInfo.InvariantCulture, out var parsed))
                     price = Figure<decimal>.Of(parsed);
             }
-            (age, nodeStale) = DdHealthMapper.ReadOracleAge(oracle, _clock.GetUtcNow().ToUnixTimeSeconds());
+            (age, nodeStale) = DdHealthMapper.ReadOracleAge(oracle, now);
         }
-        catch (Exception) { /* price stays unavailable */ }
 
         int? indexBehind = nodeHeight is { } height && _ddIndex.LastIndexedHeight is { } indexed ? Math.Max(0, height - indexed) : null;
         // Stale when the node says so, or when the price is older than our own limit.
@@ -241,6 +246,16 @@ public sealed class NodeStatusService
             _ => null,
         };
 
-        return new DdStatus(true, deploymentActive, indexBehind, price, age, stale);
+        return new DdStatus(true, deploymentActive, indexBehind, price, age, stale,
+            System: DdStatusDetails.ReadSystem(statsCall.Result),
+            Protection: DdStatusDetails.ReadProtection(protectionCall.Result),
+            Oracles: DdStatusDetails.ReadOracles(oraclesCall.Result, oracle, deployment, now));
+    }
+
+    /// <summary>The call's result, or an undefined element if it failed or timed out.</summary>
+    private async Task<JsonElement> TryCall(string method)
+    {
+        try { return await Call(method); }
+        catch (Exception) { return default; }
     }
 }

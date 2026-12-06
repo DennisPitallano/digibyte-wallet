@@ -19,7 +19,10 @@ public sealed record DdStatus(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? IndexBehind = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Figure<decimal>? OraclePriceUsd = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? OracleAgeSeconds = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? OracleStale = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] bool? OracleStale = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DdSystem? System = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DdProtection? Protection = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DdOracles? Oracles = null)
 {
     public static DdStatus Off { get; } = new(false);
 }

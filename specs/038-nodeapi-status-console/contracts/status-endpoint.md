@@ -30,7 +30,20 @@ Public, read-only, no key. It isn't rate-limited because it's served from the sh
     "indexBehind": 0,
     "oraclePriceUsd": { "value": 0.01234, "available": true },
     "oracleAgeSeconds": 240,
-    "oracleStale": false
+    "oracleStale": false,
+    "system": { "healthPercent": 189, "healthStatus": "healthy", "supplyCents": 32589076,
+                "collateralDgb": 259927555.65, "positions": 661 },
+    "protection": { "overall": "secure", "dcaMultiplier": 1, "dcaTier": "healthy", "errActive": false,
+                    "volatilityPercent": 0.37, "volatilityLimitPercent": 20,
+                    "mintingRestricted": false, "restrictedReason": null },
+    "oracles": {
+      "total": 35, "required": 7, "reporting": 31, "online": 34,
+      "priceHeight": 24690863, "validityBlocks": 20,
+      "list": [
+        { "id": 0, "name": "DigiByte.Io Oracle", "status": "reporting", "priceUsd": 0.002384,
+          "updatedAgeSeconds": 903, "heartbeat": "fresh", "heartbeatAgeSeconds": 307, "version": "v9.26.7" }
+      ]
+    }
   },
   "build": "00a9b80",
   "takenAt": "2026-12-06T08:15:02Z",
@@ -38,7 +51,8 @@ Public, read-only, no key. It isn't rate-limited because it's served from the sh
 }
 ```
 
-When DigiDollar is off: `"digiDollar": { "enabled": false }`.
+When DigiDollar is off: `"digiDollar": { "enabled": false }`. `system`, `protection` and `oracles` are each left out when
+their call fails; the rest of the reading is unaffected. Oracle endpoints and public keys are never included.
 
 ## Guarantees
 

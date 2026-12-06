@@ -40,8 +40,13 @@ One shared reading, served by `GET /api/status` ([contracts/status-endpoint.md](
 | `deploymentActive` | bool? | `getdigidollardeploymentinfo.enabled` |
 | `indexBehind` | int? | node height − `DdIndexStatus.TipHeight`; 0 = caught up |
 | `oraclePriceUsd` | `Figure<decimal>` | `getoracleprice.price_usd` |
-| `oracleAgeSeconds` | int? | `getoracleprice.age_seconds` |
-| `oracleStale` | bool | `oracleAgeSeconds > NODEAPI_ORACLE_STALE_SECONDS` (default 1800) |
+| `oracleAgeSeconds` | int? | now − `getoracleprice.last_update_time` (or `age_seconds` if sent) |
+| `oracleStale` | bool? | node's `is_stale`, or `oracleAgeSeconds > NODEAPI_ORACLE_STALE_SECONDS` (default 1800) |
+| `system` | `DdSystem?` | `getdigidollarstats`: `health_percentage`, `health_status`, `total_dd_supply` (cents), `total_collateral_dgb`, `active_positions` |
+| `protection` | `DdProtection?` | `getprotectionstatus`: `overall.status`, `dca.current_multiplier`/`tier`, `err.active`, `volatility.current_volatility`/`protection_threshold` (percent), minting restricted (oracle or volatility part) and its reason (`none` → null) |
+| `oracles` | `DdOracles?` | `getoracles` + `getoracleprice` + `getdigidollardeploymentinfo`, see below |
+
+`DdOracles`: `total` (`oracle_total_slots`), `required` (`oracle_consensus_required`), `reporting` (count with `status: reporting`), `online` (count with `heartbeat_status: fresh`), `priceHeight` (`last_update_height`), `validityBlocks`, and `list` sorted by id. Each `DdOracle`: `id`, `name`, `status`, `priceUsd` (null when 0), `updatedAgeSeconds` (now − `last_update`, null when 0), `heartbeat`, `heartbeatAgeSeconds`, `version`. Endpoints and public keys are left out.
 
 The page shows DigiDollar as **healthy** when `deploymentActive && indexBehind == 0 && !oracleStale`. This is worked out in the page, not sent by the server.
 
