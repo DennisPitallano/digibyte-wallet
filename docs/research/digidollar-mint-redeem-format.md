@@ -175,6 +175,7 @@ Not covered by regtest yet: mint limits and the minimum DD output, the mint chan
 Two regtest behaviours the suites work around, neither a builder rule:
 
 - Thaw Day isn't scheduled on regtest, so the legacy volatility freeze applies: mints are refused when the mock price is more than about 20% from where it started (6,500). The suites start at 7,000. Redeems aren't frozen. A restart clears the freeze.
+- Core's own wallet can't make an emergency redeem on regtest. At 4% health (`err_ratio_bps` 8000) `redeemdigidollar` builds a redeem that burns only the principal, and Core's mempool rejects it: `bad-collateral-release-partial-burn`, burned 10,000 < required 12,500. The RPC reads health from the ERR state or `GetCurrentSystemHealth` (`src/rpc/digidollar.cpp` ≈2813), which on regtest doesn't see what consensus checks. So there's no `regtest-core-wallet` emergency vector (T019). The builders' own emergency redeem was accepted and mined.
 - A block with a DD mint or redeem needs a fresh oracle bundle. With a stale mock price the miner leaves DD transactions out without an error (`generateblock` says `bad-oracle-missing`), so the suites set the price again before mining.
 
 ## Unconfirmed rules the builders depend on

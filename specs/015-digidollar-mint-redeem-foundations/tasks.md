@@ -173,7 +173,8 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - `feeRateIsDefault`: true when the fee equals `DigiDollarFeeEstimator.Fee` for that transaction. Fill it in once T028 exists; until then, write `null`.
   - For mints, `buildHeight = unlock − lockBlocks − 100`.
 - [ ] T019 [US1] Fill the gaps from testnet26: a redeem with change, or any tier mainnet hasn't shown. Do it the same way as T018, with `source: "testnet26-chain"`. The emergency-redeem vector comes from the US2 regtest suite (T034), with `source: "regtest-core-wallet"`.
-  - Status 2026-12-07: no testnet26 gap is left, because mainnet supplied mints at every tier, a full redeem and a redeem with change. Still open: the emergency-redeem vector. The regtest suite's emergency redeem was made by our builder, not by Core's wallet, so it isn't a `regtest-core-wallet` vector.
+  - Status 2026-12-07: no testnet26 gap is left, because mainnet supplied mints at every tier, a full redeem and a redeem with change. Still open: the emergency-redeem vector. The regtest suite's emergency redeem was made by our builder, not by Core's wallet, so it isn't a `regtest-core-wallet` vector. Core's wallet can't make one on regtest either: at 4% health `redeemdigidollar` burns only the principal and its own mempool rejects the result (`bad-collateral-release-partial-burn`, 10,000 < 12,500). The RPC takes health from the ERR state or `GetCurrentSystemHealth`, not from what consensus checks. Blocked until Core fixes this, or until a real emergency redeem appears on testnet26 or mainnet.
+  - T059 done 2026-12-07: quickstart §1–3 ran locally, `digidollar-regtest` is green on PR #165, the PR is marked security-relevant, and all 12 golden vectors are byte-exact, so none are listed as differing.
 - [X] T020 [US1] Write `docs/research/digidollar-mint-redeem-format.md` (FR-001–FR-005). It covers:
   - The mint and redeem layout, scripts and NUMS key, the data payloads and version marker, the unlock-height rule and confirmation window.
   - The tiers, health factor bands, collateral formula and rounding, and the 1% margin.
@@ -419,7 +420,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - Spec 014's oracle display and the digibyte.io feed are unchanged: `git diff main` shows nothing in their code paths (FR-027).
   - Add `tests/DigiByte.Crypto.Tests/DigiDollar/PurityTests.cs`. It scans every type in the `DigiByte.Crypto.DigiDollar` namespace and fails on any reference to `HttpClient`, `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `Random` or `System.IO.File` (FR-012), so the builders, signer and reader stay pure.
   - `dotnet test` passes for every test project.
-- [ ] T059 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
+- [X] T059 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
 - [ ] T060 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
   1. At a quiet time the maintainer picks, roll only the NodeApi container of `dgb-mainnet`.
   2. Wait for the index to catch up.
