@@ -1,4 +1,4 @@
-# Feature Specification: DigiDollar mint and redeem wallet service
+# Feature Specification: DigiDollar mint and redeem: wallet service and screens
 
 **Feature Branch**: `feature/016-digidollar-mint-redeem-service`
 
@@ -6,9 +6,9 @@
 
 **Status**: Draft
 
-**Input**: User description: "DigiDollar mint and redeem wallet service (spec 016 in the DigiDollar series, following spec 015). The wallet service layer for minting and redeeming DigiDollar from a recovery-phrase wallet: collateral quotes from GET /api/digidollar/collateral/estimate checked with CollateralCalculator.CheckQuote and usable for 4 blocks; coin selection and handling of fragmented coins (consolidation_pending); a fresh owner key per mint counted toward the wallet's unused-address limit (FR-010a from 015); tracking vaults with POST /api/digidollar/vaults/by-owner; releasing coins of mints that expired unmined; redeeming with GET .../redeem-needs using the builder and the node's err_ratio_bps, never Core's wallet; fees fixed by Core policy (mint 0.1 DGB floor at 500,000 sat/kB, redeem 35,000,000 sat/kB) presented as fixed; behaviour when the home node or index is unavailable (503 indexer_behind / node_not_synced), with no third-party fallback. Service only, no screens (spec 017 adds screens behind a feature switch)."
+**Input**: User description: "DigiDollar mint and redeem wallet service (spec 016 in the DigiDollar series, following spec 015). The wallet service layer for minting and redeeming DigiDollar from a recovery-phrase wallet: collateral quotes from GET /api/digidollar/collateral/estimate checked with CollateralCalculator.CheckQuote and usable for 4 blocks; coin selection and handling of fragmented coins (consolidation_pending); a fresh owner key per mint counted toward the wallet's unused-address limit (FR-010a from 015); tracking vaults with POST /api/digidollar/vaults/by-owner; releasing coins of mints that expired unmined; redeeming with GET .../redeem-needs using the builder and the node's err_ratio_bps, never Core's wallet; fees fixed by Core policy (mint 0.1 DGB floor at 500,000 sat/kB, redeem 35,000,000 sat/kB) presented as fixed; behaviour when the home node or index is unavailable (503 indexer_behind / node_not_synced), with no third-party fallback. Service only, no screens (spec 017 adds screens behind a feature switch)." Revision input (2026-12-07): "Revamp and enhance the UI/UX for DigiDollar: a smooth user journey, a slick, modern UI that is easy to follow, easy navigation, animations, loaders and realistic vaults." Then: "Can we include it in spec 16?" The maintainer chose to merge the screens (planned as spec 017) into this spec, behind a feature switch.
 
-**Numbering note**: This spec is "016" in the DigiDollar series that spec 015 names (015 foundations, 016 wallet service, 017 screens). The folder number 016 is already used by `016-multisig-management-revamp`; the repository has duplicate prefixes before (009, 032), and spec 015 refers to this work as spec 016 throughout, so the series number is kept.
+**Numbering note**: This spec is "016" in the DigiDollar series that spec 015 names (015 foundations, 016 wallet service and, since the revision, its screens). The folder number 016 is already used by `016-multisig-management-revamp`; the repository has duplicate prefixes before (009, 032), and spec 015 refers to this work as spec 016 throughout, so the series number is kept.
 
 ## Background
 
@@ -20,7 +20,9 @@ Spec 015 (merged 2026-12-07 as PR #165, deployed to the mainnet home node) deliv
 
 What is still missing is the wallet's own logic: which coins fund a mint, which key owns it, how the attempt is remembered until it is mined or can no longer be, how the wallet finds and follows its vaults (including after a restore), how a redeem is put together from the wallet's DigiDollar and DGB, and what the wallet says when its node cannot answer. That is this spec.
 
-This spec adds a **wallet service** only. No screen, button, route, menu entry or text a wallet user can reach is added; spec 017 adds the screens behind a feature switch. Spec 001 FR-028 (no mint or redeem in the wallet) stays in force for users until spec 017 turns the switch on.
+This spec adds the **wallet service** and the **screens** on top of it. The screens were first planned as spec 017; they were merged in on 2026-12-07 together with a redesign of the whole DigiDollar area (hub, mint, vaults, redeem), drawn as a playable prototype in the design canvas "DigiDollar UI/UX revamp" (https://claude.ai/artifact/MjkgpLuqi4u15JdxfXoUuX). Minting and redeeming sit behind a **feature switch that ships off**: with it off, users get the redesigned DigiDollar hub (Story 7) but no mint or redeem, and spec 001 FR-028 (no mint or redeem in the wallet) stays in force; with it on, FR-028 is lifted for that wallet.
+
+The service and the screens are planned and shipped in that order: the service stories (1 to 6) can be built and tested with no screen, and the screen stories (7 to 10) build on them.
 
 Terms follow spec 015: a **vault** is one locked collateral output and the DigiDollar minted against it (Core and the operator routes say "position"); the **owner key** is the x-only key in the mint's data output; a **quote** is a node estimate that passed the wallet's check. A **mint attempt** is a mint the wallet signed and broadcast that is not yet known to be mined or expired. The **confirmation window** is the 100 blocks after a mint is built during which it can still be mined (unlock height minus the tier's lock length).
 
@@ -41,9 +43,13 @@ Terms follow spec 015: a **vault** is one locked collateral output and the DigiD
 - Q: If 20 unused DGB receive addresses are already out, which address does a redeem return the collateral to? → A: A fresh address on the wallet's internal (change) chain. It is the user's own and found by every restore, but never counts toward the receive-address limit, so a redeem is never blocked by it.
 - Q: When 20 DigiDollar addresses in a row are already out unused (receive requests, DigiPay payments, failed mints), what happens when the user tries to mint? → A: The mint is refused with a clear reason until the gap closes (for example when one of those addresses is paid), so every vault stays within a normal restore's reach.
 
+### Session 2026-12-07 (screens merged)
+
+- Q: Should the DigiDollar redesign (the design canvas) go into this spec, stay a reference for spec 017, or be a second phase of this spec? → A: Merge the screens into this spec, behind a feature switch that ships off. Spec 017 is no longer needed.
+
 ## User Scenarios & Testing *(mandatory)*
 
-The people served directly are the wallet's maintainers and spec 017, which will put screens on this service. Each story is described from the point of view of the wallet user the service acts for, because that is what spec 017 will expose; in this spec each story is exercised through the service and its tests only.
+Stories 1 to 6 are the service. Each is told from the point of view of the wallet user it acts for, and each can be tested through the service alone, with no screen. Stories 7 to 10 are the screens that put the service in front of the user, as drawn in the design canvas.
 
 ### User Story 1 - Get a mint quote the wallet can stand behind (Priority: P1)
 
@@ -143,7 +149,7 @@ When a vault is unlockable, the user redeems it: the wallet asks its node what t
 
 ### User Story 6 - Clear answers when my node can't help (Priority: P2)
 
-Minting and redeeming depend on the project's own node. When it is down, still syncing, or its index is behind, the wallet says so in a way the screens can show plainly, while sending, receiving and balances keep working.
+Minting and redeeming depend on the project's own node. When it is down, still syncing, or its index is behind, the wallet says so in a way the screens show plainly (Story 7), while sending, receiving and balances keep working.
 
 **Why this priority**: The project's constitution (Principle V) requires every new backend dependency to define its degraded mode and never block DGB core flows.
 
@@ -155,6 +161,81 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 2. **Given** `503 node_not_synced`, **When** a call is made, **Then** the answer is "unavailable: node syncing".
 3. **Given** the node API cannot be reached or times out, **When** a call is made, **Then** the answer is "unavailable: node unreachable", and the service does not try any third-party source.
 4. **Given** any of the above, **When** the user sends or receives DGB or DigiDollar, **Then** those flows behave exactly as they do today.
+
+---
+
+### User Story 7 - A DigiDollar home that is easy to find your way around (Priority: P1)
+
+The user opens DigiDollar and lands on one hub with three tabs: **Overview**, **Vaults** and **Activity**. Overview shows the spendable DigiDollar balance on a hero card (with the total in vaults and the network's health beside it), four actions in one row (Receive, Send, Scan, Mint), a row of vault cards, and recent activity. Vaults lists every vault with totals. Activity is the full history with CSV export. A chip in the header always shows whether the wallet's node is online, syncing or offline. Every screen below the hub has one back button and a title that says where the user is.
+
+**Why this priority**: It is what every DigiDollar user sees first, minting or not. It replaces today's single long page and makes room for vaults without crowding sending and receiving.
+
+**Independent Test**: With the feature switch off and on, open DigiDollar on a phone-sized and a desktop-sized screen in both themes and both languages, and check the tabs, actions, vault row, activity, node chip and back buttons against the design canvas, using sample wallets (no DigiDollar, DigiDollar only, DigiDollar and vaults).
+
+**Acceptance Scenarios**:
+
+1. **Given** the switch is off and the wallet has no vaults, **When** the user opens DigiDollar, **Then** they see the hub with Overview and Activity, Receive, Send and Scan, the mint teaser as today, and no Vaults tab or Mint action.
+2. **Given** the switch is on, **When** the user opens DigiDollar, **Then** the Vaults tab and the Mint action appear, and Overview shows a row of vault cards (or an invitation to open a first vault when there are none).
+3. **Given** the node is syncing or offline, **When** the user opens DigiDollar, **Then** the header chip says so, a banner explains what still works (send, receive, balances) and what waits (mint, redeem), and the Mint action is disabled with the reason on tap or focus.
+4. **Given** the balance or history is loading, **When** the hub opens, **Then** shaped placeholders that shimmer stand in for the hero card and rows, and the layout does not jump when the data arrives.
+5. **Given** any screen below the hub, **When** the user presses back (or the browser's back), **Then** they return to the screen they came from, keeping the tab they left.
+6. **Given** today's DigiDollar features (receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off mainnet), **When** the hub replaces today's page, **Then** each is still reachable within two taps.
+
+---
+
+### User Story 8 - Mint in three clear steps (Priority: P1)
+
+The user taps Mint and is walked through three steps with a progress bar: **Amount** (a large amount field, quick picks of $100, $500, $1,000 and $2,500, and the DGB available), **Lock** (the lock periods as tiles showing length and collateral ratio, a live figure of the DGB to lock, and a plain "no liquidations" note), and **Review** (what they receive, the DGB locked, the unlock date, the network fee marked **Fixed**, the total from the wallet, and a ring that counts down the quote's 4 blocks). They confirm with the wallet's slide-to-confirm control. A safe door closes and its wheel turns while a checklist ticks through Signed, Sent, Waiting for a block and Vault sealed; then a success screen shows the amount minted and offers an unlock-day reminder.
+
+**Why this priority**: It is the feature users asked for. Locking DGB for up to ten years needs the clearest flow in the wallet.
+
+**Independent Test**: On regtest, with the switch on, mint through the screens at several tiers; check every step, figure and state against the service (Stories 1 and 2) and the design canvas, including an expired quote, each refusal, and each node failure.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Amount step, **When** the user enters an amount outside $100 to $100,000 or one their DGB cannot cover, **Then** the reason shows under the field and the step's button stays disabled.
+2. **Given** the Lock step, **When** the user picks a lock period, **Then** the DGB to lock, the ratio and the unlock date update at once, and the picked tile is clearly marked for sight and for screen readers.
+3. **Given** the Review step, **When** the quote's ring runs out (4 blocks), **Then** the confirm control is replaced by "Get a fresh price", which fetches a new quote without leaving the step.
+4. **Given** the Review step, **When** the fee is shown, **Then** it is marked Fixed with a one-line reason, and nothing on any step lets the user change it.
+5. **Given** the user slides to confirm, **When** the mint is signed and broadcast, **Then** the sealing screen shows each step as it happens and the success screen follows once the node accepts it; if the node rejects it, the user sees the reason in plain words and a way back to Review with a fresh price.
+6. **Given** the service reports "merge needed", **When** the user confirms, **Then** the screen explains that their DGB is in too many small pieces and offers a button to the Consolidate tool.
+7. **Given** the success screen, **When** the user leaves the unlock-day reminder on, **Then** the wallet reminds them when that vault becomes redeemable (FR-047).
+
+---
+
+### User Story 9 - Vaults that look and feel like vaults (Priority: P1)
+
+Each vault is drawn as a steel safe door with bolts, a wheel and the DigiDollar mark, inside a ring that fills as the lock time passes. The door shows the vault's state at a glance: locked (blue ring), confirming (an amber dashed ring that turns), ready to redeem (a green glow and a small wiggle of the wheel), and opening (the wheel turns back and the door swings open on redeem). Opening a vault shows the door large, its figures (minted, DGB locked, lock period, unlock date), and a bar of the time locked with the block heights.
+
+**Why this priority**: A user who locked DGB for years must see at a glance that it is there and when it frees up. A vault that looks like one makes "locked, not lost" obvious.
+
+**Independent Test**: With sample vaults in every state, check the door, ring, labels and detail screen against the design canvas, with motion on and with reduced motion, in both themes.
+
+**Acceptance Scenarios**:
+
+1. **Given** a vault in each state (pending, open, unlockable, redeem pending, redeemed, expired), **When** it is shown, **Then** the door, ring colour, label and available action match its state, and the state is also given in text, never by colour alone.
+2. **Given** an open vault, **When** its detail opens, **Then** it shows the unlock date, the days left, the percentage of the lock elapsed, and the current and unlock block heights.
+3. **Given** the vault list is stale because the node is unavailable, **When** vaults are shown, **Then** each says when it was last confirmed, and no action that needs the node is offered.
+4. **Given** the user has asked the system for reduced motion, **When** any vault animation would play, **Then** the door shows its end state at once with no movement.
+5. **Given** an expired mint attempt, **When** the Vaults tab is shown, **Then** it appears in a "Didn't go through" group with its reason and the note that its DGB is free again, never as a vault.
+
+---
+
+### User Story 10 - Redeem without surprises (Priority: P1)
+
+From a vault that is ready, the user taps Redeem and sees one review screen: the DGB they get back, the DigiDollar to return, their DigiDollar after, the fixed fee, and a plain note on whether the emergency rule applies (and if so, how much extra DigiDollar it takes and why). They slide to redeem; the door's wheel turns back and the door swings open while the wallet waits for a block; a done screen confirms the DGB is back in their balance.
+
+**Why this priority**: Without a clear way out, nobody should be invited in.
+
+**Independent Test**: On regtest, redeem through the screens at health above and below 100%; check the review against `redeem-needs` and the service, and the "requirement changed", shortfall and fee cases.
+
+**Acceptance Scenarios**:
+
+1. **Given** health of 100% or more, **When** the review shows, **Then** it says the user returns exactly what they minted.
+2. **Given** health below 100%, **When** the review shows, **Then** it says the emergency rule applies, shows the extra DigiDollar in dollars and as a percentage, and explains it in one sentence before the user can confirm.
+3. **Given** the wallet holds less DigiDollar than the burn, **When** the review shows, **Then** it shows the shortfall and does not offer the confirm control.
+4. **Given** the service returns "requirement changed", **When** the user is on the review or the opening screen, **Then** they come back to the review with the new figures highlighted and must confirm again.
+5. **Given** the redeem is mined, **When** the done screen shows, **Then** the vault moves to redeemed and the DGB appears in the wallet balance.
 
 ---
 
@@ -175,6 +256,10 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 - **Reorg removes a mined mint or redeem.** The vault's state follows the node API's answer on the next refresh; a mint attempt that falls back out of a block returns to pending and is again watched against its window.
 - **Testnet26.** No public testnet26 node API serves the vault reads yet (spec 015 follow-up). On testnet26 the service answers "unavailable: no node for this network" until one is configured; it never borrows mainnet's.
 - **Owner keys and privacy.** Owner keys go to the project's own node API in the request body only, as spec 015 requires; nothing else learns them.
+- **Switch turned off with vaults open.** Turning the switch off hides Mint, but never hides vaults the wallet already has or the way to redeem them: a wallet with vaults always shows the Vaults tab and Redeem.
+- **Small and large screens.** The hub and every mint and redeem step work from a 360-pixel-wide phone to the desktop layout, in both themes; long amounts and Spanish text wrap rather than clip.
+- **A screen reader user.** Every step, tile, ring and door has a text equivalent (for example "Price valid for 42 more seconds", "Vault, $1,000, unlocks in 137 days"), and the countdown is announced at most every 15 seconds.
+- **The user leaves mid-mint.** Leaving any mint step before confirming loses nothing; leaving after confirming keeps the mint attempt, and the hub shows it as confirming.
 
 ## Requirements *(mandatory)*
 
@@ -183,14 +268,14 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 **Scope and access**
 
 - **FR-001**: The wallet MUST gain a mint and redeem service that offers: quote, mint, list vaults, refresh vaults, prepare redeem, and redeem. It MUST be usable only from an unlocked recovery-phrase (single-key) wallet and MUST refuse multisig, watch-only and locked wallets with a stated reason (spec 015 FR-007a).
-- **FR-002**: This spec MUST NOT add any screen, button, route, menu entry or user-visible text, and MUST NOT call the service from any existing wallet flow. Spec 001 FR-028 stays in force for users until spec 017's switch is on. The service MUST be wired so spec 017 can call it without changes to its behaviour.
+- **FR-002**: Every mint and redeem screen, button, route and menu entry MUST sit behind the DigiDollar minting feature switch (FR-050), which ships off. With the switch off, no mint or redeem path is reachable, the mint teaser stays as today, and spec 001 FR-028 stays in force. The service MUST NOT be called by any flow other than this spec's screens.
 - **FR-003**: The service MUST work on mainnet and testnet26, take the network from the active wallet, and never mix networks. On a network without a configured node API that serves the vault reads, every call MUST answer "unavailable: no node for this network".
 
 **Quotes**
 
 - **FR-004**: A quote MUST come only from the project's own node API (`GET /api/digidollar/collateral/estimate`) and MUST be checked with spec 015's collateral check before it is returned. A restricted, inconsistent, malformed or unavailable estimate MUST give "no quote" with the reason; the service MUST NOT fall back to an assumed health factor, a cached quote, or any third-party price.
 - **FR-005**: A quote MUST report: the DGB to lock (the node's wallet collateral, including Core's 1% margin), the fixed fee, the total DGB the mint takes, the unlock height and an approximate unlock date (15-second blocks), the price and health it was made at, the height it applies to, and the last height it may be used at (applies-to height + 4). It MUST also report whether the wallet's spendable DGB covers the total, and the shortfall if not.
-- **FR-006**: The service MUST refuse a quote request with an amount outside the network's mint limits or an unknown tier before contacting the node. It MUST offer all ten tiers; which tiers users see is spec 017's choice.
+- **FR-006**: The service MUST refuse a quote request with an amount outside the network's mint limits or an unknown tier before contacting the node. It MUST offer all ten tiers; which tiers the screens show is set by FR-041.
 
 **Minting**
 
@@ -238,6 +323,34 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 - **FR-033**: Owner keys MUST be sent only in request bodies to the project's own node API, never in a URL, and never to any other service.
 - **FR-034**: No test in this spec may send a transaction to mainnet. End-to-end checks run on the project's regtest node with Core's mock oracle; a testnet26 run waits for the public testnet26 node API (spec 015 follow-up).
 
+**Screens: hub and navigation**
+
+- **FR-035**: The DigiDollar area MUST become one hub with three tabs, Overview, Vaults and Activity, as in the design canvas. The Vaults tab MUST show only when the switch is on or the wallet has at least one vault or mint attempt.
+- **FR-036**: Overview MUST show the spendable DigiDollar balance, the total DigiDollar minted in open vaults, the network's health, one row of actions (Receive, Send, Scan, and Mint when the switch is on), a row of vault cards, and recent activity. Activity MUST hold the full history and today's CSV export.
+- **FR-037**: Every DigiDollar feature reachable today (receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off mainnet) MUST stay reachable within two taps of the hub.
+- **FR-038**: The header MUST always show the node's state (online, syncing, offline). When the node is not online, a banner MUST say what still works and what waits, and the Mint action MUST be disabled with its reason available on tap and to screen readers.
+- **FR-039**: Each screen below the hub MUST have one back control that returns to the screen the user came from, keeping the tab; the browser's back MUST do the same.
+
+**Screens: mint**
+
+- **FR-040**: Mint MUST be three steps (Amount, Lock, Review) with a progress bar and one main button per step. Leaving before confirming MUST lose nothing and send nothing.
+- **FR-041**: The Lock step MUST show the lock periods as tiles with length and collateral ratio, the DGB to lock updating as the user picks, and a one-line "no liquidations" note. [NEEDS CLARIFICATION: Should mainnet users see tier 0 (1 hour, 1000% collateral, meant for testing and onboarding), or only tiers 1 to 9?]
+- **FR-042**: The Review step MUST show what the user receives, the DGB locked, the unlock date, the fee marked Fixed with a one-line reason, the total from the wallet, the price and health the quote was made at, and a ring counting down the quote's 4 blocks. When the quote expires, the confirm control MUST be replaced by "Get a fresh price".
+- **FR-043**: Mint and redeem MUST be confirmed with the wallet's existing slide-to-confirm control (`docs/UI_STYLE.md`), never a single tap.
+- **FR-044**: After confirming, a sealing screen MUST show each step as it happens (signed, sent, waiting for a block, sealed). Every refusal from the service MUST be shown in plain words with the next thing the user can do (fresh price, Consolidate, wait for the node, get more DGB).
+
+**Screens: vaults and redeem**
+
+- **FR-045**: Each vault MUST be drawn as a safe door in a progress ring, with a distinct look for each state (locked, confirming, ready to redeem, opening, redeemed, expired), and its state also given in text. A vault's detail MUST show its figures, the time locked as a bar with the block heights, and Redeem only when it is ready.
+- **FR-046**: Redeem MUST be one review screen (DGB back, DigiDollar to return, DigiDollar after, fixed fee, whether the emergency rule applies and what it costs) followed by an opening screen and a done screen. A "requirement changed" answer MUST bring the user back to the review with the changed figures highlighted.
+- **FR-047**: After a mint the user MUST be offered an unlock-day reminder, on by default. The wallet MUST show a reminder on the DigiDollar hub and on the wallet's home when a vault becomes redeemable; it MAY also use device notifications where the wallet already has them.
+- **FR-048**: Expired mint attempts MUST appear in the Vaults tab in their own "Didn't go through" group, with their reason and a note that their DGB is free again.
+
+**Screens: quality and rollout**
+
+- **FR-049**: The screens MUST use the shared style layer (`docs/UI_STYLE.md`: buttons, cards, headings, tabs, choices, motion), work in light and dark themes, from 360-pixel phones to desktop, in English and Spanish, with touch targets of at least 44 pixels and text contrast of at least 4.5:1. Every animation (entrances, door, wheel, coins, countdown, shimmer) MUST stop under the system's reduced-motion setting, and no animation may delay a user's action by more than 1.5 seconds beyond the network's own time.
+- **FR-050**: Minting and redeeming MUST be behind a DigiDollar minting feature switch that ships off. [NEEDS CLARIFICATION: Who turns the switch on: a user-facing toggle (for example a labs section in Settings), or only the project, through the wallet's configuration for a release?] A wallet that already has vaults MUST always show them and allow redeeming, whatever the switch says.
+
 ### Key Entities *(include if feature involves data)*
 
 - **Mint quote**: For one amount and tier at one height: DGB to lock, fixed fee, total, unlock height and approximate date, price, health, applies-to height, last usable height, funds-cover flag and shortfall; or "no quote" with a reason.
@@ -245,6 +358,8 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 - **Owner key allocation**: The external DigiDollar key index handed out for a mint, counted with DigiDollar receive addresses toward the unused-address limit; used once the node reports a mined vault for it.
 - **Vault (wallet view)**: A vault as the wallet shows it: state (pending, open, unlockable, redeem pending, redeemed, expired), collateral outpoint and DGB, principal, tier, unlock height, blocks left, mint and redeem txids and heights, time last confirmed, stale flag and cause.
 - **Prepared redeem**: For one vault at one height: burn, emergency flag and ratio, fee, collateral returned, DigiDollar change, inputs chosen, computed-at height; or a refusal with a reason and shortfall.
+- **Feature switch**: Whether minting and redeeming are offered in this wallet; off by default. Vaults already held are always shown.
+- **Unlock reminder**: For one vault: on or off, and whether it has been shown.
 - **Service unavailability**: The cause a call could not be answered: index catching up (lag), node syncing, DigiDollar disabled, unreachable, no node for this network.
 
 ## Success Criteria *(mandatory)*
@@ -259,7 +374,11 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 - **SC-006**: No owner key is used twice across every test, including after expired and rejected mints, and no mint is allowed while 20 DigiDollar addresses in a row past the last used one (receive, DigiPay and owner keys) are unused.
 - **SC-007**: For every node failure (each `503` cause, unreachable, timeout), 100% of service calls return the matching "unavailable" cause, and the existing DGB and DigiDollar send, receive, balance and history tests still pass unchanged.
 - **SC-008**: A redeem rejected because the requirement rose leaves no inputs reserved and returns the new burn in 100% of the tests; no redeem is ever broadcast with a burn its caller did not confirm.
-- **SC-009**: A review finds no user-reachable difference in the wallet (no screen, route, menu or text), and the existing wallet, cryptography and node API test suites pass.
+- **SC-009**: With the switch off, a review finds no mint or redeem path reachable, and the existing wallet, cryptography and node API test suites pass.
+- **SC-010**: In a moderated test with at least 5 people who have never minted, at least 4 complete a first mint on regtest from the hub, unaided, in under 2 minutes, and all 5 can say afterwards when their DGB unlocks.
+- **SC-011**: Every DigiDollar feature available today is reachable within two taps of the new hub.
+- **SC-012**: The hub and every mint and redeem screen pass the project's accessibility checks (contrast of at least 4.5:1, touch targets of at least 44 pixels, keyboard and screen-reader paths, reduced motion) in both themes and both languages.
+- **SC-013**: Every screen in the design canvas has a matching wallet screen, and a design review signs off each one in both themes before the switch is turned on for anyone.
 
 ## Assumptions
 
@@ -270,4 +389,6 @@ Minting and redeeming depend on the project's own node. When it is down, still s
 - The unused-address limit is the DigiDollar restore scan's gap limit of 20 (the deep recovery scan of 500 stays a recovery tool and does not raise the limit for handing out owner keys).
 - Fees, collateral margin, mint limits and tiers are Core v9.26.7's; a later Core release that changes them is a new spec.
 - Mint and redeem stay single-key only; multisig mint and redeem is a later follow-up (spec 015 clarification).
-- Follow-ups outside this spec: spec 017 (screens behind a feature switch, including which tiers users see and the wording of every state and refusal); a public testnet26 node API serving the vault reads (needed before testnet26 vaults work); spec 015's open tasks T038 (testnet26 round trip) and T019 (an emergency-redeem vector made by Core's wallet).
+- The design canvas "DigiDollar UI/UX revamp" (https://claude.ai/artifact/MjkgpLuqi4u15JdxfXoUuX) is the reference for the screens' layout, states and motion. Its figures (price, health, balances, vaults) are samples, and its slide control is simplified to a tap; the wallet uses its real slide-to-confirm.
+- Unlock reminders are shown by the wallet itself when it is opened; device notifications are used only where the wallet already supports them.
+- Follow-ups outside this spec: a public testnet26 node API serving the vault reads (needed before testnet26 vaults work); spec 015's open tasks T038 (testnet26 round trip) and T019 (an emergency-redeem vector made by Core's wallet).
