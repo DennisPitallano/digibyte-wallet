@@ -64,7 +64,7 @@ Decisions made before design. Each one names what was chosen, why, and what else
 
 ## R10. The vault door: CSS, not images or WebGL
 
-- **Decision**: `DdVaultDoor` is pure HTML and CSS: an SVG progress ring, a conic-gradient frame, a radial-gradient door, eight bolt circles placed by inline percentages, a three-spoke wheel, and the self-hosted DigiDollar logo in the hub. The states are classes (`is-locked`, `is-locking`, `is-ready`, `is-opening`, `is-pending`, `is-expired`), and the keyframes (`dd-close`, `dd-turn`, `dd-open`, `dd-wiggle`, `dd-spin`) live in the wallet's `app.css`. Everything is disabled under `prefers-reduced-motion`. The design canvas's `Vault.dc.html` is the visual reference.
+- **Decision**: `DdVaultDoor` is pure HTML and CSS: an SVG progress ring, a conic-gradient frame, a radial-gradient door, eight bolt circles placed by inline percentages, a three-spoke wheel, and the self-hosted DigiDollar logo in the hub. The states are classes, one per vault state in the data model (`is-confirming` for Pending, `is-locked` for Open, `is-ready` for Unlockable, `is-opening` for RedeemPending, `is-redeemed` for Redeemed, `is-expired` for Expired), plus `is-closing` for the sealing screen's animation, and the keyframes (`dd-close`, `dd-turn`, `dd-open`, `dd-wiggle`, `dd-spin`) live in the wallet's `app.css`. Everything is disabled under `prefers-reduced-motion`. The design canvas's `Vault.dc.html` is the visual reference.
 - **Rationale**: No new asset or origin (strict CSP). It scales from 64 px cards to the 230 px hero, themes through CSS variables, and the prototype already proved the look.
 - **Alternatives**: Lottie or a video (new dependency, heavier, hard to theme). WebGL (overkill, battery cost, accessibility).
 

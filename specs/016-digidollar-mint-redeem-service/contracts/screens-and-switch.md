@@ -28,7 +28,7 @@ Tabs change the URL, so the browser's back keeps the tab (FR-039). The mint step
 | Component | States | Reduced motion |
 |---|---|---|
 | `DdNodeChip` | online · syncing · offline | the syncing pulse stops |
-| `DdVaultDoor` (size, state, progress) | locked · locking · ready · opening · pending · expired | the end state at once |
+| `DdVaultDoor` (size, state, progress) | one look per vault state (data-model.md): Pending → confirming · Open → locked · Unlockable → ready · RedeemPending → opening · Redeemed → redeemed · Expired → expired; plus a closing animation used only on the sealing screen | the end state at once |
 | `DdQuoteRing` | fresh (blue) · under 30 s (amber) · under 12 s (red) · expired; announced at most every 15 s | the ring updates without animating |
 | `DdSealingSteps` | signed → sent → waiting for a block → sealed | ticks without the pulse |
 | `DdSkeleton` | shimmer placeholders matching the final layout | static grey |
