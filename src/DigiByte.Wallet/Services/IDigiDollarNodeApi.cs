@@ -1,3 +1,4 @@
+using DigiByte.Crypto.DigiDollar.Models;
 using DigiByte.Wallet.Models;
 
 namespace DigiByte.Wallet.Services;
@@ -68,4 +69,16 @@ public interface IDigiDollarNodeApi
 
     /// <summary>Broadcast a signed raw transaction through the shared endpoint; returns the txid.</summary>
     Task<string> BroadcastAsync(string rawTxHex, CancellationToken ct);
+
+    // Mint and redeem reads (spec 016, contracts/node-api-client.md). Each returns its value, a MintUnavailable cause, or a
+    // problem the read reports (missing_field for an estimate, vault_not_found for redeem-needs). 400/413 throw DdApiException.
+
+    /// <summary><c>GET /api/digidollar/collateral/estimate</c>, parsed by <c>CollateralEstimateParser</c> (not yet checked).</summary>
+    Task<DdRead<CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct);
+
+    /// <summary><c>POST /api/digidollar/vaults/by-owner</c>, split into calls of at most 200 keys and merged.</summary>
+    Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct);
+
+    /// <summary><c>GET /api/digidollar/vaults/{txid}/{vout}/redeem-needs</c>.</summary>
+    Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct);
 }

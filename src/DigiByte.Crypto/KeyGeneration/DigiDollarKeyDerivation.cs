@@ -46,6 +46,12 @@ public sealed class DigiDollarKey
     public TaprootPubKey OutputKey { get; }
 
     /// <summary>
+    /// The untweaked private key, for <c>DigiDollarSigner.SignRedeem</c>, which spends this key's DigiDollar outputs and tweaks
+    /// it itself (spec 016). Internal: visible only to the wallet layer, never to the web layer, and never stored or logged.
+    /// </summary>
+    internal Key PrivateKey => _privateKey;
+
+    /// <summary>
     /// Schnorr key-path signature over a BIP341 sighash, made with the tweaked private key.
     /// </summary>
     public TaprootSignature SignKeySpend(uint256 sighash, TaprootSigHash sigHash = TaprootSigHash.Default)

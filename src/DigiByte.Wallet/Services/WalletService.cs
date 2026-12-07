@@ -158,6 +158,24 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
 
     public Task MarkDgbChangeUsedAsync() => AdvanceChangeIndexAsync();
 
+    /// <summary>Fresh SegWit change scripts for a DigiDollar mint or redeem; the change index moves past them before this returns.</summary>
+    public async Task<IReadOnlyList<Script>> GetFreshInternalScriptsAsync(int count, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        EnsureUnlocked();
+        var session = ActiveSession;
+        if (session?.Hd is not { IsWatchOnly: false } hd)
+            throw new InvalidOperationException("DigiDollar needs an unlocked seed-based wallet.");
+
+        var start = session.Info.NextChangeIndex;
+        var scripts = new List<Script>(count);
+        for (var i = 0; i < count; i++)
+            scripts.Add(hd.GetAddress(hd.DeriveChangeKey(start + i), ScriptPubKeyType.Segwit).ScriptPubKey);
+        session.Info.NextChangeIndex = start + count;
+        await SaveAddressIndexesAsync(session.Info);
+        return scripts;
+    }
+
     // ─── PSBT signing (IPsbtKeyProvider, specs/007-psbt-signing) ───
 
     /// <summary>False when locked or watch-only.</summary>

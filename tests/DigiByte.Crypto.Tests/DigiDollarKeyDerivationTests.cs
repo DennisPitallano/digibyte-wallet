@@ -210,6 +210,22 @@ public class DigiDollarKeyDerivationTests
         Assert.Throws<InvalidOperationException>(() => dd.DeriveOwnerKey(0));
     }
 
+    [Theory]
+    [InlineData("mainnet", DigiDollarChain.Receive, 0)]
+    [InlineData("testnet", DigiDollarChain.Change, 7)]
+    public void PrivateKey_IsTheUntweakedKeyBehindTheAddress_AndTheOwnerKeyForTheSameIndex(string network, DigiDollarChain chain, int index)
+    {
+        // Spec 016: the redeem signer needs the untweaked key of each DigiDollar input; it applies the BIP341 tweak itself.
+        var dd = new DigiDollarKeyDerivation(Words(), network: network);
+        var key = dd.Derive(chain, index);
+
+        Assert.Equal(Hex(key.InternalKey.ToBytes()), Hex(key.PrivateKey.PubKey.TaprootInternalKey.ToBytes()));
+        Assert.Equal(Hex(key.OutputKey.ToBytes()),
+            Hex(key.PrivateKey.PubKey.TaprootInternalKey.GetTaprootFullPubKey().OutputKey.ToBytes()));
+        if (chain == DigiDollarChain.Receive)
+            Assert.Equal(Hex(dd.DeriveOwnerKey(index).OwnerXOnly), Hex(key.PrivateKey.PubKey.TaprootInternalKey.ToBytes()));
+    }
+
     [Fact]
     public void OwnerKey_RefusesANegativeIndex()
     {

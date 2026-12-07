@@ -58,6 +58,9 @@ public sealed class DigiDollarStore
         if (state.Cache is { RecentHistory.Count: > DigiDollarCache.MaxHistory } cache)
             toSave = state with { Cache = cache with { RecentHistory = cache.RecentHistory.Take(DigiDollarCache.MaxHistory).ToList() } };
 
+        if (toSave.MintAttempts.Count > DigiDollarState.MaxMintAttempts)
+            toSave = toSave with { MintAttempts = TrimAttempts(toSave.MintAttempts) };
+
         var plain = JsonSerializer.SerializeToUtf8Bytes(toSave, Json);
         var cipher = await _crypto.EncryptAsync(plain, storeSecret);
         await _storage.SetAsync(StatePrefix + state.Account.WalletId, Convert.ToBase64String(cipher));
@@ -83,6 +86,25 @@ public sealed class DigiDollarStore
         try { return JsonSerializer.Deserialize<DigiDollarState>(plain, Json); }
         catch (JsonException) { return null; }
     }
+
+    /// <summary>Keep at most <see cref="DigiDollarState.MaxMintAttempts"/>: drop the oldest expired first, then the oldest mined.
+    /// A pending attempt is never dropped, since its coins stay reserved until it resolves.</summary>
+    private static List<MintAttempt> TrimAttempts(IReadOnlyList<MintAttempt> attempts)
+    {
+        var excess = attempts.Count - DigiDollarState.MaxMintAttempts;
+        var drop = attempts.Where(a => a.State == MintAttemptState.Expired).OrderBy(a => a.CreatedAt)
+            .Concat(attempts.Where(a => a.State == MintAttemptState.Mined).OrderBy(a => a.CreatedAt))
+            .Take(excess)
+            .Select(a => a.Txid)
+            .ToHashSet(StringComparer.Ordinal);
+        return attempts.Where(a => !drop.Contains(a.Txid)).ToList();
+    }
+
+    /// <summary>
+    /// The one lock every service that changes this store takes (the send service and the mint service), so neither overwrites
+    /// the other's save. Taken for one load-change-save at a time and never nested.
+    /// </summary>
+    public SemaphoreSlim Gate { get; } = new(1, 1);
 
     public async Task DeleteAsync(string walletId)
     {

@@ -52,7 +52,7 @@ public sealed class DigiDollarService : IDigiDollarService
     private readonly IDdFeeSource? _fees;
     private readonly Func<DateTimeOffset> _now;
     private readonly DdSendRateLimiter _limiter = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private SemaphoreSlim _gate => _store.Gate; // shared with the mint service (spec 016)
     private string? _limiterWallet;
 
     public DigiDollarService(
@@ -167,7 +167,8 @@ public sealed class DigiDollarService : IDigiDollarService
         account.LastScanAt is not { } last || _now() - last >= RescanInterval;
 
     private static IReadOnlyList<DigiDollarAddress> ReceiveOf(DigiDollarState state) =>
-        state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive).OrderBy(a => a.Index).ToList();
+        state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive && a.Role == DigiDollarAddressRole.Receive)
+            .OrderBy(a => a.Index).ToList();
 
     /// <summary>The derivation for an address record: the wallet's own path, or the Core path the restore scan found it on.</summary>
     private static DigiDollarKeyDerivation HdFor(Ctx c, DigiDollarAddress record) =>
@@ -558,9 +559,12 @@ public sealed class DigiDollarService : IDigiDollarService
         return utxos.Where(u => u.IsSpendable && !reserved.Contains(new DdOutpoint(u.Txid, u.Vout)));
     }
 
-    /// <summary>Inputs held by sends that are still pending (a Failed send releases its inputs).</summary>
+    /// <summary>Inputs held by sends that are still pending (a Failed send releases its inputs), and the coins held by pending
+    /// mint attempts and pending redeems (spec 016 FR-007).</summary>
     private static HashSet<DdOutpoint> ReservedOutpoints(DigiDollarState state) =>
-        state.PendingSends.Where(p => p.Status != DdTxStatus.Failed).SelectMany(p => p.SpentOutpoints).ToHashSet();
+        state.PendingSends.Where(p => p.Status != DdTxStatus.Failed).SelectMany(p => p.SpentOutpoints)
+            .Concat(state.MintReservedOutpoints())
+            .ToHashSet();
 
     private static DigiDollarBalance ComputeBalance(IReadOnlyList<DigiDollarUtxo> utxos, HashSet<string> own, int nodeHeight)
     {

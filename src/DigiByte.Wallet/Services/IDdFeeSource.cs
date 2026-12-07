@@ -22,4 +22,10 @@ public interface IDdFeeSource
     /// Called after the broadcast, when the send can no longer be undone: it must not fail the send.
     /// </summary>
     Task MarkDgbChangeUsedAsync();
+
+    /// <summary>
+    /// <paramref name="count"/> new P2WPKH scripts on the internal (change) chain, saved as handed out before this returns, so a
+    /// script is never given twice even if the transaction that pays it is never sent (spec 016: mint change, returned collateral).
+    /// </summary>
+    Task<IReadOnlyList<Script>> GetFreshInternalScriptsAsync(int count, CancellationToken ct);
 }

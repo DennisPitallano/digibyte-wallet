@@ -333,6 +333,11 @@ builder.Services.AddScoped<IDdFeeSource>(sp => sp.GetRequiredService<WalletServi
 builder.Services.AddScoped<IPsbtKeyProvider>(sp => sp.GetRequiredService<WalletService>());
 builder.Services.AddScoped<PsbtSigningService>();
 builder.Services.AddScoped<IDigiDollarService, DigiDollarService>();
+// Mint and redeem (spec 016). Shares the DigiDollar store, and its gate, with the send service above.
+builder.Services.AddScoped<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(sp =>
+    new DigiByte.Wallet.Services.DigiDollarMint.DigiDollarMintService(
+        sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
+        sp.GetRequiredService<DigiDollarStore>(), sp.GetRequiredService<IDdFeeSource>()));
 // Anonymous aggregate counts (SC-005): an empty POST naming an event, no identifiers. Only while the view switch is on.
 // Only with our own NodeApi: the counter endpoint lives there, so the explorer backend sends nothing.
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));

@@ -63,4 +63,13 @@ public sealed class OracleEnrichedDigiDollarApi(IDigiDollarNodeApi inner, IOracl
     public Task<DdTxStatusResult> GetTxStatusAsync(string txid, CancellationToken ct) => inner.GetTxStatusAsync(txid, ct);
 
     public Task<string> BroadcastAsync(string rawTxHex, CancellationToken ct) => inner.BroadcastAsync(rawTxHex, ct);
+
+    public Task<DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct) =>
+        inner.GetCollateralEstimateAsync(amountCents, tier, ct);
+
+    public Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct) =>
+        inner.GetVaultsByOwnerAsync(ownerKeys, ct);
+
+    public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct) =>
+        inner.GetRedeemNeedsAsync(txid, vout, ct);
 }

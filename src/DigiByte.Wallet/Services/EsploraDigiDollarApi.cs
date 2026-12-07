@@ -194,6 +194,19 @@ public sealed class EsploraDigiDollarApi : IDigiDollarNodeApi
         return new DdTxStatusResult(DdTxState.Mempool, 0);
     }
 
+    // ------------------------------------------------------------------ mint and redeem reads (spec 016)
+
+    // An explorer has no DigiDollar index, oracle quote or vault view: the mint, vault and redeem reads need our own node API.
+
+    public Task<DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct) =>
+        Task.FromResult(DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Down(MintUnavailable.NoNodeForNetwork));
+
+    public Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct) =>
+        Task.FromResult(DdRead<VaultsByOwner>.Down(MintUnavailable.NoNodeForNetwork));
+
+    public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct) =>
+        Task.FromResult(DdRead<RedeemNeeds>.Down(MintUnavailable.NoNodeForNetwork));
+
     // ------------------------------------------------------------------ broadcast
 
     public async Task<string> BroadcastAsync(string rawTxHex, CancellationToken ct)
