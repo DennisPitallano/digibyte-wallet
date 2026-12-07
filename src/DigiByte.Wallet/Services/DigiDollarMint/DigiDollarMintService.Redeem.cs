@@ -200,7 +200,8 @@ public sealed partial class DigiDollarMintService
             .DistinctBy(u => (u.Txid, u.Vout))
             .ToList();
         if (RedeemPlanner.SelectDd(spendable, figures.RequiredBurnCents, c.Network.MinOutputCents, out var shortfall) is not { } pick)
-            return new PlanOutcome(null, new MintRefusal(MintRefusalReason.InsufficientDd, ShortfallCents: shortfall), null);
+            return new PlanOutcome(null, new MintRefusal(MintRefusalReason.InsufficientDd, ShortfallCents: shortfall,
+                RequiredCents: figures.RequiredBurnCents, Health: figures.Health), null);
 
         // DGB for the fee: the collateral can't pay it.
         List<DdFeeUtxo> feeCoins;

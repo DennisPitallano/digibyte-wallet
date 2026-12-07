@@ -68,7 +68,7 @@
                 {
                     <div class="dd-stat">
                         <dt><DdIcon Name="calendar" Class="w-4 h-4" />@L.T("dd.vault.unlockDate")</dt>
-                        <dd>@DdVaultText.UnlockDate(v, DateTimeOffset.Now).ToString("d", Dd.Culture)</dd>
+                        <dd>@DdVaultText.UnlockText(DdVaultText.UnlockDate(v, DateTimeOffset.Now), DateTimeOffset.Now, Dd.Culture)</dd>
                     </div>
                 }
                 else

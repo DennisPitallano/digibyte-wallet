@@ -103,6 +103,11 @@
                 {
                     <div class="card p-5 flex flex-col gap-2 text-center" role="alert">
                         <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.redeem.err.insufficientDd", Dd.Usd(shortCents))</p>
+                        @if (Vm.Shortfall is { RequiredCents: long needCents, Health: int health } && needCents > vault.PrincipalCents)
+                        {
+                            @* An emergency redeem needs more than the vault minted: say why here, not only on the review. *@
+                            <p class="text-xs text-amber-800 dark:text-amber-200">@L.T("dd.redeem.shortfall.emergency", Dd.Usd(needCents), Dd.Usd(needCents - vault.PrincipalCents), health)</p>
+                        }
                         <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.shortfall.hint")</p>
                         <a class="btn-secondary btn-sm self-center" href="/digidollar/receive?from=vaults">@L.T("dd.receive")</a>
                     </div>

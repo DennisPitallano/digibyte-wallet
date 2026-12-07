@@ -251,7 +251,11 @@ public enum MintRefusalReason
     BuilderRefused,
 }
 
-public sealed record MintRefusal(MintRefusalReason Reason, long? ShortfallSats = null, long? ShortfallCents = null, string? Code = null);
+/// <param name="RequiredCents">For <see cref="MintRefusalReason.InsufficientDd"/>: the DigiDollar the redeem needs, which is more
+/// than the vault minted when network health is under 100%.</param>
+/// <param name="Health">For <see cref="MintRefusalReason.InsufficientDd"/>: the network health the requirement was read at.</param>
+public sealed record MintRefusal(MintRefusalReason Reason, long? ShortfallSats = null, long? ShortfallCents = null, string? Code = null,
+    long? RequiredCents = null, int? Health = null);
 
 public abstract record QuoteResult
 {

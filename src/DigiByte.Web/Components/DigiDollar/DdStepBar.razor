@@ -1,14 +1,15 @@
 @inject LocalizationService L
 
-@* The mint's three steps (spec 016 US8): done, current and to come, in words for screen readers as well as colour. *@
-<ol class="dd-steps grid grid-cols-3 gap-2" aria-label="@L.T("dd.mint.steps")">
+@* The mint's three steps (spec 016 US8): done, current and to come, in words for screen readers as well as colour.
+   A trial vault has no lock to choose, so it shows two. *@
+<ol class="dd-steps grid @(SkipLock ? "grid-cols-2" : "grid-cols-3") gap-2" aria-label="@L.T("dd.mint.steps")">
     @for (var i = 0; i < Labels.Length; i++)
     {
-        var state = i < Current ? "is-done" : i == Current ? "is-current" : "";
-        <li class="dd-step @state" aria-current="@(i == Current ? "step" : null)">
+        var state = i < Shown ? "is-done" : i == Shown ? "is-current" : "";
+        <li class="dd-step @state" aria-current="@(i == Shown ? "step" : null)">
             <span class="dd-step-bar" aria-hidden="true"></span>
             <span class="dd-step-label">
-                <span class="sr-only">@L.T("dd.mint.stepOf", i + 1, Labels.Length) </span>@L.T(Labels[i])@if (i < Current){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}
+                <span class="sr-only">@L.T("dd.mint.stepOf", i + 1, Labels.Length) </span>@L.T(Labels[i])@if (i < Shown){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}
             </span>
         </li>
     }
@@ -20,5 +21,11 @@
     /// <summary>0 Amount, 1 Lock, 2 Review.</summary>
     [Parameter] public int Current { get; set; }
 
-    private static readonly string[] Labels = ["dd.mint.step.amount", "dd.mint.step.lock", "dd.mint.step.review"];
+    /// <summary>Leave out the Lock step (a trial vault's lock is fixed).</summary>
+    [Parameter] public bool SkipLock { get; set; }
+
+    private static readonly string[] AllLabels = ["dd.mint.step.amount", "dd.mint.step.lock", "dd.mint.step.review"];
+    private static readonly string[] TrialLabels = ["dd.mint.step.amount", "dd.mint.step.review"];
+    private string[] Labels => SkipLock ? TrialLabels : AllLabels;
+    private int Shown => SkipLock && Current >= 2 ? 1 : Current;
 }

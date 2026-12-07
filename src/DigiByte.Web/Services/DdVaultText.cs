@@ -1,3 +1,4 @@
+using System.Globalization;
 using DigiByte.Wallet.Models;
 
 namespace DigiByte.Web.Services;
@@ -16,6 +17,11 @@ public static class DdVaultText
     }
 
     public static DateTimeOffset UnlockDate(Vault v, DateTimeOffset now) => now.AddSeconds(Math.Max(0, v.BlocksToUnlock) * 15.0);
+
+    /// <summary>An unlock estimate in local time: the date alone, or the date and time when it is under two days away
+    /// (a 1-hour trial vault would otherwise just say today).</summary>
+    public static string UnlockText(DateTimeOffset when, DateTimeOffset now, CultureInfo culture) =>
+        when.ToLocalTime().ToString(when - now < TimeSpan.FromDays(2) ? "g" : "d", culture);
 
     public static string State(LocalizationService l, Vault v) => v.State switch
     {

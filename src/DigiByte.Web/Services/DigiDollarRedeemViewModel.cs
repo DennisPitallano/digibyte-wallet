@@ -36,7 +36,10 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
     public DdNotice? Notice { get; private set; }
 
     /// <summary>DigiDollar short of the requirement, when that is why the redeem cannot go ahead.</summary>
-    public long? ShortfallCents { get; private set; }
+    public long? ShortfallCents => Shortfall?.ShortfallCents;
+
+    /// <summary>The DigiDollar shortfall refusal, with what the redeem needs and the health it was read at.</summary>
+    public MintRefusal? Shortfall { get; private set; }
 
     public PendingRedeem? Sent { get; private set; }
 
@@ -48,7 +51,7 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
         Prepared = null;
         Sent = null;
         ChangedFigures = RedeemChange.None;
-        ShortfallCents = null;
+        Shortfall = null;
         Notice = null;
         Preparing = true;
         Changed?.Invoke();
@@ -101,14 +104,14 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
     private void Apply(RedeemPrepResult result)
     {
         Notice = null;
-        ShortfallCents = null;
+        Shortfall = null;
         switch (result)
         {
             case RedeemPrepResult.Prepared p:
                 Prepared = p.Redeem;
                 break;
             case RedeemPrepResult.Refused r:
-                if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) ShortfallCents = r.Refusal.ShortfallCents;
+                if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) Shortfall = r.Refusal;
                 Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
                 break;
             case RedeemPrepResult.Unavailable u:
@@ -141,7 +144,7 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
                     Notice = new DdNotice("dd.redeem.err.rejected", DdNextAction.None);
                     return false;
                 case RedeemResult.Refused r:
-                    if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) ShortfallCents = r.Refusal.ShortfallCents;
+                    if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) Shortfall = r.Refusal;
                     Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
                     return false;
                 case RedeemResult.Unavailable u:

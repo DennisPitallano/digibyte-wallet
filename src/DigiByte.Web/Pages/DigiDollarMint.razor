@@ -68,7 +68,7 @@
         }
         else
         {
-            <DdStepBar Current="@((int)step)" />
+            <DdStepBar Current="@((int)step)" SkipLock="Vm.Trial" />
 
             @if (step == MintStep.Amount)
             {
@@ -132,9 +132,13 @@
                             <p class="text-xs text-slate-600 dark:text-slate-300">@L.T("dd.mint.amount.belowMin", Dd.Usd(DigiDollarMintViewModel.MinCents))</p>
                         }
                     }
-                    <p id="dd-mint-amount-why" class="text-xs min-h-4 @(AmountWhy is null ? "text-slate-500 dark:text-slate-400" : "text-red-600 dark:text-red-400")" aria-live="polite">
-                        @(AmountWhy ?? L.T("dd.mint.amount.range", Dd.Usd(DigiDollarMintViewModel.MinCents), Dd.Usd(DigiDollarMintViewModel.MaxCents)))
-                    </p>
+                    @* A trial's amount is fixed, so the range only shows for a real mint; a reason it can't go ahead shows for both. *@
+                    @if (!Vm.Trial || AmountWhy is not null)
+                    {
+                        <p id="dd-mint-amount-why" class="text-xs min-h-4 @(AmountWhy is null ? "text-slate-500 dark:text-slate-400" : "text-red-600 dark:text-red-400")" aria-live="polite">
+                            @(AmountWhy ?? L.T("dd.mint.amount.range", Dd.Usd(DigiDollarMintViewModel.MinCents), Dd.Usd(DigiDollarMintViewModel.MaxCents)))
+                        </p>
+                    }
                 </div>
                 @NoticeView()
                 <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="@(() => Go(Vm.Trial ? MintStep.Review : MintStep.Lock))">@L.T("dd.mint.next")</button>
@@ -400,7 +404,7 @@
         await Vm.SetReminderAsync(remind);
     }
 
-    private string DateText(DateTimeOffset d) => d.ToLocalTime().ToString("d", Dd.Culture);
+    private string DateText(DateTimeOffset d) => DdVaultText.UnlockText(d, DateTimeOffset.Now, Dd.Culture);
 
     /// <summary>The unlock date estimate for a height, at 15 seconds a block from the quote's height.</summary>
     private string UnlockDate(int unlockHeight) =>
