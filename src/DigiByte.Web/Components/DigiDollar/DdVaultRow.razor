@@ -5,9 +5,9 @@
 
 @* One vault in the Vaults tab: door, amount, DGB locked, state, and when the list is stale, when it was last confirmed. *@
 <a class="card flex items-center gap-3 p-3.5" href="@DdHubRoutes.Vault(Vault, "vaults")">
-    <DdVaultDoor Size="56" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
+    <DdVaultDoor Size="56" Tier="DdVaultText.Tier(Vault.PrincipalCents)" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
     <span class="flex-1 min-w-0 flex flex-col gap-0.5">
-        <span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span>
+        <span class="flex items-center gap-2 flex-wrap"><span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span><span class="dd-tier-chip dd-metal @DdVaultText.TierClass(DdVaultText.Tier(Vault.PrincipalCents))">@DdVaultText.TierName(L, DdVaultText.Tier(Vault.PrincipalCents))</span></span>
         <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.hub.vault.locked", Dgb)</span>
         <span class="text-xs font-semibold text-dgb-600 dark:text-dgb-300">@DdVaultText.State(L, Vault)</span>
         @if (LastConfirmed is { } at)

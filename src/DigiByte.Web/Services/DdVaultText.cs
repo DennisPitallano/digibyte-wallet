@@ -2,6 +2,9 @@ using DigiByte.Wallet.Models;
 
 namespace DigiByte.Web.Services;
 
+/// <summary>A vault's metal, by the DigiDollar it holds. Decoration: the tier is always written as words too.</summary>
+public enum DdVaultTier { Bronze, Silver, Gold, Obsidian }
+
 /// <summary>The words for a vault (spec 016 US9): its state, the door's label, days left. State is always given in text.</summary>
 public static class DdVaultText
 {
@@ -37,5 +40,33 @@ public static class DdVaultText
     {
         MintExpiredReason.DoubleSpent => l.T("dd.vault.failed.doubleSpent"),
         _ => l.T("dd.vault.failed.window"),
+    };
+
+    /// <summary>Under $500 bronze (the $100 trial), $500 silver, $1,000 gold, $2,500 and up obsidian: one per mint quick pick.</summary>
+    public static DdVaultTier Tier(long principalCents) => principalCents switch
+    {
+        >= 250_000 => DdVaultTier.Obsidian,
+        >= 100_000 => DdVaultTier.Gold,
+        >= 50_000 => DdVaultTier.Silver,
+        _ => DdVaultTier.Bronze,
+    };
+
+    public static string TierClass(DdVaultTier tier) => "tier-" + tier.ToString().ToLowerInvariant();
+
+    /// <summary>"Gold vault".</summary>
+    public static string TierName(LocalizationService l, DdVaultTier tier) => l.T(tier switch
+    {
+        DdVaultTier.Silver => "dd.vault.tier.silver",
+        DdVaultTier.Gold => "dd.vault.tier.gold",
+        DdVaultTier.Obsidian => "dd.vault.tier.obsidian",
+        _ => "dd.vault.tier.bronze",
+    });
+
+    /// <summary>"30 days left", "1 day left", "Less than a day left".</summary>
+    public static string Left(LocalizationService l, Vault v) => DaysLeft(v) switch
+    {
+        0 => l.T("dd.vault.left.lessDay"),
+        1 => l.T("dd.vault.left.day"),
+        var d => l.T("dd.vault.left.days", d),
     };
 }

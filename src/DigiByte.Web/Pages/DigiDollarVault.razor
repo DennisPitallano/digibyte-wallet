@@ -30,9 +30,15 @@
         else
         {
             var v = vault;
-            <div class="card p-6 flex flex-col items-center gap-3 text-center">
-                <DdVaultDoor Size="200" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
-                <p class="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</p>
+            var tier = DdVaultText.Tier(v.PrincipalCents);
+            var ready = v.State is VaultState.Unlockable or VaultState.RedeemPending or VaultState.Redeemed;
+            var mintUrl = Dd.ExplorerTxUrl(v.MintTxid);
+            var redeemTx = v.RedeemTxid ?? v.PendingRedeemTxid;
+            var redeemUrl = redeemTx is null ? null : Dd.ExplorerTxUrl(redeemTx);
+            <div class="card dd-vault-hero p-6 flex flex-col items-center gap-2 text-center">
+                <DdVaultDoor Size="200" Tier="tier" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
+                <p class="mt-1 text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</p>
+                <span class="dd-tier-chip dd-metal @DdVaultText.TierClass(tier)">@DdVaultText.TierName(L, tier)</span>
                 <p class="text-sm font-semibold text-dgb-600 dark:text-dgb-300">@DdVaultText.State(L, v)</p>
                 @if (list.Stale && list.LastConfirmedAt is { } at)
                 {
@@ -40,33 +46,71 @@
                 }
             </div>
 
-            <div class="card p-5 flex flex-col gap-4">
-                <dl class="dd-review-list">
-                    <div><dt>@L.T("dd.vault.minted")</dt><dd>@Dd.Usd(v.PrincipalCents)</dd></div>
-                    <div><dt>@L.T("dd.vault.locked")</dt><dd>@Dgb(v.CollateralSats)</dd></div>
-                    <div><dt>@L.T("dd.vault.period")</dt><dd>@Period(v.Tier)</dd></div>
-                    @if (v.State is VaultState.Open or VaultState.Pending)
-                    {
-                        <div><dt>@L.T("dd.vault.unlockDate")</dt><dd>@DdVaultText.UnlockDate(v, DateTimeOffset.Now).ToString("d", Dd.Culture)</dd></div>
-                        <div><dt>@L.T("dd.vault.daysLeft")</dt><dd>@DdVaultText.DaysLeft(v)</dd></div>
-                    }
-                </dl>
-                @if (v.State is not VaultState.Expired and not VaultState.Pending)
+            <dl class="grid grid-cols-2 gap-2">
+                <div class="dd-stat">
+                    <dt><DdIcon Name="mint" Class="w-4 h-4" />@L.T("dd.vault.minted")</dt>
+                    <dd>@Dd.Usd(v.PrincipalCents)</dd>
+                </div>
+                <div class="dd-stat">
+                    <dt><DdIcon Name="shield" Class="w-4 h-4" />@L.T("dd.vault.locked")</dt>
+                    <dd>@Dgb(v.CollateralSats)</dd>
+                </div>
+                <div class="dd-stat">
+                    <dt><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.vault.period")</dt>
+                    <dd>@Period(v.Tier)</dd>
+                </div>
+                @if (v.State is VaultState.Open or VaultState.Pending)
                 {
-                    <DdTimeLockBar Percent="v.ProgressPercent" CurrentHeight="list.Height" UnlockHeight="v.UnlockHeight" />
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="calendar" Class="w-4 h-4" />@L.T("dd.vault.unlockDate")</dt>
+                        <dd>@DdVaultText.UnlockDate(v, DateTimeOffset.Now).ToString("d", Dd.Culture)</dd>
+                    </div>
                 }
-            </div>
+                else
+                {
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="block" Class="w-4 h-4" />@L.T("dd.vault.unlockBlockLabel")</dt>
+                        <dd>@v.UnlockHeight.ToString("N0", Dd.Culture)</dd>
+                    </div>
+                }
+            </dl>
 
-            <div class="card p-4 flex flex-col gap-2">
-                @if (Dd.ExplorerTxUrl(v.MintTxid) is { } mintUrl)
-                {
-                    <a class="flex items-center min-h-11 text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@mintUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.mint")</a>
-                }
-                @if ((v.RedeemTxid ?? v.PendingRedeemTxid) is { } r && Dd.ExplorerTxUrl(r) is { } redeemUrl)
-                {
-                    <a class="flex items-center min-h-11 text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@redeemUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.redeem")</a>
-                }
-            </div>
+            @if (v.State is not VaultState.Expired and not VaultState.Pending)
+            {
+                <div class="card p-5">
+                    <DdTimeLockBar Percent="v.ProgressPercent" CurrentHeight="list.Height" UnlockHeight="v.UnlockHeight"
+                                   BlocksLeft="Math.Max(0, v.BlocksToUnlock)" Left="@DdVaultText.Left(L, v)" Ready="ready" />
+                </div>
+            }
+
+            @if (mintUrl is not null || redeemUrl is not null)
+            {
+                <section class="card overflow-hidden" aria-labelledby="dd-vault-chain">
+                    <h2 id="dd-vault-chain" class="px-4 pt-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.vault.onChain")</h2>
+                    @if (mintUrl is not null)
+                    {
+                        <a class="dd-chain-row" href="@mintUrl" target="_blank" rel="noopener">
+                            <span class="dd-chain-icon"><DdIcon Name="mint" Class="w-4 h-4" StrokeWidth="2" /></span>
+                            <span class="min-w-0 flex-1 flex flex-col">
+                                <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.explorer.mint")</span>
+                                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">@Short(v.MintTxid)</span>
+                            </span>
+                            <DdIcon Name="external" Class="w-4 h-4 text-slate-400" />
+                        </a>
+                    }
+                    @if (redeemUrl is not null)
+                    {
+                        <a class="dd-chain-row" href="@redeemUrl" target="_blank" rel="noopener">
+                            <span class="dd-chain-icon"><DdIcon Name="receive" Class="w-4 h-4" StrokeWidth="2" /></span>
+                            <span class="min-w-0 flex-1 flex flex-col">
+                                <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.explorer.redeem")</span>
+                                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">@Short(redeemTx!)</span>
+                            </span>
+                            <DdIcon Name="external" Class="w-4 h-4 text-slate-400" />
+                        </a>
+                    }
+                </section>
+            }
 
             @if (v.State == VaultState.Unlockable && !list.Stale)
             {
@@ -118,6 +162,8 @@
         try { Apply(await Mint.GetVaultsAsync()); } catch { }
         StateHasChanged();
     });
+
+    private static string Short(string txid) => txid.Length > 20 ? $"{txid[..8]}…{txid[^8..]}" : txid;
 
     private string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
 

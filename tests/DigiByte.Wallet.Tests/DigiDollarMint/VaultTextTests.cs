@@ -31,4 +31,23 @@ public class VaultTextTests
     [InlineData(172_800, 30)]  // a fresh 30-day vault
     public void DaysLeftRoundsUpButSaysTodayWithinADay(int blocks, int days) =>
         Assert.Equal(days, DdVaultText.DaysLeft(Open(blocks)));
+
+    /// <summary>Each mint quick pick ($100, $500, $1,000, $2,500) gets its own metal; the trial vault is bronze.</summary>
+    [Theory]
+    [InlineData(10_000, DdVaultTier.Bronze)]
+    [InlineData(49_999, DdVaultTier.Bronze)]
+    [InlineData(50_000, DdVaultTier.Silver)]
+    [InlineData(99_999, DdVaultTier.Silver)]
+    [InlineData(100_000, DdVaultTier.Gold)]
+    [InlineData(249_999, DdVaultTier.Gold)]
+    [InlineData(250_000, DdVaultTier.Obsidian)]
+    [InlineData(1_000_000, DdVaultTier.Obsidian)]      // $10,000
+    [InlineData(10_000_000, DdVaultTier.Obsidian)]     // $100,000
+    [InlineData(100_000_000, DdVaultTier.Obsidian)]    // $1,000,000
+    public void TheMetalFollowsTheAmount(long cents, DdVaultTier tier) => Assert.Equal(tier, DdVaultText.Tier(cents));
+
+    [Theory]
+    [InlineData(DdVaultTier.Bronze, "tier-bronze")]
+    [InlineData(DdVaultTier.Obsidian, "tier-obsidian")]
+    public void EachMetalHasItsClass(DdVaultTier tier, string css) => Assert.Equal(css, DdVaultText.TierClass(tier));
 }

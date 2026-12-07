@@ -9,7 +9,7 @@
    is-closing plays the sealing animation. Scales from 44 px to 230 px (fine detail is dropped below 80 px), and every
    movement stops under reduced motion (app.css). The caller's Label says the vault and its state in words, so nothing
    depends on colour. Gradient ids are per instance: several doors share a page. *@
-<div @ref="_el" class="dd-door @StateClass @(Size < 80 ? "is-small" : "") @(Interactive ? "is-interactive" : "")" style="--door: @(Size)px" role="img" aria-label="@Label">
+<div @ref="_el" class="dd-door @DdVaultText.TierClass(Tier) @StateClass @(Size < 80 ? "is-small" : "") @(Interactive ? "is-interactive" : "")" style="--door: @(Size)px" role="img" aria-label="@Label">
     <svg class="dd-door-ring" viewBox="0 0 100 100" aria-hidden="true">
         <circle class="dd-door-track" cx="50" cy="50" r="46" />
         <circle class="dd-door-arc" cx="50" cy="50" r="46" pathLength="100"
@@ -108,6 +108,9 @@
     [Parameter] public int Size { get; set; } = 64;
 
     [Parameter] public VaultState State { get; set; }
+
+    /// <summary>The metal, by the amount held (DdVaultText.Tier). Silver is the plain steel door.</summary>
+    [Parameter] public DdVaultTier Tier { get; set; } = DdVaultTier.Silver;
 
     /// <summary>Lock elapsed, 0–100.</summary>
     [Parameter] public int Progress { get; set; }

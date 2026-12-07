@@ -10,7 +10,7 @@
 {
     var vault = v;
     <div class="dd-rise card p-3.5 flex items-center gap-3 border border-emerald-200 dark:border-emerald-800/60" role="status">
-        <DdVaultDoor Size="44" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
+        <DdVaultDoor Size="44" Tier="DdVaultText.Tier(vault.PrincipalCents)" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
         <a class="flex-1 min-w-0" href="@DdHubRoutes.Vault(vault, "overview")" @onclick="() => Reminders.Dismiss(vault.Key)">
             <span class="block text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.reminder", Dd.Usd(vault.PrincipalCents))</span>
             <span class="block text-xs text-emerald-700 dark:text-emerald-300">@L.T("dd.vault.reminder.action")</span>

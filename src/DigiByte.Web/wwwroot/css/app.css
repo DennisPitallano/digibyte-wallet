@@ -1859,18 +1859,18 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-door.is-opening .dd-door-panel { animation: dd-open 900ms 1100ms cubic-bezier(.3,.7,.3,1) both; }
 
     /* Hover or focus (the door's card link, or the vault page's door): it lifts, catches the light, the handle gives. */
-    :is(a, button):is(:hover, :focus-visible) > .dd-door, .dd-door.is-interactive:hover { --wheel: 25deg; }
-    :is(a, button):is(:hover, :focus-visible) > .dd-door.is-ready, .dd-door.is-interactive.is-ready:hover { --wheel: 90deg; }
-    :is(a, button):is(:hover, :focus-visible) > .dd-door.is-ready .dd-door-wheel, .dd-door.is-interactive.is-ready:hover .dd-door-wheel { animation: none; }
-    :is(a, button):is(:hover, :focus-visible) > .dd-door .dd-door-frame, .dd-door.is-interactive:hover .dd-door-frame { filter: drop-shadow(0 5px 6px rgb(15 23 42 / 0.3)); }
-    :is(a, button):is(:hover, :focus-visible) > .dd-door .dd-door-panel::after, .dd-door.is-interactive:hover .dd-door-panel::after { animation: dd-glint 900ms ease-out both; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door, .dd-door.is-interactive:hover { --wheel: 25deg; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door.is-ready, .dd-door.is-interactive.is-ready:hover { --wheel: 90deg; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door.is-ready .dd-door-wheel, .dd-door.is-interactive.is-ready:hover .dd-door-wheel { animation: none; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door .dd-door-frame, .dd-door.is-interactive:hover .dd-door-frame { filter: drop-shadow(0 5px 6px rgb(15 23 42 / 0.3)); }
+    :is(a, button):is(:hover, :focus-visible) .dd-door .dd-door-panel::after, .dd-door.is-interactive:hover .dd-door-panel::after { animation: dd-glint 900ms ease-out both; }
 
     /* Press (or a tap on the vault page's door): a locked handle rattles against the bolts; a ready one spins free. */
-    :is(a, button):active > .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-wheel,
+    :is(a, button):active .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-wheel,
     .dd-door.is-try:is(.is-locked, .is-confirming, .is-expired) .dd-door-wheel { animation: dd-rattle 450ms ease-in-out; }
-    :is(a, button):active > .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-bolts,
+    :is(a, button):active .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-bolts,
     .dd-door.is-try:is(.is-locked, .is-confirming, .is-expired) .dd-door-bolts { animation: dd-bolt-knock 450ms ease-in-out; }
-    :is(a, button):active > .dd-door.is-ready .dd-door-wheel, .dd-door.is-try.is-ready .dd-door-wheel { animation: dd-spin-free 900ms cubic-bezier(.2,.8,.3,1); }
+    :is(a, button):active .dd-door.is-ready .dd-door-wheel, .dd-door.is-try.is-ready .dd-door-wheel { animation: dd-spin-free 900ms cubic-bezier(.2,.8,.3,1); }
 
     @keyframes dd-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
     @keyframes dd-close { from { transform: rotateY(-80deg); } to { transform: rotateY(0); } }
@@ -1892,13 +1892,125 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-door.is-opening .dd-door-panel { transform: rotateY(-70deg); }
 }
 
+/* ── Vault metals (DdVaultText.Tier): bronze under $500, silver $500, gold $1,000, obsidian $2,500 and up. Silver is the
+   plain steel of the door and the .dd-metal defaults; the others set the same steel variables, so the door, the safe card
+   and the chip all follow. The tier is always written as words too. ──────────────────────────────────────────────── */
+.dd-metal {
+    --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
+    --metal-ink: #1e293b; --metal-accent: #e2e8f0;
+}
+.dark .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; }
+:is(.dd-door, .dd-metal).tier-bronze {
+    --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
+    --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --metal-accent: #f5b98a;
+}
+:is(.dd-door, .dd-metal).tier-gold {
+    --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
+    --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --metal-accent: #fcd34d;
+}
+:is(.dd-door, .dd-metal).tier-obsidian {
+    --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
+    --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9; --metal-accent: #a5b4fc;
+}
+
+/* The hub card as a small safe: brushed body, four rivets, two hinges, the door in a recessed bay, an engraved nameplate. */
+.dd-safe {
+    position: relative; border-radius: 1.1rem; color: var(--metal-ink);
+    background:
+        radial-gradient(circle at 10px 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at calc(100% - 10px) 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at 10px calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+        linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    border: 1px solid var(--steel-edge);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 10px 20px -12px rgb(15 23 42 / 0.6);
+    transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.dd-safe::before, .dd-safe::after {
+    content: ""; position: absolute; left: -3px; width: 5px; height: 16px; border-radius: 2px;
+    background: linear-gradient(90deg, var(--steel-lo), var(--steel-hi) 55%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+}
+.dd-safe::before { top: 24px; }
+.dd-safe::after { top: 66px; }
+.dd-safe:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 14px 24px -12px rgb(15 23 42 / 0.65); }
+.dd-safe:focus-visible { outline: 2px solid #0066ff; outline-offset: 3px; }
+.dd-safe-bay {
+    display: flex; padding: 5px; border-radius: 9999px;
+    background: radial-gradient(circle, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.06) 72%);
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-plate {
+    align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0.4rem 0.5rem 0.45rem;
+    border-radius: 0.65rem; text-align: center;
+    background: linear-gradient(180deg, #111827, #1f2937);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-tier { font-size: 9px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--metal-accent); }
+.dd-safe-amount { font-size: 1.05rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }
+.dd-safe-amount.is-lg { font-size: 0.9rem; }
+.dd-safe-amount.is-xl { font-size: 0.78rem; }
+.dd-safe-amount { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dd-safe-state { font-size: 11px; font-weight: 600; color: #cbd5e1; }
+
+/* The metal named in words, as a small chip in the metal itself. */
+.dd-tier-chip {
+    display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border-radius: 9999px;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--metal-ink);
+    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo));
+    border: 1px solid var(--steel-edge); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+/* Vault page figures: tiles with an icon over each label. */
+.dd-stat { border-radius: 1rem; padding: 0.75rem 0.85rem; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+.dd-stat dt { display: flex; align-items: center; gap: 0.35rem; font-size: 11px; font-weight: 600; color: #64748b; }
+.dd-stat dt svg { color: #0066ff; }
+.dd-stat dd { margin-top: 0.3rem; font-size: 0.95rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dark .dd-stat { background: #001a33; border-color: #00264d; box-shadow: none; }
+.dark .dd-stat dt { color: #94a3b8; }
+.dark .dd-stat dt svg { color: #60a5fa; }
+.dark .dd-stat dd { color: #f8fafc; }
+
+/* Explorer rows. */
+.dd-chain-row { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.6rem 1rem; border-top: 1px solid #f1f5f9; }
+.dd-chain-row:first-of-type { border-top: 0; }
+.dd-chain-row:hover { background: #f8fafc; }
+.dd-chain-row:focus-visible { outline: 2px solid #0066ff; outline-offset: -2px; }
+.dd-chain-icon { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #0066ff; background: #eff6ff; }
+.dark .dd-chain-row { border-color: rgb(255 255 255 / 0.06); }
+.dark .dd-chain-row:hover { background: rgb(255 255 255 / 0.04); }
+.dark .dd-chain-icon { color: #93c5fd; background: rgb(0 102 255 / 0.18); }
+
 /* Mint amount picks: full 44 px touch targets (the shared pill is 36 px). */
 .dd-picks .choice-pill { min-height: 44px; }
 
-.dd-timelock { display: flex; flex-direction: column; gap: 0.4rem; }
-.dd-timelock-track { position: relative; height: 8px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }
-.dd-timelock-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #2b7fff, #0066ff); }
+.dd-timelock { display: flex; flex-direction: column; gap: 0.75rem; }
+.dd-timelock-pct { font-size: 1.5rem; font-weight: 800; line-height: 1; color: #0066ff; }
+.dd-timelock.is-ready .dd-timelock-pct { color: #047857; }
+.dd-timelock-track { position: relative; height: 10px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.12); }
+.dd-timelock-fill {
+    position: absolute; inset: 0 auto 0 0; border-radius: inherit;
+    background: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.22) 0 6px, transparent 6px 12px), linear-gradient(90deg, #2b7fff, #0066ff);
+    background-size: 17px 17px, auto;
+}
+.dd-timelock.is-ready .dd-timelock-fill { background: linear-gradient(90deg, #34d399, #059669); }
+.dd-timelock-block { border-radius: 0.75rem; padding: 0.5rem 0.65rem; background: #f8fafc; border: 1px solid #f1f5f9; }
+.dd-timelock-block dt { font-size: 11px; color: #64748b; }
+.dd-timelock-block dd { font-size: 0.85rem; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dark .dd-timelock-pct { color: #60a5fa; }
+.dark .dd-timelock.is-ready .dd-timelock-pct { color: #6ee7b7; }
 .dark .dd-timelock-track { background: rgb(255 255 255 / 0.1); }
+.dark .dd-timelock-block { background: rgb(0 0 0 / 0.2); border-color: rgb(255 255 255 / 0.06); }
+.dark .dd-timelock-block dt { color: #94a3b8; }
+.dark .dd-timelock-block dd { color: #f8fafc; }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-timelock:not(.is-ready) .dd-timelock-fill { animation: dd-stripes 1.2s linear infinite; }
+    @keyframes dd-stripes { from { background-position: 0 0, 0 0; } to { background-position: 17px 0, 0 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dd-safe { transition: none; }
+    .dd-safe:hover { transform: none; }
+}
 
 /* A redeem figure that moved since the user last saw it (spec 016 FR-046): marked in colour and with a dot. */
 .dd-changed { position: relative; border-radius: 0.5rem; background: rgb(245 158 11 / 0.12); box-shadow: 0 0 0 4px rgb(245 158 11 / 0.12); }

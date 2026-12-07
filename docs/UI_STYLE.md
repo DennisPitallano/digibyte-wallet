@@ -223,6 +223,24 @@ New animations should use these tokens instead of new hard-coded durations.
 
 ## DigiDollar vault door and mint screens
 
+Vaults come in four metals, set by the amount held (`DdVaultText.Tier`), one per mint quick pick:
+
+| Metal | Amount |
+|---|---|
+| Bronze | under $500 (includes the $100 trial) |
+| Silver | from $500 (the plain steel) |
+| Gold | from $1,000 |
+| Obsidian | from $2,500 |
+
+The metal is always written too (a "Gold vault" chip or nameplate), never shown by colour alone.
+
+On the hub, `DdVaultCard` draws each vault as a small safe in its metal:
+- a riveted body with two hinges;
+- the door in a recessed bay;
+- a dark engraved nameplate with the metal, the amount and the state.
+
+The vault page shows stat tiles, then the time lock (time left in words, a striped bar that turns green once the vault opens, the current and unlock blocks), then explorer rows with short transaction ids.
+
 `DdVaultDoor` draws a vault as a bank-vault door inside a progress ring:
 - the frame: a riveted steel frame with hinges;
 - the door: eight chrome locking bolts, milled rings, a dial plate, and a spoked handle with ball ends round the DigiDollar logo.

@@ -23,7 +23,7 @@
         @if (phase == Phase.Opening && vault is { } ov)
         {
             <div class="card p-6 flex flex-col items-center gap-4 text-center" role="status">
-                <DdVaultDoor Size="180" State="@(opened ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")" />
+                <DdVaultDoor Size="180" Tier="DdVaultText.Tier(ov.PrincipalCents)" State="@(opened ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")" />
                 <h3 class="block-title">@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")</h3>
                 @if (opened && Vm.Prepared is { } dp)
                 {
@@ -48,7 +48,7 @@
         else
         {
             <div class="card p-5 flex items-center gap-4">
-                <DdVaultDoor Size="72" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
+                <DdVaultDoor Size="72" Tier="DdVaultText.Tier(vault.PrincipalCents)" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
                 <div class="min-w-0">
                     <p class="section-label">@L.T("dd.redeem.back")</p>
                     <p class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white @Mark(RedeemChange.Collateral)">
