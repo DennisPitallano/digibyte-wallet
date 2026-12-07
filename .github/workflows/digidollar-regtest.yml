@@ -56,13 +56,13 @@ jobs:
         if: steps.gate.outputs.run == 'true'
         env:
           DD_REGTEST: "1"
-        run: dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest" --logger "console;verbosity=normal"
+        run: dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest" --logger "console;verbosity=detailed"
 
       - name: Node API regtest suites
         if: steps.gate.outputs.run == 'true'
         env:
           DD_REGTEST: "1"
-        run: dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest" --logger "console;verbosity=normal"
+        run: dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest" --logger "console;verbosity=detailed"
 
       - name: Stop the regtest node
         if: always() && steps.gate.outputs.run == 'true'
