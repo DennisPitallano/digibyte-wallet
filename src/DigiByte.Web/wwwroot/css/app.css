@@ -2231,4 +2231,11 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
     .dd-status { border: 1px solid CanvasText; }
     .dd-timelock-fill { forced-color-adjust: none; background: Highlight; }
+    .dd-timelock-track { border: 1px solid CanvasText; }
+    /* The chosen hub tab is marked only by the sliding pill, so the pill keeps a system colour. */
+    .dd-tabs { border: 1px solid CanvasText; }
+    .dd-tabs-thumb { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+    .dd-tab.is-selected, .dd-tab.is-selected .dd-tab-icon { forced-color-adjust: none; color: HighlightText; }
+    /* Loading placeholders are grey blocks; forced colours flatten them into the page, so they keep an outline. */
+    .dd-skel { border: 1px solid CanvasText; }
 }
