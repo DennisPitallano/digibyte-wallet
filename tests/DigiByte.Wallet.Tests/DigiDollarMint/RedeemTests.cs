@@ -61,19 +61,7 @@ public class RedeemTests
     }
 
     [Fact]
-    public async Task WithinFourBlocks_ConfirmDoesNotReadTheFiguresAgain()
-    {
-        var rc = await RedeemFixture.UnlockableAsync();
-        var prepared = await rc.PrepareAsync();
-        var reads = rc.Env.Api.NeedsCalls.Count;
-        rc.Env.Api.Height += 4;
-
-        Assert.IsType<RedeemResult.Sent>(await rc.Env.Service.RedeemAsync(prepared));
-        Assert.Equal(reads, rc.Env.Api.NeedsCalls.Count);
-    }
-
-    [Fact]
-    public async Task MoreThanFourBlocksLater_ConfirmReadsTheFiguresAgain_AndSendsWhenTheyStand()
+    public async Task Confirm_ReadsTheFiguresOnce_AndSendsWhenTheyStand()
     {
         var rc = await RedeemFixture.UnlockableAsync();
         var prepared = await rc.PrepareAsync();
@@ -83,6 +71,21 @@ public class RedeemTests
 
         Assert.IsType<RedeemResult.Sent>(await rc.Env.Service.RedeemAsync(prepared));
         Assert.Equal(reads + 1, rc.Env.Api.NeedsCalls.Count);
+    }
+
+    [Fact]
+    public async Task WithinFourBlocks_ABurnThatRose_IsAlsoRequirementChanged_BeforeAnyBroadcast()
+    {
+        var rc = await RedeemFixture.UnlockableAsync([20_000]);
+        var prepared = await rc.PrepareAsync();
+        rc.Env.Api.Height += 1;
+        rc.SetNeeds(94);
+        var broadcasts = rc.Env.Api.Broadcasts.Count;
+
+        var changed = Assert.IsType<RedeemResult.RequirementChanged>(await rc.Env.Service.RedeemAsync(prepared)).Redeem;
+
+        Assert.Equal(EmergencyBurnCalculator.Required(10_000, 94), changed.BurnCents);
+        Assert.Equal(broadcasts, rc.Env.Api.Broadcasts.Count);
     }
 
     [Fact]
@@ -111,13 +114,13 @@ public class RedeemTests
         var rc = await RedeemFixture.UnlockableAsync([20_000]);
         var prepared = await rc.PrepareAsync();
         rc.Env.Api.BroadcastError = code;
-        rc.SetNeeds(87); // health fell between the user's confirm and the block
+        rc.Env.Api.OnBroadcast = () => rc.SetNeeds(87); // health fell between the confirm's read and the block
         var reads = rc.Env.Api.NeedsCalls.Count;
 
         var changed = Assert.IsType<RedeemResult.RequirementChanged>(await rc.Env.Service.RedeemAsync(prepared)).Redeem;
 
         Assert.Equal(11_765, changed.BurnCents);
-        Assert.Equal(reads + 1, rc.Env.Api.NeedsCalls.Count);
+        Assert.Equal(reads + 2, rc.Env.Api.NeedsCalls.Count); // the confirm's read, then the one after the reject
         var saved = await rc.Env.SavedAsync();
         Assert.Empty(saved.PendingRedeems);
         Assert.Empty(saved.MintReservedOutpoints());

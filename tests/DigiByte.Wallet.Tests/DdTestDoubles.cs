@@ -191,8 +191,12 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
         return Task.FromResult(Statuses.TryGetValue(txid, out var s) ? s : new DdTxStatusResult(DdTxState.Unknown, 0));
     }
 
+    /// <summary>Runs as a broadcast arrives, before any failure: stands in for the chain moving between confirm and block.</summary>
+    public Action? OnBroadcast { get; set; }
+
     public Task<string> BroadcastAsync(string rawTxHex, CancellationToken ct)
     {
+        OnBroadcast?.Invoke();
         if (Down || BroadcastDown) throw new DdBackendUnavailableException("down");
         if (BroadcastError is not null) throw new DdApiException(BroadcastError, 400);
         Broadcasts.Add(rawTxHex);
@@ -232,7 +236,7 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
     public Task<DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct)
     {
         EstimateCalls.Add((amountCents, tier));
-        if (ReadsDown is { } down) return Task.FromResult(DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Down(down));
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Down(down));
         return Task.FromResult(EstimateFor?.Invoke(amountCents, tier)
             ?? DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Of(MintFixtures.Estimate(amountCents, tier, Height)));
     }
@@ -240,7 +244,7 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
     public Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct)
     {
         VaultCalls.Add(ownerKeys.ToList());
-        if (ReadsDown is { } down) return Task.FromResult(DdRead<VaultsByOwner>.Down(down));
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<VaultsByOwner>.Down(down));
         var map = ownerKeys.ToDictionary(k => k, k => (IReadOnlyList<NodeVault>)(VaultsByKey.TryGetValue(k, out var l) ? l.ToList() : []),
             StringComparer.OrdinalIgnoreCase);
         return Task.FromResult(DdRead<VaultsByOwner>.Of(new VaultsByOwner(Height, map)));
@@ -249,7 +253,7 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
     public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct)
     {
         NeedsCalls.Add((txid, vout));
-        if (ReadsDown is { } down) return Task.FromResult(DdRead<RedeemNeeds>.Down(down));
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<RedeemNeeds>.Down(down));
         return Task.FromResult(Needs.TryGetValue((txid, vout), out var n) ? n : DdRead<RedeemNeeds>.Fail("vault_not_found"));
     }
 }

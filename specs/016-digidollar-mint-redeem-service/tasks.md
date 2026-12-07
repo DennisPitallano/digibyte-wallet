@@ -202,12 +202,12 @@
 
 ### Tests for User Story 6 (write first, see them fail)
 
-- [ ] T055 [P] [US6] Write `tests/DigiByte.Wallet.Tests/DigiDollarMint/UnavailabilityTests.cs`: a theory over every service call × every cause (`IndexBehind(lag)` with the lag kept, `NodeSyncing`, `DigiDollarDisabled`, `Unreachable` for timeout and unreachable, `NoNodeForNetwork` on testnet26 with no node API) returns `Unavailable(cause)` and never contacts any other source (US6-1–3, FR-030); with the fake node API failing, DGB and DD balance, send, receive and history calls on `DigiDollarService` and `WalletService` still succeed (US6-4, FR-031)
+- [x] T055 [P] [US6] Write `tests/DigiByte.Wallet.Tests/DigiDollarMint/UnavailabilityTests.cs`: a theory over every service call × every cause (`IndexBehind(lag)` with the lag kept, `NodeSyncing`, `DigiDollarDisabled`, `Unreachable` for timeout and unreachable, `NoNodeForNetwork` on testnet26 with no node API) returns `Unavailable(cause)` and never contacts any other source (US6-1–3, FR-030); with the fake node API failing, DGB and DD balance, send, receive and history calls on `DigiDollarService` and `WalletService` still succeed (US6-4, FR-031)
 
 ### Implementation for User Story 6
 
-- [ ] T056 [US6] Close any gap T055 finds in `src/DigiByte.Wallet/Services/DigiDollarMint/DigiDollarMintService.cs` so every call maps through `MintUnavailable`, and confirm the network comes from the active wallet and testnet26 never borrows mainnet's node API (FR-003)
-- [ ] T057 [US6] Run the full existing suites (`dotnet test tests/DigiByte.Wallet.Tests`, `dotnet test tests/DigiByte.Crypto.Tests`, `dotnet test tests/DigiByte.NodeApi.Tests`) and fix any regression (SC-007, SC-009)
+- [x] T056 [US6] Close any gap T055 finds in `src/DigiByte.Wallet/Services/DigiDollarMint/DigiDollarMintService.cs` so every call maps through `MintUnavailable`, and confirm the network comes from the active wallet and testnet26 never borrows mainnet's node API (FR-003) — *Gaps closed: `MintAsync` takes its tip from the node's estimate read (not health), so a node that can't serve mints answers with its cause and a network with no node API never broadcasts; `RedeemAsync` reads `redeem-needs` at every confirm (FR-027 asks for it after 4 blocks; reading it always also catches a burn that rose sooner, before a doomed broadcast); a vault the wallet hasn't listed still asks the node, so "no node" wins over "not mined".*
+- [x] T057 [US6] Run the full existing suites (`dotnet test tests/DigiByte.Wallet.Tests`, `dotnet test tests/DigiByte.Crypto.Tests`, `dotnet test tests/DigiByte.NodeApi.Tests`) and fix any regression (SC-007, SC-009) — *Wallet 4325, Crypto 771, NodeApi 603: all pass.*
 
 ---
 

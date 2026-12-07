@@ -8,9 +8,6 @@ namespace DigiByte.Wallet.Services.DigiDollarMint;
 
 public sealed partial class DigiDollarMintService
 {
-    /// <summary>Blocks a prepared redeem stays usable at confirm before the node's figures are read again (FR-027).</summary>
-    public const int RedeemMaxAgeBlocks = 4;
-
     /// <summary>The most DGB coins one redeem's fee takes.</summary>
     public const int MaxRedeemFeeInputs = 50;
 
@@ -34,7 +31,12 @@ public sealed partial class DigiDollarMintService
         return await Gated<RedeemPrepResult>(async () =>
         {
             var state = await LoadStateAsync(c);
-            if (FindVault(state, vaultKey) is not { } vault) return new RedeemPrepResult.Refused(new MintRefusal(MintRefusalReason.NotMined));
+            if (FindVault(state, vaultKey) is not { } vault)
+            {
+                return await UnknownVaultAsync(vaultKey, ct) is { } cause
+                    ? new RedeemPrepResult.Unavailable(cause)
+                    : new RedeemPrepResult.Refused(new MintRefusal(MintRefusalReason.NotMined));
+            }
             if (state.PendingRedeems.Any(r => r.Vault == vaultKey))
                 return new RedeemPrepResult.Refused(new MintRefusal(MintRefusalReason.RedeemPending));
 
@@ -67,27 +69,24 @@ public sealed partial class DigiDollarMintService
     private async Task<RedeemResult> RedeemLockedAsync(Ctx c, PreparedRedeem prepared, CancellationToken ct)
     {
         var state = await LoadStateAsync(c);
-        if (FindVault(state, prepared.Vault) is not { } vault) return new RedeemResult.Refused(new MintRefusal(MintRefusalReason.NotMined));
+        if (FindVault(state, prepared.Vault) is not { } vault)
+        {
+            return await UnknownVaultAsync(prepared.Vault, ct) is { } cause
+                ? new RedeemResult.Unavailable(cause)
+                : new RedeemResult.Refused(new MintRefusal(MintRefusalReason.NotMined));
+        }
         if (state.PendingRedeems.Any(r => r.Vault == prepared.Vault))
             return new RedeemResult.Refused(new MintRefusal(MintRefusalReason.RedeemPending));
 
-        // 1. The tip decides whether the prepared figures still stand.
-        var health = await _api.GetHealthAsync(ct);
-        if (!health.Available) return new RedeemResult.Unavailable(MintUnavailable.Unreachable);
-        var tip = health.NodeHeight;
-        var figures = new RedeemFigures(prepared.Health, prepared.Emergency, prepared.ErrRatioBps, prepared.RequiredBurnCents);
-        if (tip > prepared.ComputedAtHeight + RedeemMaxAgeBlocks)
-        {
-            var (fresh, height, refusal, down) = await ReadFiguresAsync(vault, ct);
-            if (down is not null) return new RedeemResult.Unavailable(down);
-            if (refusal is not null) return new RedeemResult.Refused(refusal);
-            figures = fresh!;
-            tip = Math.Max(tip, height);
-        }
+        // 1. The node's figures now: the tip, and the cause if it can't serve redeems (FR-030). FR-027 requires this read once
+        // more than 4 blocks have passed; reading it every time also catches a burn that rose sooner, before a doomed broadcast.
+        var (figures, tip, refusal, down) = await ReadFiguresAsync(vault, ct);
+        if (down is not null) return new RedeemResult.Unavailable(down);
+        if (refusal is not null) return new RedeemResult.Refused(refusal);
 
         // 2. Plan again on the current coins, sized with a placeholder script so no change index is spent on a mismatch.
         var sizing = (await _fees.GetDgbChangeScriptAsync(ct)).GetDestinationAddress(c.Network.Network)!;
-        var check = await PlanAsync(c, state, vault, figures, tip, sizing, sizing, ct);
+        var check = await PlanAsync(c, state, vault, figures!, tip, sizing, sizing, ct);
         if (check.Plan is not { } planned) return Fail(check);
         if (!SameFigures(planned.Prepared, prepared)) return new RedeemResult.RequirementChanged(planned.Prepared);
 
@@ -95,7 +94,7 @@ public sealed partial class DigiDollarMintService
         var scripts = await _fees.GetFreshInternalScriptsAsync(2, ct);
         var collateralTo = scripts[0].GetDestinationAddress(c.Network.Network)!;
         var changeTo = scripts[1].GetDestinationAddress(c.Network.Network)!;
-        var built = Build(planned, figures, tip, collateralTo, changeTo, c.Network);
+        var built = Build(planned, figures!, tip, collateralTo, changeTo, c.Network);
         if (built is not BuildResult.Built final)
             return new RedeemResult.Refused(new MintRefusal(MintRefusalReason.BuilderRefused, Code: ((BuildResult.Refused)built).Reason));
         if (final.FeeSats != prepared.FeeSats) return new RedeemResult.RequirementChanged(planned.Prepared with { FeeSats = final.FeeSats });
@@ -110,9 +109,9 @@ public sealed partial class DigiDollarMintService
         catch (DdApiException rejected) when (RedeemPlanner.MeansRequirementChanged(rejected.Code))
         {
             // The burn rose with the network's health. Nothing was saved, so nothing is held; show the new burn.
-            var (fresh, height, refusal, down) = await ReadFiguresAsync(vault, ct);
-            if (down is not null) return new RedeemResult.Unavailable(down);
-            if (refusal is not null) return new RedeemResult.Refused(refusal);
+            var (fresh, height, refusedNow, downNow) = await ReadFiguresAsync(vault, ct);
+            if (downNow is not null) return new RedeemResult.Unavailable(downNow);
+            if (refusedNow is not null) return new RedeemResult.Refused(refusedNow);
             var again = await PlanAsync(c, state, vault, fresh!, Math.Max(tip, height), sizing, sizing, ct);
             return again.Plan is { } p ? new RedeemResult.RequirementChanged(p.Prepared) : Fail(again);
         }
@@ -146,6 +145,13 @@ public sealed partial class DigiDollarMintService
     private static bool SameFigures(PreparedRedeem now, PreparedRedeem then) =>
         now.BurnCents == then.BurnCents && now.RequiredBurnCents == then.RequiredBurnCents && now.FeeSats == then.FeeSats
         && now.CollateralReturnSats == then.CollateralReturnSats && now.DdChangeCents == then.DdChangeCents;
+
+    /// <summary>
+    /// A vault this wallet hasn't listed: still ask the node, so a network with no node API (or a node that can't answer)
+    /// says so (FR-003, FR-030) rather than "not mined". Null when the node answered.
+    /// </summary>
+    private async Task<MintUnavailable?> UnknownVaultAsync(VaultKey key, CancellationToken ct) =>
+        (await _api.GetRedeemNeedsAsync(key.MintTxid, key.CollateralVout, ct)).Unavailable;
 
     private static Vault? FindVault(DigiDollarState state, VaultKey key) =>
         VaultTracker.Compose(state).FirstOrDefault(v => v.Key == key);

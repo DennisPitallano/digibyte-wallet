@@ -29,10 +29,13 @@ public sealed partial class DigiDollarMintService
 
     private async Task<MintResult> MintLockedAsync(Ctx c, MintQuote quote, CancellationToken ct)
     {
-        // 1. The tip decides whether the quote is still usable (research R5); the clock is only the screen's ring.
-        var health = await _api.GetHealthAsync(ct);
-        if (!health.Available) return new MintResult.Unavailable(MintUnavailable.Unreachable);
-        var buildHeight = health.NodeHeight;
+        // 1. The tip decides whether the quote is still usable (research R5); the clock is only the screen's ring. The tip comes
+        // from the node's own estimate read, so a node that can't serve mints answers with its cause (FR-030) and a network
+        // with no node API never reaches a broadcast (FR-003).
+        var tipRead = await _api.GetCollateralEstimateAsync(quote.AmountCents, quote.Tier, ct);
+        if (tipRead.Unavailable is { } down) return new MintResult.Unavailable(down);
+        if (tipRead.Value is not { } estimate) return new MintResult.Unavailable(MintUnavailable.Unreachable);
+        var buildHeight = estimate.Height;
         if (buildHeight > quote.UsableUntilHeight || buildHeight < quote.Height) return new MintResult.QuoteExpired();
 
         // 2. Coins: confirmed, unreserved, largest first, at most 400.
