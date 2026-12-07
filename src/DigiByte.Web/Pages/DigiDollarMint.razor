@@ -278,6 +278,13 @@
             Vm.Start(IsTrial);
             amountText = "";
         }
+        if (Vm.Trial != IsTrial)
+        {
+            // Trial and real mint share this page: "Try a 1-hour trial vault" on the lock step (or Back out of a trial) only
+            // changes the query, so OnInitializedAsync doesn't run again. Without this the trial URL kept a real mint.
+            Vm.Start(IsTrial);
+            amountText = Vm.AmountCents > 0 && !Vm.Trial ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
+        }
         var wanted = StepQuery switch { "lock" => MintStep.Lock, "review" => MintStep.Review, _ => MintStep.Amount };
         if (Vm.Trial && wanted == MintStep.Lock) wanted = MintStep.Review;
         if (wanted != MintStep.Amount && !Vm.AmountInRange) wanted = MintStep.Amount;
