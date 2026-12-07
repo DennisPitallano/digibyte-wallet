@@ -1951,7 +1951,6 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-safe-amount.is-lg { font-size: 0.9rem; }
 .dd-safe-amount.is-xl { font-size: 0.78rem; }
 .dd-safe-amount { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.dd-safe-state { font-size: 11px; font-weight: 600; color: #cbd5e1; }
 
 /* The metal named in words, as a small chip in the metal itself. */
 .dd-tier-chip {
@@ -1980,6 +1979,47 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-chain-row { border-color: rgb(255 255 255 / 0.06); }
 .dark .dd-chain-row:hover { background: rgb(255 255 255 / 0.04); }
 .dark .dd-chain-icon { color: #93c5fd; background: rgb(0 102 255 / 0.18); }
+
+/* The large safe on the vault page: hinges placed by height, a bigger nameplate figure. */
+.dd-safe.is-hero { border-radius: 1.5rem; }
+.dd-safe.is-hero::before, .dd-safe.is-hero::after { left: -4px; width: 7px; height: 38px; border-radius: 3px; }
+.dd-safe.is-hero::before { top: 22%; }
+.dd-safe.is-hero::after { top: auto; bottom: 30%; }
+.dd-safe.is-hero:hover { transform: none; }
+.dd-safe-amount.is-hero { font-size: 1.9rem; line-height: 1.15; }
+.dd-safe.is-hero .dd-safe-tier { font-size: 10px; }
+
+/* Vault state pills (DdVaultStatus): words first, with an icon and a colour per state. */
+.dd-status {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem 0.2rem 0.35rem; border-radius: 9999px;
+    font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+    color: var(--st-ink); background: var(--st-bg); box-shadow: inset 0 0 0 1px var(--st-ring);
+}
+/* On the small safe the plate is narrow: the pill may wrap, centred, a little smaller. */
+.dd-safe:not(.is-hero) .dd-safe-plate .dd-status { white-space: normal; max-width: 100%; font-size: 10px; text-align: left; padding-right: 0.5rem; }
+.dd-safe:not(.is-hero) .dd-safe-plate .dd-status-icon { flex-shrink: 0; }
+.dd-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 9999px; background: var(--st-dot); color: #ffffff; }
+.dd-status-icon svg { width: 0.7rem; height: 0.7rem; }
+.dd-status.is-pending   { --st-ink: #1d4ed8; --st-bg: #eff6ff; --st-ring: #bfdbfe; --st-dot: #3b82f6; }
+.dd-status.is-locked    { --st-ink: #334155; --st-bg: #f1f5f9; --st-ring: #e2e8f0; --st-dot: #475569; }
+.dd-status.is-ready     { --st-ink: #047857; --st-bg: #ecfdf5; --st-ring: #a7f3d0; --st-dot: #10b981; }
+.dd-status.is-redeeming { --st-ink: #b45309; --st-bg: #fffbeb; --st-ring: #fde68a; --st-dot: #f59e0b; }
+.dd-status.is-redeemed  { --st-ink: #6d28d9; --st-bg: #f5f3ff; --st-ring: #ddd6fe; --st-dot: #8b5cf6; }
+.dd-status.is-expired   { --st-ink: #b91c1c; --st-bg: #fef2f2; --st-ring: #fecaca; --st-dot: #ef4444; }
+:is(.dark .dd-status, .dd-status.on-dark).is-pending   { --st-ink: #bfdbfe; --st-bg: rgb(59 130 246 / 0.18); --st-ring: rgb(96 165 250 / 0.35); }
+:is(.dark .dd-status, .dd-status.on-dark).is-locked    { --st-ink: #e2e8f0; --st-bg: rgb(148 163 184 / 0.16); --st-ring: rgb(148 163 184 / 0.3); --st-dot: #64748b; }
+:is(.dark .dd-status, .dd-status.on-dark).is-ready     { --st-ink: #a7f3d0; --st-bg: rgb(16 185 129 / 0.18); --st-ring: rgb(52 211 153 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-redeeming { --st-ink: #fde68a; --st-bg: rgb(245 158 11 / 0.18); --st-ring: rgb(251 191 36 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-redeemed  { --st-ink: #ddd6fe; --st-bg: rgb(139 92 246 / 0.2); --st-ring: rgb(167 139 250 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-expired   { --st-ink: #fecaca; --st-bg: rgb(239 68 68 / 0.18); --st-ring: rgb(248 113 113 / 0.4); }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-status.is-ready .dd-status-icon { animation: dd-status-glow 2s ease-in-out infinite; }
+    .dd-status.is-redeeming .dd-status-icon svg { animation: dd-status-spin 1.2s linear infinite; }
+    .dd-status.is-pending .dd-status-icon { animation: dd-status-pulse 1.6s ease-in-out infinite; }
+    @keyframes dd-status-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5); } 50% { box-shadow: 0 0 0 4px rgb(16 185 129 / 0); } }
+    @keyframes dd-status-spin { to { transform: rotate(360deg); } }
+    @keyframes dd-status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+}
 
 /* Mint amount picks: full 44 px touch targets (the shared pill is 36 px). */
 .dd-picks .choice-pill { min-height: 44px; }

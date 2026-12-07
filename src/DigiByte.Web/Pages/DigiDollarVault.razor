@@ -35,15 +35,19 @@
             var mintUrl = Dd.ExplorerTxUrl(v.MintTxid);
             var redeemTx = v.RedeemTxid ?? v.PendingRedeemTxid;
             var redeemUrl = redeemTx is null ? null : Dd.ExplorerTxUrl(redeemTx);
-            <div class="card dd-vault-hero p-6 flex flex-col items-center gap-2 text-center">
-                <DdVaultDoor Size="200" Tier="tier" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
-                <p class="mt-1 text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</p>
-                <span class="dd-tier-chip dd-metal @DdVaultText.TierClass(tier)">@DdVaultText.TierName(L, tier)</span>
-                <p class="text-sm font-semibold text-dgb-600 dark:text-dgb-300">@DdVaultText.State(L, v)</p>
-                @if (list.Stale && list.LastConfirmedAt is { } at)
-                {
-                    <p class="text-xs text-amber-700 dark:text-amber-300" role="status">@L.T("dd.vault.lastConfirmed", at.ToLocalTime().ToString("g", Dd.Culture))</p>
-                }
+            <div class="dd-safe dd-metal is-hero @DdVaultText.TierClass(tier) p-5 pt-6 flex flex-col items-center gap-4">
+                <span class="dd-safe-bay">
+                    <DdVaultDoor Size="200" Tier="tier" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
+                </span>
+                <div class="dd-safe-plate gap-1 py-3">
+                    <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
+                    <p class="dd-safe-amount is-hero">@Dd.Usd(v.PrincipalCents)</p>
+                    <DdVaultStatus Vault="v" OnDark="true" Class="mt-1" />
+                    @if (list.Stale && list.LastConfirmedAt is { } at)
+                    {
+                        <p class="mt-1 text-[11px] text-amber-300" role="status">@L.T("dd.vault.lastConfirmed", at.ToLocalTime().ToString("g", Dd.Culture))</p>
+                    }
+                </div>
             </div>
 
             <dl class="grid grid-cols-2 gap-2">

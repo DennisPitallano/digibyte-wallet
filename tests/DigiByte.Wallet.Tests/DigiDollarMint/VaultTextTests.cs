@@ -50,4 +50,14 @@ public class VaultTextTests
     [InlineData(DdVaultTier.Bronze, "tier-bronze")]
     [InlineData(DdVaultTier.Obsidian, "tier-obsidian")]
     public void EachMetalHasItsClass(DdVaultTier tier, string css) => Assert.Equal(css, DdVaultText.TierClass(tier));
+
+    [Theory]
+    [InlineData(VaultState.Pending, "pending")]
+    [InlineData(VaultState.Open, "locked")]
+    [InlineData(VaultState.Unlockable, "ready")]
+    [InlineData(VaultState.RedeemPending, "redeeming")]
+    [InlineData(VaultState.Redeemed, "redeemed")]
+    [InlineData(VaultState.Expired, "expired")]
+    public void EachStateHasItsOwnPill(VaultState state, string kind) =>
+        Assert.Equal(kind, DdVaultText.StatusKind(Open(5_760) with { State = state }));
 }

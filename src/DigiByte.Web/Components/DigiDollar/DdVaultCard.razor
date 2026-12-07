@@ -13,7 +13,7 @@
     <span class="dd-safe-plate">
         <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
         <span class="dd-safe-amount @AmountSize">@Dd.Usd(Vault.PrincipalCents)</span>
-        <span class="dd-safe-state">@DdVaultText.State(L, Vault)</span>
+        <DdVaultStatus Vault="Vault" OnDark="true" Class="mt-1" />
     </span>
 </a>
 

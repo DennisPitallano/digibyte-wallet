@@ -32,6 +32,17 @@ public static class DdVaultText
         _ => l.T("dd.vault.state.expired"),
     };
 
+    /// <summary>The state's look for DdVaultStatus: pending, locked, ready, redeeming, redeemed or expired.</summary>
+    public static string StatusKind(Vault v) => v.State switch
+    {
+        VaultState.Pending => "pending",
+        VaultState.Open => "locked",
+        VaultState.Unlockable => "ready",
+        VaultState.RedeemPending => "redeeming",
+        VaultState.Redeemed => "redeemed",
+        _ => "expired",
+    };
+
     /// <summary>"Vault, $1,000, unlocks in 137 days".</summary>
     public static string Door(LocalizationService l, Vault v, Func<long, string> usd) =>
         l.T("dd.vault.door", usd(v.PrincipalCents), State(l, v));
