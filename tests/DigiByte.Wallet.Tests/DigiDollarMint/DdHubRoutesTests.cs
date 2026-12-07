@@ -65,6 +65,25 @@ public class DdHubRoutesTests
         Assert.EndsWith("?from=vaults", DdHubRoutes.Redeem(new string('a', 64), 0, "https://x"));
 
     [Theory]
+    [InlineData("activity", "activity")]
+    [InlineData("overview", "overview")]
+    [InlineData(null, "vaults")]
+    [InlineData("", "vaults")]
+    [InlineData("vaults&step=opening", "vaults")]
+    public void TheVaultPageKeepsOnlyAKnownTab(string? from, string tab) =>
+        Assert.Equal($"/digidollar/vaults/{new string('b', 64)}/2?from={tab}", DdHubRoutes.VaultPage(new string('b', 64), 2, from));
+
+    /// <summary>After the slide the address says the vault is opening, so a reload shows that and not the review.</summary>
+    [Fact]
+    public void TheOpeningAddressIsTheRedeemPlusTheStep() =>
+        Assert.Equal(DdHubRoutes.Redeem(new string('a', 64), 1, "activity") + "&step=opening",
+            DdHubRoutes.RedeemOpening(new string('a', 64), 1, "activity"));
+
+    [Fact]
+    public void AnOddTxidIsEscapedInTheLink() =>
+        Assert.StartsWith("/digidollar/vaults/a%3Fb%2Fc/0?", DdHubRoutes.VaultPage("a?b/c", 0, "vaults"));
+
+    [Theory]
     [InlineData("/digidollar")]
     [InlineData("/digidollar/vaults")]
     [InlineData("/digidollar/activity/")]

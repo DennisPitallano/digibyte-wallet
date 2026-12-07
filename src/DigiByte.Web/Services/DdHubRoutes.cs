@@ -17,9 +17,19 @@ public static class DdHubRoutes
     public static string ReceiveBack(string? back, string? from) =>
         back is not null && RedeemPath.IsMatch(back) ? back : BackTo(from);
 
+    /// <summary>The hub tab named by <c>?from=</c> when it is one of the three, else Vaults.</summary>
+    public static string Tab(string? from) => from is "vaults" or "activity" or "overview" ? from : "vaults";
+
     /// <summary>A vault's redeem screen, for <see cref="ReceiveBack"/>.</summary>
     public static string Redeem(string txid, int vout, string? from) =>
-        $"/digidollar/vaults/{txid}/{vout}/redeem?from={(from is "vaults" or "activity" or "overview" ? from : "vaults")}";
+        $"/digidollar/vaults/{Uri.EscapeDataString(txid)}/{vout}/redeem?from={Tab(from)}";
+
+    /// <summary>The redeem screen after the slide: reopened (a reload), it shows the vault opening rather than the review.</summary>
+    public static string RedeemOpening(string txid, int vout, string? from) => Redeem(txid, vout, from) + "&step=opening";
+
+    /// <summary>A vault's detail screen, remembering a known tab (else Vaults).</summary>
+    public static string VaultPage(string txid, int vout, string? from) =>
+        $"/digidollar/vaults/{Uri.EscapeDataString(txid)}/{vout}?from={Tab(from)}";
 
     private static readonly System.Text.RegularExpressions.Regex RedeemPath =
         new(@"^/digidollar/vaults/[0-9a-f]{64}/\d{1,4}/redeem\?from=(vaults|activity|overview)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -29,8 +39,7 @@ public static class DdHubRoutes
         ready.Count == 1 ? Redeem(ready[0].MintTxid, ready[0].CollateralVout, "overview") : "/digidollar/vaults";
 
     /// <summary>A vault's detail screen, remembering the tab it was opened from.</summary>
-    public static string Vault(DigiByte.Wallet.Models.Vault v, string from) =>
-        $"/digidollar/vaults/{v.MintTxid}/{v.CollateralVout}?from={from}";
+    public static string Vault(DigiByte.Wallet.Models.Vault v, string from) => VaultPage(v.MintTxid, v.CollateralVout, from);
 
     /// <summary>
     /// The key the layout gives the page for a path. The hub's three tabs share one, so switching tabs keeps the page (no

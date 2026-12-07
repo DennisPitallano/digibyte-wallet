@@ -47,6 +47,8 @@ else
     {
             var received = tx.Direction == DdDirection.Received;
             var kind = DdHubView.Kind(tx, Vaults);
+            var emergency = kind == DdActivityKind.Redeem && DdHubView.IsEmergencyRedeem(tx, Vaults);
+            var whyOpen = emergency && openWhy.Contains(tx.Txid);
             <li class="px-4 py-3 flex items-center gap-3">
                 <span class="dd-kind is-@(tx.Status == DdTxStatus.Failed ? "failed" : kind.ToString().ToLowerInvariant())">
                     <DdIcon Name="@Icon(tx, kind)" Class="w-[18px] h-[18px]" StrokeWidth="2" />
@@ -54,10 +56,14 @@ else
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
                         <p class="text-sm font-semibold text-slate-900 dark:text-white">@Label(tx, kind)</p>
-                        @if (kind == DdActivityKind.Redeem && DdHubView.IsEmergencyRedeem(tx, Vaults))
+                        @if (emergency)
                         {
-                            <span class="text-[11px] font-semibold text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/25 px-1.5 py-0.5 rounded-full"
-                                  title="@L.T("dd.history.emergency.why")">@L.T("dd.history.emergency")</span>
+                            @* A tap (or Enter) says why under the row: a tooltip alone never shows on touch or to the keyboard. *@
+                            <button type="button" class="dd-why-badge" aria-expanded="@(whyOpen ? "true" : "false")" aria-controls="@WhyId(tx)"
+                                    @onclick="() => ToggleWhy(tx.Txid)">
+                                @L.T("dd.history.emergency")
+                                <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" />
+                            </button>
                         }
                         @if (tx.Status == DdTxStatus.Pending)
                         {
@@ -68,6 +74,10 @@ else
                             <span class="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.failed")</span>
                         }
                     </div>
+                    @if (emergency)
+                    {
+                        <p id="@WhyId(tx)" class="text-[11px] text-amber-800 dark:text-amber-200 mt-0.5" hidden="@(!whyOpen)">@L.T("dd.history.emergency.why")</p>
+                    }
                     @if (tx.CounterpartyAddress is { } who)
                     {
                         <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="@who">@Short(who)</p>
@@ -115,6 +125,16 @@ else
         DdDirection.Sent => L.T("dd.history.sent"),
         _ => L.T("dd.history.self"),
     };
+
+    /// <summary>Rows whose "Emergency" badge is open, showing why.</summary>
+    private readonly HashSet<string> openWhy = [];
+
+    private void ToggleWhy(string txid)
+    {
+        if (!openWhy.Add(txid)) openWhy.Remove(txid);
+    }
+
+    private static string WhyId(DigiDollarTransaction tx) => "dd-why-" + tx.Txid;
 
     private static string Short(string address) =>
         address.Length <= 18 ? address : $"{address[..8]}…{address[^6..]}";

@@ -148,7 +148,7 @@ public class HubViewTests
     public void CalendarFileIsAValidEventWithNothingOnChainInIt()
     {
         var at = new DateTimeOffset(2027, 1, 6, 9, 30, 0, TimeSpan.FromHours(-5));
-        var ics = DdHubView.Ics(at, DateTimeOffset.UnixEpoch, "Vault unlocks", "Open the wallet; redeem it, then\nenjoy", Guid.Empty);
+        var ics = DdHubView.Ics(at, DateTimeOffset.UnixEpoch, "Vault unlocks", "Open the wallet; redeem it, then\nenjoy", "abc");
         Assert.StartsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n", ics);
         Assert.EndsWith("END:VEVENT\r\nEND:VCALENDAR\r\n", ics);
         Assert.Contains("DTSTART:20270106T143000Z\r\n", ics);
@@ -156,5 +156,19 @@ public class HubViewTests
         Assert.Contains("DESCRIPTION:Open the wallet\\; redeem it\\, then\\nenjoy\r\n", ics);
         Assert.DoesNotContain("\n\n", ics.Replace("\r\n", "|"));
         Assert.Equal(ics.Split("\r\n").Length - 1, ics.Count(c => c == '\n'));
+        Assert.Contains("UID:abc@digibyte-wallet\r\n", ics);
+    }
+
+    /// <summary>Re-adding a vault to the calendar updates its event; the ID is not the txid and changes with the device's salt.</summary>
+    [Fact]
+    public void CalendarIdIsStablePerVaultAndHidesTheTxid()
+    {
+        var txid = new string('a', 64);
+        var id = DdHubView.CalendarUid("salt", txid, 0);
+        Assert.Equal(id, DdHubView.CalendarUid("salt", txid, 0));
+        Assert.NotEqual(id, DdHubView.CalendarUid("salt", txid, 1));
+        Assert.NotEqual(id, DdHubView.CalendarUid("other", txid, 0));
+        Assert.Equal(32, id.Length);
+        Assert.DoesNotContain("aaaaaaaa", id);
     }
 }

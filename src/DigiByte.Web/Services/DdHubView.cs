@@ -113,10 +113,20 @@ public static class DdHubView
     }
 
     /// <summary>
+    /// A calendar event ID for one vault: the same each time (re-adding updates the event), and an HMAC under a random value kept
+    /// on the device, so the ID says nothing about the vault on chain.
+    /// </summary>
+    public static string CalendarUid(string deviceSalt, string mintTxid, int vout)
+    {
+        using var h = new System.Security.Cryptography.HMACSHA256(Encoding.UTF8.GetBytes(deviceSalt));
+        return Convert.ToHexString(h.ComputeHash(Encoding.UTF8.GetBytes($"{mintTxid}:{vout}")))[..32].ToLowerInvariant();
+    }
+
+    /// <summary>
     /// An iCalendar event at the estimated unlock time, with a reminder when it starts. Nothing in it names the vault on chain (no
     /// txid, no amount, no address), since calendars sync to other services; a fresh UID each time.
     /// </summary>
-    public static string Ics(DateTimeOffset unlockAt, DateTimeOffset now, string summary, string description, Guid uid)
+    public static string Ics(DateTimeOffset unlockAt, DateTimeOffset now, string summary, string description, string uid)
     {
         static string Utc(DateTimeOffset t) => t.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         static string Esc(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\\n").Replace("\n", "\\n");
@@ -127,7 +137,7 @@ public static class DdHubView
         Line("PRODID:-//DigiByte Wallet//DigiDollar//EN");
         Line("CALSCALE:GREGORIAN");
         Line("BEGIN:VEVENT");
-        Line($"UID:{uid:N}@digibyte-wallet");
+        Line($"UID:{uid}@digibyte-wallet");
         Line($"DTSTAMP:{Utc(now)}");
         Line($"DTSTART:{Utc(unlockAt)}");
         Line($"DTEND:{Utc(unlockAt.AddMinutes(30))}");

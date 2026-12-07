@@ -1805,6 +1805,11 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-review-list .dd-review-total { border-top-color: rgb(255 255 255 / 0.08); }
 .dd-fixed-tag { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.4rem; border-radius: 9999px; color: #475569; background: #f1f5f9; }
 .dark .dd-fixed-tag { color: #cbd5e1; background: rgb(255 255 255 / 0.08); }
+/* The Emergency badge in Activity: a small button that shows why under the row. The padding keeps a usable tap area. */
+.dd-why-badge { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 11px; font-weight: 600; line-height: 1.2; padding: 0.15rem 0.45rem; border-radius: 9999px; color: #92400e; background: #fffbeb; position: relative; }
+.dd-why-badge::after { content: ""; position: absolute; inset: -10px -4px; }
+.dd-why-badge:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+.dark .dd-why-badge { color: #fde68a; background: rgb(120 53 15 / 0.25); }
 
 .dd-ring { position: relative; width: 3.25rem; height: 3.25rem; flex-shrink: 0; color: #0066ff; }
 .dd-ring.is-amber { color: #d97706; }
@@ -2262,4 +2267,5 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-vault-row.is-ready { outline: 3px solid Highlight; }
     .dd-countdown-chip { border: 1px solid CanvasText; }
     .dd-ready-pill { border: 1px solid LinkText; }
+    .dd-why-badge { border: 1px solid ButtonText; }
 }

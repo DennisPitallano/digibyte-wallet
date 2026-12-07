@@ -9,7 +9,7 @@
             @if (Ready)
             {
                 <p class="flex items-center gap-1.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
-                    <DdIcon Name="check" Class="w-5 h-5" StrokeWidth="2" />@L.T("dd.vault.unlocked")
+                    <DdIcon Name="check" Class="w-5 h-5" StrokeWidth="2" />@L.T(Redeemed ? "dd.vault.state.redeemed" : "dd.vault.unlocked")
                 </p>
             }
             else
@@ -70,4 +70,7 @@
 
     /// <summary>The vault can be opened (or already was): the bar turns green and says Unlocked.</summary>
     [Parameter] public bool Ready { get; set; }
+
+    /// <summary>The vault was already redeemed: the card says Redeemed instead of Unlocked.</summary>
+    [Parameter] public bool Redeemed { get; set; }
 }

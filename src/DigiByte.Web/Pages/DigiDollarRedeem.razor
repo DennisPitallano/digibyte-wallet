@@ -26,21 +26,27 @@
             <div class="card p-6 flex flex-col items-center gap-4 text-center" role="status">
                 <DdVaultDoor Size="180" Tier="DdVaultText.Tier(ov.PrincipalCents)" State="@(opened ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")" />
                 <h3 class="block-title">@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")</h3>
-                @if (opened && Vm.Prepared is { } dp)
+                @if (opened)
                 {
+                    @if (Done is { } dp)
+                    {
                     @* The DGB coming back counts up as the door swings open; the sentence below says the same in words. *@
                     <div class="flex flex-col items-center">
                         <p class="dd-countup" aria-hidden="true" @ref="countUp">@Vm.Dgb(dp.CollateralReturnSats)</p>
                         <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">@L.T("dd.redeem.done.back")</p>
                     </div>
                     <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.redeem.done.body", Vm.Dgb(dp.CollateralReturnSats), Dd.Usd(dp.BurnCents))</p>
-                    <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
+                    }
+                    @ExplorerLink
+                    @* Back to the tab the redeem started from: Vaults says "See your vaults", Overview and Activity say Done. *@
+                    <a class="btn-primary w-full" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
                 }
                 else
                 {
                     @* Sent once the slide succeeds; the last step ticks when the vault list says it was redeemed. *@
                     <div class="self-stretch text-left"><DdSealingSteps Redeem="true" Reached="2" /></div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
+                    @ExplorerLink
                     <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.continue")</button>
                 }
             </div>
@@ -144,6 +150,28 @@
 
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
 
+    /// <summary><c>opening</c> after the slide: a reload shows the vault opening, not a review the node would refuse.</summary>
+    [SupplyParameterFromQuery(Name = "step")] public string? Step { get; set; }
+
+    private VaultKey Key => new(Txid, Vout);
+
+    /// <summary>The redeem this page sent, if the view model still has it (not after a reload, and never another vault's).</summary>
+    private PreparedRedeem? Done => Vm.Prepared is { } p && p.Vault == Key ? p : null;
+
+    /// <summary>The redeem transaction: the one just sent, else the one the vault list knows.</summary>
+    private string? RedeemTxid =>
+        (Vm.Sent is { } s && s.Vault == Key ? s.Txid : null) ?? vault?.RedeemTxid ?? vault?.PendingRedeemTxid;
+
+    private RenderFragment ExplorerLink => __builder =>
+    {
+        if (RedeemTxid is { } tx && Dd.ExplorerTxUrl(tx) is { } url)
+        {
+            <a class="btn-ghost btn-sm inline-flex items-center gap-1.5" href="@url" target="_blank" rel="noopener">
+                <DdIcon Name="external" Class="w-4 h-4" />@L.T("dd.vault.explorer.redeem")
+            </a>
+        }
+    };
+
     private enum Phase { Review, Opening }
 
     private Phase phase;
@@ -153,7 +181,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (counted || !opened || Vm.Prepared is not { } dp) return;
+        if (counted || !opened || Done is not { } dp) return;
         counted = true;
         var culture = string.IsNullOrEmpty(Vm.Culture.Name) ? "en-US" : Vm.Culture.Name;
         try { await JS.InvokeVoidAsync("domHelpers.countUp", countUp, dp.CollateralReturnSats / 100_000_000.0, 2, culture, " DGB"); }
@@ -162,7 +190,7 @@
     private Vault? vault;
     private Timer? watch;
 
-    private string VaultHref => $"/digidollar/vaults/{Txid}/{Vout}?from={From ?? "vaults"}";
+    private string VaultHref => DdHubRoutes.VaultPage(Txid, Vout, From);
 
     protected override async Task OnInitializedAsync()
     {
@@ -174,13 +202,42 @@
             Nav.NavigateTo("/digidollar", replace: true);
             return;
         }
+        if (Step == "opening" && await ResumeOpeningAsync()) return;
         _ = RefreshBalanceAsync(); // a fresh balance for "DigiDollar after"; the review doesn't wait for it
         await PrepareAsync();
+        if (Vm.Notice?.Key == "dd.redeem.err.pending")
+        {
+            // A redeem for this vault is already out (the list hadn't caught up): show it opening rather than a dead end.
+            phase = Phase.Opening;
+            StartWatch();
+            return;
+        }
         recheck = new Timer(_ => InvokeAsync(RecheckAsync), null, RecheckEvery, RecheckEvery);
     }
 
     /// <summary>True until the vault list has answered (the page opens reading it): "not in this wallet" waits for the answer.</summary>
     private bool findingVault = true;
+
+    /// <summary>
+    /// Reopened after the slide (a reload, or Back): when the vault list says the redeem is out or done, show the vault opening
+    /// (or opened) and keep watching. False when the vault is still redeemable, so the review loads as usual.
+    /// </summary>
+    private async Task<bool> ResumeOpeningAsync()
+    {
+        try { vault = await FindVaultAsync(); }
+        finally { findingVault = false; }
+        if (vault?.State is not (VaultState.RedeemPending or VaultState.Redeemed)) return false;
+        phase = Phase.Opening;
+        opened = vault.State == VaultState.Redeemed;
+        if (!opened) StartWatch();
+        return true;
+    }
+
+    private void StartWatch()
+    {
+        watch?.Dispose();
+        watch = new Timer(_ => InvokeAsync(CheckOpenedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+    }
 
     private async Task PrepareAsync()
     {
@@ -241,8 +298,8 @@
     {
         if (!await Vm.ConfirmAsync()) return;
         phase = Phase.Opening;
-        Nav.NavigateTo($"/digidollar/vaults/{Txid}/{Vout}/redeem?from={From ?? "vaults"}&step=opening", replace: true);
-        watch = new Timer(_ => InvokeAsync(CheckOpenedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+        Nav.NavigateTo(DdHubRoutes.RedeemOpening(Txid, Vout, From), replace: true);
+        StartWatch();
     }
 
     private async Task CheckOpenedAsync()
@@ -250,8 +307,9 @@
         try
         {
             var list = await Mint.RefreshVaultsAsync();
-            if (list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout) is { State: VaultState.Redeemed })
+            if (list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout) is { State: VaultState.Redeemed } done)
             {
+                vault = done;
                 opened = true;
                 watch?.Dispose();
             }
