@@ -1600,25 +1600,33 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 /* ── The DigiDollar hub (spec 016, US7) ────────────────────────────────────────────────────────────────────────────
    Action tiles, the Overview / Vaults / Activity tabs with a sliding underline, the node chip, loading shimmer and a
    short entrance fade. Everything that moves stops when the device asks for reduced motion. */
+/* Hub actions, drawn like the DGB wallet's buttons on Home: a 48 px tile, the label under it. */
+.dd-actions { display: flex; justify-content: center; gap: 1.25rem; }
 .dd-action {
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.35rem;
-    min-height: 4.5rem; padding: 0.6rem 0.25rem; border-radius: 1rem;
-    font-size: 0.75rem; font-weight: 600; color: #0f172a; text-align: center;
-    background: #ffffff; border: 1px solid rgb(226 232 240 / 0.8);
-    transition: transform 80ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
-    -webkit-tap-highlight-color: transparent;
+    display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 3.5rem;
+    background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent;
 }
-.dd-action:hover { background: #f8fafc; border-color: #cbd5e1; }
-.dd-action:active { transform: scale(0.97); }
-.dd-action:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
-.dark .dd-action { color: #f8fafc; background: #001a33; border-color: #00264d; }
-.dark .dd-action:hover { background: #00264d; }
-.dd-action-mint { color: #ffffff; background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; box-shadow: 0 4px 12px -4px rgb(0 102 255 / 0.5); }
-.dd-action-mint:hover { background: linear-gradient(180deg, #3d8bff, #0a6dff); border-color: transparent; }
-.dark .dd-action-mint { color: #ffffff; background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; }
-.dd-action-mint[aria-disabled="true"] { opacity: 0.55; box-shadow: none; }
-.dd-action-teaser { color: #64748b; }
-.dark .dd-action-teaser { color: #94a3b8; }
+.dd-action-tile {
+    width: 3rem; height: 3rem; border-radius: 1rem; display: flex; align-items: center; justify-content: center;
+    background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+    transition: transform 80ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.dd-action-label { font-size: 11px; font-weight: 600; color: #475569; }
+.dd-action:hover .dd-action-tile { background: #f8fafc; border-color: #cbd5e1; }
+.dd-action:active .dd-action-tile { transform: scale(0.9); }
+.dd-action:focus-visible { outline: none; }
+.dd-action:focus-visible .dd-action-tile { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-action-tile { background: #001a33; border-color: #00264d; }
+.dark .dd-action:hover .dd-action-tile { background: #00264d; }
+.dark .dd-action-label { color: #94a3b8; }
+.dd-action-mint .dd-action-tile { color: #ffffff; background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; box-shadow: 0 4px 10px -4px rgb(0 102 255 / 0.6); }
+.dd-action-mint:hover .dd-action-tile, .dark .dd-action-mint .dd-action-tile, .dark .dd-action-mint:hover .dd-action-tile { background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; }
+.dd-action-mint .dd-action-label { color: #0052cc; }
+.dark .dd-action-mint .dd-action-label { color: #66a3ff; }
+.dd-action-mint[aria-disabled="true"] { opacity: 0.55; }
+.dd-action-mint[aria-disabled="true"] .dd-action-tile { box-shadow: none; }
+.dd-action-teaser .dd-action-tile { color: #64748b; }
+.dark .dd-action-teaser .dd-action-tile { color: #94a3b8; }
 
 .dd-tabs { background: #eef2f7; border: 1px solid #e2e8f0; }
 .dark .dd-tabs { background: rgb(0 0 0 / 0.25); border-color: rgb(255 255 255 / 0.08); }
@@ -1676,8 +1684,8 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .dd-action, .dd-tab, .dd-tab::after { transition: none; }
-    .dd-action:active { transform: none; }
+    .dd-action-tile, .dd-tab, .dd-tab::after { transition: none; }
+    .dd-action:active .dd-action-tile { transform: none; }
     .dd-rise, .dd-skel, .dd-node-dot::after { animation: none; }
 }
 

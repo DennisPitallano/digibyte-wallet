@@ -3,19 +3,23 @@
 @inject NavigationManager Nav
 @inject NotificationService Notifications
 
-@* Receive, Send, Scan, and Mint when this wallet shows minting. Mint is disabled while the node is not online, with the reason
-   on tap and focus and to screen readers. 44 px targets at least. *@
-<div class="dd-rise grid gap-2 @Columns" style="animation-delay: 60ms">
+@* Receive, Send, Scan, and Mint when this wallet shows minting, drawn like the DGB wallet's buttons on Home: a 48 px tile
+   with the label under it. Mint is disabled while the node is not online, with the reason on tap and focus and to screen
+   readers. *@
+<div class="dd-rise dd-actions" style="animation-delay: 60ms">
     <a class="dd-action" href="@($"/digidollar/receive?from={From}")">
-        <DdIcon Name="receive" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.receive")
+        <span class="dd-action-tile"><DdIcon Name="receive" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" /></span>
+        <span class="dd-action-label">@L.T("dd.receive")</span>
     </a>
     @if (CanSend)
     {
         <a class="dd-action" href="@($"/digidollar/send?from={From}")">
-            <DdIcon Name="send" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.send")
+            <span class="dd-action-tile"><DdIcon Name="send" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" /></span>
+            <span class="dd-action-label">@L.T("dd.send")</span>
         </a>
         <a class="dd-action" href="@($"/digidollar/send?scan=1&from={From}")">
-            <DdIcon Name="qr" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.scan")
+            <span class="dd-action-tile"><DdIcon Name="qr" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" /></span>
+            <span class="dd-action-label">@L.T("dd.scan")</span>
         </a>
     }
     @if (MintOn)
@@ -23,7 +27,8 @@
         var ready = Node == DdNodeState.Online;
         <button type="button" class="dd-action dd-action-mint" aria-disabled="@(ready ? "false" : "true")"
                 aria-describedby="@(ready ? null : "dd-mint-why")" @onclick="Mint">
-            <DdIcon Name="mint" Class="w-[22px] h-[22px]" StrokeWidth="2.2" />@L.T("dd.mint")
+            <span class="dd-action-tile"><DdIcon Name="mint" Class="w-5 h-5" StrokeWidth="2.2" /></span>
+            <span class="dd-action-label">@L.T("dd.mint")</span>
         </button>
     }
     else
@@ -31,11 +36,11 @@
         @* Teaser only, as before minting shipped: nothing here starts a mint flow. *@
         <button type="button" class="dd-action dd-action-teaser" aria-disabled="true"
                 @onclick="@(() => Notifications.Show(L.T("dd.mint.toast"), ToastType.Info, 3000))">
-            <span class="relative">
-                <DdIcon Name="mint" Class="w-[22px] h-[22px]" StrokeWidth="2" />
-                <span class="absolute -top-2 -right-5 text-[9px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded-full">@L.T("dd.mint.soon")</span>
+            <span class="dd-action-tile relative">
+                <DdIcon Name="mint" Class="w-5 h-5" StrokeWidth="2" />
+                <span class="absolute -top-2 -right-4 text-[9px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded-full">@L.T("dd.mint.soon")</span>
             </span>
-            @L.T("dd.mint")
+            <span class="dd-action-label">@L.T("dd.mint")</span>
         </button>
     }
 </div>
@@ -53,8 +58,6 @@
 
     /// <summary>The hub tab the user is on, so screens below can come back to it.</summary>
     [Parameter] public string From { get; set; } = "overview";
-
-    private string Columns => CanSend ? "grid-cols-4" : "grid-cols-2";
 
     private string Why => Node == DdNodeState.Syncing ? L.T("dd.hub.mint.waitSync") : L.T("dd.hub.mint.waitOffline");
 
