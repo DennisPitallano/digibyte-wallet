@@ -87,6 +87,7 @@ Recorded here so the research has a starting point; each line is "documentation/
 - Q: Should the regtest node checks run in GitHub CI or locally before merging? → A: In CI, as a separate job that starts a DigiByte Core v9.26.7 regtest node and runs them, only on pull requests that change the cryptography layer or the node API's DigiDollar code; a failure blocks the merge.
 - Q: Should the node API's new vault reads and index change go live on the home node in this spec, or wait for spec 016? → A: Go live in this spec, unannounced and unused by the wallet, with the one-time index rebuild run at a quiet time the maintainer chooses.
 - Q: Should the node API's vault reads also go live for testnet26 in this spec? → A: No, mainnet only. The code supports testnet26 and is tested on regtest and testnet26, but deploying a public testnet26 node API is a follow-up before spec 016 offers testnet26 vaults.
+- Q: How long after getting a collateral quote may the wallet still build a mint from it? → A: Up to 4 blocks (about 1 minute): the mint builder refuses a quote whose height is more than 4 blocks below the build height, and a new quote is fetched.
 
 ### Session 2026-12-07 (review against Core consensus code)
 
@@ -198,6 +199,7 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 
 - The mint is not mined within its confirmation window (about 100 blocks). It can never be mined; the wallet must treat its coins as free again and show the attempt as expired, not as a vault (Story 4 state; the coin release itself is spec 016's job).
 - Health crosses a factor boundary between the quote and the block that mines the mint. The 1% margin covers small price moves only; a factor change gets the mint rejected with the DGB kept, and the later screen offers a fresh quote.
+- The user takes longer than 4 blocks to confirm a mint. The builder refuses the stale quote and a new one is fetched, so a mint is never built on a quote more than about a minute old.
 - Funding coins are too fragmented for one transaction. Core's own wallet merges coins first (`consolidation_pending`); the builder refuses with a reason and does not partly build. Whether the wallet offers a merge is spec 016's choice.
 - The documentation, source and chain disagree on a field, an order or a limit. The chain wins; the conflict is recorded.
 - A tier has never appeared on chain (for example the longest locks). It is marked unconfirmed and the builder follows the source rule.
@@ -250,6 +252,7 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - **FR-021**: The cryptography layer MUST provide a pure collateral calculator using Core's formula and rounding, and a check that an estimate is internally consistent: the minimum equals the formula for its price, tier and factor; the factor matches its health band; the wallet collateral equals the minimum plus 1%. It MUST be tested against `estimatecollateral` for all 10 tiers and the 4 factors at a set mock price.
 - **FR-022**: No quote MUST be given when the estimate reports a restriction, fails the check in FR-021, or is unavailable. The wallet MUST NOT fall back to an assumed factor or to digibyte.io.
 - **FR-022a**: The cryptography layer MUST provide a pure emergency-burn calculator with Core's formula and rounding (`GetRequiredDDBurn`, `src/consensus/err.cpp`), and the redeem builder MUST refuse a required burn that disagrees with it for the principal and health given.
+- **FR-022b**: A quote MUST carry the block height it applies to, and the mint builder MUST refuse a quote whose height is more than 4 blocks below the build height (about 1 minute at 15-second blocks); the caller then fetches a new quote.
 
 **Operator routes (node wallet)**
 
@@ -272,7 +275,7 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - **Position (vault)**: Collateral outpoint and amount, DigiDollar minted, tier, unlock height, owner key, mint height, network, and a state: pending, open, unlockable, expired, redeemed (with the redeem txid).
 - **Redeem requirement**: For one position at one height: can-redeem, blocks to unlock, required burn, emergency flag.
 - **Collateral estimate**: The node's answer for an amount and tier: minimum and wallet collateral, price, health, factor, effective ratio, restriction and reason, and the height it applies to.
-- **Collateral quote**: An estimate that passed the wallet's check (FR-021), or "no quote" with the reason.
+- **Collateral quote**: An estimate that passed the wallet's check (FR-021), with the height it applies to and usable for 4 blocks from that height (FR-022b), or "no quote" with the reason.
 
 ## Success Criteria *(mandatory)*
 
