@@ -15,6 +15,30 @@ public class DdHubRoutesTests
     public void BackGoesToTheReferringTab(string? from, string expected) =>
         Assert.Equal(expected, DdHubRoutes.BackTo(from));
 
+    /// <summary>Receive opened from a redeem short of DigiDollar returns to that redeem; anything else falls back to the tab.</summary>
+    [Fact]
+    public void ReceiveReturnsToTheRedeemItCameFrom()
+    {
+        var redeem = DdHubRoutes.Redeem(new string('a', 64), 1, "vaults");
+
+        Assert.Equal($"/digidollar/vaults/{new string('a', 64)}/1/redeem?from=vaults", redeem);
+        Assert.Equal(redeem, DdHubRoutes.ReceiveBack(redeem, "vaults"));
+    }
+
+    [Theory]
+    [InlineData("https://elsewhere.example/digidollar/vaults")]
+    [InlineData("//elsewhere.example")]
+    [InlineData("/digidollar/send")]
+    [InlineData("/digidollar/vaults/abc/0/redeem?from=vaults")]
+    [InlineData("/digidollar/vaults/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0/redeem?from=vaults\n")]
+    [InlineData(null)]
+    public void ReceiveIgnoresABackThatIsNotARedeemOfThisWallet(string? back) =>
+        Assert.Equal("/digidollar/vaults", DdHubRoutes.ReceiveBack(back, "vaults"));
+
+    [Fact]
+    public void ARedeemLinkKeepsOnlyAKnownTab() =>
+        Assert.EndsWith("?from=vaults", DdHubRoutes.Redeem(new string('a', 64), 0, "https://x"));
+
     [Theory]
     [InlineData("/digidollar")]
     [InlineData("/digidollar/vaults")]

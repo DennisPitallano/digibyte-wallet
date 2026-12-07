@@ -32,6 +32,22 @@ public class VaultTextTests
     public void DaysLeftRoundsUpButSaysTodayWithinADay(int blocks, int days) =>
         Assert.Equal(days, DdVaultText.DaysLeft(Open(blocks)));
 
+    /// <summary>Under two days away an unlock says the time too (a 1-hour trial would otherwise just say today).</summary>
+    [Fact]
+    public void AnUnlockUnderTwoDaysAwayShowsTheTime()
+    {
+        var now = new DateTimeOffset(2026, 12, 8, 6, 0, 0, TimeSpan.Zero);
+        var culture = System.Globalization.CultureInfo.InvariantCulture;
+
+        Assert.Contains(":", DdVaultText.UnlockText(now.AddHours(1), now, culture));
+        Assert.Contains(":", DdVaultText.UnlockText(now.AddHours(47), now, culture));
+        Assert.DoesNotContain(":", DdVaultText.UnlockText(now.AddDays(30), now, culture));
+    }
+
+    [Fact]
+    public void TimeLeftIsFifteenSecondsABlock() =>
+        Assert.Equal(TimeSpan.FromMinutes(24), DdVaultText.TimeLeft(Open(96)));
+
     /// <summary>Each mint quick pick ($100, $500, $1,000, $2,500) gets its own metal; the trial vault is bronze.</summary>
     [Theory]
     [InlineData(10_000, DdVaultTier.Bronze)]

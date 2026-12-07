@@ -218,6 +218,20 @@ public class LocaleParityTests
         }
     }
 
+    /// <summary>A vault opening within a day says minutes, then hours, never "today" (spec 016 US9).</summary>
+    [Theory]
+    [InlineData("en", 0, "1 min")]
+    [InlineData("en", 40, "40 min")]
+    [InlineData("en", 59, "59 min")]
+    [InlineData("en", 60, "1 h")]
+    [InlineData("en", 150, "3 h")]
+    [InlineData("es", 40, "40 min")]
+    public async Task A_short_wait_reads_in_minutes_then_hours(string locale, int minutes, string expected)
+    {
+        var l = await LocalizerAsync(locale);
+        Assert.Equal(expected, DigiByte.Web.Services.DdVaultText.Soon(l, TimeSpan.FromMinutes(minutes)));
+    }
+
     private static async Task<LocalizationService> LocalizerAsync(string locale)
     {
         var http = new HttpClient(new LocaleFiles(LocalesDirectory())) { BaseAddress = new Uri("http://localhost/") };

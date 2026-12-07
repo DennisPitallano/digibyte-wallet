@@ -74,6 +74,8 @@ public class RedeemViewModelTests
         await vm.PrepareAsync(rc.Key);
 
         Assert.NotNull(vm.ShortfallCents);
+        Assert.Equal(MintRefusalReason.InsufficientDd, vm.Shortfall!.Reason);
+        Assert.NotNull(vm.Shortfall.RequiredCents);
         Assert.False(vm.WaitingForNode);
     }
 

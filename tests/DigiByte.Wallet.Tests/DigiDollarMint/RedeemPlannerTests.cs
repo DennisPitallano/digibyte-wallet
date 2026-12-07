@@ -103,6 +103,9 @@ public class RedeemPlannerTests
 
         Assert.Equal(MintRefusalReason.InsufficientDd, r.Refusal.Reason);
         Assert.Equal(4_000, r.Refusal.ShortfallCents);
+        // The screen explains an emergency shortfall from these: what the redeem needs, and the health it was read at.
+        Assert.Equal(10_000, r.Refusal.RequiredCents);
+        Assert.NotNull(r.Refusal.Health);
     }
 
     [Fact]
