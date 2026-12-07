@@ -142,6 +142,97 @@ public static class DigiDollarScripts
         return true;
     }
 
+    // ---------- strict mint / redeem payloads (spec 015) ----------
+
+    /// <summary>True when the script is <c>OP_RETURN</c> followed by a push of <c>"DD"</c>.</summary>
+    public static bool IsDdDataOutput(Script script)
+    {
+        var b = script.ToBytes();
+        return b.Length >= 4 && b[0] == 0x6a && b[1] == 0x02 && b[2] == (byte)'D' && b[3] == (byte)'D';
+    }
+
+    /// <summary>True when the script is the old <c>OP_RETURN OP_DIGIDOLLAR ...</c> form Core rejects in a redeem.</summary>
+    public static bool IsLegacyDdDataOutput(Script script)
+    {
+        var b = script.ToBytes();
+        return b.Length >= 2 && b[0] == 0x6a && b[1] == 0xbb;
+    }
+
+    /// <summary>
+    /// Parses a mint data output <c>OP_RETURN "DD" 1 &lt;cents&gt; &lt;unlock&gt; &lt;tier&gt; &lt;owner32&gt;</c> strictly:
+    /// every number is a minimally encoded data push (OP_0 for zero), the owner key is exactly 32 bytes and nothing follows.
+    /// Returns null on success, otherwise the reader's reason: <c>truncated</c>, <c>bad_marker</c> or <c>trailing_bytes</c>.
+    /// </summary>
+    public static string? TryParseMintPayload(Script script, out MintPayload? payload)
+    {
+        payload = null;
+        if (!TryReadPushes(script, out var pushes)) return "truncated";
+        if (pushes.Count == 0 || pushes[0] is not { } marker || !marker.AsSpan().SequenceEqual(Marker)) return "bad_marker";
+        if (pushes.Count < 6) return "truncated";
+        if (!TryReadMinimal(pushes[1], out var type) || type != (long)DigiDollarTxType.Mint) return "bad_marker";
+        if (!TryReadMinimal(pushes[2], out var cents) || cents <= 0) return "truncated";
+        if (!TryReadMinimal(pushes[3], out var unlock) || unlock < 0 || unlock > int.MaxValue) return "truncated";
+        if (!TryReadMinimal(pushes[4], out var tier) || tier < 0) return "truncated";
+        if (pushes[5] is not { Length: KeyLength } owner) return "truncated";
+        if (pushes.Count > 6) return "trailing_bytes";
+        payload = new MintPayload(cents, (int)unlock, (int)Math.Min(tier, int.MaxValue), owner);
+        return null;
+    }
+
+    /// <summary>
+    /// Parses a redeem data output <c>OP_RETURN "DD" 3 &lt;change&gt;</c> strictly. Returns null on success, otherwise
+    /// <c>truncated</c>, <c>bad_marker</c> or <c>trailing_bytes</c>.
+    /// </summary>
+    public static string? TryParseRedeemPayload(Script script, out long changeCents)
+    {
+        changeCents = 0;
+        if (!TryReadPushes(script, out var pushes)) return "truncated";
+        if (pushes.Count == 0 || pushes[0] is not { } marker || !marker.AsSpan().SequenceEqual(Marker)) return "bad_marker";
+        if (pushes.Count < 3) return "truncated";
+        if (!TryReadMinimal(pushes[1], out var type) || type != (long)DigiDollarTxType.Redeem) return "bad_marker";
+        if (!TryReadMinimal(pushes[2], out var change) || change <= 0) return "truncated";
+        if (pushes.Count > 3) return "trailing_bytes";
+        changeCents = change;
+        return null;
+    }
+
+    /// <summary>The data pushes after <c>OP_RETURN</c>; false if the script isn't <c>OP_RETURN</c> + pushes only.</summary>
+    private static bool TryReadPushes(Script script, out List<byte[]?> pushes)
+    {
+        pushes = [];
+        List<Op> ops;
+        try { ops = script.ToOps().ToList(); }
+        catch { return false; }
+        if (ops.Count == 0 || ops[0].Code != OpcodeType.OP_RETURN) return false;
+        foreach (var op in ops.Skip(1))
+        {
+            if (op.Code == OpcodeType.OP_0) { pushes.Add([]); continue; }
+            // OP_1..OP_16 and other opcodes are not data pushes; Core's builder never writes them here.
+            if (op.Code > OpcodeType.OP_PUSHDATA4 || op.PushData is null) return false;
+            pushes.Add(op.PushData);
+        }
+        return true;
+    }
+
+    /// <summary>Core's <c>CScriptNum(data, fRequireMinimal=true, 8)</c>.</summary>
+    private static bool TryReadMinimal(byte[]? data, out long value)
+    {
+        value = 0;
+        if (data is null || data.Length > MaxScriptNumBytes) return false;
+        if (data.Length == 0) return true;
+        if ((data[^1] & 0x7f) == 0 && (data.Length == 1 || (data[^2] & 0x80) == 0)) return false; // not minimal
+        ulong magnitude = 0;
+        for (var i = 0; i < data.Length; i++)
+        {
+            var b = data[i];
+            if (i == data.Length - 1) b &= 0x7f;
+            magnitude |= (ulong)b << (8 * i);
+        }
+        if (magnitude > long.MaxValue) return false;
+        value = (data[^1] & 0x80) != 0 ? -(long)magnitude : (long)magnitude;
+        return true;
+    }
+
     // ---------- CScriptNum ----------
 
     /// <summary>Core's <c>CScriptNum(value).getvch()</c>: minimal sign-magnitude little-endian bytes (empty for 0).</summary>
@@ -228,3 +319,6 @@ public static class DigiDollarScripts
         script.AddRange(data);
     }
 }
+
+/// <summary>The facts in a mint data output: principal cents, unlock height, tier index and the untweaked owner key.</summary>
+public sealed record MintPayload(long Cents, int UnlockHeight, int Tier, byte[] OwnerKey);

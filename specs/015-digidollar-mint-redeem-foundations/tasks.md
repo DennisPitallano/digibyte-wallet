@@ -110,14 +110,14 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests for User Story 3
 
-- [ ] T012 [P] [US3] Write `tests/DigiByte.Crypto.Tests/DigiDollar/VaultReaderTests.cs`, happy paths:
+- [X] T012 [P] [US3] Write `tests/DigiByte.Crypto.Tests/DigiDollar/VaultReaderTests.cs`, happy paths:
   - The known mainnet mint `c59a6716…f011` decodes to 50,000 cents, tier 4, unlock 26,505,184, the owner key, the collateral outpoint and amount, and the DD output.
   - A synthetic full redeem has no data output, so `DdChangeCents = 0`.
   - A synthetic redeem with change reads `"DD" 3 <change>`.
   - Burned cents = DD inputs (from the `ddInputCents` callback) − change.
   - A transfer (type 2) and a plain DGB transaction return `Neither`.
   - A mint with the change output before the collateral is still read, because the collateral is found by script.
-- [ ] T013 [P] [US3] Add the malformed-input tests to `tests/DigiByte.Crypto.Tests/DigiDollar/VaultReaderTests.cs` (FR-015). Each must return the named `Invalid(reason)` and never a vault:
+- [X] T013 [P] [US3] Add the malformed-input tests to `tests/DigiByte.Crypto.Tests/DigiDollar/VaultReaderTests.cs` (FR-015). Each must return the named `Invalid(reason)` and never a vault:
   - a truncated data output → `truncated`
   - a wrong `"DD"` marker → `bad_marker`
   - an unknown tier → `unknown_tier`
@@ -130,11 +130,11 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Implementation for User Story 3
 
-- [ ] T014 [US3] Add mint-payload and redeem-payload parsers to `src/DigiByte.Crypto/Transactions/DigiDollarScripts.cs`:
+- [X] T014 [US3] Add mint-payload and redeem-payload parsers to `src/DigiByte.Crypto/Transactions/DigiDollarScripts.cs`:
   - Mint: `OP_RETURN "DD" 1 <cents> <unlock> <tier> <owner32>`. Redeem: `OP_RETURN "DD" 3 <change>`.
   - Script numbers must be minimally encoded, with no trailing pushes.
   - Use the existing transfer-amount parser as the model.
-- [ ] T015 [US3] Implement `src/DigiByte.Crypto/DigiDollar/VaultReader.cs` and `src/DigiByte.Crypto/DigiDollar/Models/ReadResult.cs` per `contracts/crypto-api.md` "Reader" and data-model.md "VaultFacts", "RedeemFacts" and "ReadResult".
+- [X] T015 [US3] Implement `src/DigiByte.Crypto/DigiDollar/VaultReader.cs` and `src/DigiByte.Crypto/DigiDollar/Models/ReadResult.cs` per `contracts/crypto-api.md` "Reader" and data-model.md "VaultFacts", "RedeemFacts" and "ReadResult".
   - The type comes from `nVersion` (`& 0xFFFF == 0x0770`, type = `nVersion >> 24`).
   - For a mint, rebuild `CollateralScript.For(...)` and require it to appear exactly once among the outputs. Require exactly one DD output equal to the principal, paying to the owner key tweaked.
   - For a redeem, the closed outpoint is input 0.
