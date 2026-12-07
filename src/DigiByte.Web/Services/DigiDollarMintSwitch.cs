@@ -26,6 +26,12 @@ public sealed class DigiDollarMintSwitch : IDisposable
 
     public bool IsMintOn => _flag.MintEnabled || _labs;
 
+    /// <summary>The release setting alone (the labs sheet says when it already turns minting on).</summary>
+    public bool ReleaseOn => _flag.MintEnabled;
+
+    /// <summary>This wallet's labs flag alone.</summary>
+    public bool LabsOn => _labs;
+
     public bool ShowVaults => IsMintOn || _hasVaults;
 
     /// <summary>Read the labs flag and whether the wallet has any vault or attempt (its local list, no network call).</summary>

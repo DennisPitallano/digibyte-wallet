@@ -1,0 +1,59 @@
+@using DigiByte.Web.Services
+@implements IDisposable
+@inject LocalizationService L
+
+@* The quote's 60-second ring (spec 016 research R5): blue, amber under 30 s, red under 12 s. It also ends when the view model
+   reports the tip past the quote's usable height. Screen readers hear the time left at most every 15 seconds; under reduced
+   motion the ring steps without easing (app.css). *@
+<div class="dd-ring @Tone" role="timer" aria-label="@L.T("dd.mint.ring.label")">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+        <circle class="dd-ring-track" cx="20" cy="20" r="17" />
+        <circle class="dd-ring-arc" cx="20" cy="20" r="17" style="stroke-dashoffset: @Offset" />
+    </svg>
+    <span class="dd-ring-text tabular-nums" aria-hidden="true">@Seconds</span>
+</div>
+<span class="sr-only" aria-live="polite">@announcement</span>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = null!;
+
+    /// <summary>Called once when the quote runs out.</summary>
+    [Parameter] public EventCallback OnExpired { get; set; }
+
+    private const double Circumference = 2 * Math.PI * 17;
+    private Timer? timer;
+    private string announcement = "";
+    private int lastAnnounced = -1;
+    private bool expiredRaised;
+
+    private int Seconds => (int)Math.Ceiling(Vm.QuoteLeft.TotalSeconds);
+
+    private string Tone => Seconds < 12 ? "is-red" : Seconds < 30 ? "is-amber" : "is-blue";
+
+    private string Offset => (Circumference * (1 - Vm.QuoteLeft.TotalSeconds / DigiDollarMintViewModel.QuoteLife.TotalSeconds))
+        .ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override void OnInitialized() =>
+        timer = new Timer(_ => InvokeAsync(Tick), null, TimeSpan.Zero, TimeSpan.FromMilliseconds(250));
+
+    private async Task Tick()
+    {
+        var s = Seconds;
+        if (s > 0 && (lastAnnounced < 0 || lastAnnounced - s >= 15))
+        {
+            lastAnnounced = s;
+            announcement = L.T("dd.mint.ring.left", s);
+        }
+        if (Vm.QuoteExpired && !expiredRaised)
+        {
+            expiredRaised = true;
+            announcement = L.T("dd.mint.ring.expired");
+            await OnExpired.InvokeAsync();
+        }
+        StateHasChanged();
+    }
+
+    public void Dispose() => timer?.Dispose();
+}

@@ -1680,3 +1680,79 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-action:active { transform: none; }
     .dd-rise, .dd-skel, .dd-node-dot::after { animation: none; }
 }
+
+/* ── The mint screens (spec 016, US8): step bar, amount field, review list, quote ring, sealing steps, coin burst. ── */
+.dd-step { display: flex; flex-direction: column; gap: 0.35rem; }
+.dd-step-bar { height: 4px; border-radius: 9999px; background: #e2e8f0; transition: background-color 200ms ease-out; }
+.dd-step-label { font-size: 0.7rem; font-weight: 600; color: #94a3b8; }
+.dd-step.is-done .dd-step-bar, .dd-step.is-current .dd-step-bar { background: #0066ff; }
+.dd-step.is-current .dd-step-label { color: #0f172a; }
+.dd-step.is-done .dd-step-label { color: #475569; }
+.dark .dd-step-bar { background: rgb(255 255 255 / 0.1); }
+.dark .dd-step.is-done .dd-step-bar, .dark .dd-step.is-current .dd-step-bar { background: #60a5fa; }
+.dark .dd-step.is-current .dd-step-label { color: #f8fafc; }
+.dark .dd-step.is-done .dd-step-label { color: #cbd5e1; }
+
+.dd-amount-input {
+    width: 100%; min-width: 0; background: transparent; border: 0; outline: none; padding: 0;
+    font-size: 2.75rem; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: inherit;
+}
+.dd-amount-input::placeholder { color: #cbd5e1; }
+.dark .dd-amount-input::placeholder { color: #334155; }
+.dd-amount-input:focus-visible { box-shadow: 0 2px 0 #0066ff; }
+
+.dd-review-list { display: flex; flex-direction: column; gap: 0.55rem; margin: 0; }
+.dd-review-list > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
+.dd-review-list dt { color: #64748b; display: inline-flex; align-items: center; gap: 0.4rem; }
+.dd-review-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: #0f172a; text-align: right; }
+.dd-review-list .dd-review-note { display: block; margin-top: -0.35rem; font-size: 0.7rem; color: #94a3b8; }
+.dd-review-list .dd-review-total { padding-top: 0.55rem; border-top: 1px solid #e2e8f0; }
+.dd-review-list .dd-review-total dt, .dd-review-list .dd-review-total dd { font-weight: 800; color: #0f172a; }
+.dark .dd-review-list dt { color: #94a3b8; }
+.dark .dd-review-list dd, .dark .dd-review-list .dd-review-total dt, .dark .dd-review-list .dd-review-total dd { color: #f8fafc; }
+.dark .dd-review-list .dd-review-total { border-top-color: rgb(255 255 255 / 0.08); }
+.dd-fixed-tag { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.4rem; border-radius: 9999px; color: #475569; background: #f1f5f9; }
+.dark .dd-fixed-tag { color: #cbd5e1; background: rgb(255 255 255 / 0.08); }
+
+.dd-ring { position: relative; width: 3.25rem; height: 3.25rem; flex-shrink: 0; color: #0066ff; }
+.dd-ring.is-amber { color: #d97706; }
+.dd-ring.is-red { color: #dc2626; }
+.dd-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dd-ring circle { fill: none; stroke-width: 3.5; }
+.dd-ring-track { stroke: rgb(148 163 184 / 0.25); }
+.dd-ring-arc { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 106.81; transition: stroke-dashoffset 250ms linear, color 200ms; }
+.dd-ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 800; }
+.dark .dd-ring { color: #60a5fa; }
+.dark .dd-ring.is-amber { color: #fbbf24; }
+.dark .dd-ring.is-red { color: #f87171; }
+
+.dd-seal-step { display: flex; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #94a3b8; }
+.dd-seal-dot { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 9999px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    border: 2px solid currentColor; color: #cbd5e1; }
+.dd-seal-step.is-done { color: #0f172a; }
+.dd-seal-step.is-done .dd-seal-dot { color: #fff; background: #10b981; border-color: #10b981; }
+.dd-seal-step.is-current { color: #0f172a; font-weight: 600; }
+.dd-seal-step.is-current .dd-seal-dot { color: #0066ff; }
+.dark .dd-seal-step.is-done, .dark .dd-seal-step.is-current { color: #f8fafc; }
+.dark .dd-seal-dot { color: #334155; }
+.dark .dd-seal-step.is-current .dd-seal-dot { color: #60a5fa; }
+
+.dd-burst { position: absolute; inset: 50% auto auto 50%; width: 0; height: 0; pointer-events: none; }
+.dd-burst-coin { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 9999px; opacity: 0;
+    background: radial-gradient(circle at 35% 35%, #fde68a, #f59e0b); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dd-seal-step.is-current .dd-seal-dot::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid currentColor;
+        animation: waiting-pulse 1.6s ease-out infinite; }
+    .dd-burst-coin { animation: dd-burst 900ms cubic-bezier(.2,.8,.2,1) var(--d) both; }
+    @keyframes dd-burst {
+        0% { opacity: 0; transform: rotate(var(--a)) translateY(0) scale(0.4); }
+        20% { opacity: 1; }
+        100% { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scale(1); }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-step-bar, .dd-ring-arc { transition: none; }
+    .dd-burst { display: none; }
+}

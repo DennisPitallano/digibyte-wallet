@@ -1,0 +1,398 @@
+@page "/digidollar/mint"
+@using System.Globalization
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject DigiDollarMintViewModel Vm
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject IDigiDollarMintService Mint
+@inject LocalizationService L
+@inject NavigationManager Nav
+
+@* Mint in three steps (spec 016 US8): Amount → Lock → Review, then sealing and done. The step is in the URL so back moves one
+   step; sealing replaces the history entry so back cannot send again. Nothing is sent before the slide on Review. *@
+
+<PageTitle>@L.T("dd.mint.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T(Vm.Trial ? "dd.mint.trial.title" : "dd.mint.title")" BackLabel="@L.T("dd.back")" BackHref="@BackHref" />
+
+        @if (!ready)
+        {
+            <DdSkeleton Kind="activity" Rows="3" />
+        }
+        else if (phase is Phase.Sealing)
+        {
+            <div class="card p-5 flex flex-col items-center gap-5 text-center" role="status">
+                <div class="dd-sealing-icon"><DigiDollarLogo Size="56" /></div>
+                <h3 class="block-title">@L.T(sealFailed ? "dd.mint.seal.failedTitle" : "dd.mint.seal.title")</h3>
+                @if (sealFailed)
+                {
+                    <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.seal.failed")</p>
+                    <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
+                }
+                else
+                {
+                    <div class="self-stretch text-left"><DdSealingSteps Reached="sealReached" /></div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.seal.hint")</p>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="ShowDone">@L.T("dd.mint.seal.continue")</button>
+                }
+            </div>
+        }
+        else if (phase is Phase.Done && Vm.Minted is { } minted)
+        {
+            <div class="card p-6 flex flex-col items-center gap-4 text-center relative overflow-hidden" role="status">
+                <div class="relative">
+                    <DdCoinBurst />
+                    <span class="relative w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center"><DdIcon Name="check" Class="w-8 h-8" StrokeWidth="3" /></span>
+                </div>
+                <h3 class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">@L.T("dd.mint.done.title", Dd.Usd(minted.AmountCents))</h3>
+                <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.done.body", Vm.Dgb(minted.CollateralSats), UnlockDate(minted.UnlockHeight))</p>
+                <div class="self-stretch flex items-center gap-3 text-left rounded-2xl bg-slate-50 dark:bg-dgb-900 p-3.5">
+                    <div class="flex-1 min-w-0">
+                        <p id="dd-remind-label" class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.mint.remind")</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.remind.hint")</p>
+                    </div>
+                    <button type="button" role="switch" aria-checked="@(remind ? "true" : "false")" aria-labelledby="dd-remind-label"
+                            class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(remind ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")"
+                            @onclick="ToggleReminder">
+                        <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(remind ? "translate-x-5" : "translate-x-0")"></span>
+                    </button>
+                </div>
+                <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
+                <a class="btn-ghost btn-sm" href="/digidollar">@L.T("dd.mint.backToHub")</a>
+            </div>
+        }
+        else
+        {
+            <DdStepBar Current="@((int)step)" />
+
+            @if (step == MintStep.Amount)
+            {
+                <div class="card p-5 flex flex-col gap-4">
+                    <label for="dd-mint-amount" class="section-label">@L.T("dd.mint.amount.label")</label>
+                    @if (Vm.Trial)
+                    {
+                        <p class="text-4xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vm.AmountCents)</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.trial.body")</p>
+                    }
+                    else
+                    {
+                        <div class="flex items-baseline gap-1 text-slate-900 dark:text-white">
+                            <span class="text-3xl font-bold text-slate-400">$</span>
+                            <input id="dd-mint-amount" class="dd-amount-input" inputmode="decimal" autocomplete="off" placeholder="0"
+                                   value="@amountText" @oninput="OnAmountInput" aria-describedby="dd-mint-amount-why" />
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (var pick in DigiDollarMintViewModel.QuickPicksCents)
+                            {
+                                var cents = pick;
+                                <button type="button" class="choice choice-pill" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
+                                        @onclick="() => PickAmount(cents)">@Dd.Usd(cents)</button>
+                            }
+                        </div>
+                    }
+                    @if (Vm.AvailableSats is long avail)
+                    {
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.available", Vm.Dgb(avail))</p>
+                    }
+                    <p id="dd-mint-amount-why" class="text-xs min-h-4 @(AmountWhy is null ? "text-slate-500 dark:text-slate-400" : "text-red-600 dark:text-red-400")" aria-live="polite">
+                        @(AmountWhy ?? L.T("dd.mint.amount.range", Dd.Usd(DigiDollarMintViewModel.MinCents), Dd.Usd(DigiDollarMintViewModel.MaxCents)))
+                    </p>
+                </div>
+                @NoticeView()
+                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="@(() => Go(Vm.Trial ? MintStep.Review : MintStep.Lock))">@L.T("dd.mint.next")</button>
+            }
+            else if (step == MintStep.Lock)
+            {
+                <div class="card p-5 flex flex-col gap-4">
+                    <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
+                    <DdTierPicker Selected="Vm.Tier" OnPick="PickTier" />
+                </div>
+                <div class="card p-4 grid grid-cols-3 gap-2 text-center" aria-live="polite">
+                    @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? Vm.Dgb(q1.CollateralSats) : "…")
+                    @Figure(L.T("dd.mint.lock.ratio"), $"{Vm.CurrentTier.RatioPercent}%")
+                    @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : "…")
+                </div>
+                @NoticeView()
+                <button type="button" class="btn-primary w-full" disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" @onclick="() => Go(MintStep.Review)">@L.T("dd.mint.next")</button>
+            }
+            else if (Vm.Quote is { } q)
+            {
+                <div class="card p-5 flex flex-col gap-3">
+                    <div class="flex items-start justify-between gap-3">
+                        <div>
+                            <p class="section-label">@L.T("dd.mint.review.receive")</p>
+                            <p class="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(q.AmountCents)</p>
+                        </div>
+                        @if (!Vm.QuoteExpired) { <DdQuoteRing Vm="Vm" OnExpired="StateHasChanged" /> }
+                    </div>
+                    <dl class="dd-review-list">
+                        <div><dt>@L.T("dd.mint.review.locked")</dt><dd>@Vm.Dgb(q.CollateralSats)</dd></div>
+                        <div><dt>@L.T("dd.mint.review.unlocks")</dt><dd>@DateText(q.UnlockDateEstimate)</dd></div>
+                        <div>
+                            <dt>@L.T("dd.mint.review.fee") <span class="dd-fixed-tag">@L.T("dd.mint.review.fixed")</span></dt>
+                            <dd>@Vm.Dgb(q.FeeSats)</dd>
+                        </div>
+                        <div class="dd-review-note">@L.T("dd.mint.review.feeWhy")</div>
+                        <div class="dd-review-total"><dt>@L.T("dd.mint.review.total")</dt><dd>@Vm.Dgb(q.TotalSats)</dd></div>
+                        <div><dt>@L.T("dd.mint.review.price")</dt><dd>@Price(q.PriceMicroUsd)</dd></div>
+                        <div><dt>@L.T("dd.mint.review.health")</dt><dd>@($"{q.Health}%")</dd></div>
+                    </dl>
+                </div>
+                @NoticeView()
+                @if (Vm.QuoteExpired || Vm.Notice?.Action == DdNextAction.FreshPrice)
+                {
+                    <p class="text-sm text-amber-700 dark:text-amber-300 text-center">@L.T("dd.mint.review.expired")</p>
+                    <button type="button" class="btn-primary w-full" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.mint.freshPrice")</button>
+                }
+                else
+                {
+                    <SlideToConfirm @key="q" Label="@L.T("dd.mint.slide")" BusyLabel="@L.T("dd.mint.sending")"
+                                    ActionDescription="@L.T("dd.mint.slideDescription", Dd.Usd(q.AmountCents), Vm.Dgb(q.TotalSats))"
+                                    Disabled="@(!q.FundsCover || Vm.Sending)" OnConfirmed="Confirm" />
+                }
+            }
+            else
+            {
+                @NoticeView()
+                <button type="button" class="btn-primary w-full" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.mint.freshPrice")</button>
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [SupplyParameterFromQuery(Name = "step")] public string? StepQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "trial")] public string? TrialQuery { get; set; }
+
+    private enum Phase { Steps, Sealing, Done }
+
+    private bool ready;
+    private MintStep step = MintStep.Amount;
+    private Phase phase = Phase.Steps;
+    private string amountText = "";
+    private int sealReached;
+    private bool sealFailed;
+    private bool remind = true;
+    private CancellationTokenSource? debounce;
+    private Timer? sealTimer;
+
+    private bool IsTrial => TrialQuery == "1";
+
+    private string BackHref => step switch
+    {
+        MintStep.Review when !Vm.Trial => "/digidollar/mint?step=lock",
+        MintStep.Review or MintStep.Lock => Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount",
+        _ => "/digidollar",
+    };
+
+    private bool AmountOk => Vm.AmountInRange && !Vm.Quoting && Vm.Quote is { FundsCover: true };
+
+    private string? AmountWhy =>
+        amountText.Length == 0 && !Vm.Trial ? null
+        : Vm.AmountCents < DigiDollarMintViewModel.MinCents ? L.T("dd.mint.amount.tooLow", Dd.Usd(DigiDollarMintViewModel.MinCents))
+        : Vm.AmountCents > DigiDollarMintViewModel.MaxCents ? L.T("dd.mint.amount.tooHigh", Dd.Usd(DigiDollarMintViewModel.MaxCents))
+        : Vm.Quote is { FundsCover: false } q ? L.T("dd.mint.err.insufficientDgb", Vm.Dgb(q.ShortfallSats))
+        : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Vm.Changed += OnChanged;
+        Vm.Culture = Dd.Culture;
+        try { await MintSwitch.RefreshAsync(); } catch { /* treated as off */ }
+        if (!MintSwitch.IsMintOn)
+        {
+            Nav.NavigateTo("/digidollar", replace: true);
+            return;
+        }
+        if (Vm.Minted is not null || Vm.Trial != IsTrial || Vm.Quote is null && Vm.AmountCents == 0) Vm.Start(IsTrial);
+        amountText = Vm.AmountCents > 0 ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
+        ready = true;
+        _ = Vm.LoadAvailableAsync();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ready) return;
+        if (phase != Phase.Steps)
+        {
+            // Sealing and done keep "step=sealing" in the URL; any other mint URL (Mint tapped again) starts a new mint.
+            if (StepQuery == "sealing") return;
+            sealTimer?.Dispose();
+            phase = Phase.Steps;
+            sealFailed = false;
+            remind = true;
+            Vm.Start(IsTrial);
+            amountText = "";
+        }
+        var wanted = StepQuery switch { "lock" => MintStep.Lock, "review" => MintStep.Review, _ => MintStep.Amount };
+        if (Vm.Trial && wanted == MintStep.Lock) wanted = MintStep.Review;
+        if (wanted != MintStep.Amount && !Vm.AmountInRange) wanted = MintStep.Amount;
+        if (step == MintStep.Review && wanted != MintStep.Review) Vm.StopTipWatch();
+        step = wanted;
+
+        if (step == MintStep.Review)
+        {
+            if (Vm.Quote is null || Vm.QuoteExpired) await Vm.QuoteAsync();
+            Vm.StartTipWatch();
+        }
+        else if (Vm.AmountInRange && Vm.Quote is null)
+        {
+            await Vm.QuoteAsync();
+        }
+    }
+
+    private void Go(MintStep next)
+    {
+        var name = next.ToString().ToLowerInvariant();
+        Nav.NavigateTo(Vm.Trial ? $"/digidollar/mint?trial=1&step={name}" : $"/digidollar/mint?step={name}");
+    }
+
+    private void OnAmountInput(ChangeEventArgs e)
+    {
+        amountText = e.Value?.ToString() ?? "";
+        var cleaned = amountText.Replace(Dd.Culture.NumberFormat.NumberGroupSeparator, "").Trim();
+        var cents = decimal.TryParse(cleaned, NumberStyles.Number, Dd.Culture, out var dollars) && dollars >= 0
+            ? (long)Math.Round(Math.Min(dollars, 1_000_000_000m) * 100m) : 0;
+        Vm.SetAmount(cents);
+        QuoteSoon();
+    }
+
+    private void PickAmount(long cents)
+    {
+        amountText = (cents / 100m).ToString("0.##", Dd.Culture);
+        Vm.SetAmount(cents);
+        QuoteSoon();
+    }
+
+    /// <summary>Quote after typing pauses, so the button knows whether the DGB covers it.</summary>
+    private void QuoteSoon()
+    {
+        debounce?.Cancel();
+        if (!Vm.AmountInRange) return;
+        var cts = debounce = new CancellationTokenSource();
+        _ = Task.Delay(400, cts.Token).ContinueWith(async t =>
+        {
+            if (!t.IsCanceled) await InvokeAsync(() => Vm.QuoteAsync());
+        }, TaskScheduler.Default);
+    }
+
+    private async Task PickTier(int tier)
+    {
+        Vm.SetTier(tier);
+        await Vm.QuoteAsync();
+    }
+
+    private async Task FreshPrice()
+    {
+        await Vm.QuoteAsync();
+        Vm.StartTipWatch();
+    }
+
+    private async Task Confirm()
+    {
+        if (!await Vm.ConfirmAsync()) return;
+        phase = Phase.Sealing;
+        sealReached = 2;
+        Nav.NavigateTo(Vm.Trial ? "/digidollar/mint?trial=1&step=sealing" : "/digidollar/mint?step=sealing", replace: true);
+        await Mint.SetReminderAsync(new VaultKey(Vm.Minted!.Txid, MintAttempt.CollateralVout), true);
+        sealTimer = new Timer(_ => InvokeAsync(CheckSealedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+    }
+
+    /// <summary>Watch for the mint in a block; an expired attempt says so.</summary>
+    private async Task CheckSealedAsync()
+    {
+        if (phase != Phase.Sealing || Vm.Minted is not { } m) return;
+        try
+        {
+            var list = await Mint.RefreshVaultsAsync();
+            var v = list.Vaults.FirstOrDefault(x => x.MintTxid == m.Txid);
+            if (v is { State: VaultState.Expired })
+            {
+                sealFailed = true;
+                sealTimer?.Dispose();
+            }
+            else if (v is { State: not VaultState.Pending })
+            {
+                sealReached = 4;
+                sealTimer?.Dispose();
+                StateHasChanged();
+                await Task.Delay(900);
+                ShowDone();
+            }
+        }
+        catch { /* try again on the next tick */ }
+        StateHasChanged();
+    }
+
+    private void ShowDone()
+    {
+        phase = Phase.Done;
+        StateHasChanged();
+    }
+
+    private async Task ToggleReminder()
+    {
+        remind = !remind;
+        await Vm.SetReminderAsync(remind);
+    }
+
+    private string DateText(DateTimeOffset d) => d.ToLocalTime().ToString("d", Dd.Culture);
+
+    /// <summary>The unlock date estimate for a height, at 15 seconds a block from the quote's height.</summary>
+    private string UnlockDate(int unlockHeight) =>
+        Vm.Quote is { } q ? DateText(q.UnlockDateEstimate.AddSeconds((unlockHeight - q.UnlockHeight) * 15.0)) : "";
+
+    private string Price(long microUsd) => "$" + (microUsd / 1_000_000m).ToString("0.0000", Dd.Culture);
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Vm.Changed -= OnChanged;
+        Vm.StopTipWatch();
+        debounce?.Cancel();
+        sealTimer?.Dispose();
+    }
+
+    private RenderFragment NoticeView() => __builder =>
+    {
+        if (Vm.Notice is { } n)
+        {
+            <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
+                <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n.Key, n.Args)</p>
+                @switch (n.Action)
+                {
+                    case DdNextAction.Consolidate:
+                        <a class="btn-secondary btn-sm self-start" href="/consolidate">@L.T("dd.mint.action.consolidate")</a>
+                        break;
+                    case DdNextAction.GetMoreDgb:
+                        <a class="btn-secondary btn-sm self-start" href="/receive">@L.T("dd.mint.action.getDgb")</a>
+                        break;
+                    case DdNextAction.WaitForNode:
+                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.retry")</button>
+                        break;
+                    case DdNextAction.ChangeAmount:
+                        <a class="btn-secondary btn-sm self-start" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.action.change")</a>
+                        break;
+                }
+            </div>
+        }
+    };
+
+    private static RenderFragment Figure(string label, string value) => __builder =>
+    {
+        <div class="min-w-0">
+            <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@label</p>
+            <p class="text-sm font-bold tabular-nums text-slate-900 dark:text-white truncate">@value</p>
+        </div>
+    };
+}

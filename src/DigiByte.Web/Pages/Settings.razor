@@ -755,11 +755,14 @@
 
     @* Version footer *@
     <div class="flex flex-col items-center gap-1.5 pt-2 pb-4">
-        <VersionBadge />
+        <VersionBadge OnLabsGesture="() => labsOpen = true" />
     </div>
 </div>
+<DigiByte.Web.Components.DigiDollar.LabsSheet IsOpen="labsOpen" OnClosed="() => labsOpen = false" />
 
 @code {
+    private bool labsOpen;
+
     // The wallet's credential type decides which input is shown (PIN boxes or a passphrase field).
     private CredentialKind credKind => WalletService.ActiveWallet?.Kind ?? CredentialKind.Pin;
     /// <summary>What to tell the user after a failed check: a wrong credential, or the real reason (out of memory, newer format).</summary>

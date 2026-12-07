@@ -1,0 +1,101 @@
+@using DigiByte.Web.Services
+@implements IDisposable
+@inject LocalizationService L
+@inject DigiDollarMintSwitch MintSwitch
+
+@* The hidden labs sheet (spec 016 FR-041, FR-050), opened by seven quick taps on the version badge in Settings. One switch:
+   DigiDollar minting (beta) for this wallet. Turning it on takes a slide, because minting locks real DGB; turning it off is
+   one tap. *@
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-[60] flex items-end justify-center" @onclick="Close">
+        <div class="absolute inset-0 bg-black/40 backdrop-blur-sm"></div>
+        <div class="relative w-full max-w-[480px] bg-white dark:bg-dgb-950 rounded-t-3xl shadow-2xl mb-[72px] flex flex-col scale-in"
+             role="dialog" aria-modal="true" aria-labelledby="labs-title" @onclick:stopPropagation="true">
+            <div class="flex justify-center pt-3 pb-1"><div class="sheet-grip w-10 h-1 rounded-full bg-slate-300 dark:bg-dgb-700"></div></div>
+            <div class="flex items-center justify-between px-5 pb-3">
+                <h3 id="labs-title" class="block-title">@L.T("labs.title")</h3>
+                <button class="icon-btn icon-btn-sm" aria-label="@L.T("labs.close")" @onclick="Close">
+                    <svg class="w-4 h-4 text-slate-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                </button>
+            </div>
+            <div class="px-5 pb-6 flex flex-col gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="flex-1 min-w-0">
+                        <p id="labs-mint-label" class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("labs.mint")</p>
+                        <p id="labs-mint-hint" class="text-xs text-amber-700 dark:text-amber-300">@L.T("labs.mint.warning")</p>
+                    </div>
+                    @if (!confirming)
+                    {
+                        <button type="button" role="switch" aria-checked="@(MintSwitch.LabsOn ? "true" : "false")"
+                                aria-labelledby="labs-mint-label" aria-describedby="labs-mint-hint" disabled="@busy"
+                                class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(MintSwitch.LabsOn ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")"
+                                @onclick="Toggle">
+                            <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(MintSwitch.LabsOn ? "translate-x-5" : "translate-x-0")"></span>
+                        </button>
+                    }
+                </div>
+                @if (confirming)
+                {
+                    <SlideToConfirm Label="@L.T("labs.mint.slide")" BusyLabel="@L.T("labs.mint.busy")"
+                                    ActionDescription="@L.T("labs.mint.slideDescription")" OnConfirmed="TurnOn" />
+                    <button type="button" class="btn-ghost btn-sm self-center" @onclick="() => confirming = false">@L.T("labs.cancel")</button>
+                }
+                @if (MintSwitch.ReleaseOn)
+                {
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("labs.releaseOn")</p>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public bool IsOpen { get; set; }
+
+    [Parameter] public EventCallback OnClosed { get; set; }
+
+    private bool confirming;
+    private bool busy;
+
+    protected override async Task OnInitializedAsync()
+    {
+        MintSwitch.Changed += OnChanged;
+        try { await MintSwitch.RefreshAsync(); } catch { /* shows off */ }
+    }
+
+    private async Task Toggle()
+    {
+        if (!MintSwitch.LabsOn)
+        {
+            confirming = true;
+            return;
+        }
+        busy = true;
+        try { await MintSwitch.SetLabsAsync(false); }
+        finally { busy = false; }
+    }
+
+    private async Task TurnOn()
+    {
+        busy = true;
+        try { await MintSwitch.SetLabsAsync(true); }
+        finally
+        {
+            busy = false;
+            confirming = false;
+        }
+    }
+
+    private async Task Close()
+    {
+        confirming = false;
+        await OnClosed.InvokeAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => MintSwitch.Changed -= OnChanged;
+}

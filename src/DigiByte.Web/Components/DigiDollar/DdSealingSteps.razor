@@ -1,0 +1,23 @@
+@inject LocalizationService L
+
+@* Signed → sent → waiting for a block → sealed (spec 016 US8). Each step ticks; the current one pulses, and only ticks
+   under reduced motion (app.css). *@
+<ol class="dd-seal flex flex-col gap-3" aria-label="@L.T("dd.mint.seal.title")">
+    @for (var i = 0; i < Keys.Length; i++)
+    {
+        var state = i < Reached ? "is-done" : i == Reached ? "is-current" : "";
+        <li class="dd-seal-step @state" aria-current="@(i == Reached ? "step" : null)">
+            <span class="dd-seal-dot" aria-hidden="true">@if (i < Reached){<DdIcon Name="check" Class="w-3.5 h-3.5" StrokeWidth="3" />}</span>
+            <span>@L.T(Keys[i])@if (i < Reached){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}</span>
+        </li>
+    }
+</ol>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>How many steps are done: 0–4 (4 = sealed).</summary>
+    [Parameter] public int Reached { get; set; }
+
+    private static readonly string[] Keys = ["dd.mint.seal.signed", "dd.mint.seal.sent", "dd.mint.seal.waiting", "dd.mint.seal.sealed"];
+}

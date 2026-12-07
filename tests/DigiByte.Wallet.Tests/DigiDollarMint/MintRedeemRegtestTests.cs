@@ -115,7 +115,7 @@ public class MintRedeemRegtestTests(ITestOutputHelper output)
             w.Api.FreezeNextNeeds = staleNeeds;
             var changed = await w.Service.RedeemAsync(stale);
             var newFigures = Assert.IsType<RedeemResult.RequirementChanged>(changed).Redeem;
-            Assert.Equal(1, w.Api.RejectedBroadcasts.Count);
+            Assert.Single(w.Api.RejectedBroadcasts);
             output.WriteLine($"rejected: {w.Api.RejectedBroadcasts[0]}");
             Assert.True(newFigures.Emergency);
             Assert.Equal(12_500, newFigures.BurnCents); // 125% of the principal below 85% health

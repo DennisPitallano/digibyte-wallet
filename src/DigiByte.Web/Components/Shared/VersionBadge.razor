@@ -13,5 +13,36 @@
 @code {
     internal static event Action? OnShowModal;
 
-    private void OnClick() => OnShowModal?.Invoke();
+    /// <summary>
+    /// Settings only (spec 016 FR-050): seven quick taps call this instead of showing the version. While taps keep coming the
+    /// version waits a moment, so the gesture is not interrupted; a single tap still shows it.
+    /// </summary>
+    [Parameter] public EventCallback OnLabsGesture { get; set; }
+
+    private readonly DigiByte.Web.Services.LabsGesture _gesture = new();
+    private CancellationTokenSource? _pending;
+
+    private async Task OnClick()
+    {
+        if (!OnLabsGesture.HasDelegate)
+        {
+            OnShowModal?.Invoke();
+            return;
+        }
+
+        _pending?.Cancel();
+        if (_gesture.Tap())
+        {
+            await OnLabsGesture.InvokeAsync();
+            return;
+        }
+
+        var cts = _pending = new CancellationTokenSource();
+        try
+        {
+            await Task.Delay(450, cts.Token);
+            OnShowModal?.Invoke();
+        }
+        catch (TaskCanceledException) { }
+    }
 }

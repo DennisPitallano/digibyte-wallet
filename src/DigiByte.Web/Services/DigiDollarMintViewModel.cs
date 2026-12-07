@@ -1,0 +1,249 @@
+using System.Globalization;
+using DigiByte.Crypto.DigiDollar;
+using DigiByte.Wallet.Models;
+using DigiByte.Wallet.Services;
+using DigiByte.Wallet.Services.DigiDollarMint;
+
+namespace DigiByte.Web.Services;
+
+public enum MintStep { Amount, Lock, Review, Sealing, Done }
+
+/// <summary>
+/// The three-step mint (spec 016 US8): amount, tier, quote, confirm, and the plain-language answer for anything that stops it.
+/// Holds no keys: signing happens inside <see cref="IDigiDollarMintService"/>. Leaving before confirm sends nothing.
+/// </summary>
+public sealed class DigiDollarMintViewModel : IDisposable
+{
+    public const long MinCents = 10_000;
+    public const long MaxCents = 10_000_000;
+
+    /// <summary>How long a quote is shown as fresh (research R5).</summary>
+    public static readonly TimeSpan QuoteLife = TimeSpan.FromSeconds(60);
+
+    /// <summary>How often Review checks the tip against the quote's usable-until height.</summary>
+    public static readonly TimeSpan TipCheck = TimeSpan.FromSeconds(15);
+
+    public static readonly long[] QuickPicksCents = [10_000, 50_000, 100_000, 250_000];
+
+    private readonly IDigiDollarMintService _mint;
+    private readonly IDigiDollarNodeApi _api;
+    private readonly Func<Task<long>> _available;
+    private readonly Func<DateTimeOffset> _now;
+    private CancellationTokenSource? _tipLoop;
+    private int _quoteSeq;
+
+    /// <param name="availableSats">Confirmed DGB on this wallet (the wallet's balance read).</param>
+    public DigiDollarMintViewModel(IDigiDollarMintService mint, IDigiDollarNodeApi api, Func<Task<long>> availableSats,
+        Func<DateTimeOffset>? now = null)
+    {
+        _mint = mint;
+        _api = api;
+        _available = availableSats;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public event Action? Changed;
+
+    public long AmountCents { get; private set; }
+
+    /// <summary>1–9 normally; 0 for the one-hour trial vault (FR-041).</summary>
+    public int Tier { get; private set; } = 1;
+
+    public bool Trial { get; private set; }
+
+    public MintQuote? Quote { get; private set; }
+
+    public DateTimeOffset? QuotedAt { get; private set; }
+
+    /// <summary>The last tip Review saw.</summary>
+    public int? Tip { get; private set; }
+
+    public bool Quoting { get; private set; }
+
+    public bool Sending { get; private set; }
+
+    public DdNotice? Notice { get; private set; }
+
+    public MintAttempt? Minted { get; private set; }
+
+    /// <summary>Confirmed DGB on this wallet, for the Amount step.</summary>
+    public long? AvailableSats { get; private set; }
+
+    public static IReadOnlyList<LockTier> Tiers => DigiDollarConsensus.AllTiers;
+
+    public LockTier CurrentTier => DigiDollarConsensus.TierByIndex(Tier)!;
+
+    public bool AmountInRange => AmountCents is >= MinCents and <= MaxCents;
+
+    /// <summary>Expired by time (60 s from arrival) or by height (tip past usable-until).</summary>
+    public bool QuoteExpired => Quote is { } q
+        && ((QuotedAt is { } at && _now() - at >= QuoteLife) || (Tip is int tip && tip > q.UsableUntilHeight));
+
+    public TimeSpan QuoteLeft => Quote is null || QuotedAt is not { } at ? TimeSpan.Zero
+        : QuoteExpired ? TimeSpan.Zero
+        : (QuoteLife - (_now() - at)) is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+    /// <summary>Start a fresh mint (or the trial: tier 0, fixed).</summary>
+    public void Start(bool trial)
+    {
+        StopTipWatch();
+        Trial = trial;
+        Tier = trial ? 0 : 1;
+        if (trial && AmountCents == 0) AmountCents = MinCents;
+        Quote = null;
+        QuotedAt = null;
+        Notice = null;
+        Minted = null;
+        Changed?.Invoke();
+    }
+
+    public async Task LoadAvailableAsync()
+    {
+        try { AvailableSats = await _available(); }
+        catch { AvailableSats = null; }
+        Changed?.Invoke();
+    }
+
+    public void SetAmount(long cents)
+    {
+        if (cents == AmountCents) return;
+        AmountCents = Math.Max(0, cents);
+        Quote = null;
+        Notice = null;
+        Changed?.Invoke();
+    }
+
+    public void SetTier(int tier)
+    {
+        if (Trial || tier is < 1 or > 9 || tier == Tier) return;
+        Tier = tier;
+        Quote = null;
+        Notice = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Ask for a quote for the current amount and tier. Later calls win over earlier ones still in flight.</summary>
+    public async Task<bool> QuoteAsync(CancellationToken ct = default)
+    {
+        if (!AmountInRange) return false;
+        var seq = ++_quoteSeq;
+        Quoting = true;
+        Notice = null;
+        Changed?.Invoke();
+        try
+        {
+            var result = await _mint.GetQuoteAsync(AmountCents, Tier, ct);
+            if (seq != _quoteSeq) return false;
+            if (result is QuoteResult.Quoted q)
+            {
+                Quote = q.Quote;
+                QuotedAt = _now();
+                Tip = q.Quote.Height;
+                Notice = q.Quote.FundsCover ? null
+                    : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
+                return true;
+            }
+            Quote = null;
+            Notice = DdMintNotices.For(result, Dgb, Usd);
+            return false;
+        }
+        finally
+        {
+            if (seq == _quoteSeq)
+            {
+                Quoting = false;
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>Check the tip every 15 seconds while Review is open, so an old quote is swapped for "Get a fresh price".</summary>
+    public void StartTipWatch()
+    {
+        StopTipWatch();
+        var cts = _tipLoop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TipCheck);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(cts.Token))
+                    await CheckTipAsync(cts.Token);
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public void StopTipWatch()
+    {
+        _tipLoop?.Cancel();
+        _tipLoop?.Dispose();
+        _tipLoop = null;
+    }
+
+    public async Task CheckTipAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var health = await _api.GetHealthAsync(ct);
+            if (health.Available && health.NodeHeight > 0) Tip = health.NodeHeight;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { /* the ring still counts down */ }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Sign and send the quoted mint. True when it went out.</summary>
+    public async Task<bool> ConfirmAsync(CancellationToken ct = default)
+    {
+        if (Quote is not { } quote || Sending) return false;
+        if (QuoteExpired)
+        {
+            Notice = new DdNotice("dd.mint.err.quoteExpired", DdNextAction.FreshPrice);
+            Changed?.Invoke();
+            return false;
+        }
+        StopTipWatch();
+        Sending = true;
+        Notice = null;
+        Changed?.Invoke();
+        try
+        {
+            var result = await _mint.MintAsync(quote, ct);
+            if (result is MintResult.Minted m)
+            {
+                Minted = m.Attempt;
+                return true;
+            }
+            Notice = DdMintNotices.For(result, Dgb, Usd);
+            if (result is MintResult.QuoteExpired or MintResult.Rejected) Quote = null;
+            return false;
+        }
+        finally
+        {
+            Sending = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The unlock-day reminder (on by default on the done screen).</summary>
+    public Task SetReminderAsync(bool enabled) =>
+        Minted is { } m ? _mint.SetReminderAsync(new VaultKey(m.Txid, MintAttempt.CollateralVout), enabled) : Task.CompletedTask;
+
+    /// <summary>A tier's lock length in words-ready parts: (count, unit) with unit one of hour, day, year.</summary>
+    public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch
+    {
+        <= 240 => (1, "hour"),
+        < 2_102_400 => ((int)Math.Round(tier.LockBlocks * 15.0 / 86_400), "day"),
+        _ => ((int)Math.Round(tier.LockBlocks * 15.0 / 31_536_000), "year"),
+    };
+
+    /// <summary>The culture amounts in messages are written in (the page sets the app's).</summary>
+    public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
+
+    public string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Culture) + " DGB";
+
+    public string Usd(long cents) => "$" + (cents / 100m).ToString("#,##0.00", Culture);
+
+    public void Dispose() => StopTipWatch();
+}
