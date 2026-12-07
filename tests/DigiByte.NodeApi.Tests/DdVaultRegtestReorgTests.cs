@@ -59,6 +59,7 @@ internal sealed class RegtestChainSource(RegtestNode node) : IDdChainSource
 /// <c>digidollar-regtest</c> CI job. Regtest only (FR-025); keys are generated per run (FR-026).
 /// </summary>
 [Trait("Category", "DdRegtest")]
+[Collection(RegtestCollection.Name)]
 public class DdVaultRegtestReorgTests(ITestOutputHelper output)
 {
     private const string Wallet = "dd015-reorg";
@@ -97,7 +98,7 @@ public class DdVaultRegtestReorgTests(ITestOutputHelper output)
         if (!RegtestNode.Enabled) return;
         using var node = new RegtestNode();
         var dd = new RegtestDd(node, Wallet);
-        await dd.SetUpAsync(1_000_000);
+        await dd.SetUpAsync();
 
         var source = new RegtestChainSource(node);
         var sync = new DdIndexSync(_store, source, RegtestDd.Net, await node.GetBlockCountAsync() + 1);

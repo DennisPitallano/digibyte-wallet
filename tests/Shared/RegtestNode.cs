@@ -67,7 +67,7 @@ public sealed class RegtestNode : IDisposable
     /// <summary>Returns the first entry of <c>testmempoolaccept</c>: <c>allowed</c> and, when rejected, <c>reject-reason</c>.</summary>
     public async Task<(bool Allowed, string? RejectReason)> TestMempoolAcceptAsync(string hex)
     {
-        var result = (await CallAsync("testmempoolaccept", null, new[] { hex }))!.AsArray()[0]!;
+        var result = (await CallAsync("testmempoolaccept", null, new object?[] { new[] { hex } }))!.AsArray()[0]!;
         return (result["allowed"]!.GetValue<bool>(), result["reject-reason"]?.GetValue<string>());
     }
 

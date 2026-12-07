@@ -14,10 +14,10 @@ namespace DigiByte.Crypto.Tests.DigiDollar;
 /// CI job. Skipped (passes trivially) otherwise. Regtest only (FR-025); keys are generated per run (FR-026).
 /// </summary>
 [Trait("Category", "DdRegtest")]
+[Collection(RegtestCollection.Name)]
 public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
 {
     private const string Wallet = "dd015-builders";
-    private const long HighPrice = 1_000_000; // $1.00 per DGB keeps collateral small
 
     [Fact]
     public async Task EveryTier_Mints_AndTierZero_RedeemsFullAndWithChange()
@@ -25,7 +25,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         if (!RegtestNode.Enabled) return;
         using var node = new RegtestNode();
         var dd = new RegtestDd(node, Wallet);
-        await dd.SetUpAsync(HighPrice);
+        await dd.SetUpAsync();
 
         var minted = new List<RegtestDd.Minted>();
         for (var tier = 0; tier <= 9; tier++)
@@ -45,6 +45,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         var (full, _) = await dd.RedeemAsync(t0, [t0.DdOutput], [t0.Owner], health);
         var fullTxid = await node.SendRawTransactionAsync(full.ToHex());
         await dd.MineAsync(1);
+        await dd.AssertConfirmedAsync(fullTxid);
         output.WriteLine($"full redeem: {fullTxid}");
 
         // A second tier-0 vault redeemed with DigiDollar change: its own DD plus $5.00 received from the node wallet.
@@ -57,6 +58,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         Assert.Equal(500, built.DdChangeCents);
         var changeTxid = await node.SendRawTransactionAsync(changeTx.ToHex());
         await dd.MineAsync(1);
+        await dd.AssertConfirmedAsync(changeTxid);
         output.WriteLine($"redeem with change: {changeTxid}");
     }
 
@@ -66,7 +68,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         if (!RegtestNode.Enabled) return;
         using var node = new RegtestNode();
         var dd = new RegtestDd(node, Wallet);
-        await dd.SetUpAsync(HighPrice);
+        await dd.SetUpAsync();
 
         // Before unlock: the builder is told the vault is unlocked, the node knows better.
         var early = await dd.MintAsync(10_000, 0);
@@ -115,7 +117,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         if (!RegtestNode.Enabled) return;
         using var node = new RegtestNode();
         var dd = new RegtestDd(node, Wallet);
-        await dd.SetUpAsync(HighPrice);
+        await dd.SetUpAsync();
 
         var m = await dd.MintAsync(10_000, 0);
         var extra = await dd.ReceiveDdAsync(m.Owner, 5_000); // enough for a 125% burn plus change
@@ -123,7 +125,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         if (tip < m.Vault.UnlockHeight) await dd.MineAsync(m.Vault.UnlockHeight - tip);
 
         // Drop the price until health is below 100% and the ERR ratio is ready.
-        await node.SetMockOraclePriceAsync(1);
+        await node.SetMockOraclePriceAsync(100); // Core's lowest mock price
         int? errBps = null;
         for (var i = 0; i < 50 && errBps is null; i++)
         {
@@ -139,7 +141,7 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         var (normal, _) = await dd.RedeemAsync(m, [m.DdOutput, extra], [m.Owner, m.Owner], health: 100);
         var verdict = await node.TestMempoolAcceptAsync(normal.ToHex());
         Assert.False(verdict.Allowed);
-        Assert.Contains("err", verdict.RejectReason ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("burn", verdict.RejectReason ?? "", StringComparison.OrdinalIgnoreCase); // Core: bad-collateral-release-partial-burn
         output.WriteLine($"normal burn under ERR: {verdict.RejectReason}");
 
         // One cent short of the emergency burn is rejected: raise the change by one cent and re-sign.
@@ -160,8 +162,9 @@ public class DigiDollarMintRedeemRegtestTests(ITestOutputHelper output)
         var (emergency, _) = await dd.RedeemAsync(m, [m.DdOutput, extra], [m.Owner, m.Owner], health);
         var txid = await node.SendRawTransactionAsync(emergency.ToHex());
         await dd.MineAsync(1);
+        await dd.AssertConfirmedAsync(txid);
         output.WriteLine($"emergency redeem {txid} at health {health}% (bps {errBps}): {emergency.ToHex()}");
 
-        await node.SetMockOraclePriceAsync(HighPrice);
+        await node.SetMockOraclePriceAsync(RegtestDd.BasePrice);
     }
 }

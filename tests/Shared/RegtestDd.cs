@@ -8,6 +8,13 @@ using NBitcoin;
 
 namespace DigiByte.Tests.Shared;
 
+/// <summary>All regtest suites share one node and its mock oracle price, so they run one at a time.</summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class RegtestCollection
+{
+    public const string Name = "DdRegtest";
+}
+
 /// <summary>
 /// Shared steps for the spec 015 regtest suites: fund throwaway keys from the node wallet, quote, mint, redeem.
 /// Every key is generated in memory for the run and never logged or stored (FR-026). Regtest only (FR-025).
@@ -17,20 +24,73 @@ public sealed class RegtestDd(RegtestNode node, string wallet)
     public static readonly DigiDollarNetwork Reg = DigiDollarConsensus.Regtest;
     public static Network Net => DigiByteNetworkSet.Instance.Regtest;
 
+    /// <summary>
+    /// The mock oracle price the suites mint at, in micro-USD. Core v9.26.7 doesn't schedule Thaw Day on regtest, so its
+    /// legacy volatility freeze applies: minting is refused once the mock price is more than about 20% from the node's
+    /// starting price of 6,500 (5,300 and 7,500 mint; 5,100 and 8,000 are refused). Redeems are never frozen, so a suite
+    /// may move the price after minting but must come back here before minting again.
+    /// </summary>
+    public const long BasePrice = 7_000;
+
+    /// <summary>DGB the node wallet should hold before a suite starts (collateral for its mints, plus headroom).</summary>
+    public const decimal WalletTargetDgb = 2_500_000m;
+
+    /// <summary>DigiDollar cents the node wallet should hold, so <see cref="ReceiveDdAsync"/> has something to send.</summary>
+    public const long WalletTargetDdCents = 20_000;
+
     public RegtestNode Node => node;
 
     public async Task<string> MineToAsync() => await node.GetNewAddressAsync(wallet);
 
-    public async Task MineAsync(int blocks) => await node.GenerateToAddressAsync(blocks, await MineToAsync());
+    /// <summary>
+    /// Mines <paramref name="blocks"/> blocks. The mock oracle price is re-set (unchanged) first: Core puts a mint or redeem in
+    /// a block only with a fresh oracle bundle (<c>bad-oracle-missing</c>), and a mock price left alone for a few hundred
+    /// blocks goes stale, so DigiDollar transactions would sit in the mempool unmined.
+    /// </summary>
+    public async Task MineAsync(int blocks)
+    {
+        var price = (await node.CallAsync("getmockoracleprice"))!["price_micro_usd"]!.GetValue<long>();
+        await node.SetMockOraclePriceAsync(price);
+        await node.GenerateToAddressAsync(blocks, await MineToAsync());
+    }
 
-    /// <summary>Starts the mock oracle at <paramref name="priceMicroUsd"/> and makes sure the node wallet has mature coins.</summary>
-    public async Task SetUpAsync(long priceMicroUsd)
+    /// <summary>Fails unless <paramref name="txid"/> is in a block.</summary>
+    public async Task AssertConfirmedAsync(string txid)
+    {
+        var confirmations = (await node.GetRawTransactionAsync(txid))["confirmations"]?.GetValue<int>() ?? 0;
+        Assert.True(confirmations >= 1, $"{txid} is not in a block");
+    }
+
+    /// <summary>
+    /// Starts the mock oracle at <paramref name="priceMicroUsd"/> (normally <see cref="BasePrice"/>), mines until the node
+    /// wallet holds <see cref="WalletTargetDgb"/> of mature coins, and gives it <see cref="WalletTargetDdCents"/> of DigiDollar.
+    /// </summary>
+    public async Task SetUpAsync(long priceMicroUsd = BasePrice)
     {
         await node.EnsureWalletAsync(wallet);
         await node.EnableMockOracleAsync(true);
         await node.SetMockOraclePriceAsync(priceMicroUsd);
-        var balance = (await node.CallAsync("getbalance", wallet))!.GetValue<decimal>();
-        if (balance < 1_000_000m) await MineAsync(400);
+        for (var i = 0; i < 40 && await BalanceAsync() < WalletTargetDgb; i++)
+            await MineAsync(i == 0 ? 300 : 200); // the first batch also covers coinbase maturity (100 blocks)
+
+        var dd = (await node.CallAsync("getdigidollarbalance", wallet))!["confirmed"]!.GetValue<long>();
+        if (dd < WalletTargetDdCents)
+        {
+            await node.MintDigiDollarAsync(wallet, 50_000, 9);
+            await MineAsync(1);
+        }
+    }
+
+    private async Task<decimal> BalanceAsync() => (await node.CallAsync("getbalance", wallet))!.GetValue<decimal>();
+
+    /// <summary>The node's estimate with the tip height read first, parsed but not checked (it may be restricted).</summary>
+    public async Task<CollateralEstimate> EstimateAsync(long cents, int tier)
+    {
+        var height = await node.GetBlockCountAsync();
+        var estimate = (await EstimateRawAsync(cents, tier)).AsObject();
+        estimate["height"] = height;
+        Assert.True(CollateralEstimateParser.TryParse(estimate.ToJsonString(), out var parsed, out var failure), failure?.Reason);
+        return parsed!;
     }
 
     /// <summary>Sends <paramref name="sats"/> to a fresh P2WPKH key and confirms it.</summary>
@@ -55,10 +115,34 @@ public sealed class RegtestDd(RegtestNode node, string wallet)
     public async Task<CollateralQuoteResult> QuoteAsync(long cents, int tier)
     {
         var height = await node.GetBlockCountAsync();
-        var estimate = (await node.EstimateCollateralAsync(cents, tier)).AsObject();
+        var estimate = (await EstimateRawAsync(cents, tier)).AsObject();
         estimate["height"] = height;
         return CollateralEstimateParser.ParseAndCheck(estimate.ToJsonString());
     }
+
+    /// <summary>
+    /// <c>estimatecollateral</c>, retried briefly: right after a block Core can answer "circulating supply is unavailable"
+    /// while its DigiDollar metadata catches up.
+    /// </summary>
+    private async Task<JsonNode> EstimateRawAsync(long cents, int tier)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try { return await node.EstimateCollateralAsync(cents, tier); }
+            catch (RegtestRpcException ex) when (attempt < 10 && ex.RpcMessage.Contains("unavailable", StringComparison.OrdinalIgnoreCase))
+            {
+                await Task.Delay(500);
+            }
+        }
+    }
+
+    /// <summary>The built transaction, or a failure that names the builder's refusal.</summary>
+    public static BuildResult.Built Built(BuildResult result) => result switch
+    {
+        BuildResult.Built b => b,
+        BuildResult.Refused r => throw new Xunit.Sdk.XunitException($"builder refused: {r.Reason} ({r.Detail})"),
+        _ => throw new Xunit.Sdk.XunitException($"unexpected build result {result}"),
+    };
 
     public async Task<int> HealthAsync() =>
         (await node.GetProtectionStatusAsync())["err"]!["current_ratio"]!.GetValue<int>();
@@ -74,7 +158,7 @@ public sealed class RegtestDd(RegtestNode node, string wallet)
         var height = await node.GetBlockCountAsync();
         var req = new MintRequest(cents, tier, height, owner.PubKey.TaprootInternalKey.ToBytes(), quote, quote.WalletSats,
             [coin], new Key().PubKey.WitHash.GetAddress(Net), Reg);
-        var built = Assert.IsType<BuildResult.Built>(MintBuilder.Build(req));
+        var built = Built(MintBuilder.Build(req));
         var signed = DigiDollarSigner.SignMint(built.Unsigned, built.SpentOutputs, [fundingKey]);
         var txid = await node.SendRawTransactionAsync(signed.ToHex());
         await MineAsync(1);
@@ -106,7 +190,7 @@ public sealed class RegtestDd(RegtestNode node, string wallet)
         var req = new RedeemRequest(m.Vault, buildHeight ?? await node.GetBlockCountAsync(), health,
             EmergencyBurnCalculator.Required(m.Vault.PrincipalCents, health), ddInputs, [fee],
             new Key().PubKey.WitHash.GetAddress(Net), new Key().PubKey.WitHash.GetAddress(Net), Reg);
-        var built = Assert.IsType<BuildResult.Built>(RedeemBuilder.Build(req));
+        var built = Built(RedeemBuilder.Build(req));
         return (Sign(built.Unsigned, built.SpentOutputs, m, ddKeys, feeKey), built);
     }
 

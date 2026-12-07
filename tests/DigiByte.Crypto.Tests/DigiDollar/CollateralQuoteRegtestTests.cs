@@ -11,6 +11,7 @@ namespace DigiByte.Crypto.Tests.DigiDollar;
 /// so this suite doesn't depend on the builders. Opt-in with <c>DD_REGTEST=1</c>; runs in the <c>digidollar-regtest</c> job.
 /// </summary>
 [Trait("Category", "DdRegtest")]
+[Collection(RegtestCollection.Name)]
 public class CollateralQuoteRegtestTests(ITestOutputHelper output)
 {
     private const string Wallet = "dd015-quotes";
@@ -21,41 +22,43 @@ public class CollateralQuoteRegtestTests(ITestOutputHelper output)
         if (!RegtestNode.Enabled) return;
         using var node = new RegtestNode();
         var dd = new RegtestDd(node, Wallet);
-        const long startPrice = 1_000_000;
-        await dd.SetUpAsync(startPrice);
+        await dd.SetUpAsync();
 
         // One tier-9 vault of a known size from Core's own wallet, so the network has open DigiDollar.
         await node.MintDigiDollarAsync(Wallet, 100_000, 9);
         await dd.MineAsync(1);
-        var startHealth = await dd.HealthAsync();
-        Assert.True(startHealth > 0);
 
-        // Health scales with price (collateral value / DD outstanding), so pick prices that land in each band.
+        // Health scales with price (collateral value / DD outstanding), so steer the price into each band. Below about 80%
+        // of the base price regtest's legacy freeze restricts minting (see RegtestDd.BasePrice), but Core still reports
+        // its figures, so the arithmetic is checked on the raw estimate whether or not minting is restricted.
+        var price = RegtestDd.BasePrice;
         foreach (var target in new[] { 200, 130, 115, 105 })
         {
-            var price = Math.Max(1, startPrice * target / startHealth);
-            await node.SetMockOraclePriceAsync(price);
-            await dd.MineAsync(1);
             var health = await dd.HealthAsync();
+            for (var step = 0; step < 6 && CollateralCalculator.FactorBps(health) != CollateralCalculator.FactorBps(target); step++)
+            {
+                price = Math.Max(1, price * target / Math.Max(1, health));
+                await node.SetMockOraclePriceAsync(price);
+                await dd.MineAsync(1);
+                health = await dd.HealthAsync();
+            }
             output.WriteLine($"target {target}% -> price {price}, health {health}%");
             Assert.Equal(CollateralCalculator.FactorBps(target), CollateralCalculator.FactorBps(health));
 
             for (var tier = 0; tier <= 9; tier++)
             {
-                var result = await dd.QuoteAsync(10_000, tier);
-                if (result is NoQuote { Reason: var reason } && reason.StartsWith("restricted:", StringComparison.Ordinal))
-                {
-                    output.WriteLine($"  tier {tier}: {reason}");
-                    continue; // e.g. below 100% minting is blocked; the arithmetic is still checked in the bands above
-                }
-                var quote = Assert.IsType<CollateralQuote>(result);
+                var e = await dd.EstimateAsync(10_000, tier);
                 var t = DigiDollarConsensus.TierByIndex(tier)!;
-                Assert.Equal(CollateralCalculator.FactorBps(quote.Health), quote.FactorBps);
-                Assert.Equal(CollateralCalculator.RequiredSats(10_000, t, quote.Health, quote.PriceMicroUsd), quote.MinimumSats);
-                Assert.Equal(CollateralCalculator.WithWalletMargin(quote.MinimumSats), quote.WalletSats);
+                if (e.Restricted) output.WriteLine($"  tier {tier}: restricted ({e.Reason}); figures still checked");
+                Assert.Equal(CollateralCalculator.FactorBps(e.Health), e.FactorBps);
+                Assert.Equal(CollateralCalculator.EffectiveRatio(t, e.Health), e.EffectiveRatio);
+                Assert.Equal(CollateralCalculator.RequiredSats(10_000, t, e.Health, e.PriceMicroUsd), e.MinimumSats);
+                Assert.Equal(CollateralCalculator.WithWalletMargin(e.MinimumSats), e.WalletSats);
+                if (!e.Restricted)
+                    Assert.IsType<CollateralQuote>(CollateralCalculator.CheckQuote(e));
             }
         }
 
-        await node.SetMockOraclePriceAsync(startPrice);
+        await node.SetMockOraclePriceAsync(RegtestDd.BasePrice);
     }
 }
