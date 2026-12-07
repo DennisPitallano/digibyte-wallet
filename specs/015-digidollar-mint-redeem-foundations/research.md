@@ -198,7 +198,7 @@ The project rule in spec acceptance 8 is stricter than Core: the builder **requi
 - If `err_ratio_bps` is `null` (ERR candidate not ready), the answer is `canRedeem: false` with `reason: "err_unavailable"`.
 
 **Rationale**:
-- FR-018 forbids a formula in the node API "that could drift from Core". The part that can drift is the health-to-ratio band table, and that comes from the node.
+- FR-018 (revised after `/speckit-analyze`) forbids the node API holding its own health-to-ratio table, the part that could drift from Core. That table stays in the node.
 - The remaining step is the ceiling division Core performs on the same two numbers. The wallet re-checks the result with `EmergencyBurnCalculator` anyway (FR-022a).
 - Core has no public, wallet-free call that computes the burn for any principal: `getredemptioninfo` only covers positions in the node's wallet.
 
@@ -216,10 +216,10 @@ The project rule in spec acceptance 8 is stricter than Core: the builder **requi
 - Health isn't set directly. It follows from the price and the open vaults: lowering the price after minting pushes health below 100%.
 
 **Decision**:
-- New workflow `.github/workflows/digidollar-regtest.yml` on `pull_request`, with `paths: src/DigiByte.Crypto/**, src/DigiByte.NodeApi/DigiDollar/**, src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs, tests/**/DigiDollar*`.
+- New workflow `.github/workflows/digidollar-regtest.yml` on **every** `pull_request`. Inside the job, a `git diff` path gate checks for changes under `src/DigiByte.Crypto/`, `src/DigiByte.NodeApi/DigiDollar/`, `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs` and the DigiDollar tests; with no match it passes at once. A workflow-level `paths:` filter would leave other pull requests waiting forever on a required check.
 - Steps:
   1. `docker compose up -d digibyted` and wait for the healthcheck.
-  2. `dotnet test --filter Category=DdRegtest` with `DD_REGTEST=1`.
+  2. `dotnet test --filter Category=DdRegtest` in `DigiByte.Crypto.Tests` and `DigiByte.NodeApi.Tests`, with `DD_REGTEST=1`.
   3. `docker compose down -v`.
 - It's added to branch protection as a required check.
 - The test suite drives the scenarios:

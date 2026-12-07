@@ -43,7 +43,7 @@ docker compose up -d --build digibyted
 ```
 
 ```powershell
-$env:DD_REGTEST = "1"; dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest"
+$env:DD_REGTEST = "1"; dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest"; dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest"
 ```
 
 Expected (the suite drives these through the mock oracle; research R11):
@@ -66,7 +66,7 @@ Tear down:
 docker compose down -v
 ```
 
-The same suite runs in CI as the `digidollar-regtest` job on pull requests that touch the paths in research R11. A failure blocks the merge.
+The node API suite also checks that the vault index follows `invalidateblock` and `reconsiderblock` (SC-005). The same suites run in CI as the `digidollar-regtest` job. It runs on every pull request, skips itself at once when no DigiDollar path changed (research R11), and is a required check, so a failure blocks the merge.
 
 ## 4. Gather and check golden vectors (FR-006, SC-001)
 
@@ -77,11 +77,10 @@ On the home node, list mint and redeem txids from the DigiDollar index. Then, fo
 
 ## 5. One live round trip on testnet26 (FR-013 b, SC-004)
 
-1. Build a tier-0 mint of $100 with the builders, using a quote from testnet26's `estimatecollateral` no more than 4 blocks old.
-2. Sign it with a throwaway test key and send it.
+1. Set `DD_TESTNET=1`, `DD_TESTNET_RPC` and `DD_TESTNET_WIF` (a throwaway funded test key, never committed).
+2. Run `dotnet test tests/DigiByte.Crypto.Tests --filter "FullyQualifiedName~DigiDollarTestnetRoundTripTests.MintTier0"`. It builds a tier-0 $100 mint from a quote no more than 4 blocks old, signs it, sends it and prints the txid.
 3. Wait for 240 + 100 blocks, about 85 minutes.
-4. Ask redeem-needs (or the node directly) for the burn.
-5. Build, sign and send the redeem.
+4. Set `DD_TESTNET_MINT_TXID` and run the `RedeemTier0` test. It takes the burn from the node, then builds, signs and sends the redeem.
 
 Expected: both confirm. Record both txids in the format record. Nothing about this test is in CI.
 

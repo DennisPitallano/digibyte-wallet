@@ -40,7 +40,7 @@ The wallet gets everything it needs to mint and redeem DigiDollar later, with no
 - xUnit in `tests/DigiByte.Crypto.Tests`: golden vectors, every refusal, the reader's malformed inputs, and the calculators.
 - `tests/DigiByte.NodeApi.Tests`: index store, reads and reorg, on synthetic blocks plus the golden vectors.
 - `DigiDollarMintRedeemRegtestTests`: opt-in with `DD_REGTEST=1`. Runs against the `docker-compose.yml` regtest node; this is the CI job.
-- A testnet26 round trip: a manual script whose result is recorded in the format record.
+- `DigiDollarTestnetRoundTripTests`: opt-in with `DD_TESTNET=1`, run by hand once; the result is recorded in the format record.
 
 **Target Platform**:
 - Builders and reader: in the browser (Blazor WebAssembly) through `DigiByte.Crypto`, and in tests.
@@ -79,13 +79,13 @@ The wallet gets everything it needs to mint and redeem DigiDollar later, with no
 | Content Security Policy | No wallet asset or origin change. | ✅ N/A |
 | Secret hygiene | No keys in logs or fixtures. The CI regtest node uses the throwaway regtest credentials already in `docker-compose.yml`. It binds to localhost only, so no repo secrets are needed. | ✅ Pass |
 | Auth boundary | The new reads are public GETs/POSTs with no state change, the same class as `/addresses/utxos`, under the same rate limit and size limit (200 keys, `413`). Operator routes keep their key gate. | ✅ Pass |
-| Merge gates | The new CI job (`digidollar-regtest`) is added to the required checks for paths under `src/DigiByte.Crypto/**` and `src/DigiByte.NodeApi/DigiDollar/**` (FR-013). Flag in the PR: new Taproot script-path signing is security-relevant (Principle II, signing paths). | ✅ Pass. **Flag as security-relevant in the PR** |
+| Merge gates | The new CI job (`digidollar-regtest`) runs on every pull request, gates itself on the DigiDollar paths inside the job, and is added to `main`'s required checks (FR-013). Flag in the PR: new Taproot script-path signing is security-relevant (Principle II, signing paths). | ✅ Pass. **Flag as security-relevant in the PR** |
 | Documentation | Update `docs/HOME_NODE.md` (new reads, index v3 rebuild, quiet-time deploy), `docs/ARCHITECTURE.md` (Crypto DigiDollar folder; the NodeApi index reuses the Crypto reader), and add `docs/research/digidollar-mint-redeem-format.md` (FR-001–FR-005). There are no integrator docs until spec 016 (FR-028). | Planned |
 | Spec-Kit workflow | The spec is clarified (7 + 5 review answers). This plan and the tasks are the scope. | ✅ Pass |
 
 **Post-design re-check**:
 - Phase 1 added no new project, dependency or reference direction.
-- One design choice reads FR-018 narrowly (research R10). The node API takes the emergency ratio band (`err_ratio_bps`) and health from the node's `getprotectionstatus`, and applies Core's one-line ceiling division to the vault's principal. The band table, the part that could drift, is never copied into the node API.
+- The emergency burn follows FR-018 as revised after `/speckit-analyze` (research R10). The node API takes the emergency ratio (`err_ratio_bps`) and health from the node's `getprotectionstatus`, and applies Core's one-line ceiling division to the vault's principal. The band table, the part that could drift, is never copied into the node API.
 - The CI job builds the project's own `docker/digibyted` image, the same one `docker-compose.yml` uses. It downloads the official v9.26.7 release and checks it against the release's SHA256SUMS (research R11). It doesn't pull any third-party image.
 - ✅ Gate passes.
 
@@ -149,13 +149,15 @@ tests/DigiByte.Crypto.Tests/
 │   ├── RedeemBuilderTests.cs                # golden + every refusal
 │   ├── DigiDollarSignerTests.cs             # incl. wrong key / tweaked key / wrong leaf
 │   ├── VaultReaderTests.cs                  # golden + malformed
-│   └── DigiDollarMintRedeemRegtestTests.cs  # DD_REGTEST=1, real node + mock oracle
+│   ├── DigiDollarMintRedeemRegtestTests.cs  # DD_REGTEST=1, real node + mock oracle
+│   ├── CollateralQuoteRegtestTests.cs       # DD_REGTEST=1, 10 tiers × 4 health bands vs estimatecollateral
+│   └── DigiDollarTestnetRoundTripTests.cs   # DD_TESTNET=1, manual tier-0 round trip (no keys committed)
 tests/DigiByte.NodeApi.Tests/
 ├── DdVaultIndexTests.cs                     # record, states, reorg, version reset
-└── DdVaultReadHandlersTests.cs              # 200-key limit, 413, behind/not-synced, redeem-needs
+├── DdVaultReadHandlersTests.cs              # 200-key limit, 413, behind/not-synced, redeem-needs
+└── DdVaultRegtestReorgTests.cs              # DD_REGTEST=1, invalidateblock/reconsiderblock
 
 .github/workflows/digidollar-regtest.yml     # NEW CI job (FR-013)
-scripts/dd-testnet-roundtrip/                # NEW: manual tier-0 round trip helper (no keys committed)
 ```
 
 **Structure Decision**: The new code goes in a `DigiByte.Crypto/DigiDollar/` folder, so mint and redeem (vaults) sit apart from the existing transfer code in `Transactions/`. Shared script helpers stay in `Transactions/DigiDollarScripts.cs`. NodeApi changes stay inside its existing `DigiDollar/` folder and `DigiDollarEndpoints.cs`. No new project.

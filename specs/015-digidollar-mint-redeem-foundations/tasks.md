@@ -158,6 +158,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - For every vector in `golden-vectors.json`, `VaultReader` returns exactly the recorded `facts`.
   - Every vector has a `source`, `network`, `block` and `txid`, and its hex hashes to that txid.
   - The minimum set is present: at least 2 mints of different tiers, 1 `redeem-full`, and `redeem-change` / `redeem-err` or a recorded reason why there isn't one.
+  - The file holds at least 6 vectors in total (FR-006).
   - No field anywhere in the file looks like a private key (WIF or xprv). Covers FR-026.
 
 ### Implementation for User Story 1
@@ -277,21 +278,24 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
      - collateral paying the fee (`bad-collateral-release-excessive`), using a hand-modified transaction;
      - a redeem before unlock;
      - a long-tier redeem attempt before unlock.
-  6. `estimatecollateral` equals `CollateralCalculator` for all 10 tiers × 4 factors. This needs US5's T049; if US5 isn't merged yet, skip this case with a note.
 - [ ] T035 [US2] Create `.github/workflows/digidollar-regtest.yml` (FR-013):
-  - Trigger on `pull_request` with paths `src/DigiByte.Crypto/**`, `src/DigiByte.NodeApi/DigiDollar/**`, `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`, `tests/DigiByte.Crypto.Tests/DigiDollar/**`, `tests/DigiByte.NodeApi.Tests/Dd*`, `docker/digibyted/**` and the workflow file itself.
+  - Trigger on **every** `pull_request` to `main`, with no workflow-level `paths:` filter. A required check with a path filter never runs on other pull requests and leaves them waiting forever.
   - Runs on `ubuntu-latest`.
   - Steps:
-    1. Set up .NET 10.
-    2. `docker compose up -d --build digibyted`.
-    3. Wait for the healthcheck, up to 3 min.
-    4. `dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest"` with `DD_REGTEST=1`.
-    5. Always run `docker compose down -v`.
+    1. Check out with `fetch-depth: 0`.
+    2. Path gate: `git diff --name-only origin/${{ github.base_ref }}...HEAD`, matched against `src/DigiByte.Crypto/`, `src/DigiByte.NodeApi/DigiDollar/`, `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`, `tests/DigiByte.Crypto.Tests/DigiDollar/`, `tests/DigiByte.NodeApi.Tests/Dd`, `docker/digibyted/` and the workflow file. If nothing matches, the job prints "no DigiDollar changes" and ends successfully; every later step is conditional on a match. No third-party action is used.
+    3. Set up .NET 10.
+    4. `docker compose up -d --build digibyted`.
+    5. Wait for the healthcheck, up to 3 min.
+    6. `dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest"` and `dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest"`, with `DD_REGTEST=1`.
+    7. Always run `docker compose down -v`.
   - No repository secrets.
-- [ ] T036 [US2] Make sure the default `dotnet test` in `.github/workflows/wallet-tests.yml` doesn't run the `DdRegtest` category. They skip without `DD_REGTEST=1`; confirm that, or add `--filter "Category!=DdRegtest"` if any of them would fail rather than skip.
-- [ ] T037 [US2] Add `scripts/dd-testnet-roundtrip/README.md` and `scripts/dd-testnet-roundtrip/Program.cs`, a small console app that references `DigiByte.Crypto`:
-  - Using a throwaway key given through an environment variable (never committed), it builds and signs a tier-0 $100 mint on testnet26 from a fresh `estimatecollateral`, and prints the hex for `sendrawtransaction`.
-  - After 340 blocks, it builds and signs the redeem.
+  - After the workflow has run once on the PR, the maintainer adds `digidollar-regtest` as a **required status check** in `main`'s branch protection (FR-013). Record this in the PR description.
+- [ ] T036 [US2] Make sure the default `dotnet test` in `.github/workflows/wallet-tests.yml` doesn't run the `DdRegtest` or `DdTestnet` categories. They skip without `DD_REGTEST=1` / `DD_TESTNET=1`; confirm that, or add `--filter "Category!=DdRegtest&Category!=DdTestnet"` if any of them would fail rather than skip.
+- [ ] T037 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarTestnetRoundTripTests.cs`, an opt-in test marked `[Trait("Category","DdTestnet")]` that runs only with `DD_TESTNET=1`. It's a test rather than a console app, so no new project is added (plan: "No new project").
+  - `DD_TESTNET_RPC` gives the testnet26 node's address. `DD_TESTNET_WIF` gives a throwaway funded test key, never committed or logged.
+  - `MintTier0`: builds and signs a tier-0 $100 mint from a fresh `estimatecollateral`, sends it, and prints the txid.
+  - `RedeemTier0`: given `DD_TESTNET_MINT_TXID`, and once the tip is at or past the unlock height (240 + 100 blocks later), asks the node for health, builds and signs the redeem, sends it, and prints the txid.
   - It logs no keys (FR-026).
 - [ ] T038 [US2] Run the testnet26 round trip once with T037. Record both txids, the heights and the fees in `docs/research/digidollar-mint-redeem-format.md`, and add the two transactions to `golden-vectors.json` as `testnet26-chain` vectors (FR-013b, SC-004).
 
@@ -350,6 +354,13 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - `group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner)` and `group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds)`.
   - Public, with the same rate limit and CORS as `/addresses/utxos`, and not wallet-scoped.
   - Make sure request bodies aren't logged (check the request-logging middleware).
+- [ ] T048 [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultRegtestReorgTests.cs`, marked `[Trait("Category","DdRegtest")]` and run in the `digidollar-regtest` CI job (SC-005):
+  - Run the DigiDollar indexer against the regtest node from `docker-compose.yml`.
+  - Mint a tier-0 vault and mine it: the vault is `open`. After the unlock height it's `unlockable`.
+  - Redeem it and mine the redeem: it's `redeemed`.
+  - `invalidateblock` the redeem's block: back to `unlockable` (or `pendingRedeemTxid` once the redeem returns to the mempool).
+  - `invalidateblock` the mint's block: the vault drops out of the index (it shows as `pending` while the mint is back in the mempool).
+  - `reconsiderblock` both: the vault is `redeemed` again with the same txid and height.
 
 **Checkpoint**: The node API answers vault questions for any owner key, with honest "behind" answers.
 
@@ -361,11 +372,11 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 **Independent Test**:
 - `dotnet test tests/DigiByte.Crypto.Tests --filter "FullyQualifiedName~CollateralCalculator"` passes, and altered estimates give `NoQuote`.
-- The regtest case in T034 step 6 agrees for 10 tiers × 4 factors.
+- `T053`'s regtest suite agrees with `estimatecollateral` for 10 tiers × 4 factors.
 
 ### Tests for User Story 5
 
-- [ ] T048 [P] [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs`:
+- [ ] T049 [P] [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs`:
   - `FactorBps`: below 110 → 20000; 110–119 → 15000; 120–149 → 12500; 150 and up → 10000. Test the edges at 109/110, 119/120 and 149/150.
   - `EffectiveRatio = ceil(base × bps / 10000)` for all tiers and bands.
   - `RequiredSats` matches Core's `CalculateRequiredCollateral` (`src/digidollar/validation.cpp:920`), with hand-worked cases including rounding at a price that doesn't divide evenly.
@@ -374,9 +385,14 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Implementation for User Story 5
 
-- [ ] T049 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T048 pass.
-- [ ] T050 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
-- [ ] T051 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
+- [ ] T050 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T049 pass.
+- [ ] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
+- [ ] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
+- [ ] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
+  1. `enablemockoracle true` and a high price, then mint one tier-9 vault of a known size so the network has open DigiDollar.
+  2. For each health band, set the price that puts health in it: ≥150%, 120–149%, 110–119%, below 110%. Work the price out from health = collateral value ÷ DigiDollar outstanding, and confirm the band with `getprotectionstatus`.
+  3. At each band, call `estimatecollateral` for all 10 tiers and compare `FactorBps`, `RequiredSats` and `WithWalletMargin` from `CollateralCalculator` to the satoshi.
+  4. Check that `CheckQuote` accepts each real answer.
 
 **Checkpoint**: The wallet can get a collateral quote and check it.
 
@@ -384,23 +400,23 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T052 [P] Make the operator-route fixes (FR-023) in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
+- [ ] T054 [P] Make the operator-route fixes (FR-023) in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
   - `/mint` returns Core's `consolidation_pending` result as a distinct non-success outcome (for example `409 { error: "consolidation_pending", detail }`).
   - Position states `expired_mint`, `abandoned_mint` and `conflicted_mint` pass through.
   - `/redeem` documents that the amount is the vault's full principal in cents.
   - Add tests in `tests/DigiByte.NodeApi.Tests/`, and confirm the routes are still `DdWalletScoped` and operator-key gated.
-- [ ] T053 [P] Update `docs/HOME_NODE.md`:
+- [ ] T055 [P] Update `docs/HOME_NODE.md`:
   - The two new reads, without announcing them to integrators (FR-028).
   - The index v3 rebuild (about 1.5 h, `indexer_behind` meanwhile) and that it runs at a quiet time.
   - The rule to roll only the NodeApi container and never stop the node without `-t 1800`.
-- [ ] T054 [P] Update `docs/ARCHITECTURE.md`: the `DigiByte.Crypto/DigiDollar/` folder, and that the NodeApi index reuses the Crypto `VaultReader`.
-- [ ] T055 [P] Add an `Unreleased` entry to `CHANGELOG.md` for the Crypto foundations, the node API vault reads, the index rebuild and the CI job. Say that nothing user-visible changed.
-- [ ] T056 Check boundaries (FR-024, SC-007):
+- [ ] T056 [P] Update `docs/ARCHITECTURE.md`: the `DigiByte.Crypto/DigiDollar/` folder, and that the NodeApi index reuses the Crypto `VaultReader`.
+- [ ] T057 [P] Add an `Unreleased` entry to `CHANGELOG.md` for the Crypto foundations, the node API vault reads, the index rebuild and the CI job. Say that nothing user-visible changed.
+- [ ] T058 Check boundaries (FR-024, SC-007):
   - `git diff main --stat -- src/DigiByte.Web src/DigiByte.Wallet` shows no changes beyond what's needed to compile.
   - No call to `MintBuilder`, `RedeemBuilder` or the new routes exists outside tests, scripts and NodeApi.
   - `dotnet test` passes for every test project.
-- [ ] T057 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
-- [ ] T058 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
+- [ ] T059 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
+- [ ] T060 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
   1. At a quiet time the maintainer picks, roll only the NodeApi container of `dgb-mainnet`.
   2. Wait for the index to catch up.
   3. Query vaults-by-owner for each mainnet vector's owner key, and redeem-needs for an open vault. Record the results in the format record.
@@ -416,9 +432,9 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 - **US3 reader (Phase 3)**: needs Foundational.
 - **US1 format record (Phase 4)**: needs US3, whose reader checks the vectors. T018's `feeRateIsDefault` also needs T028, and T019's emergency vector needs T034. Both can be filled in later without blocking the rest of US1.
 - **US2 builders (Phase 5)**: needs Foundational. The golden tests (T024, T025) need vectors from US1 (T018). The round trip (T027) needs US3.
-- **US4 node API (Phase 6)**: needs US3, because `VaultReader` is the indexer's decoder.
-- **US5 quote (Phase 7)**: needs Foundational only. T034 step 6 needs T049.
-- **Polish (Phase 8)**: needs the stories it touches. T058 needs the PR merged.
+- **US4 node API (Phase 6)**: needs US3, because `VaultReader` is the indexer's decoder. Its regtest reorg test (`T048`) also needs the builders from US2 (T031–T033).
+- **US5 quote (Phase 7)**: needs Foundational only. Its regtest suite (`T053`) needs T003 and T050, and runs in the CI job from T035.
+- **Polish (Phase 8)**: needs the stories it touches. T060 needs the PR merged.
 
 ### User Story Dependencies
 
@@ -441,7 +457,7 @@ Foundational ─┬─► US3 ─┬─► US1 ──(vectors)──► US2 gold
 - Foundational tests T005, T006 and T007 together; then T008, T010 and T011 together (T009 needs T008).
 - Once Foundational is done, US3, US5 and the non-golden parts of US2 (T022, T023, T026, T028, T029, T030) can run at the same time.
 - US4's tests T039, T040 and T041 together.
-- Polish: T052–T055 together.
+- Polish: T054–T057 together.
 
 ---
 
@@ -467,7 +483,7 @@ T030 Models/MintRequest.cs, Models/RedeemRequest.cs
 
 ```text
 T039 DdVaultIndexTests.cs   T040 + T041 DdVaultReadHandlersTests.cs   (parallel)
-then T042 → T043 → (T044 ∥ T045) → T046 → T047
+then T042 → T043 → (T044 ∥ T045) → T046 → T047 → T048
 ```
 
 ---
