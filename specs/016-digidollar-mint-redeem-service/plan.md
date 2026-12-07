@@ -20,7 +20,7 @@ Give recovery-phrase wallets a way to mint and redeem DigiDollar, and redesign t
 
 **Storage**: The existing encrypted IndexedDB store through `DigiDollarStore` (`DigiDollarState` per wallet and network) gains mint attempts, pending redeems, a vault cache, unlock reminders and the labs flag. Public data only (FR-032).
 
-**Testing**: xUnit. Unit tests in `tests/DigiByte.Wallet.Tests` with the existing `DdTestDoubles` (stub node API, fee source, clock). End-to-end on the project's regtest node (`docker-compose.yml`, Core v9.26.7, mock oracle) driven through the node API, in a `Category=Regtest` class run by the existing `digidollar-regtest` CI job (path filter widened). UI checked in the browser preview against the design canvas in both themes, both languages, phone and desktop widths.
+**Testing**: xUnit. Unit tests in `tests/DigiByte.Wallet.Tests` with the existing `DdTestDoubles` (stub node API, fee source, clock). End-to-end on the project's regtest node (`docker-compose.yml`, Core v9.26.7, mock oracle) driven through the node API, in a `Category=DdRegtest` class (gated by `DD_REGTEST=1`) run by the existing `digidollar-regtest` CI job (path filter widened). UI checked in the browser preview against the design canvas in both themes, both languages, phone and desktop widths.
 
 **Target Platform**: The wallet PWA in modern mobile and desktop browsers (static WebAssembly host).
 
@@ -111,7 +111,7 @@ src/DigiByte.Web/
 
 tests/DigiByte.Wallet.Tests/
 ├── DdTestDoubles.cs                  # + stub reads for estimate, vaults, redeem-needs
-└── DigiDollarMint/                   # NEW: unit suites per class + MintRedeemRegtestTests (Category=Regtest)
+└── DigiDollarMint/                   # NEW: unit suites per class + MintRedeemRegtestTests (Category=DdRegtest)
 
 .github/workflows/digidollar-regtest.yml  # path filter + src/DigiByte.Wallet/Services/DigiDollarMint/, tests/DigiByte.Wallet.Tests/DigiDollarMint/
 ```

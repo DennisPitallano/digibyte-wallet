@@ -76,6 +76,6 @@ Decisions made before design. Each one names what was chosen, why, and what else
 
 ## R12. Tests and CI
 
-- **Decision**: Every service class is tested with stubs (`DdTestDoubles` gains the three reads). The regtest class `MintRedeemRegtestTests` (`[Trait("Category","Regtest")]`) runs against the `docker-compose.yml` regtest node plus a node API container. It mints in tiers 0–9, redeems at health 299% and 4% (mock oracle), and checks expiry by not mining for 101 blocks. The `digidollar-regtest` job's path filter gains the wallet mint folders. UI: browser preview checks per screen (themes, widths, languages, reduced motion) and a moderated test for SC-010.
+- **Decision**: Every service class is tested with stubs (`DdTestDoubles` gains the three reads). The regtest class `MintRedeemRegtestTests` (`[Trait("Category", "DdRegtest")]`, gated by `DD_REGTEST=1`) runs against the `docker-compose.yml` regtest node plus a node API container. It mints in tiers 0–9, redeems at health 299% and 4% (mock oracle), and checks expiry by not mining for 101 blocks. The `digidollar-regtest` job's path filter gains the wallet mint folders. UI: browser preview checks per screen (themes, widths, languages, reduced motion) and a moderated test for SC-010.
 - **Rationale**: Constitution III (test-first, negative paths) and spec 015's CI pattern.
 - **Alternatives**: Component tests with bUnit (not in the repo today; adding it is a separate decision). Running the regtest class on every pull request (slow; the path filter keeps it to relevant changes).
