@@ -1624,7 +1624,7 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-tabs { background: rgb(0 0 0 / 0.25); border-color: rgb(255 255 255 / 0.08); }
 .dd-tab {
     position: relative; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.8rem;
-    font-size: 0.85rem; font-weight: 600; color: #64748b;
+    font-size: 0.85rem; font-weight: 600; color: #475569;
     transition: color 160ms ease-out, background-color 160ms ease-out, box-shadow 160ms ease-out;
 }
 .dd-tab::after {
@@ -1814,6 +1814,9 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-door * { animation: none !important; }
     .dd-door.is-opening .dd-door-panel { transform: rotateY(-70deg); }
 }
+
+/* Mint amount picks: full 44 px touch targets (the shared pill is 36 px). */
+.dd-picks .choice-pill { min-height: 44px; }
 
 .dd-timelock { display: flex; flex-direction: column; gap: 0.4rem; }
 .dd-timelock-track { position: relative; height: 8px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }

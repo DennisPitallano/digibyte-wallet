@@ -86,7 +86,7 @@
                             <input id="dd-mint-amount" class="dd-amount-input" inputmode="decimal" autocomplete="off" placeholder="0"
                                    value="@amountText" @oninput="OnAmountInput" aria-describedby="dd-mint-amount-why" />
                         </div>
-                        <div class="flex flex-wrap gap-2">
+                        <div class="dd-picks flex flex-wrap gap-2">
                             @foreach (var pick in DigiDollarMintViewModel.QuickPicksCents)
                             {
                                 var cents = pick;

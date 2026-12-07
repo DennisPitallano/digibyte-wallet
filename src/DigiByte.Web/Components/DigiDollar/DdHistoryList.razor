@@ -37,10 +37,10 @@
                 </p>
                 @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
                 {
-                    <a class="text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
+                    <a class="inline-flex items-center min-h-11 -my-3 text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
                 }
             </div>
-            <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-600 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
+            <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-700 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
                 @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
             </p>
         </li>

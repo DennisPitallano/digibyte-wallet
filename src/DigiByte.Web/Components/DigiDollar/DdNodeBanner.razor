@@ -9,7 +9,7 @@
         <DdIcon Name="warning" Class="w-4 h-4 shrink-0 mt-0.5" StrokeWidth="2" />
         <span>
             <strong class="font-semibold">@(State == DdNodeState.Offline ? L.T("dd.hub.banner.offline") : L.T("dd.hub.banner.syncing"))</strong>
-            @L.T("dd.hub.banner.works")
+            @L.T(CanSend ? "dd.hub.banner.works" : "dd.hub.banner.worksNoSend")
             @if (MintOn)
             {
                 @(" " + L.T("dd.hub.banner.waits"))
@@ -25,4 +25,7 @@
 
     /// <summary>Mention mint and redeem only when this wallet shows them.</summary>
     [Parameter] public bool MintOn { get; set; }
+
+    /// <summary>Promise sending only when the Send action is on the screen.</summary>
+    [Parameter] public bool CanSend { get; set; } = true;
 }

@@ -1831,6 +1831,7 @@
   "dd.redeem.opening.hint": "This usually takes under a minute. You can leave; the vault shows as opening until then.",
   "dd.redeem.done.title": "Vault redeemed",
   "dd.redeem.done.body": "{0} is back in your wallet and {1} was returned.",
+  "dd.hub.banner.worksNoSend": "Receiving and your last known balance still work.",
   "ms.wallets.page_title": "Multisig Wallets — DigiByte Wallet",
   "ms.wallets.title": "Shared wallets",
   "ms.wallets.owner_in": "in",

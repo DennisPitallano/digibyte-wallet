@@ -1,14 +1,17 @@
 @inject LocalizationService L
 @inject NavigationManager Nav
 
-@* Overview, Vaults (only when ShowVaults), Activity. Each tab is its own URL, so back and refresh keep the tab. *@
-<div role="tablist" aria-label="@L.T("dd.hub.tabs")" class="dd-tabs grid gap-1 p-1 rounded-2xl @(ShowVaults ? "grid-cols-3" : "grid-cols-2")">
+@* Overview, Vaults (only when ShowVaults), Activity. Each tab is its own URL, so back and refresh keep the tab. Left/Right
+   (wrapping), Home and End move between tabs and keep focus on the tab chosen (WAI-ARIA tabs, automatic activation). *@
+<div role="tablist" aria-label="@L.T("dd.hub.tabs")" class="dd-tabs grid gap-1 p-1 rounded-2xl @(ShowVaults ? "grid-cols-3" : "grid-cols-2")"
+     @onkeydown="OnKeyDown">
     @foreach (var (key, label, href) in Tabs)
     {
         var selected = key == Current;
-        <button type="button" role="tab" id="@($"dd-tab-{key}")" aria-controls="dd-tabpanel"
+        <button @key="key" type="button" role="tab" id="@($"dd-tab-{key}")" aria-controls="dd-tabpanel"
                 aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)"
-                class="dd-tab @(selected ? "is-selected" : "")" @onclick="() => Nav.NavigateTo(href)">
+                class="dd-tab @(selected ? "is-selected" : "")" @onclick="() => Nav.NavigateTo(href)"
+                @ref="refs[key]">
             @label
         </button>
     }
@@ -21,6 +24,35 @@
     [Parameter] public string Current { get; set; } = "overview";
 
     [Parameter] public bool ShowVaults { get; set; }
+
+    private readonly Dictionary<string, ElementReference> refs = [];
+    private string? focusKey;
+    private DateTime focusUntil;
+
+    private void OnKeyDown(KeyboardEventArgs e)
+    {
+        var tabs = Tabs.ToList();
+        var at = tabs.FindIndex(t => t.Key == Current);
+        var to = e.Key switch
+        {
+            "ArrowRight" => (at + 1) % tabs.Count,
+            "ArrowLeft" => (at - 1 + tabs.Count) % tabs.Count,
+            "Home" => 0,
+            "End" => tabs.Count - 1,
+            _ => -1,
+        };
+        if (to < 0 || to == at) return;
+        focusKey = tabs[to].Key;
+        focusUntil = DateTime.UtcNow.AddSeconds(2);
+        Nav.NavigateTo(tabs[to].Href);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The hub re-renders a few times as the new tab loads; keep the chosen tab focused through those for a moment.
+        if (focusKey != Current || DateTime.UtcNow > focusUntil || !refs.TryGetValue(Current, out var tab)) return;
+        try { await tab.FocusAsync(); } catch { /* the tab left the page */ }
+    }
 
     private IEnumerable<(string Key, string Label, string Href)> Tabs
     {

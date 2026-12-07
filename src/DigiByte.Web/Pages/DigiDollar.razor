@@ -55,7 +55,7 @@
         }
 
         <DdUnlockReminder />
-        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" />
+        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@(vis.SendVisible && d?.State != DdViewState.UnavailableCached)" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
 

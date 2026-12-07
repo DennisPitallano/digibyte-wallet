@@ -45,11 +45,11 @@
 
         <dl class="grid grid-cols-3 gap-2 text-[11px]">
             <div class="rounded-xl bg-slate-50 dark:bg-dgb-950 border border-slate-100 dark:border-dgb-800 px-2.5 py-2">
-                <dt class="flex items-center gap-1 text-slate-400 dark:text-slate-500"><DdIcon Name="clock" Class="w-3.5 h-3.5" />@L.T("dd.oracle.updated")</dt>
+                <dt class="flex items-center gap-1 text-slate-500 dark:text-slate-400"><DdIcon Name="clock" Class="w-3.5 h-3.5" />@L.T("dd.oracle.updated")</dt>
                 <dd class="mt-0.5 font-semibold tabular-nums text-slate-800 dark:text-slate-200">@AgeText</dd>
             </div>
             <div class="rounded-xl bg-slate-50 dark:bg-dgb-950 border border-slate-100 dark:border-dgb-800 px-2.5 py-2">
-                <dt class="flex items-center gap-1 text-slate-400 dark:text-slate-500"><DdIcon Name="block" Class="w-3.5 h-3.5" />@L.T("dd.oracle.block")</dt>
+                <dt class="flex items-center gap-1 text-slate-500 dark:text-slate-400"><DdIcon Name="block" Class="w-3.5 h-3.5" />@L.T("dd.oracle.block")</dt>
                 <dd class="mt-0.5 font-semibold tabular-nums text-slate-800 dark:text-slate-200">@(h.OracleHeight is { } oh ? oh.ToString("N0", Culture) : "—")</dd>
                 @if (BlocksBehind is { } behind)
                 {
@@ -57,7 +57,7 @@
                 }
             </div>
             <div class="rounded-xl bg-slate-50 dark:bg-dgb-950 border border-slate-100 dark:border-dgb-800 px-2.5 py-2">
-                <dt class="flex items-center gap-1 text-slate-400 dark:text-slate-500"><DdIcon Name="link" Class="w-3.5 h-3.5" />@L.T("dd.oracle.chain")</dt>
+                <dt class="flex items-center gap-1 text-slate-500 dark:text-slate-400"><DdIcon Name="link" Class="w-3.5 h-3.5" />@L.T("dd.oracle.chain")</dt>
                 <dd class="mt-0.5 font-semibold tabular-nums text-slate-800 dark:text-slate-200">@h.NodeHeight.ToString("N0", Culture)</dd>
             </div>
         </dl>

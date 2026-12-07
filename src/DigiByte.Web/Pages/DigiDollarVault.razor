@@ -60,11 +60,11 @@
             <div class="card p-4 flex flex-col gap-2">
                 @if (Dd.ExplorerTxUrl(v.MintTxid) is { } mintUrl)
                 {
-                    <a class="text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@mintUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.mint")</a>
+                    <a class="flex items-center min-h-11 text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@mintUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.mint")</a>
                 }
                 @if ((v.RedeemTxid ?? v.PendingRedeemTxid) is { } r && Dd.ExplorerTxUrl(r) is { } redeemUrl)
                 {
-                    <a class="text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@redeemUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.redeem")</a>
+                    <a class="flex items-center min-h-11 text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@redeemUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.redeem")</a>
                 }
             </div>
 

@@ -149,7 +149,7 @@
             Nav.NavigateTo("/digidollar", replace: true);
             return;
         }
-        try { _ = Dd.EnsureLoadedAsync(); } catch { }
+        _ = RefreshBalanceAsync(); // a fresh balance for "DigiDollar after"; the review doesn't wait for it
         await PrepareAsync();
     }
 
@@ -159,9 +159,21 @@
         await Vm.PrepareAsync(new VaultKey(Txid, Vout));
     }
 
-    /// <summary>Spendable DigiDollar left after this redeem, when the balance is known.</summary>
+    /// <summary>
+    /// Spendable DigiDollar left after this redeem, once a balance read on this page has answered. Hidden while the balance is
+    /// older than the redeem plan (it would show less than the plan just spent).
+    /// </summary>
     private long? DdAfter(PreparedRedeem p) =>
-        Dd.Dashboard?.Balance is { } b ? Math.Max(0, b.ConfirmedCents - p.BurnCents) : null;
+        balanceFresh && Dd.Dashboard?.Balance is { } b && b.ConfirmedCents >= p.BurnCents ? b.ConfirmedCents - p.BurnCents : null;
+
+    private bool balanceFresh;
+
+    private async Task RefreshBalanceAsync()
+    {
+        try { await Dd.RefreshAsync(); balanceFresh = Dd.Dashboard?.Balance is not null; }
+        catch { /* "DigiDollar after" stays hidden */ }
+        await InvokeAsync(StateHasChanged);
+    }
 
     private string Mark(RedeemChange which) => (Vm.ChangedFigures & which) != 0 ? "dd-changed" : "";
 

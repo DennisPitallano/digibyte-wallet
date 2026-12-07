@@ -1831,6 +1831,7 @@
   "dd.redeem.opening.hint": "Suele tardar menos de un minuto. Puedes salir; la bóveda se muestra abriéndose hasta entonces.",
   "dd.redeem.done.title": "Bóveda canjeada",
   "dd.redeem.done.body": "{0} volvió a tu cartera y se devolvieron {1}.",
+  "dd.hub.banner.worksNoSend": "Recibir y ver tu último saldo conocido sigue funcionando.",
   "ms.wallets.page_title": "Billeteras Multifirma — DigiByte Wallet",
   "ms.wallets.title": "Billeteras compartidas",
   "ms.wallets.owner_in": "en",
