@@ -1,13 +1,21 @@
 @page "/digidollar"
+@page "/digidollar/vaults"
+@page "/digidollar/activity"
 @using DigiByte.Wallet.Models
 @using DigiByte.Wallet.Services
+@using DigiByte.Wallet.Services.DigiDollarMint
 @implements IDisposable
 @inject DigiDollarViewModel Dd
+@inject DigiDollarMintSwitch MintSwitch
+@inject IDigiDollarMintService Mint
 @inject UsageCounter UsageCounter
 @inject LocalizationService L
 @inject NavigationManager Nav
 @inject AppState AppState
-@inject NotificationService Notifications
+
+@* The DigiDollar hub (spec 016 US7): Overview, Vaults and Activity, each its own URL. Every feature of the old page is here
+   within two taps: receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off
+   mainnet. With minting off and no vaults, the Vaults tab and the Mint action are hidden. *@
 
 <PageTitle>@L.T("dd.title") — @L.T("app.name")</PageTitle>
 
@@ -16,20 +24,24 @@
     @{
         var d = Dd.Dashboard;
         var vis = Dd.Visibility;
+        var node = DdNodeStatus.From(d?.Health);
+        var tab = Tab == "vaults" && !MintSwitch.ShowVaults ? "overview" : Tab;
     }
     <div class="flex flex-col gap-4">
         <PageHeader BackLabel="@L.T("dd.back")">
             <TitleContent>
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 min-w-0">
                 <DigiDollarLogo Size="30" />
                 <h2 class="page-title">@L.T("dd.title")</h2>
                 @if (AppState.NetworkMode != "mainnet")
                 {
-                    <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded-full uppercase">@AppState.NetworkMode</span>
+                    <span class="shrink-0 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded-full uppercase">@AppState.NetworkMode</span>
                 }
             </div>
             </TitleContent>
             <ChildContent>
+            @* Beside the title from 640 px up; on a phone it has its own line below, so the network badge keeps its room. *@
+            <span class="hidden sm:inline-flex"><DdNodeChip State="node" /></span>
             <button class="icon-btn"
                     aria-label="@L.T("dd.refresh")" title="@L.T("dd.refresh")" disabled="@Dd.IsRefreshing"
                     @onclick="RefreshAsync">
@@ -37,25 +49,26 @@
             </button>
             </ChildContent>
         </PageHeader>
+        @if (node != DdNodeState.Unknown)
+        {
+            <div class="sm:hidden -mt-2"><DdNodeChip State="node" /></div>
+        }
 
+        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
 
         @if (d is null && Dd.Scan is null)
         {
-            <div class="flex flex-col items-center gap-3 py-12" role="status" aria-label="@L.T("dd.loading")">
-                <div class="w-6 h-6 border-2 border-dgb-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
-                <p class="text-sm text-slate-500 dark:text-slate-400">@L.T("dd.loading")</p>
-            </div>
-            <OracleStatusPanel Health="null" Loading="true" Culture="Dd.Culture" />
+            <DdSkeleton Kind="@(MintSwitch.ShowVaults ? "hub" : "overview")" />
         }
         else if (Dd.Scan is { } scan)
         {
-            <div class="flex flex-col items-center gap-3 py-12 text-center" role="status">
-                <div class="w-6 h-6 border-2 border-dgb-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></div>
+            <div class="flex flex-col items-center gap-2 py-6 text-center" role="status">
                 <p class="text-sm font-medium text-slate-700 dark:text-slate-300">@L.T("dd.scanning")</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.scanning.progress", scan.AddressesChecked, scan.ActiveFound)</p>
             </div>
+            <DdSkeleton Kind="@(MintSwitch.ShowVaults ? "hub" : "overview")" />
         }
         else if (d!.State == DdViewState.NotActive)
         {
@@ -69,7 +82,7 @@
             <div class="flex flex-col items-center gap-3 py-10 text-center" role="alert">
                 <span class="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-dgb-800 text-slate-400 flex items-center justify-center"><DdIcon Name="offline" Class="w-7 h-7" /></span>
                 <p class="text-sm text-slate-600 dark:text-slate-400 max-w-xs">@L.T("dd.unavailable.state")</p>
-                <button class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-xl bg-dgb-500 text-white press-effect" @onclick="RefreshAsync">
+                <button class="btn-primary btn-sm" @onclick="RefreshAsync">
                     <DdIcon Name="refresh" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.retry")
                 </button>
                 <a class="text-xs font-medium text-dgb-500" href="/digidollar/receive">@L.T("dd.receive")</a>
@@ -80,121 +93,119 @@
             var balance = d.Balance!;
             var canSend = vis.SendVisible && d.State != DdViewState.UnavailableCached;
 
-            @* Balance hero *@
-            <div class="scale-in relative overflow-hidden rounded-3xl bg-gradient-to-br from-dgb-900 via-dgb-800 to-dgb-600 p-5 text-white shadow-lg shadow-dgb-900/20">
-                <div class="absolute -right-6 -top-6 opacity-[0.12] pointer-events-none" aria-hidden="true"><DigiDollarLogo Size="150" /></div>
-                <p class="relative text-xs font-medium text-dgb-200">@L.T("dd.balance")</p>
-                <p class="relative text-4xl font-extrabold tabular-nums tracking-tight mt-1">@Dd.Usd(balance.ConfirmedCents)</p>
-                @if (balance.PendingCents != 0)
-                {
-                    <p class="relative mt-2 inline-flex items-center gap-1.5 text-xs tabular-nums text-dgb-100 bg-white/10 rounded-full px-2.5 py-1">
-                        <DdIcon Name="clock" Class="w-3.5 h-3.5" />@L.T("dd.pending"): @Dd.Usd(balance.PendingCents)
-                    </p>
-                }
-            </div>
+            <DdHubTabs Current="@tab" ShowVaults="MintSwitch.ShowVaults" />
 
-            @* Quick actions: same look as the DGB buttons on Home *@
-            <div class="flex justify-center gap-6 slide-up-delay-1">
-                <button class="flex flex-col items-center gap-1 group" @onclick="@(() => Nav.NavigateTo("/digidollar/receive"))">
-                    <div class="w-12 h-12 rounded-2xl bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 flex items-center justify-center shadow-sm group-active:scale-90 transition-transform">
-                        <DdIcon Name="receive" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" />
-                    </div>
-                    <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.receive")</span>
-                </button>
-                @if (canSend)
-                {
-                    <button class="flex flex-col items-center gap-1 group" @onclick="@(() => Nav.NavigateTo("/digidollar/send"))">
-                        <div class="w-12 h-12 rounded-2xl bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 flex items-center justify-center shadow-sm group-active:scale-90 transition-transform">
-                            <DdIcon Name="send" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" />
-                        </div>
-                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.send")</span>
-                    </button>
-                    <button class="flex flex-col items-center gap-1 group" @onclick="@(() => Nav.NavigateTo("/digidollar/send?scan=1"))">
-                        <div class="w-12 h-12 rounded-2xl bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 flex items-center justify-center shadow-sm group-active:scale-90 transition-transform">
-                            <DdIcon Name="qr" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" />
-                        </div>
-                        <span class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.scan")</span>
-                    </button>
-                }
-                @* Teaser only: minting is a separate, later release. Nothing here starts a mint flow. *@
-                <button class="flex flex-col items-center gap-1 group" aria-disabled="true"
-                        @onclick="@(() => Notifications.Show(L.T("dd.mint.toast"), ToastType.Info, 3000))">
-                    <div class="relative w-12 h-12 rounded-2xl bg-white/60 dark:bg-dgb-900/60 border border-dashed border-slate-300 dark:border-dgb-700 flex items-center justify-center group-active:scale-90 transition-transform">
-                        <DdIcon Name="mint" Class="w-5 h-5 text-slate-400 dark:text-slate-500" StrokeWidth="2" />
-                        <span class="absolute -top-1.5 -right-2 text-[10px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-1.5 py-0.5 rounded-full">@L.T("dd.mint.soon")</span>
-                    </div>
-                    <span class="text-[11px] font-semibold text-slate-400 dark:text-slate-500">@L.T("dd.mint")</span>
-                </button>
-            </div>
-
-            <OracleStatusPanel Health="d.Health" Culture="Dd.Culture" />
-
-            @if (d.State == DdViewState.Empty)
+            <div id="dd-tabpanel" role="tabpanel" aria-labelledby="@($"dd-tab-{tab}")" class="flex flex-col gap-4" @key="tab">
+            @if (tab == "overview")
             {
-                <div class="flex flex-col items-center gap-2 py-6 text-center">
-                    <span class="w-14 h-14 rounded-2xl bg-dgb-50 dark:bg-dgb-800 text-dgb-500 flex items-center justify-center"><DdIcon Name="inbox" Class="w-7 h-7" /></span>
-                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">@L.T("dd.empty")</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400 max-w-[16rem]">@L.T("dd.empty.hint")</p>
-                    <button class="mt-1 inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-xl bg-dgb-500 hover:bg-dgb-600 text-white press-effect"
-                            @onclick="@(() => Nav.NavigateTo("/digidollar/receive"))">
-                        <DdIcon Name="qr" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.empty.cta")
-                    </button>
+                <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
+                               VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="d.Health" />
+                <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
+
+                @if (MintSwitch.ShowVaults)
+                {
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="section-label">@L.T("dd.hub.yourVaults")</h3>
+                        @if (vaults.Count > 0)
+                        {
+                            <a class="btn-ghost btn-sm" href="/digidollar/vaults">@L.T("dd.hub.seeAll")</a>
+                        }
+                    </div>
+                    @if (vaults.Count == 0)
+                    {
+                        <a class="dd-rise card flex items-center gap-3 p-4 border-2 border-dashed border-dgb-200 dark:border-dgb-700" href="/digidollar/mint">
+                            <span class="w-11 h-11 rounded-2xl bg-dgb-50 dark:bg-dgb-800 text-dgb-500 flex items-center justify-center shrink-0"><DdIcon Name="mint" Class="w-6 h-6" /></span>
+                            <span class="flex-1 min-w-0">
+                                <span class="block text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.hub.invite.title")</span>
+                                <span class="block text-xs text-slate-500 dark:text-slate-400">@L.T("dd.hub.invite.body")</span>
+                            </span>
+                        </a>
+                    }
+                    else
+                    {
+                        <div class="dd-scroll -mx-4 px-4 flex gap-2.5 overflow-x-auto pb-1">
+                            @foreach (var v in vaults.Take(6))
+                            {
+                                <a class="card shrink-0 w-[150px] p-3.5 flex flex-col gap-2" href="@($"/digidollar/vault/{v.MintTxid}/{v.CollateralVout}")">
+                                    <span class="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</span>
+                                    <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">@VaultStateLabel(v)</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                }
+
+                <OracleStatusPanel Health="d.Health" Culture="Dd.Culture" />
+
+                @if (d.State == DdViewState.Empty)
+                {
+                    <div class="flex flex-col items-center gap-2 py-6 text-center">
+                        <span class="w-14 h-14 rounded-2xl bg-dgb-50 dark:bg-dgb-800 text-dgb-500 flex items-center justify-center"><DdIcon Name="inbox" Class="w-7 h-7" /></span>
+                        <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">@L.T("dd.empty")</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-[16rem]">@L.T("dd.empty.hint")</p>
+                        <a class="btn-primary btn-sm mt-1" href="/digidollar/receive?from=overview">
+                            <DdIcon Name="qr" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.empty.cta")
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="flex items-center justify-between gap-2">
+                        <h3 class="section-label">@L.T("dd.hub.recent")</h3>
+                        <a class="btn-ghost btn-sm" href="/digidollar/activity">@L.T("dd.hub.seeAll")</a>
+                    </div>
+                    <DdHistoryList Items="d.History.Take(RecentCount).ToList()" />
+                }
+            }
+            else if (tab == "vaults")
+            {
+                <div class="grid grid-cols-2 gap-2.5">
+                    <div class="card p-3.5">
+                        <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.hub.dgbLocked")</p>
+                        <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">@Dgb(totals.DgbLockedSats)</p>
+                    </div>
+                    <div class="card p-3.5">
+                        <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.hub.ddMinted")</p>
+                        <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">@Dd.Usd(totals.DdMintedCents)</p>
+                    </div>
                 </div>
+                @if (vaults.Count == 0)
+                {
+                    <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.hub.vaults.empty")</p>
+                }
+                @foreach (var v in vaults)
+                {
+                    <a class="card flex items-center gap-3 p-3.5" href="@($"/digidollar/vault/{v.MintTxid}/{v.CollateralVout}")">
+                        <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                            <span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.hub.vault.locked", Dgb(v.CollateralSats))</span>
+                            <span class="text-xs font-semibold text-dgb-600 dark:text-dgb-300">@VaultStateLabel(v)</span>
+                        </span>
+                        <span aria-hidden="true" class="text-slate-400">›</span>
+                    </a>
+                }
+                @if (MintSwitch.IsMintOn)
+                {
+                    <a class="btn-secondary w-full" href="/digidollar/mint">@L.T("dd.hub.newVault")</a>
+                }
             }
             else
             {
                 <div class="flex items-center justify-between gap-2">
                     <h3 class="section-label">@L.T("dd.history.title")</h3>
                     @* CSV export of the complete DigiDollar history, in DD (spec 031, US4). *@
-                    <button type="button"
-                            class="min-h-[32px] px-3 text-xs font-semibold rounded-xl border border-slate-200 dark:border-dgb-800 text-dgb-600 dark:text-dgb-300 hover:bg-slate-50 dark:hover:bg-dgb-900 press-effect"
-                            @onclick="() => exportOpen = true">
-                        @L.T("export.button")
-                    </button>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="() => exportOpen = true">@L.T("export.button")</button>
                 </div>
-                <ul class="flex flex-col divide-y divide-slate-100 dark:divide-dgb-800 bg-white dark:bg-dgb-900 rounded-2xl border border-slate-200/80 dark:border-dgb-800" aria-label="@L.T("dd.history")">
-                    @foreach (var tx in d.History)
-                    {
-                        var received = tx.Direction == DdDirection.Received;
-                        <li class="px-4 py-3 flex items-center gap-3">
-                            <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 @(tx.Status == DdTxStatus.Failed ? "bg-red-50 dark:bg-red-900/30 text-red-500" : received ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300" : "bg-dgb-50 dark:bg-dgb-800 text-dgb-600 dark:text-dgb-300")">
-                                <DdIcon Name="@(tx.Status == DdTxStatus.Failed ? "warning" : received ? "receive" : "send")" Class="w-[18px] h-[18px]" StrokeWidth="2" />
-                            </span>
-                            <div class="min-w-0 flex-1">
-                                <div class="flex items-center gap-2">
-                                    <p class="text-sm font-semibold text-slate-900 dark:text-white">@DirectionLabel(tx)</p>
-                                    @if (tx.Status == DdTxStatus.Pending)
-                                    {
-                                        <span class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.pending")</span>
-                                    }
-                                    else if (tx.Status == DdTxStatus.Failed)
-                                    {
-                                        <span class="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.failed")</span>
-                                    }
-                                </div>
-                                @if (tx.CounterpartyAddress is { } who)
-                                {
-                                    <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="@who">@Short(who)</p>
-                                }
-                                <p class="text-[11px] text-slate-400 dark:text-slate-500">
-                                    @tx.Timestamp.ToLocalTime().ToString("g", Dd.Culture)
-                                    @if (tx.Status == DdTxStatus.Confirmed)
-                                    {
-                                        <span>&middot; @StatusLabel(tx)</span>
-                                    }
-                                </p>
-                                @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
-                                {
-                                    <a class="text-[11px] font-medium text-dgb-500" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
-                                }
-                            </div>
-                            <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-600 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
-                                @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
-                            </p>
-                        </li>
-                    }
-                </ul>
+                @if (d.History.Count == 0)
+                {
+                    <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.hub.activity.empty")</p>
+                }
+                else
+                {
+                    <DdHistoryList Items="d.History" />
+                }
             }
+            </div>
         }
     </div>
     <DigiByte.Web.Components.Export.ExportCsvSheet IsOpen="exportOpen" Asset="DigiByte.Wallet.Services.Export.ExportAsset.Dd"
@@ -206,43 +217,83 @@
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
+    private const int RecentCount = 5;
+
     private bool exportOpen;
+    private IReadOnlyList<Vault> vaults = [];
+    private MintTotals totals;
+    private int openVaults;
+
+    /// <summary>The tab from the URL: <c>/digidollar</c>, <c>/digidollar/vaults</c> or <c>/digidollar/activity</c>.</summary>
+    private string Tab
+    {
+        get
+        {
+            var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/');
+            return path.EndsWith("/vaults", StringComparison.OrdinalIgnoreCase) ? "vaults"
+                : path.EndsWith("/activity", StringComparison.OrdinalIgnoreCase) ? "activity"
+                : "overview";
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         Dd.Changed += OnChanged;
+        MintSwitch.Changed += OnChanged;
+        Mint.Changed += OnVaultsChanged;
+        Nav.LocationChanged += OnLocationChanged;
         Dd.StartPolling();
         try { await Dd.EnsureLoadedAsync(); }
         catch { /* DigiDollar failures stay inside DigiDollar */ }
+        await LoadVaultsAsync();
 
         // Anonymous aggregate count of DigiDollar section views (numerator of SC-005); only when the page is really shown.
         if (Dd.Visibility.Visible) _ = UsageCounter.RecordAsync("dd_section_view");
+    }
+
+    /// <summary>The wallet's own vault list (no network call) and the switch.</summary>
+    private async Task LoadVaultsAsync()
+    {
+        try
+        {
+            await MintSwitch.RefreshAsync();
+            var list = await Mint.GetVaultsAsync();
+            vaults = list.Vaults;
+            totals = Mint.GetTotals();
+            openVaults = vaults.Count(v => v.State is VaultState.Open or VaultState.Unlockable);
+        }
+        catch { /* the hub works without vaults */ }
+        await InvokeAsync(StateHasChanged);
     }
 
     private Task RefreshAsync() => Dd.RefreshAsync();
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
-    private string DirectionLabel(DigiDollarTransaction tx) => tx.Direction switch
-    {
-        DdDirection.Received => L.T("dd.history.received"),
-        DdDirection.Sent => L.T("dd.history.sent"),
-        _ => L.T("dd.history.self"),
-    };
+    private void OnVaultsChanged() => _ = LoadVaultsAsync();
 
-    private string StatusLabel(DigiDollarTransaction tx) => tx.Status switch
-    {
-        DdTxStatus.Pending => L.T("dd.status.pending"),
-        DdTxStatus.Failed => L.T("dd.status.failed"),
-        _ => L.T("dd.status.confirmations", tx.Confirmations),
-    };
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        _ = InvokeAsync(StateHasChanged);
 
-    private static string Short(string address) =>
-        address.Length <= 18 ? address : $"{address[..8]}…{address[^6..]}";
+    private string Dgb(long sats) =>
+        (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
+
+    private string VaultStateLabel(Vault v) => v.State switch
+    {
+        VaultState.Pending => L.T("dd.hub.vault.pending"),
+        VaultState.Open => L.T("dd.hub.vault.open", v.BlocksToUnlock),
+        VaultState.Unlockable => L.T("dd.hub.vault.unlockable"),
+        VaultState.RedeemPending => L.T("dd.hub.vault.redeemPending"),
+        VaultState.Redeemed => L.T("dd.hub.vault.redeemed"),
+        _ => L.T("dd.hub.vault.expired"),
+    };
 
     public void Dispose()
     {
         Dd.Changed -= OnChanged;
+        MintSwitch.Changed -= OnChanged;
+        Mint.Changed -= OnVaultsChanged;
+        Nav.LocationChanged -= OnLocationChanged;
         Dd.StopPolling();
     }
 }

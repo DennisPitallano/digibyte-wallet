@@ -294,7 +294,8 @@ builder.Services.AddScoped(sp => new NodeSourceStatusService(
 var ddView = builder.Configuration.GetValue<bool>("DigiDollar:ViewEnabled");
 var ddSend = builder.Configuration.GetValue<bool>("DigiDollar:SendEnabled");
 var ddOracle = builder.Configuration.GetValue<bool?>("DigiDollar:OracleEnabled") ?? true;
-builder.Services.AddSingleton(new DigiDollarFeatureFlag(ddView, ddSend, ddOracle));
+var ddMint = builder.Configuration.GetValue<bool>("DigiDollar:MintEnabled"); // spec 016: minting and redeeming, off by default
+builder.Services.AddSingleton(new DigiDollarFeatureFlag(ddView, ddSend, ddOracle, ddMint));
 // Read-only NodeApi client (public chain data; never calls a wallet-scoped endpoint) and the encrypted local store.
 // Backend: "nodeapi" (our own DigiDollar NodeApi: full oracle data, address-private) or "esplora" (a public explorer:
 // balances, history and broadcast only, no oracle price or status, addresses are sent to the explorer).
@@ -345,6 +346,7 @@ builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
 // Only with our own NodeApi: the counter endpoint lives there, so the explorer backend sends nothing.
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));
 builder.Services.AddScoped<DigiDollarViewModel>();
+builder.Services.AddScoped<DigiDollarMintSwitch>();
 
 // ── App state, theme & UI services ──
 // Locking the app locks the wallet: the decrypted sessions and keys are dropped (resolved lazily, so AppState and WalletService

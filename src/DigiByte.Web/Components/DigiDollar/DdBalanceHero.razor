@@ -1,0 +1,42 @@
+@using DigiByte.Wallet.Models
+@inject LocalizationService L
+@inject DigiDollarViewModel Dd
+
+@* The hub's balance card: spendable DigiDollar, DigiDollar in open vaults (hidden when zero and minting is off), the network's
+   health, and any pending amount. *@
+<div class="dd-rise relative overflow-hidden rounded-3xl bg-gradient-to-br from-dgb-900 via-dgb-800 to-dgb-600 p-5 text-white shadow-lg shadow-dgb-900/20">
+    <div class="absolute -right-6 -top-6 opacity-[0.12] pointer-events-none" aria-hidden="true"><DigiDollarLogo Size="150" /></div>
+    <p class="relative text-xs font-semibold uppercase tracking-wide text-dgb-200">@L.T("dd.hub.spendable")</p>
+    <p class="relative text-4xl font-extrabold tabular-nums tracking-tight mt-1">@Dd.Usd(SpendableCents)</p>
+    <div class="relative mt-3 flex flex-wrap gap-2">
+        @if (PendingCents != 0)
+        {
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums bg-white/10 rounded-full px-2.5 py-1">
+                <DdIcon Name="clock" Class="w-3.5 h-3.5" />@L.T("dd.pending"): @Dd.Usd(PendingCents)
+            </span>
+        }
+        @if (VaultCents > 0 || (MintOn && VaultCount > 0))
+        {
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums bg-white/10 rounded-full px-2.5 py-1">
+                <DdIcon Name="shield" Class="w-3.5 h-3.5" />@L.T("dd.hub.inVaults", Dd.Usd(VaultCents), VaultCount)
+            </span>
+        }
+        @if (Health is { Available: true } h)
+        {
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 @(h.ErrActive ? "bg-amber-400/25 text-amber-100" : "bg-emerald-400/20 text-emerald-100")">
+                <span aria-hidden="true">●</span>@(h.ErrActive ? L.T("dd.hub.health.low") : L.T("dd.hub.health.ok"))
+            </span>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public long SpendableCents { get; set; }
+    [Parameter] public long PendingCents { get; set; }
+    [Parameter] public long VaultCents { get; set; }
+    [Parameter] public int VaultCount { get; set; }
+    [Parameter] public bool MintOn { get; set; }
+    [Parameter] public NetworkHealth? Health { get; set; }
+}

@@ -1,0 +1,66 @@
+@using DigiByte.Web.Services
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject NotificationService Notifications
+
+@* Receive, Send, Scan, and Mint when this wallet shows minting. Mint is disabled while the node is not online, with the reason
+   on tap and focus and to screen readers. 44 px targets at least. *@
+<div class="dd-rise grid gap-2 @Columns" style="animation-delay: 60ms">
+    <a class="dd-action" href="@($"/digidollar/receive?from={From}")">
+        <DdIcon Name="receive" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.receive")
+    </a>
+    @if (CanSend)
+    {
+        <a class="dd-action" href="@($"/digidollar/send?from={From}")">
+            <DdIcon Name="send" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.send")
+        </a>
+        <a class="dd-action" href="@($"/digidollar/send?scan=1&from={From}")">
+            <DdIcon Name="qr" Class="w-[22px] h-[22px] text-dgb-500" StrokeWidth="2" />@L.T("dd.scan")
+        </a>
+    }
+    @if (MintOn)
+    {
+        var ready = Node == DdNodeState.Online;
+        <button type="button" class="dd-action dd-action-mint" aria-disabled="@(ready ? "false" : "true")"
+                aria-describedby="@(ready ? null : "dd-mint-why")" @onclick="Mint">
+            <DdIcon Name="mint" Class="w-[22px] h-[22px]" StrokeWidth="2.2" />@L.T("dd.mint")
+        </button>
+    }
+    else
+    {
+        @* Teaser only, as before minting shipped: nothing here starts a mint flow. *@
+        <button type="button" class="dd-action dd-action-teaser" aria-disabled="true"
+                @onclick="@(() => Notifications.Show(L.T("dd.mint.toast"), ToastType.Info, 3000))">
+            <span class="relative">
+                <DdIcon Name="mint" Class="w-[22px] h-[22px]" StrokeWidth="2" />
+                <span class="absolute -top-2 -right-5 text-[9px] font-bold uppercase tracking-wide bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 px-1 py-0.5 rounded-full">@L.T("dd.mint.soon")</span>
+            </span>
+            @L.T("dd.mint")
+        </button>
+    }
+</div>
+@if (MintOn && Node != DdNodeState.Online)
+{
+    <p id="dd-mint-why" class="-mt-2 text-center text-[11px] text-slate-500 dark:text-slate-400">@Why</p>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public bool MintOn { get; set; }
+    [Parameter] public bool CanSend { get; set; }
+    [Parameter] public DdNodeState Node { get; set; }
+
+    /// <summary>The hub tab the user is on, so screens below can come back to it.</summary>
+    [Parameter] public string From { get; set; } = "overview";
+
+    private string Columns => CanSend ? "grid-cols-4" : "grid-cols-2";
+
+    private string Why => Node == DdNodeState.Syncing ? L.T("dd.hub.mint.waitSync") : L.T("dd.hub.mint.waitOffline");
+
+    private void Mint()
+    {
+        if (Node == DdNodeState.Online) Nav.NavigateTo("/digidollar/mint");
+        else Notifications.Show(Why, ToastType.Info, 4000);
+    }
+}

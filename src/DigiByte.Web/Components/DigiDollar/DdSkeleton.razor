@@ -1,0 +1,40 @@
+@inject LocalizationService L
+
+@* Placeholders shaped like the hub (hero, action row, vault cards, activity rows), so nothing moves when data arrives.
+   The shimmer is static grey under prefers-reduced-motion (app.css). *@
+<div class="flex flex-col gap-4" role="status" aria-label="@L.T("dd.hub.loading")">
+    @if (Kind is "hub" or "overview")
+    {
+        <div class="dd-skel h-[46px] rounded-2xl"></div>
+        <div class="dd-skel h-[148px] rounded-3xl"></div>
+        <div class="grid grid-cols-4 gap-2">
+            @for (var i = 0; i < 4; i++)
+            {
+                <div class="dd-skel h-[72px] rounded-2xl"></div>
+            }
+        </div>
+    }
+    @if (Kind is "hub" or "vaults")
+    {
+        <div class="flex gap-2.5 overflow-hidden">
+            @for (var i = 0; i < 3; i++)
+            {
+                <div class="dd-skel h-[150px] w-[150px] shrink-0 rounded-2xl"></div>
+            }
+        </div>
+    }
+    @for (var i = 0; i < Rows; i++)
+    {
+        <div class="dd-skel h-[60px] rounded-2xl" style="opacity: @((1.0 - i * 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture))"></div>
+    }
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary><c>hub</c> (tabs, hero, actions, vault cards, rows), <c>overview</c> (the same without vault cards, for a wallet that
+    /// does not show vaults), <c>vaults</c> or <c>activity</c> (rows only).</summary>
+    [Parameter] public string Kind { get; set; } = "hub";
+
+    [Parameter] public int Rows { get; set; } = 3;
+}

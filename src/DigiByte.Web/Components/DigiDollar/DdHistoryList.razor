@@ -1,0 +1,64 @@
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+
+@* DigiDollar activity rows with status and explorer link (the old page's list, shared by Overview and Activity). *@
+<ul class="dd-rise flex flex-col divide-y divide-slate-100 dark:divide-dgb-800 bg-white dark:bg-dgb-900 rounded-2xl border border-slate-200/80 dark:border-dgb-800" aria-label="@L.T("dd.history")">
+    @foreach (var tx in Items)
+    {
+        var received = tx.Direction == DdDirection.Received;
+        <li class="px-4 py-3 flex items-center gap-3">
+            <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 @(tx.Status == DdTxStatus.Failed ? "bg-red-50 dark:bg-red-900/30 text-red-500" : received ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300" : "bg-dgb-50 dark:bg-dgb-800 text-dgb-600 dark:text-dgb-300")">
+                <DdIcon Name="@(tx.Status == DdTxStatus.Failed ? "warning" : received ? "receive" : "send")" Class="w-[18px] h-[18px]" StrokeWidth="2" />
+            </span>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                    <p class="text-sm font-semibold text-slate-900 dark:text-white">@DirectionLabel(tx)</p>
+                    @if (tx.Status == DdTxStatus.Pending)
+                    {
+                        <span class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.pending")</span>
+                    }
+                    else if (tx.Status == DdTxStatus.Failed)
+                    {
+                        <span class="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.failed")</span>
+                    }
+                </div>
+                @if (tx.CounterpartyAddress is { } who)
+                {
+                    <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="@who">@Short(who)</p>
+                }
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                    @tx.Timestamp.ToLocalTime().ToString("g", Dd.Culture)
+                    @if (tx.Status == DdTxStatus.Confirmed)
+                    {
+                        <span>&middot; @L.T("dd.status.confirmations", tx.Confirmations)</span>
+                    }
+                </p>
+                @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
+                {
+                    <a class="text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
+                }
+            </div>
+            <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-600 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
+                @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
+            </p>
+        </li>
+    }
+</ul>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public IReadOnlyList<DigiDollarTransaction> Items { get; set; } = [];
+
+    private string DirectionLabel(DigiDollarTransaction tx) => tx.Direction switch
+    {
+        DdDirection.Received => L.T("dd.history.received"),
+        DdDirection.Sent => L.T("dd.history.sent"),
+        _ => L.T("dd.history.self"),
+    };
+
+    private static string Short(string address) =>
+        address.Length <= 18 ? address : $"{address[..8]}…{address[^6..]}";
+}

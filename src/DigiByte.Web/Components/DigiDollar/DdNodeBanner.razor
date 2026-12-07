@@ -1,0 +1,28 @@
+@using DigiByte.Web.Services
+@inject LocalizationService L
+
+@* Shown when the node is not online: what still works (send, receive, balances) and what waits (mint, redeem). *@
+@if (State is DdNodeState.Offline or DdNodeState.Syncing)
+{
+    <div class="dd-rise flex items-start gap-2.5 rounded-xl border px-3 py-2.5 text-xs @(State == DdNodeState.Offline ? "bg-red-50 dark:bg-red-900/20 border-red-200 dark:border-red-800/50 text-red-800 dark:text-red-200" : "bg-amber-50 dark:bg-amber-900/20 border-amber-200 dark:border-amber-700/40 text-amber-800 dark:text-amber-200")"
+         role="status">
+        <DdIcon Name="warning" Class="w-4 h-4 shrink-0 mt-0.5" StrokeWidth="2" />
+        <span>
+            <strong class="font-semibold">@(State == DdNodeState.Offline ? L.T("dd.hub.banner.offline") : L.T("dd.hub.banner.syncing"))</strong>
+            @L.T("dd.hub.banner.works")
+            @if (MintOn)
+            {
+                @(" " + L.T("dd.hub.banner.waits"))
+            }
+        </span>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public DdNodeState State { get; set; }
+
+    /// <summary>Mention mint and redeem only when this wallet shows them.</summary>
+    [Parameter] public bool MintOn { get; set; }
+}

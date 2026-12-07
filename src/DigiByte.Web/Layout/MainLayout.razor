@@ -30,7 +30,7 @@
         <OfflineBanner />
         <NodeDegradedBanner />
         @* Keyed on the path so the fade replays on every navigation, not only on first load. *@
-        <div class="page-enter" @key="CurrentPath">
+        <div class="page-enter" @key="DigiByte.Web.Services.DdHubRoutes.PageKey(CurrentPath)">
             @Body
         </div>
     </main>

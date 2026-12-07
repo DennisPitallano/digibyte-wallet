@@ -1,0 +1,34 @@
+@inject LocalizationService L
+@inject NavigationManager Nav
+
+@* Overview, Vaults (only when ShowVaults), Activity. Each tab is its own URL, so back and refresh keep the tab. *@
+<div role="tablist" aria-label="@L.T("dd.hub.tabs")" class="dd-tabs grid gap-1 p-1 rounded-2xl @(ShowVaults ? "grid-cols-3" : "grid-cols-2")">
+    @foreach (var (key, label, href) in Tabs)
+    {
+        var selected = key == Current;
+        <button type="button" role="tab" id="@($"dd-tab-{key}")" aria-controls="dd-tabpanel"
+                aria-selected="@(selected ? "true" : "false")" tabindex="@(selected ? 0 : -1)"
+                class="dd-tab @(selected ? "is-selected" : "")" @onclick="() => Nav.NavigateTo(href)">
+            @label
+        </button>
+    }
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary><c>overview</c>, <c>vaults</c> or <c>activity</c>.</summary>
+    [Parameter] public string Current { get; set; } = "overview";
+
+    [Parameter] public bool ShowVaults { get; set; }
+
+    private IEnumerable<(string Key, string Label, string Href)> Tabs
+    {
+        get
+        {
+            yield return ("overview", L.T("dd.hub.tab.overview"), "/digidollar");
+            if (ShowVaults) yield return ("vaults", L.T("dd.hub.tab.vaults"), "/digidollar/vaults");
+            yield return ("activity", L.T("dd.hub.tab.activity"), "/digidollar/activity");
+        }
+    }
+}
