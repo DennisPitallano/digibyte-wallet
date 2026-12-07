@@ -27,7 +27,7 @@
         else if (phase is Phase.Sealing)
         {
             <div class="card p-5 flex flex-col items-center gap-5 text-center" role="status">
-                <DdVaultDoor Size="120" State="VaultState.Pending" Closing="@(!sealFailed && sealReached < 4)" Label="@L.T("dd.mint.seal.title")" />
+                <DdVaultDoor Size="120" Tier="DdVaultText.Tier(Vm.AmountCents)" State="VaultState.Pending" Closing="@(!sealFailed && sealReached < 4)" Label="@L.T("dd.mint.seal.title")" />
                 <h3 class="block-title">@L.T(sealFailed ? "dd.mint.seal.failedTitle" : "dd.mint.seal.title")</h3>
                 @if (sealFailed)
                 {

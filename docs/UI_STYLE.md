@@ -239,6 +239,21 @@ On the hub, `DdVaultCard` draws each vault as a small safe in its metal:
 - the door in a recessed bay;
 - a dark engraved nameplate with the metal, the amount and the state.
 
+Long amounts step the nameplate figure down, so $1,000,000.00 stays on one line, and the state pill may wrap. The vault page opens on the same safe, larger (`dd-safe is-hero`, the 200 px door). The sealing screen after a mint uses the metal of the amount being minted.
+
+`DdVaultStatus` shows a vault's state as a pill: the words with an icon and a colour per state (`DdVaultText.StatusKind`). It's used on the hub card, the vault list and the vault page, with `OnDark` for the nameplate.
+
+| Kind | Colour and icon | Motion |
+|---|---|---|
+| Confirming | blue, clock | pulses |
+| Locked | slate, padlock | none |
+| Ready | green, open padlock | glows |
+| Opening | amber, arrows | spin |
+| Redeemed | violet, check | none |
+| Didn't go through | red, warning | none |
+
+All motion stops under reduced motion.
+
 The vault page shows stat tiles, then the time lock (time left in words, a striped bar that turns green once the vault opens, the current and unlock blocks), then explorer rows with short transaction ids.
 
 `DdVaultDoor` draws a vault as a bank-vault door inside a progress ring:
@@ -264,6 +279,22 @@ Its keyframes (`dd-spin`, `dd-close`, `dd-turn`, `dd-open`, `dd-wiggle`) and the
 `prefers-reduced-motion: reduce` each one shows its end state at once. No animation holds up an
 action: the next control is usable while it plays. A figure that moved since the last review gets
 `dd-changed` (a tint and a dot), and a notice above the slide says in words that the figures changed.
+
+### DigiDollar hub
+
+- **Actions** (`DdActionRow`): Receive, Send, Scan and Mint are drawn like the DGB buttons on Home:
+  - a 48 px tile with an 11 px label under it, in a centred row;
+  - Mint is a blue tile.
+- **Tabs** (`DdHubTabs`):
+  - a segmented control whose pill slides to the chosen tab (`--i` of `--n`);
+  - an icon on each tab, and the chosen label in brand blue (white in dark theme);
+  - the arrow keys, Home and End move between tabs.
+- **Oracle panel** (`OracleStatusPanel Collapsible`):
+  - folded by default to one row: the title, the price, and the status words;
+  - opening it is kept on this device (`dd.oracle.folded` in local storage);
+  - folded, it shows the warning instead of the price whenever the oracle is not live;
+  - the header is one button with `aria-expanded`, and the status is still announced;
+  - only the hub folds it; Analytics shows it open.
 
 ## Chosen look
 
