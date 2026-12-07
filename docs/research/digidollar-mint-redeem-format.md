@@ -6,7 +6,7 @@
 
 **Evidence column.** Each rule is either **chain** (confirmed by a real transaction, txid given) or **source** (read from the v9.26.7 source only, `file:line`). The code that implements each rule is in `src/DigiByte.Crypto/DigiDollar/`.
 
-**Status on 2026-12-07.** Only one real transaction has been recorded so far. More mainnet vectors (a second tier, a full redeem, a redeem with change) wait on the home node's DigiDollar index finishing its resync (tasks T017–T019). The testnet26 round trip (T038) and the regtest suites (T034, T035, T048) have been written but haven't been run yet. Until they have, most redeem rules are **source** only; see [Unconfirmed rules](#unconfirmed-rules-the-builders-depend-on).
+**Status on 2026-12-07.** Only one real transaction has been recorded so far. More mainnet vectors (a second tier, a full redeem, a redeem with change) wait on the home node's DigiDollar index finishing its resync (tasks T017–T019). The regtest suites (T034, T035, T048) passed against a local v9.26.7 regtest node on 2026-12-07; see [Regtest evidence](#regtest-evidence-2026-12-07). Regtest results count as **regtest**, not **chain**, so SC-001's count below is unchanged. The testnet26 round trip (T038) hasn't been run yet; see [Unconfirmed rules](#unconfirmed-rules-the-builders-depend-on).
 
 ---
 
@@ -150,6 +150,30 @@ The rule is "the chain wins". Where the chain can't decide yet, the conflict sta
 |---|---|---|---|
 | C1 | Research R6 said every normal mint or redeem pays the 0.1 DGB floor (estimating 300–600 vB at about 0.01–0.02 DGB). | The formula in section 6 gives 35,000 sats per vB, so the real mint's skeleton (base 227 bytes, vsize 342) comes to **11,970,000 sats (0.1197 DGB)**, above the floor. The real mint `c59a6716…` paid exactly **10,000,000**. | **Open.** R6's arithmetic was wrong by a factor of ten and is corrected. The builders follow Core's source formula, and the mainnet vector is marked `feeRateIsDefault: false`, so it's compared on everything except the DGB change. The regtest suite decides what v9.26.7 itself charges; if it charges the floor, the estimator changes to match. |
 | C2 | Research R3 took the tier lock blocks from `LockDaysToBlocks` (`days × 5760`). | The chain confirms only tier 4 (2,102,400). | Source values kept; tiers other than 4 wait for vectors (T018/T019). |
+
+## Regtest evidence (2026-12-07)
+
+The regtest suites ran against the `docker-compose.yml` regtest node (v9.26.7) with keys made per run. Each line is what Core itself did with a transaction the builders made.
+
+| Rule | What regtest showed |
+|---|---|
+| Lock blocks of every tier | Mints at tiers 0–9 were accepted and mined; spending a tier 0 or tier 9 vault one block early was rejected `non-final`, so the builders' unlock heights match Core's. |
+| Collateral ratios, DCA bands, required collateral and the 1% margin | The calculator matched `estimatecollateral` for every tier at health 299%, 130%, 115% and 105%. |
+| Redeem input order, sequences, output order, full collateral return | Full redeem and redeem with change were accepted and mined. |
+| Redeem DD change and data output | The redeem with change was mined and its DD change read back. |
+| Normal-leaf witness and sighash | Every redeem above was signed by the builders' signer. |
+| Redeem `nLockTime` | A wrong `nLockTime` was rejected `redemption-timelock-active`. |
+| Collateral can't pay the fee | Rejected `bad-collateral-release-incomplete`. |
+| ERR band below 85% and ceiling division | At health 4% `getprotectionstatus` gave `err_ratio_bps` 8000; the builders' emergency redeem (125% of principal, the cap) was mined. A normal burn, and a burn one cent short, were rejected `bad-collateral-release-partial-burn`. |
+| `getprotectionstatus` field names | `err.current_ratio`, `err.err_ratio_bps`, `err.required_burn_per_10000` (10000 when healthy). |
+| Fee (C1) | Core's mempool accepted the builders' redeem fee of 0.1162 DGB. That shows the formula's fee is enough, not that Core would refuse 0.1 DGB, so C1 stays open. |
+
+Not covered by regtest yet: mint limits and the minimum DD output, the mint change threshold, the legacy data output rejection, the burn checked at the mining block's health, and the confirmation window.
+
+Two regtest behaviours the suites work around, neither a builder rule:
+
+- Thaw Day isn't scheduled on regtest, so the legacy volatility freeze applies: mints are refused when the mock price is more than about 20% from where it started (6,500). The suites start at 7,000. Redeems aren't frozen. A restart clears the freeze.
+- A block with a DD mint or redeem needs a fresh oracle bundle. With a stale mock price the miner leaves DD transactions out without an error (`generateblock` says `bad-oracle-missing`), so the suites set the price again before mining.
 
 ## Unconfirmed rules the builders depend on
 
