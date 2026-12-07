@@ -10,6 +10,20 @@ public static class DdHubRoutes
         _ => "/digidollar",
     };
 
+    /// <summary>
+    /// Where Receive's Back goes: the redeem screen it was opened from (<c>?back=</c>, only a redeem path of this wallet's own
+    /// shape is taken, never another site), else the hub tab named by <c>?from=</c>.
+    /// </summary>
+    public static string ReceiveBack(string? back, string? from) =>
+        back is not null && RedeemPath.IsMatch(back) ? back : BackTo(from);
+
+    /// <summary>A vault's redeem screen, for <see cref="ReceiveBack"/>.</summary>
+    public static string Redeem(string txid, int vout, string? from) =>
+        $"/digidollar/vaults/{txid}/{vout}/redeem?from={(from is "vaults" or "activity" or "overview" ? from : "vaults")}";
+
+    private static readonly System.Text.RegularExpressions.Regex RedeemPath =
+        new(@"^/digidollar/vaults/[0-9a-f]{64}/\d{1,4}/redeem\?from=(vaults|activity|overview)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     /// <summary>A vault's detail screen, remembering the tab it was opened from.</summary>
     public static string Vault(DigiByte.Wallet.Models.Vault v, string from) =>
         $"/digidollar/vaults/{v.MintTxid}/{v.CollateralVout}?from={from}";

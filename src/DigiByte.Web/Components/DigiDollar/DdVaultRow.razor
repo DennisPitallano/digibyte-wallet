@@ -4,7 +4,7 @@
 @inject DigiDollarViewModel Dd
 
 @* One vault in the Vaults tab: door, amount, DGB locked, state, and when the list is stale, when it was last confirmed. *@
-<a class="card flex items-center gap-3 p-3.5" href="@DdHubRoutes.Vault(Vault, "vaults")">
+<a class="card dd-vault-row flex items-center gap-3 p-3.5 @(Vault.State == VaultState.Unlockable ? "is-ready" : "")" href="@DdHubRoutes.Vault(Vault, "vaults")">
     <DdVaultDoor Size="56" Tier="DdVaultText.Tier(Vault.PrincipalCents)" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
     <span class="flex-1 min-w-0 flex flex-col gap-0.5">
         <span class="flex items-center gap-2 flex-wrap"><span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span><span class="dd-tier-chip dd-metal @DdVaultText.TierClass(DdVaultText.Tier(Vault.PrincipalCents))">@DdVaultText.TierName(L, DdVaultText.Tier(Vault.PrincipalCents))</span></span>

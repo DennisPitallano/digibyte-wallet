@@ -1,8 +1,8 @@
 @inject LocalizationService L
 
-@* Signed → sent → waiting for a block → sealed (spec 016 US8). Each step ticks; the current one pulses, and only ticks
-   under reduced motion (app.css). *@
-<ol class="dd-seal flex flex-col gap-3" aria-label="@L.T("dd.mint.seal.title")">
+@* Signed → sent → waiting for a block → sealed (spec 016 US8), or a redeem's signed → sent → waiting → opened. Each step
+   ticks; the current one pulses, and only ticks under reduced motion (app.css). *@
+<ol class="dd-seal flex flex-col gap-3" aria-label="@L.T(Redeem ? "dd.redeem.steps" : "dd.mint.seal.title")">
     @for (var i = 0; i < Keys.Length; i++)
     {
         var state = i < Reached ? "is-done" : i == Reached ? "is-current" : "";
@@ -19,5 +19,10 @@
     /// <summary>How many steps are done: 0–4 (4 = sealed).</summary>
     [Parameter] public int Reached { get; set; }
 
-    private static readonly string[] Keys = ["dd.mint.seal.signed", "dd.mint.seal.sent", "dd.mint.seal.waiting", "dd.mint.seal.sealed"];
+    /// <summary>A redeem's steps: the last one is "Opened" instead of "Sealed".</summary>
+    [Parameter] public bool Redeem { get; set; }
+
+    private static readonly string[] MintKeys = ["dd.mint.seal.signed", "dd.mint.seal.sent", "dd.mint.seal.waiting", "dd.mint.seal.sealed"];
+    private static readonly string[] RedeemKeys = ["dd.redeem.step.signed", "dd.redeem.step.sent", "dd.redeem.step.waiting", "dd.redeem.step.opened"];
+    private string[] Keys => Redeem ? RedeemKeys : MintKeys;
 }

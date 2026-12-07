@@ -18,6 +18,16 @@ public static class DdVaultText
 
     public static DateTimeOffset UnlockDate(Vault v, DateTimeOffset now) => now.AddSeconds(Math.Max(0, v.BlocksToUnlock) * 15.0);
 
+    /// <summary>Time until unlock at 15 seconds a block.</summary>
+    public static TimeSpan TimeLeft(Vault v) => TimeSpan.FromSeconds(Math.Max(0, v.BlocksToUnlock) * 15.0);
+
+    /// <summary>A wait under a day in words: "40 min" (at least 1), else whole hours, "3 h". Longer waits are said in days.</summary>
+    public static string Soon(LocalizationService l, TimeSpan left)
+    {
+        var minutes = (int)Math.Ceiling(left.TotalMinutes);
+        return minutes < 60 ? l.T("dd.time.min", Math.Max(1, minutes)) : l.T("dd.time.hours", (int)Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero));
+    }
+
     /// <summary>An unlock estimate in local time: the date alone, or the date and time when it is under two days away
     /// (a 1-hour trial vault would otherwise just say today).</summary>
     public static string UnlockText(DateTimeOffset when, DateTimeOffset now, CultureInfo culture) =>
@@ -28,7 +38,7 @@ public static class DdVaultText
         VaultState.Pending => l.T("dd.vault.state.pending"),
         VaultState.Open => DaysLeft(v) switch
         {
-            0 => l.T("dd.vault.state.openToday"),
+            0 => l.T("dd.vault.state.openIn", Soon(l, TimeLeft(v))),
             1 => l.T("dd.vault.state.openDay"),
             var d => l.T("dd.vault.state.openDays", d),
         },
@@ -88,10 +98,10 @@ public static class DdVaultText
         _ => "dd.vault.metal.bronze",
     });
 
-    /// <summary>"30 days left", "1 day left", "Less than a day left".</summary>
+    /// <summary>"30 days left", "1 day left", "About 40 min left".</summary>
     public static string Left(LocalizationService l, Vault v) => DaysLeft(v) switch
     {
-        0 => l.T("dd.vault.left.lessDay"),
+        0 => l.T("dd.vault.left.soon", Soon(l, TimeLeft(v))),
         1 => l.T("dd.vault.left.day"),
         var d => l.T("dd.vault.left.days", d),
     };

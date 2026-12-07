@@ -51,9 +51,14 @@
                 </div>
                 <h3 class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">@L.T("dd.mint.done.title", Dd.Usd(minted.AmountCents))</h3>
                 <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.done.body", Vm.Dgb(minted.CollateralSats), UnlockDate(minted.UnlockHeight))</p>
+                @if (UnlockAt(minted.UnlockHeight) is { } at && at - DateTimeOffset.Now is var left && left < TimeSpan.FromDays(1))
+                {
+                    @* A vault that opens within a day counts down here (every 30 seconds), not just a clock time. *@
+                    <p class="dd-countdown-chip"><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.mint.done.countdown", DdVaultText.Soon(L, left < TimeSpan.Zero ? TimeSpan.Zero : left))</p>
+                }
                 <div class="self-stretch flex items-center gap-3 text-left rounded-2xl bg-slate-50 dark:bg-dgb-900 p-3.5">
                     <div class="flex-1 min-w-0">
-                        <p id="dd-remind-label" class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.mint.remind")</p>
+                        <p id="dd-remind-label" class="text-sm font-semibold text-slate-900 dark:text-white">@L.T(UnlocksWithinADay(minted.UnlockHeight) ? "dd.mint.remindShort" : "dd.mint.remind")</p>
                         <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.remind.hint")</p>
                     </div>
                     <button type="button" role="switch" aria-checked="@(remind ? "true" : "false")" aria-labelledby="dd-remind-label"
@@ -395,8 +400,12 @@
     private void ShowDone()
     {
         phase = Phase.Done;
+        doneTick ??= new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         StateHasChanged();
     }
+
+    /// <summary>Re-renders the done screen so a short lock's countdown moves.</summary>
+    private Timer? doneTick;
 
     private async Task ToggleReminder()
     {
@@ -406,9 +415,14 @@
 
     private string DateText(DateTimeOffset d) => DdVaultText.UnlockText(d, DateTimeOffset.Now, Dd.Culture);
 
-    /// <summary>The unlock date estimate for a height, at 15 seconds a block from the quote's height.</summary>
-    private string UnlockDate(int unlockHeight) =>
-        Vm.Quote is { } q ? DateText(q.UnlockDateEstimate.AddSeconds((unlockHeight - q.UnlockHeight) * 15.0)) : "";
+    /// <summary>The unlock time estimate for a height, at 15 seconds a block from the quote's height.</summary>
+    private DateTimeOffset? UnlockAt(int unlockHeight) =>
+        Vm.Quote is { } q ? q.UnlockDateEstimate.AddSeconds((unlockHeight - q.UnlockHeight) * 15.0) : null;
+
+    private string UnlockDate(int unlockHeight) => UnlockAt(unlockHeight) is { } at ? DateText(at) : "";
+
+    private bool UnlocksWithinADay(int unlockHeight) =>
+        Vm.Trial || UnlockAt(unlockHeight) is { } at && at - DateTimeOffset.Now < TimeSpan.FromDays(1);
 
     private string Price(long microUsd) => "$" + (microUsd / 1_000_000m).ToString("0.0000", Dd.Culture);
 
@@ -420,6 +434,7 @@
         Vm.StopTipWatch();
         debounce?.Cancel();
         sealTimer?.Dispose();
+        doneTick?.Dispose();
     }
 
     private RenderFragment NoticeView() => __builder =>

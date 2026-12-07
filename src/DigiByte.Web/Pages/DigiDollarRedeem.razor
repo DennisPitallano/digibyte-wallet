@@ -38,6 +38,8 @@
                 }
                 else
                 {
+                    @* Sent once the slide succeeds; the last step ticks when the vault list says it was redeemed. *@
+                    <div class="self-stretch text-left"><DdSealingSteps Redeem="true" Reached="2" /></div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
                     <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.continue")</button>
                 }
@@ -109,7 +111,7 @@
                             <p class="text-xs text-amber-800 dark:text-amber-200">@L.T("dd.redeem.shortfall.emergency", Dd.Usd(needCents), Dd.Usd(needCents - vault.PrincipalCents), health)</p>
                         }
                         <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.shortfall.hint")</p>
-                        <a class="btn-secondary btn-sm self-center" href="/digidollar/receive?from=vaults">@L.T("dd.receive")</a>
+                        <a class="btn-secondary btn-sm self-center" href="@($"/digidollar/receive?from=vaults&back={Uri.EscapeDataString(DdHubRoutes.Redeem(Txid, Vout, From))}")">@L.T("dd.receive")</a>
                     </div>
                 }
                 else if (Vm.Notice is { } n2)
