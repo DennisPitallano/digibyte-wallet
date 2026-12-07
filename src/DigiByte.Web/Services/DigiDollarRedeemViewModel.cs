@@ -64,7 +64,7 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
                     Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
                     break;
                 case RedeemPrepResult.Unavailable u:
-                    Notice = DdMintNotices.For(u.Cause);
+                    Notice = DdMintNotices.ForRedeem(u.Cause);
                     break;
             }
         }
@@ -103,7 +103,7 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
                     Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
                     return false;
                 case RedeemResult.Unavailable u:
-                    Notice = DdMintNotices.For(u.Cause);
+                    Notice = DdMintNotices.ForRedeem(u.Cause);
                     return false;
                 default:
                     return false;

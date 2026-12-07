@@ -143,6 +143,14 @@ public class MintViewModelTests
         foreach (MintUnavailableKind kind in Enum.GetValues<MintUnavailableKind>())
             Assert.StartsWith("dd.mint.err.", DdMintNotices.For(new MintUnavailable(kind)).Key);
 
+        // The redeem screen never says that minting waits.
+        foreach (MintUnavailableKind kind in Enum.GetValues<MintUnavailableKind>())
+        {
+            var key = DdMintNotices.ForRedeem(new MintUnavailable(kind)).Key;
+            Assert.True(key.StartsWith("dd.redeem.err.") || key == "dd.mint.err.disabled", key);
+        }
+        Assert.Equal([7], DdMintNotices.ForRedeem(new MintUnavailable(MintUnavailableKind.IndexBehind, 7)).Args);
+
         static string F(long v) => v.ToString();
         Assert.Equal(DdNextAction.Consolidate, DdMintNotices.For(new MintResult.MergeNeeded(60, 1), F, F)!.Action);
         Assert.Equal(DdNextAction.FreshPrice, DdMintNotices.For(new MintResult.Rejected("bad-mint"), F, F)!.Action);

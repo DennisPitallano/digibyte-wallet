@@ -797,17 +797,34 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
     /// <see cref="GetUtxosAsync(string)"/> it isn't cached, sets no cooldown or outage state, and throws when no source answers,
     /// so a coin can't look spent because a source was down (FR-007, FR-013).
     /// </summary>
-    public async Task<List<UtxoInfo>> GetVerifiedUtxosAsync(string address)
+    public Task<List<UtxoInfo>> GetVerifiedUtxosAsync(string address) =>
+        VerifiedReadAsync(s => s.GetVerifiedUtxosAsync(address), "No source could list this address's unspent coins.");
+
+    /// <summary>
+    /// <see cref="GetVerifiedUtxosAsync(string)"/> for many addresses, from the same sources in the same order. A source answers
+    /// for all of them or the next one is asked; the node reads them in a few scans rather than one each.
+    /// </summary>
+    public Task<IReadOnlyDictionary<string, List<UtxoInfo>>> GetVerifiedUtxosBatchAsync(
+        IReadOnlyCollection<string> addresses, CancellationToken ct = default) =>
+        VerifiedReadAsync(s => s.GetVerifiedUtxosBatchAsync(addresses, ct), "No source could list these addresses' unspent coins.",
+            reads: addresses.Count);
+
+    /// <summary>
+    /// The source order of the verified reads (see <see cref="GetVerifiedUtxosAsync(string)"/>). <paramref name="reads"/> is how
+    /// many addresses one call covers: the gateway gets its read budget for every ten of them, as it reads ten at a time.
+    /// </summary>
+    private async Task<T> VerifiedReadAsync<T>(Func<IBlockchainService, Task<T>> read, string failure, int reads = 1)
     {
+        var gatewayBudget = GatewayReadBudget * Math.Max(1, (reads + 9) / 10);
         if (ForceDemoMode && _isDevelopment && _mock != null)
-            return await ((IBlockchainService)_mock).GetVerifiedUtxosAsync(address);
+            return await read(_mock);
 
         Exception? lastError = null;
         if (GatewayActive && _gatewayPosition == GatewayPosition.First)
         {
             try
             {
-                var viaGateway = await _gatewaySource!.GetVerifiedUtxosAsync(address).WaitAsync(GatewayReadBudget);
+                var viaGateway = await read(_gatewaySource!).WaitAsync(gatewayBudget);
                 _gatewayFailureSink?.ReportNodeReadSuccess();
                 return viaGateway;
             }
@@ -824,7 +841,7 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
                 if (IsOnCooldown(i)) continue;
                 try
                 {
-                    return await _explorers[i].GetVerifiedUtxosAsync(address);
+                    return await read(_explorers[i]);
                 }
                 catch (Exception ex)
                 {
@@ -840,7 +857,7 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
             gatewayAsked = true;
             try
             {
-                var viaGateway = await _gatewaySource!.GetVerifiedUtxosAsync(address).WaitAsync(GatewayReadBudget);
+                var viaGateway = await read(_gatewaySource!).WaitAsync(gatewayBudget);
                 _gatewayFailureSink?.ReportNodeReadSuccess();
                 return viaGateway;
             }
@@ -855,7 +872,7 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
         {
             try
             {
-                return await _nodeApi.GetVerifiedUtxosAsync(address);
+                return await read(_nodeApi);
             }
             catch (Exception ex)
             {
@@ -867,7 +884,7 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
         {
             try
             {
-                var viaGateway = await _gatewaySource!.GetVerifiedUtxosAsync(address).WaitAsync(GatewayReadBudget);
+                var viaGateway = await read(_gatewaySource!).WaitAsync(gatewayBudget);
                 _gatewayFailureSink?.ReportNodeReadSuccess();
                 return viaGateway;
             }
@@ -880,7 +897,7 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
 
         // No demo-data fallback here, even in development: demo data never holds the coin being proven, so it would make a
         // real coin read as spent. Demo mode is only used when it was forced (above).
-        throw new InvalidOperationException("No source could list this address's unspent coins.", lastError);
+        throw new InvalidOperationException(failure, lastError);
     }
 
     public Task<decimal> GetFeeRateAsync() =>

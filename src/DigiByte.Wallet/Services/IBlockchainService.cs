@@ -29,6 +29,24 @@ public interface IBlockchainService
     /// </summary>
     Task<List<UtxoInfo>> GetVerifiedUtxosAsync(string address) => GetUtxosAsync(address);
 
+    /// <summary>
+    /// <see cref="GetVerifiedUtxosAsync(string)"/> for many addresses, keyed by address: every address is in the answer, with
+    /// its outputs or none. The same guarantee: a failure for any address throws, never reads as no coins. By default one read per
+    /// address; the node overrides it, since each of its reads walks the whole UTXO set and it runs one at a time.
+    /// </summary>
+    async Task<IReadOnlyDictionary<string, List<UtxoInfo>>> GetVerifiedUtxosBatchAsync(
+        IReadOnlyCollection<string> addresses, CancellationToken ct = default)
+    {
+        using var gate = new SemaphoreSlim(10);
+        var reads = addresses.Distinct(StringComparer.Ordinal).Select(async address =>
+        {
+            await gate.WaitAsync(ct);
+            try { return (address, Utxos: await GetVerifiedUtxosAsync(address)); }
+            finally { gate.Release(); }
+        });
+        return (await Task.WhenAll(reads)).ToDictionary(r => r.address, r => r.Utxos, StringComparer.Ordinal);
+    }
+
     Task<decimal> GetFeeRateAsync();
     Task<decimal> GetDgbPriceAsync(string fiatCurrency = "USD");
     Task<int> GetBlockHeightAsync();

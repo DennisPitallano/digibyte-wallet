@@ -42,6 +42,20 @@ public static class DdMintNotices
         _ => new("dd.mint.err.unreachable", DdNextAction.WaitForNode),
     };
 
+    /// <summary>
+    /// <see cref="For(MintUnavailable)"/> for the redeem screen: the same causes, worded for a redeem, so a node problem there
+    /// never says that minting waits.
+    /// </summary>
+    public static DdNotice ForRedeem(MintUnavailable cause) => cause.Kind switch
+    {
+        MintUnavailableKind.IndexBehind when cause.LagBlocks is int lag => new("dd.redeem.err.indexBehind", [lag], DdNextAction.WaitForNode),
+        MintUnavailableKind.IndexBehind => new("dd.redeem.err.indexBehindNoLag", DdNextAction.WaitForNode),
+        MintUnavailableKind.NodeSyncing => new("dd.redeem.err.syncing", DdNextAction.WaitForNode),
+        MintUnavailableKind.DigiDollarDisabled => new("dd.mint.err.disabled", DdNextAction.WaitForNode),
+        MintUnavailableKind.NoNodeForNetwork => new("dd.redeem.err.noNode", DdNextAction.None),
+        _ => new("dd.redeem.err.unreachable", DdNextAction.WaitForNode),
+    };
+
     /// <param name="dgb">Formats satoshis as DGB for the shortfall.</param>
     /// <param name="usd">Formats cents as dollars for the shortfall.</param>
     public static DdNotice For(MintRefusal refusal, Func<long, string> dgb, Func<long, string> usd) => refusal.Reason switch

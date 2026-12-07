@@ -75,6 +75,48 @@ public class NodeApiBlockchainService : IBlockchainService
     public async Task<List<UtxoInfo>> GetVerifiedUtxosAsync(string address) =>
         StrictUtxos(await StrictGetAsync($"/api/address/{address}/utxos"));
 
+    /// <summary>The node API's batch limit: addresses per request, each request one UTXO-set scan.</summary>
+    internal const int BatchSize = 100;
+
+    /// <summary>
+    /// One scan per <see cref="BatchSize"/> addresses rather than one each: a scan walks the whole UTXO set and the node runs one
+    /// at a time, so a scan per address could take longer than the request timeouts on mainnet. Strict in both modes. Each output
+    /// is matched to its address by the descriptor the node returns (<c>addr(...)</c>); one that matches no address asked about
+    /// makes the answer unreadable.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, List<UtxoInfo>>> GetVerifiedUtxosBatchAsync(
+        IReadOnlyCollection<string> addresses, CancellationToken ct = default)
+    {
+        var result = new Dictionary<string, List<UtxoInfo>>(StringComparer.Ordinal);
+        foreach (var address in addresses) result.TryAdd(address, []);
+        // Bech32 is case-insensitive: the node may echo an address in another case.
+        var asked = result.Keys.ToDictionary(a => a, a => a, StringComparer.OrdinalIgnoreCase);
+
+        foreach (var chunk in result.Keys.ToList().Chunk(BatchSize))
+        {
+            ct.ThrowIfCancellationRequested();
+            var answer = await StrictPostAsync("/api/address/utxos", chunk);
+            var utxos = StrictUtxos(answer);
+            var items = answer.GetProperty("utxos");
+            for (var i = 0; i < utxos.Count; i++)
+            {
+                var desc = items[i].TryGetProperty("desc", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+                if (AddressOf(desc) is not { } echoed || !asked.TryGetValue(echoed, out var address))
+                    throw new InvalidOperationException("Node API output is not tied to an address that was asked about");
+                result[address].Add(utxos[i]);
+            }
+        }
+        return result;
+    }
+
+    /// <summary>The address in a node descriptor such as <c>addr(dgb1...)#checksum</c>; null for any other shape.</summary>
+    internal static string? AddressOf(string? descriptor)
+    {
+        if (descriptor is null || !descriptor.StartsWith("addr(", StringComparison.Ordinal)) return null;
+        var end = descriptor.IndexOf(')');
+        return end > 5 ? descriptor[5..end] : null;
+    }
+
     public async Task<List<UtxoInfo>> GetUtxosAsync(string address)
     {
         if (_strict)

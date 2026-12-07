@@ -131,17 +131,12 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                 targets.Add((address, key, script));
         }
 
-        var semaphore = new SemaphoreSlim(10);
-        var lookups = targets.Select(async t =>
-        {
-            await semaphore.WaitAsync(ct);
-            // The verified read throws when no source answers; the plain one would read a failure as no coins.
-            try { return (t.Key, Utxos: await _blockchain.GetVerifiedUtxosAsync(t.Address)); }
-            finally { semaphore.Release(); }
-        });
+        if (targets.Count == 0) return [];
 
-        (ExtKey Key, List<UtxoInfo> Utxos)[] read;
-        try { read = await Task.WhenAll(lookups); }
+        // One batched, verified read: it throws when no source answers (the plain read would take a failure as no coins), and the
+        // node answers it in one scan per 100 addresses instead of one each.
+        IReadOnlyDictionary<string, List<UtxoInfo>> byAddress;
+        try { byAddress = await _blockchain.GetVerifiedUtxosBatchAsync(targets.Select(t => t.Address).ToList(), ct); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
@@ -149,9 +144,13 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         }
 
         var result = new List<DdFeeUtxo>();
-        foreach (var (key, utxos) in read)
+        foreach (var t in targets)
+        {
+            if (!byAddress.TryGetValue(t.Address, out var utxos))
+                throw new DdBackendUnavailableException("Couldn't read the wallet's DGB coins.");
             foreach (var u in utxos)
-                result.Add(new DdFeeUtxo(u.TxId, u.OutputIndex, u.AmountSatoshis, u.Confirmations, key.PrivateKey));
+                result.Add(new DdFeeUtxo(u.TxId, u.OutputIndex, u.AmountSatoshis, u.Confirmations, t.Key.PrivateKey));
+        }
         return result;
     }
 
