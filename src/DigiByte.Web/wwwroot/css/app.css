@@ -1733,7 +1733,52 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 }
 .dd-amount-input::placeholder { color: #cbd5e1; }
 .dark .dd-amount-input::placeholder { color: #334155; }
-.dd-amount-input:focus-visible { box-shadow: 0 2px 0 #0066ff; }
+.dd-amount-input:focus-visible { box-shadow: none; }
+
+/* The mint amount as a field: it can be typed, and looks like it. */
+.dd-amount-field {
+    display: flex; align-items: baseline; gap: 0.25rem; padding: 0.35rem 0.75rem 0.45rem; border-radius: 1rem; cursor: text;
+    color: #0f172a; background: #f8fafc; border: 1.5px solid #e2e8f0; transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.dd-amount-field:hover { border-color: #cbd5e1; }
+.dd-amount-field:focus-within { border-color: #0066ff; box-shadow: 0 0 0 3px rgb(0 102 255 / 0.18); background: #ffffff; }
+.dark .dd-amount-field { color: #ffffff; background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); }
+.dark .dd-amount-field:focus-within { border-color: #3b82f6; background: rgb(255 255 255 / 0.06); }
+.dd-amount-edit { align-self: center; flex-shrink: 0; color: #94a3b8; }
+.dd-amount-field:focus-within .dd-amount-edit { color: #0066ff; }
+
+/* Quick picks as metal tiles: a coin of the vault's metal, the amount, the metal's name. */
+.dd-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.dd-pick {
+    display: flex; flex-direction: column; align-items: center; gap: 0.2rem; min-height: 4.75rem; padding: 0.55rem 0.25rem 0.5rem;
+    border-radius: 0.9rem; background: #ffffff; border: 1.5px solid #e2e8f0; color: #0f172a;
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.dd-pick:hover { border-color: var(--steel-mid); }
+.dd-pick:active { transform: scale(0.97); }
+.dd-pick:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-pick-coin {
+    width: 1.6rem; height: 1.6rem; border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    box-shadow: inset 0 0 0 1.5px var(--steel-edge), inset 0 -2px 3px rgb(0 0 0 / 0.25), 0 1px 2px rgb(15 23 42 / 0.25);
+}
+.dd-pick-amount { font-size: 0.85rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-pick-metal { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+.dd-pick[aria-pressed="true"] {
+    color: var(--metal-ink); border-color: var(--steel-edge);
+    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo));
+    box-shadow: 0 0 0 2px #0066ff, 0 6px 14px -8px rgb(15 23 42 / 0.6);
+}
+.dd-pick[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); opacity: 0.85; }
+.dark .dd-pick { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); color: #ffffff; }
+.dark .dd-pick-metal { color: #94a3b8; }
+@media (forced-colors: active) {
+    .dd-amount-field { border: 1px solid CanvasText; }
+    .dd-pick { border: 1px solid ButtonText; }
+    .dd-pick[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; }
+    .dd-pick[aria-pressed="true"] .dd-pick-metal { color: HighlightText; }
+    .dd-pick-coin { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+}
 
 .dd-review-list { display: flex; flex-direction: column; gap: 0.55rem; margin: 0; }
 .dd-review-list > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
@@ -2022,7 +2067,6 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 }
 
 /* Mint amount picks: full 44 px touch targets (the shared pill is 36 px). */
-.dd-picks .choice-pill { min-height: 44px; }
 
 .dd-timelock { display: flex; flex-direction: column; gap: 0.75rem; }
 .dd-timelock-pct { font-size: 1.5rem; font-weight: 800; line-height: 1; color: #0066ff; }
@@ -2111,7 +2155,6 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     background: radial-gradient(circle at 35% 30%, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
     box-shadow: inset 0 0 0 1px var(--steel-edge);
 }
-.choice-pill .dd-swatch { margin-right: 0.35rem; }
 .dd-metal-total {
     display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem 0.2rem 0.4rem; border-radius: 9999px;
     font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: #334155; background: #f1f5f9;

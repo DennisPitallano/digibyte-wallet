@@ -308,7 +308,11 @@ action: the next control is usable while it plays. A figure that moved since the
   - filter chips, All, Received, Sent and Vaults (Vaults only where the wallet shows vaults);
   - rows grouped under Today, Yesterday or the date;
   - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`).
-- **Mint:** a badge beside the amount shows the vault's metal as the amount changes, and each quick pick has a swatch of its metal.
+- **Mint:**
+  - the amount is drawn as a field, with a border, a focus ring and a pencil, so it is plain that any amount can be typed;
+  - "Type any amount, or pick one:" heads four metal tiles ($100 bronze, $500 silver, $1,000 gold, $2,500 obsidian), each with a coin, the amount and the metal;
+  - the chosen tile fills with its metal, and a typed amount leaves no tile chosen;
+  - a badge beside the label shows the vault's metal as the amount changes.
 - **Vault page:**
   - an open vault counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time;
   - "Add to calendar" saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.

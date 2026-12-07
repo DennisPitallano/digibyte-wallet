@@ -89,18 +89,28 @@
                     }
                     else
                     {
-                        <div class="flex items-baseline gap-1 text-slate-900 dark:text-white">
-                            <span class="text-3xl font-bold text-slate-400">$</span>
+                        @* Any amount can be typed; the tiles below only fill it in. The field is drawn as one so that is plain. *@
+                        <div class="dd-amount-field">
+                            <span class="text-3xl font-bold text-slate-400" aria-hidden="true">$</span>
                             <input id="dd-mint-amount" class="dd-amount-input" inputmode="decimal" autocomplete="off" placeholder="0"
                                    value="@amountText" @oninput="OnAmountInput" aria-describedby="dd-mint-amount-why" />
+                            <span class="dd-amount-edit" aria-hidden="true"><DdIcon Name="pencil" Class="w-4 h-4" StrokeWidth="2" /></span>
                         </div>
-                        <div class="dd-picks flex flex-wrap gap-2">
-                            @foreach (var pick in DigiDollarMintViewModel.QuickPicksCents)
-                            {
-                                var cents = pick;
-                                <button type="button" class="choice choice-pill" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
-                                        @onclick="() => PickAmount(cents)"><span class="dd-swatch dd-metal @DdVaultText.TierClass(DdVaultText.Tier(cents))" aria-hidden="true"></span>@Dd.Usd(cents)</button>
-                            }
+                        <div class="flex flex-col gap-2">
+                            <p id="dd-picks-label" class="text-xs font-medium text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.orPick")</p>
+                            <div class="dd-picks" role="group" aria-labelledby="dd-picks-label">
+                                @foreach (var pick in DigiDollarMintViewModel.QuickPicksCents)
+                                {
+                                    var cents = pick;
+                                    var pickTier = DdVaultText.Tier(cents);
+                                    <button type="button" class="dd-pick dd-metal @DdVaultText.TierClass(pickTier)" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
+                                            aria-label="@($"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}")" @onclick="() => PickAmount(cents)">
+                                        <span class="dd-pick-coin" aria-hidden="true"></span>
+                                        <span class="dd-pick-amount">@ShortUsd(cents)</span>
+                                        <span class="dd-pick-metal">@DdVaultText.MetalName(L, pickTier)</span>
+                                    </button>
+                                }
+                            </div>
                         </div>
                     }
                     @if (Vm.AvailableSats is long avail)
@@ -273,6 +283,9 @@
         Vm.SetAmount(cents);
         QuoteSoon();
     }
+
+    /// <summary>"$1,000": whole dollars on the quick-pick tiles.</summary>
+    private string ShortUsd(long cents) => "$" + (cents / 100m).ToString("#,##0.##", Dd.Culture);
 
     private void PickAmount(long cents)
     {
