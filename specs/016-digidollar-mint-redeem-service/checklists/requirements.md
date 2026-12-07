@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -36,6 +36,4 @@
 - **Stakeholders**: the readers are the wallet's maintainers and spec 017's author, so DigiDollar terms (vault, owner key, health, emergency burn) are used after the Background defines them.
 - **Value read in the plan**: FR-010 depends on the input count at which Core v9.26.7 answers `consolidation_pending`; the plan reads it from Core's source.
 - **Numbering**: the folder uses the DigiDollar series number 016 that spec 015 refers to, although `016-multisig-management-revamp` exists; duplicate prefixes already exist (009, 032).
-- **Screens merged (2026-12-07)**: the screens planned for spec 017 and the DigiDollar redesign (design canvas "DigiDollar UI/UX revamp") are now Stories 7 to 10, FR-035 to FR-050 and SC-010 to SC-013. Two new questions for `/speckit-clarify`:
-  - FR-041: should mainnet users see tier 0 (1 hour, 1000%, meant for testing and onboarding)?
-  - FR-050: who turns the minting switch on: a user-facing toggle, or only the project's release configuration?
+- **Screens merged (2026-12-07)**: the screens planned for spec 017 and the DigiDollar redesign (design canvas "DigiDollar UI/UX revamp") are now Stories 7 to 10, FR-035 to FR-050 and SC-010 to SC-013. Both questions were resolved by `/speckit-clarify` the same day: FR-041 (tiers 1 to 9 in the picker, tier 0 only through a trial-vault link) and FR-050 (a release setting, plus a hidden labs toggle for testers).

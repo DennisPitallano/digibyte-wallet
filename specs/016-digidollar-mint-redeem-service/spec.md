@@ -47,6 +47,11 @@ Terms follow spec 015: a **vault** is one locked collateral output and the DigiD
 
 - Q: Should the DigiDollar redesign (the design canvas) go into this spec, stay a reference for spec 017, or be a second phase of this spec? → A: Merge the screens into this spec, behind a feature switch that ships off. Spec 017 is no longer needed.
 
+### Session 2026-12-07 (/speckit-clarify, screens)
+
+- Q: Who can turn on DigiDollar minting and redeeming? → A: Both levels: a release setting turns it on for everyone; while it is off, a hidden labs toggle lets testers turn it on for their own wallet.
+- Q: Should mainnet users see the 1-hour lock (tier 0, 1000% collateral)? → A: Not in the picker. The picker shows tiers 1 to 9; tier 0 is offered only from a "Try a 1-hour trial vault" link that states its collateral and fee first.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Stories 1 to 6 are the service. Each is told from the point of view of the wallet user it acts for, and each can be tested through the service alone, with no screen. Stories 7 to 10 are the screens that put the service in front of the user, as drawn in the design canvas.
@@ -185,7 +190,7 @@ The user opens DigiDollar and lands on one hub with three tabs: **Overview**, **
 
 ### User Story 8 - Mint in three clear steps (Priority: P1)
 
-The user taps Mint and is walked through three steps with a progress bar: **Amount** (a large amount field, quick picks of $100, $500, $1,000 and $2,500, and the DGB available), **Lock** (the lock periods as tiles showing length and collateral ratio, a live figure of the DGB to lock, and a plain "no liquidations" note), and **Review** (what they receive, the DGB locked, the unlock date, the network fee marked **Fixed**, the total from the wallet, and a ring that counts down the quote's 4 blocks). They confirm with the wallet's slide-to-confirm control. A safe door closes and its wheel turns while a checklist ticks through Signed, Sent, Waiting for a block and Vault sealed; then a success screen shows the amount minted and offers an unlock-day reminder.
+The user taps Mint and is walked through three steps with a progress bar: **Amount** (a large amount field, quick picks of $100, $500, $1,000 and $2,500, and the DGB available), **Lock** (lock periods of 30 days to 10 years as tiles showing length and collateral ratio, plus a separate link to a 1-hour trial vault, a live figure of the DGB to lock, and a plain "no liquidations" note), and **Review** (what they receive, the DGB locked, the unlock date, the network fee marked **Fixed**, the total from the wallet, and a ring that counts down the quote's 4 blocks). They confirm with the wallet's slide-to-confirm control. A safe door closes and its wheel turns while a checklist ticks through Signed, Sent, Waiting for a block and Vault sealed; then a success screen shows the amount minted and offers an unlock-day reminder.
 
 **Why this priority**: It is the feature users asked for. Locking DGB for up to ten years needs the clearest flow in the wallet.
 
@@ -334,7 +339,7 @@ From a vault that is ready, the user taps Redeem and sees one review screen: the
 **Screens: mint**
 
 - **FR-040**: Mint MUST be three steps (Amount, Lock, Review) with a progress bar and one main button per step. Leaving before confirming MUST lose nothing and send nothing.
-- **FR-041**: The Lock step MUST show the lock periods as tiles with length and collateral ratio, the DGB to lock updating as the user picks, and a one-line "no liquidations" note. [NEEDS CLARIFICATION: Should mainnet users see tier 0 (1 hour, 1000% collateral, meant for testing and onboarding), or only tiers 1 to 9?]
+- **FR-041**: The Lock step MUST show the lock periods as tiles with length and collateral ratio, the DGB to lock updating as the user picks, and a one-line "no liquidations" note. The picker MUST show tiers 1 to 9. Tier 0 (1 hour, 1000%) MUST be offered only through a separate "Try a 1-hour trial vault" link that states the DGB it locks and the fixed fee before the user can continue.
 - **FR-042**: The Review step MUST show what the user receives, the DGB locked, the unlock date, the fee marked Fixed with a one-line reason, the total from the wallet, the price and health the quote was made at, and a ring counting down the quote's 4 blocks. When the quote expires, the confirm control MUST be replaced by "Get a fresh price".
 - **FR-043**: Mint and redeem MUST be confirmed with the wallet's existing slide-to-confirm control (`docs/UI_STYLE.md`), never a single tap.
 - **FR-044**: After confirming, a sealing screen MUST show each step as it happens (signed, sent, waiting for a block, sealed). Every refusal from the service MUST be shown in plain words with the next thing the user can do (fresh price, Consolidate, wait for the node, get more DGB).
@@ -349,7 +354,7 @@ From a vault that is ready, the user taps Redeem and sees one review screen: the
 **Screens: quality and rollout**
 
 - **FR-049**: The screens MUST use the shared style layer (`docs/UI_STYLE.md`: buttons, cards, headings, tabs, choices, motion), work in light and dark themes, from 360-pixel phones to desktop, in English and Spanish, with touch targets of at least 44 pixels and text contrast of at least 4.5:1. Every animation (entrances, door, wheel, coins, countdown, shimmer) MUST stop under the system's reduced-motion setting, and no animation may delay a user's action by more than 1.5 seconds beyond the network's own time.
-- **FR-050**: Minting and redeeming MUST be behind a DigiDollar minting feature switch that ships off. [NEEDS CLARIFICATION: Who turns the switch on: a user-facing toggle (for example a labs section in Settings), or only the project, through the wallet's configuration for a release?] A wallet that already has vaults MUST always show them and allow redeeming, whatever the switch says.
+- **FR-050**: Minting and redeeming MUST be behind a DigiDollar minting feature switch that ships off. It has two levels: a release setting in the wallet's configuration, set by the project, turns minting on for every wallet; while that is off, a hidden labs toggle (not listed in Settings, reached by a deliberate gesture such as tapping the app version several times) lets a tester turn it on for their own wallet only, after a warning that mint locks real DGB. The labs toggle MUST be stored per wallet and MUST NOT be shown or mentioned anywhere a regular user looks. A wallet that already has vaults MUST always show them and allow redeeming, whatever the switch says.
 
 ### Key Entities *(include if feature involves data)*
 
@@ -358,7 +363,7 @@ From a vault that is ready, the user taps Redeem and sees one review screen: the
 - **Owner key allocation**: The external DigiDollar key index handed out for a mint, counted with DigiDollar receive addresses toward the unused-address limit; used once the node reports a mined vault for it.
 - **Vault (wallet view)**: A vault as the wallet shows it: state (pending, open, unlockable, redeem pending, redeemed, expired), collateral outpoint and DGB, principal, tier, unlock height, blocks left, mint and redeem txids and heights, time last confirmed, stale flag and cause.
 - **Prepared redeem**: For one vault at one height: burn, emergency flag and ratio, fee, collateral returned, DigiDollar change, inputs chosen, computed-at height; or a refusal with a reason and shortfall.
-- **Feature switch**: Whether minting and redeeming are offered in this wallet; off by default. Vaults already held are always shown.
+- **Feature switch**: Whether minting and redeeming are offered in this wallet: on if the release setting is on, or if this wallet's hidden labs toggle is on; off by default. Vaults already held are always shown.
 - **Unlock reminder**: For one vault: on or off, and whether it has been shown.
 - **Service unavailability**: The cause a call could not be answered: index catching up (lag), node syncing, DigiDollar disabled, unreachable, no node for this network.
 
