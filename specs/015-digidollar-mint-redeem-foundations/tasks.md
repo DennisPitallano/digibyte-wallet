@@ -421,10 +421,11 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - Add `tests/DigiByte.Crypto.Tests/DigiDollar/PurityTests.cs`. It scans every type in the `DigiByte.Crypto.DigiDollar` namespace and fails on any reference to `HttpClient`, `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `Random` or `System.IO.File` (FR-012), so the builders, signer and reader stay pure.
   - `dotnet test` passes for every test project.
 - [X] T059 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
-- [ ] T060 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
+- [X] T060 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
   1. At a quiet time the maintainer picks, roll only the NodeApi container of `dgb-mainnet`.
   2. Wait for the index to catch up.
   3. Query vaults-by-owner for each mainnet vector's owner key, and redeem-needs for an open vault. Record the results in the format record.
+  - Done 2026-12-07: index caught up at 24,693,306; all 12 vectors matched (format record, *Deployed vault reads*).
 
 ---
 
