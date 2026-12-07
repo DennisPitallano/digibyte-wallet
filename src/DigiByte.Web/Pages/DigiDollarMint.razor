@@ -241,11 +241,11 @@
 
     private bool AmountOk => Vm.AmountInRange && !Vm.Quoting && Vm.Quote is { FundsCover: true };
 
+    /// <summary>Out of range only. A DGB shortfall is said once, by the notice below the card, which also offers Receive DGB.</summary>
     private string? AmountWhy =>
         amountText.Length == 0 && !Vm.Trial ? null
         : Vm.AmountCents < DigiDollarMintViewModel.MinCents ? L.T("dd.mint.amount.tooLow", Dd.Usd(DigiDollarMintViewModel.MinCents))
         : Vm.AmountCents > DigiDollarMintViewModel.MaxCents ? L.T("dd.mint.amount.tooHigh", Dd.Usd(DigiDollarMintViewModel.MaxCents))
-        : Vm.Quote is { FundsCover: false } q ? L.T("dd.mint.err.insufficientDgb", Vm.Dgb(q.ShortfallSats))
         : null;
 
     protected override async Task OnInitializedAsync()

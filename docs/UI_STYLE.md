@@ -299,6 +299,8 @@ action: the next control is usable while it plays. A figure that moved since the
   - placeholders keep the hub's shape, with the vault cards drawn as safes (`.dd-skel-safe`);
   - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`).
 - **No vaults yet** (`DdEmptySafe`): an empty silver safe with its door open, linking to mint.
+- **Card nameplate:** the 150 px hub card gives the metal alone ("Gold", "OBSIDIANA"), on one line; the vault page's large safe gives the full name ("Gold vault"). "Bóveda de obsidiana" did not fit the small card.
+- **Mint shortfall:** said once, by the notice under the card (with Receive DGB); the line under the amount only reports an amount out of range.
 - **Ready vaults:** the hub card glows green and carries its own Redeem button, beside the card's link (never inside it). The Home reminder uses the same state pill.
 - **Vaults tab:**
   - filter chips, All, Locked, Ready and Redeemed, each with its count (`aria-pressed`);

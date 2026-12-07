@@ -16,7 +16,7 @@
             <DdVaultDoor Size="76" Tier="tier" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
         </span>
         <span class="dd-safe-plate">
-            <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
+            <span class="dd-safe-tier">@DdVaultText.MetalName(L, tier)</span>
             <span class="dd-safe-amount @AmountSize">@Dd.Usd(Vault.PrincipalCents)</span>
             <DdVaultStatus Vault="Vault" OnDark="true" Class="mt-1" />
         </span>
