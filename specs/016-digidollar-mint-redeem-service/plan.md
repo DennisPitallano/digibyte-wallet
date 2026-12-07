@@ -10,7 +10,7 @@ Give recovery-phrase wallets a way to mint and redeem DigiDollar, and redesign t
 
 - **Service (`DigiByte.Wallet`).** A new `DigiDollarMintService` composes spec 015's pure pieces (`MintBuilder`, `RedeemBuilder`, `DigiDollarSigner`, `CollateralCalculator`, `EmergencyBurnCalculator`) with the wallet's existing seams: `IDigiDollarNodeApi` (three new reads), `IDdFeeSource` (DGB coins and change scripts), `IDdSessionProvider` (keys) and `DigiDollarStore` (encrypted local state). It quotes, selects coins (Core's 400-input cap), hands out owner keys under the 20-key gap rule, broadcasts, records mint attempts and pending redeems, reserves their coins, merges node vault reads with local attempts, and releases expired attempts only after a successful node read.
 - **Screens (`DigiByte.Web`).** The DigiDollar page becomes a three-tab hub that ships to everyone. A three-step mint, vault detail and one-screen redeem sit behind a two-level switch: `DigiDollar:MintEnabled` in `appsettings.json`, or a per-wallet hidden labs toggle opened by tapping the version badge seven times. Vaults are drawn as a CSS safe door (`DdVaultDoor`) that follows the design canvas, with every animation stopped under reduced motion.
-- **No backend change.** The three node API reads already exist (spec 015). No new dependency.
+- **No node API code change expected.** The three node API reads already exist (spec 015). The regtest `node-api` container turns on its DigiDollar index (`DIGIDOLLAR_ENABLED=true` in `docker-compose.yml`), and any gap found there is fixed in `DigiByte.NodeApi` under its own tests (spec Assumptions). No new dependency.
 
 ## Technical Context
 

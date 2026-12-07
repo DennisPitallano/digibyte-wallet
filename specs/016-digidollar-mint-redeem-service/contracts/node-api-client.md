@@ -1,6 +1,6 @@
 # Contract: the node API reads, as the wallet calls them
 
-Three methods added to `IDigiDollarNodeApi`, implemented in `DigiDollarNodeApiClient`. The server side is spec 015's ([vaults-by-owner](../../015-digidollar-mint-redeem-foundations/contracts/vaults-by-owner.md), [vault-redeem-needs](../../015-digidollar-mint-redeem-foundations/contracts/vault-redeem-needs.md)) and the existing `GET /api/digidollar/collateral/estimate`. Nothing changes on the server.
+Three methods added to `IDigiDollarNodeApi`, implemented in `DigiDollarNodeApiClient`. The server side is spec 015's ([vaults-by-owner](../../015-digidollar-mint-redeem-foundations/contracts/vaults-by-owner.md), [vault-redeem-needs](../../015-digidollar-mint-redeem-foundations/contracts/vault-redeem-needs.md)) and the existing `GET /api/digidollar/collateral/estimate`. No node API code change is expected; the regtest container only turns on its DigiDollar index (tasks T005), and any gap found is fixed in the node API under its own tests.
 
 | Method | Request | Parsed into |
 |---|---|---|
