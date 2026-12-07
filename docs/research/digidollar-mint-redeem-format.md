@@ -2,11 +2,11 @@
 
 **Spec**: [015 DigiDollar mint and redeem foundations](../../specs/015-digidollar-mint-redeem-foundations/spec.md) (FR-001 to FR-005) · **Research**: [research.md](../../specs/015-digidollar-mint-redeem-foundations/research.md)
 
-**Checked against**: DigiByte Core **v9.26.7**. Source read: `src/digidollar/txbuilder.cpp`, `src/digidollar/scripts.cpp` and `scripts.h`, `src/digidollar/validation.cpp`, `src/consensus/digidollar.h`, `src/consensus/err.cpp`, `src/rpc/digidollar.cpp`, `src/wallet/digidollarwallet.cpp`. Chain data: mainnet mint `c59a6716028c720666e7c07c0de63bcca4388f1051013e7e7eb7635e4a6cf011` (block `6f25a240…1835`, height 24,402,725), recorded as the golden vector `mainnet-mint-tier4-c59a6716`.
+**Checked against**: DigiByte Core **v9.26.7**. Source read: `src/digidollar/txbuilder.cpp`, `src/digidollar/scripts.cpp` and `scripts.h`, `src/digidollar/validation.cpp`, `src/consensus/digidollar.h`, `src/consensus/err.cpp`, `src/rpc/digidollar.cpp`, `src/wallet/digidollarwallet.cpp`. Chain data: 12 mainnet transactions recorded as golden vectors in `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/golden-vectors.json`: one mint at each tier 0–9 (the first was `c59a6716…f011`, tier 4, height 24,402,725), the full redeem `e615bcaa…`, and the redeem with change `aa93849a…`. Also the home node's DigiDollar index on 2026-12-07 (tip 24,692,780): 1,052 mints and 391 redeems, with 120 mints sampled across that history.
 
 **Evidence column.** Each rule is either **chain** (confirmed by a real transaction, txid given) or **source** (read from the v9.26.7 source only, `file:line`). The code that implements each rule is in `src/DigiByte.Crypto/DigiDollar/`.
 
-**Status on 2026-12-07.** Only one real transaction has been recorded so far. More mainnet vectors (a second tier, a full redeem, a redeem with change) wait on the home node's DigiDollar index finishing its resync (tasks T017–T019). The regtest suites (T034, T035, T048) passed against a local v9.26.7 regtest node on 2026-12-07; see [Regtest evidence](#regtest-evidence-2026-12-07). Regtest results count as **regtest**, not **chain**, so SC-001's count below is unchanged. The testnet26 round trip (T038) hasn't been run yet; see [Unconfirmed rules](#unconfirmed-rules-the-builders-depend-on).
+**Status on 2026-12-07.** 12 mainnet vectors are recorded (T017–T018), and every one reads back and rebuilds in the tests. The regtest suites (T034, T035, T048) passed against a local v9.26.7 regtest node; see [Regtest evidence](#regtest-evidence-2026-12-07). Regtest results are listed apart from **chain** evidence, because SC-001 counts real chain transactions. The testnet26 round trip (T038) hasn't been run yet. See [Unconfirmed rules](#unconfirmed-rules-the-builders-depend-on).
 
 ---
 
@@ -49,24 +49,24 @@ Every field is a **data push**, never `OP_1`…`OP_16`; numbers are CScriptNum, 
 | ERR: `<h> OP_CLTV OP_DROP 100 OP_CHECKCOLLATERAL(0xbe) OP_NOT OP_VERIFY OP_DIGIDOLLAR <cents> OP_DDVERIFY <owner32> OP_CHECKSIG`. | chain: as above |
 | `<h>` uses `push_int64` (`OP_1`…`OP_16` for 1–16); `<cents>` and the `100` are CScriptNum data pushes. | chain: as above |
 | Consensus rebuilds the script and rejects a mismatch (`bad-collateral-reconstruction`, `bad-collateral-nums-mismatch`). | source `scripts.cpp` |
-| Core's wallet always spends the Normal leaf: witness `[sig64, normal_leaf, control_block]`, BIP340 over the BIP341 script-path sighash, `SIGHASH_DEFAULT`. | source `digidollarwallet.cpp` |
+| Core's wallet always spends the Normal leaf: witness `[sig64, normal_leaf, control_block]`, BIP340 over the BIP341 script-path sighash, `SIGHASH_DEFAULT`. | chain: redeems `e615bcaa…` and `aa93849a…` (64-byte signature, Normal leaf, 65-byte control block); source `digidollarwallet.cpp` |
 
 ## 4. Tiers, collateral and margin
 
 | Tier | Lock | Lock blocks | Ratio | Evidence |
 |---|---|---|---|---|
-| 0 | 1 hour | 240 | 1000% | source |
-| 1 | 30 days | 172,800 | 500% | source |
-| 2 | 90 days | 518,400 | 400% | source |
-| 3 | 180 days | 1,036,800 | 350% | source |
-| 4 | 1 year | 2,102,400 | 300% | chain (lock blocks, `c59a6716…`); ratio source |
-| 5 | 2 years | 4,204,800 | 275% | source |
-| 6 | 3 years | 6,307,200 | 250% | source |
-| 7 | 5 years | 10,512,000 | 225% | source |
-| 8 | 7 years | 14,716,800 | 212% | source |
-| 9 | 10 years | 21,024,000 | 200% | source |
+| 0 | 1 hour | 240 | 1000% | chain (lock blocks); ratio regtest |
+| 1 | 30 days | 172,800 | 500% | chain (lock blocks); ratio regtest |
+| 2 | 90 days | 518,400 | 400% | chain (lock blocks); ratio regtest |
+| 3 | 180 days | 1,036,800 | 350% | chain (lock blocks); ratio regtest |
+| 4 | 1 year | 2,102,400 | 300% | chain (lock blocks); ratio regtest |
+| 5 | 2 years | 4,204,800 | 275% | chain (lock blocks); ratio regtest |
+| 6 | 3 years | 6,307,200 | 250% | chain (lock blocks); ratio regtest |
+| 7 | 5 years | 10,512,000 | 225% | chain (lock blocks); ratio regtest |
+| 8 | 7 years | 14,716,800 | 212% | chain (lock blocks); ratio regtest |
+| 9 | 10 years | 21,024,000 | 200% | chain (lock blocks); ratio regtest |
 
-The table is the same on mainnet, testnet26 and regtest (`collateralRatios`, `src/consensus/digidollar.h`).
+The table is the same on mainnet, testnet26 and regtest (`collateralRatios`, `src/consensus/digidollar.h`). Lock blocks are *chain (consistent)*: in all 10 tier vectors and in 120 mainnet mints sampled across all tiers, `unlock − lock blocks − mined height` is between 3 and 100, inside the 100-block confirmation window. Ratios match `estimatecollateral` on regtest (T035).
 
 - **Health factor (DCA)**, health clamped to 0–30,000%: ≤ 109% → 20000 bps; 110–119 → 15000; 120–149 → 12500; ≥ 150 → 10000. *source* `validation.cpp`.
 - **Effective ratio** (after Thaw Day): `ceil(base × bps / 10000)`. *source* `validation.cpp:920`.
@@ -95,7 +95,7 @@ fee    = max(floor(vsize × 35,000,000 / 1000), 10,000,000)      # 0.35 DGB/kB, 
 
 - The mint fee is computed twice: without a change output, then with one. Change below 1,000 sats goes to the fee. A fee above 50% of the inputs is refused. *source*.
 - The redeem fee is computed once, before the fee change output is added, and paid from the fee inputs only. *source*.
-- See [conflict C1](#conflicts): this formula doesn't give the fee the real mint paid.
+- **What the chain shows.** Redeems pay exactly this formula, priced before the fee change output: `e615bcaa…` paid 12,180,000 (348 vB) and `aa93849a…` paid 18,375,000 (525 vB). Mints don't: every mint vector paid the 10,000,000 floor, including a 4-input mint the formula prices at 21,665,000. On the index, 1,011 of 1,052 mints paid the floor, up to the newest (height 24,687,177); the other 41 paid formula-like amounts and stop at 24,501,298. See [conflict C1](#conflicts).
 
 ## 7. Redeem
 
@@ -103,18 +103,18 @@ fee    = max(floor(vsize × 35,000,000 / 1000), 10,000,000)      # 0.35 DGB/kB, 
 
 | # | Input | Sequence | Evidence |
 |---|---|---|---|
-| 0 | The collateral outpoint | `0xFFFFFFFE` | source `txbuilder.cpp` ≈1225–1420 |
-| 1… | DigiDollar inputs | `0xFFFFFFFE` | source |
-| … | Fee inputs | `0xFFFFFFFF` | source |
+| 0 | The collateral outpoint | `0xFFFFFFFE` | chain: `e615bcaa…`, `aa93849a…`; source `txbuilder.cpp` ≈1225–1420 |
+| 1… | DigiDollar inputs | `0xFFFFFFFE` | chain: as above |
+| … | Fee inputs | `0xFFFFFFFF` | chain: as above |
 
 | # | Output | Evidence |
 |---|---|---|
-| 0 | Collateral return: the **full** collateral. | source |
-| 1 | Only with DigiDollar change: a zero-value P2TR to the owner key tweaked, then `OP_RETURN "DD" <3> <change_cents>`. | source |
-| last | Fee change, only if ≥ 1,000 sats. | source |
+| 0 | Collateral return: the **full** collateral. | chain: both redeems return exactly the vault's collateral |
+| 1 | Only with DigiDollar change: a zero-value P2TR to the owner key tweaked, then `OP_RETURN "DD" <3> <change_cents>`. | chain: `aa93849a…` (65,700 ¢ change) |
+| last | Fee change, only if ≥ 1,000 sats. | chain: both redeems (P2TR change); threshold source |
 
-- `nLockTime` = the vault's unlock height. The vault can be spent once `tip + 1 > nLockTime`, so a redeem is relayed once the tip reaches the unlock height. *source*.
-- A full redeem (no change) has no DigiDollar output and no data output. *chain (index)*: the node index already handles these (PR #159); no full-redeem vector is recorded yet.
+- `nLockTime` = the vault's unlock height. The vault can be spent once `tip + 1 > nLockTime`, so a redeem is relayed once the tip reaches the unlock height. *chain*: both redeems carry their vault's unlock height; relay height *regtest* (`non-final` one block early).
+- A full redeem (no change) has no DigiDollar output and no data output. *chain*: `e615bcaa…`.
 
 ### Consensus rules
 
@@ -148,8 +148,8 @@ The rule is "the chain wins". Where the chain can't decide yet, the conflict sta
 
 | # | One side | Other side | Rule chosen |
 |---|---|---|---|
-| C1 | Research R6 said every normal mint or redeem pays the 0.1 DGB floor (estimating 300–600 vB at about 0.01–0.02 DGB). | The formula in section 6 gives 35,000 sats per vB, so the real mint's skeleton (base 227 bytes, vsize 342) comes to **11,970,000 sats (0.1197 DGB)**, above the floor. The real mint `c59a6716…` paid exactly **10,000,000**. | **Open.** R6's arithmetic was wrong by a factor of ten and is corrected. The builders follow Core's source formula, and the mainnet vector is marked `feeRateIsDefault: false`, so it's compared on everything except the DGB change. The regtest suite decides what v9.26.7 itself charges; if it charges the floor, the estimator changes to match. |
-| C2 | Research R3 took the tier lock blocks from `LockDaysToBlocks` (`days × 5760`). | The chain confirms only tier 4 (2,102,400). | Source values kept; tiers other than 4 wait for vectors (T018/T019). |
+| C1 | Research R6 and FR-007b: Core prices every DigiDollar transaction with the section 6 formula, floor 0.1 DGB. | The chain: redeems pay the formula exactly, but mints pay the 0.1 DGB floor (1,011 of 1,052 mints, including every recent one), even where the formula gives 0.12–0.22 DGB. | **Open, needs a decision.** The redeem builder matches Core byte for byte, so the redeem vectors are `feeRateIsDefault: true`. The mint builder follows the formula, so it pays about 0.02 DGB more than Core's wallet does. Core accepts that, and the mint vectors are `feeRateIsDefault: false`. Matching Core means the mint builder pays the floor. That changes FR-007b, so it waits for the maintainer. Which Core code path gives the floor isn't known yet. |
+| C2 | Research R3 took the tier lock blocks from `LockDaysToBlocks` (`days × 5760`). | At first the chain confirmed only tier 4. | **Closed.** The chain now confirms every tier (section 4), and the source values stand. |
 
 ## Regtest evidence (2026-12-07)
 
@@ -177,27 +177,31 @@ Two regtest behaviours the suites work around, neither a builder rule:
 
 ## Unconfirmed rules the builders depend on
 
-SC-001 asks that at least 90% of the rules the builders depend on are confirmed on chain. Today **9 of 27 (33%)** are, so SC-001 isn't met yet. Confirmed: version marker; mint output order; mint data payload; DD output to the owner key tweaked; NUMS key; both leaves and the leaf version; leaf script encoding; unlock-height rule (consistent); tier 4 lock blocks.
+SC-001 asks that at least 90% of the rules the builders depend on are confirmed against real chain transactions. Today **16 of 27 (59%)** are, so SC-001 isn't met yet. Counting regtest as well, 22 of 27 (81%) are.
 
-Unconfirmed (source only), and what will confirm each:
+Confirmed on chain:
 
-| Rule | Confirmed by |
+- Mints: the version marker, the output order, the data payload, and the DD output to the owner key tweaked.
+- Collateral script: the NUMS key, both leaves and the leaf version, and the leaf script encoding.
+- Timing: the unlock-height rule and the lock blocks of every tier.
+- Fees: what Core charges (C1).
+- Redeems: the input order and sequences, the output order and full collateral return, the DD change and data output, `nLockTime`, and the Normal-leaf witness and sighash.
+
+Confirmed on regtest only. No mainnet transaction can show these:
+
+- Collateral ratios and DCA bands.
+- The required collateral formula and the 1% margin.
+- Collateral can't pay the fee.
+- ERR bands and ceiling division.
+- The ERR 125% cap.
+- `getprotectionstatus` field names.
+
+Still source only:
+
+| Rule | What would confirm it |
 |---|---|
-| Lock blocks of tiers 0–3 and 5–9 | mainnet/testnet26 vectors (T018/T019); regtest every-tier mints (T034) |
-| Collateral ratios and DCA bands | regtest quote suite (T035) |
-| Required collateral formula and 1% margin | regtest quote suite (T035) |
-| Mint limits and minimum DD output | regtest (T034) |
-| Fee formula (C1) | regtest (T034) |
-| Mint change threshold and two-pass fee | regtest (T034) |
-| Redeem input order and sequences | full-redeem vector (T018); regtest (T034) |
-| Redeem output order, full collateral return | as above |
-| Redeem DD change and data output | redeem-change vector (T018/T019); regtest (T034) |
-| Redeem `nLockTime` and relay height | regtest (T034) |
-| Collateral can't pay the fee | regtest (T034) |
-| Legacy data output rejected | regtest (T034) |
-| Normal-leaf witness and sighash | regtest (T034); testnet26 (T038) |
-| ERR bands and ceiling division | regtest (T034, `required_burn_per_10000`) |
-| ERR 125% cap | regtest (T034) |
-| Burn checked at the mining block's health | regtest (T034) |
-| Confirmation window (mint after `unlock − lock blocks` invalid) | regtest (T048 indexer check) |
-| `getprotectionstatus` field names | regtest (T034, T048) |
+| Mint limits and minimum DD output | a regtest case at the limits |
+| Mint change threshold and two-pass fee | settling C1 |
+| Legacy data output rejected | a regtest case |
+| Burn checked at the mining block's health | a regtest case that changes health between relay and mining |
+| Confirmation window (mint after `unlock − lock blocks` invalid) | a regtest case that mines a mint late |

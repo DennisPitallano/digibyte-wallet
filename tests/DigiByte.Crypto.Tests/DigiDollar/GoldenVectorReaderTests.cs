@@ -7,13 +7,10 @@ namespace DigiByte.Crypto.Tests.DigiDollar;
 
 /// <summary>
 /// Spec 015 T016 (FR-006, FR-026): every golden vector reads back to its recorded facts, is well formed, and the file
-/// holds no private key. The minimum-set checks wait on vectors from the mainnet home node and testnet26 (T017–T019).
+/// holds no private key, and the file holds at least the minimum set (T017–T019).
 /// </summary>
 public partial class GoldenVectorReaderTests
 {
-    private const string WaitingForVectors =
-        "Waiting for T017–T019: the mainnet home node's DigiDollar index and the testnet26 round trip (T038) supply the rest.";
-
     private static DigiDollarNetwork NetworkOf(GoldenVector v) => v.Network switch
     {
         "mainnet" => DigiDollarConsensus.Mainnet,
@@ -54,7 +51,7 @@ public partial class GoldenVectorReaderTests
             Assert.Equal(f.UnlockHeight, DigiDollarConsensus.UnlockHeight(build, DigiDollarConsensus.TierByIndex(f.Tier)!));
     }
 
-    /// <summary>A loop, not a theory: there are no redeem vectors until T018/T019, and an empty theory fails.</summary>
+    /// <summary>A loop, not a theory, so the check still runs if a vector file has no redeems.</summary>
     [Fact]
     public void EveryRedeem_ReadsBackToItsFacts()
     {
@@ -88,7 +85,7 @@ public partial class GoldenVectorReaderTests
         Assert.DoesNotContain("seed", text, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact(Skip = WaitingForVectors)]
+    [Fact]
     public void TheMinimumSet_IsPresent()
     {
         var mints = GoldenVectors.All.Where(v => v.IsMint).ToList();
@@ -97,6 +94,6 @@ public partial class GoldenVectorReaderTests
         Assert.Contains(GoldenVectors.All, v => v.Kind is "redeem-change" or "redeem-err");
     }
 
-    [Fact(Skip = WaitingForVectors)]
+    [Fact]
     public void TheFile_HoldsAtLeastSixVectors() => Assert.True(GoldenVectors.All.Count >= 6);
 }

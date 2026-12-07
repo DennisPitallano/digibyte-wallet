@@ -33,7 +33,8 @@ public class MintBuilderTests
 
             var req = new MintRequest(f.PrincipalCents.Value, f.Tier.Value, v.BuildHeight.Value, Convert.FromHexString(f.OwnerKey!),
                 quote, f.CollateralSats.Value, coins, change.ScriptPubKey.GetDestinationAddress(net), DigiDollarConsensus.For(net));
-            var built = Assert.IsType<BuildResult.Built>(MintBuilder.Build(req));
+            var result = MintBuilder.Build(req);
+            var built = result as BuildResult.Built ?? throw new Xunit.Sdk.XunitException($"{v.Id}: refused, {result}");
 
             Assert.Equal(real.Version, built.Unsigned.Version);
             Assert.Equal(real.LockTime, built.Unsigned.LockTime);
