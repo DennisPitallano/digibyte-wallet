@@ -7,18 +7,8 @@ public sealed partial class DigiDollarMintService
 {
 
 
-    public Task<VaultList> GetVaultsAsync(CancellationToken ct = default) => throw new NotImplementedException();
-
-    public Task<VaultList> RefreshVaultsAsync(CancellationToken ct = default) => throw new NotImplementedException();
-
-    public Task<VaultList> RestoreVaultsAsync(IProgress<VaultRestoreProgress>? progress = null, CancellationToken ct = default) =>
-        throw new NotImplementedException();
-
     public Task<RedeemPrepResult> PrepareRedeemAsync(VaultKey vault, CancellationToken ct = default) => throw new NotImplementedException();
 
     public Task<RedeemResult> RedeemAsync(PreparedRedeem redeem, CancellationToken ct = default) => throw new NotImplementedException();
 
-    public Task SetReminderAsync(VaultKey vault, bool enabled, CancellationToken ct = default) => throw new NotImplementedException();
-
-    public Task<IReadOnlyList<Vault>> TakeDueRemindersAsync(CancellationToken ct = default) => throw new NotImplementedException();
 }

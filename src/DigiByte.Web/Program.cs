@@ -332,12 +332,15 @@ builder.Services.AddScoped<IDdFeeSource>(sp => sp.GetRequiredService<WalletServi
 // PSBT signing reaches keys only through this narrow provider, which WalletService implements.
 builder.Services.AddScoped<IPsbtKeyProvider>(sp => sp.GetRequiredService<WalletService>());
 builder.Services.AddScoped<PsbtSigningService>();
-builder.Services.AddScoped<IDigiDollarService, DigiDollarService>();
-// Mint and redeem (spec 016). Shares the DigiDollar store, and its gate, with the send service above.
+// Mint and redeem (spec 016). Shares the DigiDollar store, and its gate, with the send service, which refreshes the vaults
+// after its own refresh and restore scan.
 builder.Services.AddScoped<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(sp =>
     new DigiByte.Wallet.Services.DigiDollarMint.DigiDollarMintService(
         sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
         sp.GetRequiredService<DigiDollarStore>(), sp.GetRequiredService<IDdFeeSource>()));
+builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
+    sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(), sp.GetRequiredService<DigiDollarStore>(),
+    sp.GetRequiredService<IDdFeeSource>(), vaults: sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>()));
 // Anonymous aggregate counts (SC-005): an empty POST naming an event, no identifiers. Only while the view switch is on.
 // Only with our own NodeApi: the counter endpoint lives there, so the explorer backend sends nothing.
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));

@@ -6,12 +6,25 @@ namespace DigiByte.Wallet.Services.DigiDollarMint;
 public readonly record struct VaultRestoreProgress(int KeysChecked, int VaultsFound);
 
 /// <summary>
+/// The vault calls the DigiDollar refresh runs after its own (FR-016, FR-017), so the send service needs no more of the mint
+/// service than this.
+/// </summary>
+public interface IDdVaultRefresher
+{
+    /// <summary>Read the vaults from the node; also watches pending mint attempts and redeems.</summary>
+    Task<VaultList> RefreshVaultsAsync(CancellationToken ct = default);
+
+    /// <summary>Search this wallet's DigiDollar keys for vaults (after a restore, or on another device).</summary>
+    Task<VaultList> RestoreVaultsAsync(IProgress<VaultRestoreProgress>? progress = null, CancellationToken ct = default);
+}
+
+/// <summary>
 /// Minting and redeeming DigiDollar from this wallet (specs/016-digidollar-mint-redeem-service/contracts/mint-service.md).
 /// Every call returns a result: an expected outcome is never thrown. Exceptions are for bugs and cancellation only.
 /// No call takes a fee, a fee rate or a destination address: the fee is Core's policy fee, change and returned collateral go
 /// to this wallet's own fresh internal scripts.
 /// </summary>
-public interface IDigiDollarMintService
+public interface IDigiDollarMintService : IDdVaultRefresher
 {
     /// <summary>A checked quote for <paramref name="amountCents"/> (10,000–10,000,000 ¢) locked in <paramref name="tier"/> (0–9).</summary>
     Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default);
@@ -22,11 +35,7 @@ public interface IDigiDollarMintService
     /// <summary>The vault list from the saved cache, with no network call.</summary>
     Task<VaultList> GetVaultsAsync(CancellationToken ct = default);
 
-    /// <summary>Read the vaults from the node; also watches pending mint attempts and redeems, and marks reminders due.</summary>
-    Task<VaultList> RefreshVaultsAsync(CancellationToken ct = default);
-
-    /// <summary>Search this wallet's DigiDollar keys for vaults (after a restore, or on another device).</summary>
-    Task<VaultList> RestoreVaultsAsync(IProgress<VaultRestoreProgress>? progress = null, CancellationToken ct = default);
+    // RefreshVaultsAsync and RestoreVaultsAsync come from IDdVaultRefresher.
 
     /// <summary>What redeeming the vault takes now, computed and checked before anything is signed.</summary>
     Task<RedeemPrepResult> PrepareRedeemAsync(VaultKey vault, CancellationToken ct = default);
