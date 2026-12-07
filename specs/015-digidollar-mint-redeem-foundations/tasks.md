@@ -154,7 +154,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests for User Story 1
 
-- [ ] T016 [P] [US1] Write `tests/DigiByte.Crypto.Tests/DigiDollar/GoldenVectorReaderTests.cs`:
+- [X] T016 [P] [US1] Write `tests/DigiByte.Crypto.Tests/DigiDollar/GoldenVectorReaderTests.cs`:
   - For every vector in `golden-vectors.json`, `VaultReader` returns exactly the recorded `facts`.
   - Every vector has a `source`, `network`, `block` and `txid`, and its hex hashes to that txid.
   - The minimum set is present: at least 2 mints of different tiers, 1 `redeem-full`, and `redeem-change` / `redeem-err` or a recorded reason why there isn't one.
@@ -173,7 +173,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - `feeRateIsDefault`: true when the fee equals `DigiDollarFeeEstimator.Fee` for that transaction. Fill it in once T028 exists; until then, write `null`.
   - For mints, `buildHeight = unlock − lockBlocks − 100`.
 - [ ] T019 [US1] Fill the gaps from testnet26: a redeem with change, or any tier mainnet hasn't shown. Do it the same way as T018, with `source: "testnet26-chain"`. The emergency-redeem vector comes from the US2 regtest suite (T034), with `source: "regtest-core-wallet"`.
-- [ ] T020 [US1] Write `docs/research/digidollar-mint-redeem-format.md` (FR-001–FR-005). It covers:
+- [X] T020 [US1] Write `docs/research/digidollar-mint-redeem-format.md` (FR-001–FR-005). It covers:
   - The mint and redeem layout, scripts and NUMS key, the data payloads and version marker, the unlock-height rule and confirmation window.
   - The tiers, health factor bands, collateral formula and rounding, and the 1% margin.
   - The limits and minimum DD output per network.
@@ -182,7 +182,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - Each rule gets a column for "confirmed on chain (txid)" or "source only (file:line @ v9.26.7)".
   - A conflicts table listing both sides and the rule chosen (the chain wins).
   - A list of the unconfirmed rules the builders depend on, so SC-001 can be measured: at least 90% must be confirmed.
-- [ ] T021 [US1] Link the format record from `specs/015-digidollar-mint-redeem-foundations/research.md` (header) and from `docs/ARCHITECTURE.md`'s DigiDollar section.
+- [X] T021 [US1] Link the format record from `specs/015-digidollar-mint-redeem-foundations/research.md` (header) and from `docs/ARCHITECTURE.md`'s DigiDollar section.
 
 **Checkpoint**: The formats are written down and checked against the chain. MVP delivered.
 
@@ -388,7 +388,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 - [X] T050 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T049 pass.
 - [X] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
-- [ ] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
+- [X] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
 - [X] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
   1. `enablemockoracle true` and a high price, then mint one tier-9 vault of a known size **with the regtest node's own wallet** (`mintdigidollar`), so the network has open DigiDollar. Using Core's wallet here keeps US5 independent of US2's builders.
   2. For each health band, set the price that puts health in it: ≥150%, 120–149%, 110–119%, below 110%. Work the price out from health = collateral value ÷ DigiDollar outstanding, and confirm the band with `getprotectionstatus`.
@@ -401,18 +401,18 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T054 [P] Make the operator-route fixes (FR-023) in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
+- [X] T054 [P] Make the operator-route fixes (FR-023) in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
   - `/mint` returns Core's `consolidation_pending` result as a distinct non-success outcome (for example `409 { error: "consolidation_pending", detail }`).
   - Position states `expired_mint`, `abandoned_mint` and `conflicted_mint` pass through.
   - `/redeem` documents that the amount is the vault's full principal in cents.
   - Add tests in `tests/DigiByte.NodeApi.Tests/`, and confirm the routes are still `DdWalletScoped` and operator-key gated.
-- [ ] T055 [P] Update `docs/HOME_NODE.md`:
+- [X] T055 [P] Update `docs/HOME_NODE.md`:
   - The two new reads, without announcing them to integrators (FR-028).
   - The index v3 rebuild (about 1.5 h, `indexer_behind` meanwhile) and that it runs at a quiet time.
   - The rule to roll only the NodeApi container and never stop the node without `-t 1800`.
-- [ ] T056 [P] Update `docs/ARCHITECTURE.md`: the `DigiByte.Crypto/DigiDollar/` folder, and that the NodeApi index reuses the Crypto `VaultReader`.
-- [ ] T057 [P] Add an `Unreleased` entry to `CHANGELOG.md` for the Crypto foundations, the node API vault reads, the index rebuild and the CI job. Say that nothing user-visible changed.
-- [ ] T058 Check boundaries (FR-024, SC-007):
+- [X] T056 [P] Update `docs/ARCHITECTURE.md`: the `DigiByte.Crypto/DigiDollar/` folder, and that the NodeApi index reuses the Crypto `VaultReader`.
+- [X] T057 [P] Add an `Unreleased` entry to `CHANGELOG.md` for the Crypto foundations, the node API vault reads, the index rebuild and the CI job. Say that nothing user-visible changed.
+- [X] T058 Check boundaries (FR-024, SC-007):
   - `git diff main --stat -- src/DigiByte.Web src/DigiByte.Wallet` shows no changes beyond what's needed to compile.
   - No call to `MintBuilder`, `RedeemBuilder` or the new routes exists outside tests and NodeApi.
   - Spec 014's oracle display and the digibyte.io feed are unchanged: `git diff main` shows nothing in their code paths (FR-027).

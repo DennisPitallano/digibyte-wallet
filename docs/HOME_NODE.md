@@ -82,6 +82,21 @@ Setting:
 - As a result the **usage-counter and faucet limits now count per visitor** too. Before, all visitors behind the proxy shared one bucket.
 - **Offline page**: when the home machine doesn't answer (502/504), the page addresses (`/`, `/index.html`, `/console`, `/console.html`) get a small "node is offline" page with status 503 and `Retry-After: 30`. API addresses still get the plain 502, so the wallet's error handling is unchanged.
 
+## DigiDollar vault reads (spec 015)
+
+NodeApi indexes DigiDollar vaults (mints and their redeems) next to the DigiDollar outputs, and serves two public reads. They aren't announced to integrators yet; the wallet doesn't call them until spec 016.
+
+- `POST /api/digidollar/vaults/by-owner` with `{ "ownerKeys": ["<64 hex>", ...] }` (1–200 keys): each key's vaults and their state (`pending`, `open`, `unlockable`, `expired`, `redeemed`). Keys only ever travel in the body, and request bodies aren't logged.
+- `GET /api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs`: whether the vault can be redeemed now, the blocks left to unlock, and the burn it needs, worked out from the node's own `getprotectionstatus` (health and `err_ratio_bps`).
+- Both answer `503 indexer_behind` while the index is more than 6 blocks behind, `503 node_not_synced` while the node's headers are more than 6 blocks ahead of its tip, and `503 digidollar_disabled` when DigiDollar is off.
+- `GET /api/digidollar/collateral/estimate` now adds the `height` it read before asking Core, which the wallet needs to tell how old a quote is.
+
+**Deploying it rebuilds the index.** The index format moves to version 3, so the first start clears it and rebuilds from the DigiDollar activation height. That takes about 1.5 hours, and every DigiDollar read (balances and history too) answers `indexer_behind` until it reaches the tip. Do it at a quiet time:
+
+1. Roll **only** the NodeApi container: `docker compose -p dgb-mainnet --env-file .env.mainnet.local -f docker-compose.mainnet.yml -f docker-compose.mainnet.local.yml up -d --no-deps --build node-api`.
+2. Leave the node itself running. If it ever has to stop, use `docker stop -t 1800 <node container>`: a shorter timeout can kill it mid-flush and lose days of validation.
+3. Watch `GET /api/digidollar/health` until the index lag is back under 6 blocks.
+
 ## Files
 
 - `docker/node-proxy/Dockerfile`: Caddy image plus the Tailscale binaries.

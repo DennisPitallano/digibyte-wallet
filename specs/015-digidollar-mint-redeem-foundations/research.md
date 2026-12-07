@@ -1,6 +1,6 @@
 # Research: DigiDollar mint and redeem foundations
 
-**Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Date**: 2026-12-07
+**Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md) | **Format record**: [digidollar-mint-redeem-format.md](../../docs/research/digidollar-mint-redeem-format.md) | **Date**: 2026-12-07
 
 **Source**: DigiByte Core at tag `v9.26.7`, read from source. File and line references are to that tag. Each fact below is **source only** until it's confirmed on chain; the format record (`docs/research/digidollar-mint-redeem-format.md`) carries the confirmed/unconfirmed mark for each rule (FR-004).
 
@@ -133,7 +133,7 @@ The project rule in spec acceptance 8 is stricter than Core: the builder **requi
 - `vsize0 = floor((base × 3 + base + 110 × inputs) / 4)`, where `base` is the serialized size of the **unsigned** transaction (no witness).
 - `vsize = vsize0 + floor(vsize0 × 35 / 100)`.
 - `fee = floor(vsize × feeRate / 1000)`, with `feeRate = 35,000,000` sat/kB (0.35 DGB/kB), then `max(fee, 10,000,000)` (0.1 DGB).
-- For any normal mint or redeem, the 0.1 DGB floor is the fee that applies. A mint with a few inputs is about 300–600 vB, which works out to about 0.01–0.02 DGB before the floor.
+- **Corrected during implementation**: 35,000,000 sat/kB is 35,000 sats per vB, so a normal one-input mint or redeem (about 340 vB after the 35% uplift) comes to about 0.116–0.12 DGB, **above** the 0.1 DGB floor. This entry first said the floor always applies; that was a factor-of-ten slip. The real mainnet mint `c59a6716…` paid exactly 0.1 DGB, which the formula doesn't explain: see conflict C1 in the format record. The regtest suite decides.
 - Change below 1,000 sats is added to the fee.
 
 **Decision**: `DigiDollarFeeEstimator` copies these steps on the unsigned skeleton the builder has made, using the same two passes as Core (R1). There's no fee-rate parameter in this spec (FR-007b).
