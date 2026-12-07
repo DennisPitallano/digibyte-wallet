@@ -19,13 +19,13 @@ The project now runs its own DigiByte Core v9.26.7 full node behind the node API
 Four things stand between the wallet and minting or redeeming:
 
 1. **The exact transaction formats are not written down in this project** or checked against real mainnet transactions. The DigiByte Core sources and documentation are specific (see "Format as read from DigiByte Core v9.26.7" below), but nothing here has been verified against chain data.
-2. **The wallet has no way to build or read them.** The cryptography layer can build and sign DigiDollar sends and read a mint's DigiDollar amount. It cannot build a mint or a redeem, or read a whole position (collateral, unlock height, tier, owner) back from the chain.
-3. **The node API cannot answer per-user questions about positions.** `listdigidollarpositions` and `getredemptioninfo` only see positions in the node's own wallet. A user who minted, or who restores a wallet that minted, needs a public read that finds positions by owner key, the way `/addresses/utxos` finds DigiDollar by address.
+2. **The wallet has no way to build or read them.** The cryptography layer can build and sign DigiDollar sends and read a mint's DigiDollar amount. It cannot build a mint or a redeem, or read a whole vault (collateral, unlock height, tier, owner) back from the chain.
+3. **The node API cannot answer per-user questions about vaults.** `listdigidollarpositions` and `getredemptioninfo` only see vaults in the node's own wallet. A user who minted, or who restores a wallet that minted, needs a public read that finds vaults by owner key, the way `/addresses/utxos` finds DigiDollar by address.
 4. **A mint's collateral depends on network state the wallet cannot compute**: the oracle price the next block will use, system health (a total over every open vault) and the health factor it implies, and whether minting is paused. The node's `estimatecollateral` reports all of these, including Core's own 1% wallet safety margin and the reason when minting is restricted. A redeem under the emergency (ERR) rule needs the extra burn, which the node computes from the same health.
 
 This spec produces the foundations: the verified formats, the transaction builders and reader, and the node API reads a later wallet flow needs. It adds nothing a wallet user can see or press.
 
-Terms: "golden vector" means a real transaction from the chain (raw bytes plus the facts it should decode to) used as the test that the builders and reader are right. "Position" or "vault" means one locked collateral output together with the DigiDollar minted against it. "Owner key" is the x-only public key written in the mint's data output; the vault's spending paths check a signature from it, and the mint's DigiDollar output pays to it (tweaked, key path only).
+Terms: "golden vector" means a real transaction from the chain (raw bytes plus the facts it should decode to) used as the test that the builders and reader are right. "Vault" means one locked collateral output together with the DigiDollar minted against it; DigiByte Core and the operator routes call it a "position" (`listdigidollarpositions`, `/positions`), and this spec uses "position" only when naming those. The new public node API reads are named `vaults` so they are never confused with the operator's `/positions`, which act on the node's own wallet. "Owner key" is the x-only public key written in the mint's data output; the vault's spending paths check a signature from it, and the mint's DigiDollar output pays to it (tweaked, key path only).
 
 ## What changed in this revision
 
@@ -34,7 +34,7 @@ Terms: "golden vector" means a real transaction from the chain (raw bytes plus t
 | Story 4: the SPV gateway reads and verifies the oracle commitment from blocks | **Removed.** | Our full node already validates the oracle bundles and serves the price it checks mints against (`getoracleprice`, and the next-block quote inside `estimatecollateral`). Re-verifying in the gateway duplicates consensus code for no gain while we run our own node. |
 | Story 5: decide whether to retire digibyte.io for the oracle display | **Removed from this spec.** | Moving spec 014's display to the node's price is a separate, small change to a shipped feature. Recorded as a follow-up. |
 | Story 6: health from digibyte.io through the `DigiByte.Api` relay, plus project-chosen margins (5-point boundary bump, 20-block freshness, 2% price tolerance) | **Replaced** by the node's `estimatecollateral`. | The node computes the next-block health, factor, restriction and the 1% wallet margin exactly as Core's own wallet does. Our extra margins guarded against an unverified third-party source we no longer need. |
-| Positions read only from raw transactions | **Added**: a node API read of positions by owner key, and of the emergency burn. | `listdigidollarpositions` / `getredemptioninfo` only cover the node's wallet. |
+| Vaults read only from raw transactions | **Added**: a node API read of vaults by owner key, and of the emergency burn. | `listdigidollarpositions` / `getredemptioninfo` only cover the node's wallet. |
 | Emergency redeem through the ERR leaf, burning exactly the required amount; fees as rules | **Corrected** (review against Core consensus code): always the Normal leaf, burn at least the requirement, lock time and sequence rules added, fees recorded as Core's wallet policy, Thaw Day recorded as passed, owner-key and restore rules added. | Core's wallet signs only the Normal leaf and consensus decides normal versus emergency from health, checking the burn as a minimum. |
 | Pure collateral calculator required to match `estimatecollateral` | **Kept, smaller**: used to check the node's answer, not to replace it. | A wallet-side check that the node's figure follows the published formula catches a wrong or tampered answer before funds are locked. |
 
@@ -89,6 +89,7 @@ Recorded here so the research has a starting point; each line is "documentation/
 - Q: Should the node API's vault reads also go live for testnet26 in this spec? → A: No, mainnet only. The code supports testnet26 and is tested on regtest and testnet26, but deploying a public testnet26 node API is a follow-up before spec 016 offers testnet26 vaults.
 - Q: How long after getting a collateral quote may the wallet still build a mint from it? → A: Up to 4 blocks (about 1 minute): the mint builder refuses a quote whose height is more than 4 blocks below the build height, and a new quote is fetched.
 - Q: FR-010a counts each mint's owner key toward the wallet's limit on unused addresses, but this spec has no wallet flow that hands out keys. Should that counting rule move to spec 016? → A: Yes. FR-010a keeps "a fresh owner key per mint, never reused"; counting it toward the unused-address limit is spec 016's job, because the wallet service is what hands out owner keys.
+- Q: Which name should the new public node API reads use, "vaults" or "positions" (the operator routes' word), and which word should the spec use? → A: "Vaults": `/api/digidollar/vaults/by-owner` and `/api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs`. The spec says "vault" throughout and keeps "position" only when naming Core's calls and the operator routes.
 
 ### Session 2026-12-07 (review against Core consensus code)
 
@@ -100,7 +101,7 @@ Recorded here so the research has a starting point; each line is "documentation/
 
 ## User Scenarios & Testing *(mandatory)*
 
-The people served by this spec are the wallet's maintainers and the later specs that build on it (016: wallet service and position tracking; 017: screens behind a switch). Wallet users benefit when those ship.
+The people served by this spec are the wallet's maintainers and the later specs that build on it (016: wallet service and vault tracking; 017: screens behind a switch). Wallet users benefit when those ship.
 
 ### User Story 1 - A written, verified description of mint and redeem (Priority: P1)
 
@@ -121,7 +122,7 @@ A maintainer opens one document and finds, for mint and for redeem: every output
 
 ### User Story 2 - Build mint and redeem transactions that match the chain exactly (Priority: P1)
 
-A maintainer can ask the cryptography layer to build an unsigned mint (DigiDollar amount, tier, the height it is built at, owner key, collateral amount, funding coins, change address) and an unsigned redeem (a position, the DigiDollar to burn, DigiDollar inputs, fee coins, destination, change address), and sign each with the wallet's keys. The bytes match what the real network produces for the same inputs, and the node accepts them.
+A maintainer can ask the cryptography layer to build an unsigned mint (DigiDollar amount, tier, the height it is built at, owner key, collateral amount, funding coins, change address) and an unsigned redeem (a vault, the DigiDollar to burn, DigiDollar inputs, fee coins, destination, change address), and sign each with the wallet's keys. The bytes match what the real network produces for the same inputs, and the node accepts them.
 
 **Why this priority**: This is the core of "possible". With correct builders, the later service and UI work is plumbing.
 
@@ -132,7 +133,7 @@ A maintainer can ask the cryptography layer to build an unsigned mint (DigiDolla
 1. **Given** the inputs of a real mainnet mint, **When** the builder builds a mint, **Then** the outputs, their order, scripts (including the collateral output's Taproot key from the two leaves and the unspendable internal key), amounts and data payload equal the real transaction's.
 2. **Given** the inputs of a real mainnet redeem (full, and with DigiDollar change where one exists), **When** the builder builds a redeem, **Then** the outputs and the presence or absence of the data output equal the real transaction's.
 3. **Given** a mint request below the minimum, above the maximum, with an unknown tier, with collateral below the requirement at the price and factor given, or whose DigiDollar output would be under the minimum, **When** the builder is asked to build it, **Then** it refuses with a reason and builds nothing.
-4. **Given** a redeem for a position whose unlock height has not been reached, for less than the required burn, or whose DigiDollar inputs do not cover the burn, **When** the builder is asked to build it, **Then** it refuses with a reason.
+4. **Given** a redeem for a vault whose unlock height has not been reached, for less than the required burn, or whose DigiDollar inputs do not cover the burn, **When** the builder is asked to build it, **Then** it refuses with a reason.
 5. **Given** the node reports system health below 100% and a required burn, **When** a redeem is built, **Then** it spends the collateral through the Normal leaf, burns at least that amount, returns any DigiDollar change with the matching data output, and refuses if the requirement is above 125% of the principal or disagrees with Core's formula for that health.
 6. **Given** any redeem, **When** it is built, **Then** its lock time equals the vault's unlock height, the collateral and DigiDollar inputs use sequence `0xFFFFFFFE`, there is at least one DGB output, and the DGB outputs do not exceed the collateral plus the fee inputs.
 7. **Given** the fee policy, **When** a mint or redeem is built, **Then** the fee equals what Core's wallet computes for the same inputs and outputs (0.35 DGB/kB on Core's size estimate, at least 0.1 DGB), and is paid from funding coins, never from the collateral.
@@ -142,9 +143,9 @@ A maintainer can ask the cryptography layer to build an unsigned mint (DigiDolla
 
 ---
 
-### User Story 3 - Read a position back from the chain (Priority: P1)
+### User Story 3 - Read a vault back from the chain (Priority: P1)
 
-Given a raw transaction, a maintainer can find out whether it is a mint, a redeem, or neither; for a mint, read the position it created (collateral outpoint and amount, DigiDollar minted, tier, unlock height, owner key); for a redeem, which position it closed and the DigiDollar burned and returned.
+Given a raw transaction, a maintainer can find out whether it is a mint, a redeem, or neither; for a mint, read the vault it created (collateral outpoint and amount, DigiDollar minted, tier, unlock height, owner key); for a redeem, which vault it closed and the DigiDollar burned and returned.
 
 **Why this priority**: Redeem needs to know what was locked and when it unlocks, and the reader is the check that the builder's output is understood the same way the chain's is.
 
@@ -153,16 +154,16 @@ Given a raw transaction, a maintainer can find out whether it is a mint, a redee
 **Acceptance Scenarios**:
 
 1. **Given** a real mint, **When** the reader reads it, **Then** it returns the collateral amount and outpoint, DigiDollar in cents, tier, unlock height and owner key, and confirms the collateral script equals the one rebuilt from those facts.
-2. **Given** a real redeem, full or with change, **When** the reader reads it, **Then** it returns the position it closed, the DigiDollar burned and any DigiDollar change.
+2. **Given** a real redeem, full or with change, **When** the reader reads it, **Then** it returns the vault it closed, the DigiDollar burned and any DigiDollar change.
 3. **Given** a transfer or a plain DGB transaction, **When** the reader reads it, **Then** it reports "not a mint or redeem".
-4. **Given** truncated, malformed or contradictory data (a tier that does not match the unlock height, a collateral script that does not match the payload, two data outputs), **When** the reader reads it, **Then** it reports "invalid" with the reason and never returns a position.
+4. **Given** truncated, malformed or contradictory data (a tier that does not match the unlock height, a collateral script that does not match the payload, two data outputs), **When** the reader reads it, **Then** it reports "invalid" with the reason and never returns a vault.
 5. **Given** the same transaction built by the builder and read by the reader, **When** the facts are compared, **Then** they equal the inputs.
 
 ---
 
-### User Story 4 - Find a wallet's positions through the node API (Priority: P1)
+### User Story 4 - Find a wallet's vaults through the node API (Priority: P1)
 
-A later wallet flow can ask the node API, with only owner keys in the request body, for every position those keys own: open, unlockable, redeemed, and mints that are still unconfirmed or can no longer confirm. It can also ask for what a redeem of one position needs right now: whether it can be redeemed, the required burn (normal or emergency), and the blocks left until unlock.
+A later wallet flow can ask the node API, with only owner keys in the request body, for every vault those keys own: open, unlockable, redeemed, and mints that are still unconfirmed or can no longer confirm. It can also ask for what a redeem of one vault needs right now: whether it can be redeemed, the required burn (normal or emergency), and the blocks left until unlock.
 
 **Why this priority**: Without it the wallet cannot list a user's vaults, restore them from a recovery phrase, or redeem under the emergency rule correctly after Thaw Day.
 
@@ -170,11 +171,11 @@ A later wallet flow can ask the node API, with only owner keys in the request bo
 
 **Acceptance Scenarios**:
 
-1. **Given** the index has seen a mint, **When** the wallet asks with its owner key, **Then** the position is returned with collateral outpoint and amount, DigiDollar minted, tier, unlock height, mint height and state, and nothing about any key not asked for.
-2. **Given** the position's collateral has been spent by a redeem, **When** the wallet asks, **Then** the position shows as redeemed with the redeem txid and height.
-3. **Given** a mint is in the mempool, or its confirmation window has passed without it being mined, **When** the wallet asks, **Then** the position shows as pending or expired, never as open.
-4. **Given** a reorg removes a mint or a redeem, **When** the index rolls back, **Then** the position's state follows the chain the node sees.
-5. **Given** a position, **When** the wallet asks what a redeem needs, **Then** the answer gives can-redeem, blocks to unlock, the required burn and whether the emergency rule applies, using the node's current health, and the same height it was computed at.
+1. **Given** the index has seen a mint, **When** the wallet asks with its owner key, **Then** the vault is returned with collateral outpoint and amount, DigiDollar minted, tier, unlock height, mint height and state, and nothing about any key not asked for.
+2. **Given** the vault's collateral has been spent by a redeem, **When** the wallet asks, **Then** the vault shows as redeemed with the redeem txid and height.
+3. **Given** a mint is in the mempool, or its confirmation window has passed without it being mined, **When** the wallet asks, **Then** the vault shows as pending or expired, never as open.
+4. **Given** a reorg removes a mint or a redeem, **When** the index rolls back, **Then** the vault's state follows the chain the node sees.
+5. **Given** a vault, **When** the wallet asks what a redeem needs, **Then** the answer gives can-redeem, blocks to unlock, the required burn and whether the emergency rule applies, using the node's current health, and the same height it was computed at.
 6. **Given** the node API is not synced or the index is still catching up, **When** the wallet asks, **Then** the answer says so instead of returning a partial list as complete.
 
 ---
@@ -209,7 +210,7 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - A vault was minted by DigiByte Core from the same recovery phrase. Its owner key is on Core's coin type (0 on mainnet); the restore search covers it.
 - A redeem's DigiDollar inputs come from several outputs. The burn is their total minus any DigiDollar change.
 - A mint that was never mined and that the node API never saw unconfirmed (or saw only before its last restart) cannot be reported as expired: nothing on chain records it. The node API reports expired only for mints it saw in its mempool since it last started; the wallet's own record of its attempts is spec 016's job.
-- Old mints place change before the collateral. The reader finds the collateral by script, not by position.
+- Old mints place change before the collateral. The reader finds the collateral by script, not by output index.
 - Different networks use different activation heights and minimum outputs. Builders, reader and node API reads take the network as an input and never mix them.
 - Fixture transactions are public chain data. No private key or seed appears in a fixture; test keys are generated by the tests.
 
@@ -231,11 +232,11 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - **FR-007**: The cryptography layer MUST provide a mint builder that returns an unsigned mint in the recorded format from: DigiDollar amount, tier, build height, owner key, collateral amount, funding coins, change address and network. It MUST compute the unlock height by the recorded rule.
 - **FR-007a**: The builders MUST support recovery-phrase (single-key) wallets only. A request naming a multisig owner or funding input MUST be refused.
 - **FR-007b**: Both builders MUST compute the fee exactly as Core's wallet does for DigiDollar transactions: Core's size estimate (`EstimateTransactionVSize`) at 0.35 DGB/kB, at least 0.1 DGB. No other fee rate is offered in this spec.
-- **FR-008**: The cryptography layer MUST provide a redeem builder that returns an unsigned redeem from: position, required burn, DigiDollar inputs, fee coins, collateral destination, change address and network. It MUST always spend the collateral through the Normal leaf, set the lock time to the vault's unlock height, use sequence `0xFFFFFFFE` on the collateral and DigiDollar inputs, and burn at least the required burn (DigiDollar inputs minus DigiDollar change).
+- **FR-008**: The cryptography layer MUST provide a redeem builder that returns an unsigned redeem from: vault, required burn, DigiDollar inputs, fee coins, collateral destination, change address and network. It MUST always spend the collateral through the Normal leaf, set the lock time to the vault's unlock height, use sequence `0xFFFFFFFE` on the collateral and DigiDollar inputs, and burn at least the required burn (DigiDollar inputs minus DigiDollar change).
 - **FR-009**: Both builders MUST refuse, with a stated reason and no output, any request that breaks a recorded rule: amount outside the limits, unknown tier, collateral below the requirement at the price and factor given, DigiDollar output below the minimum, unlock height not reached, burn below the required one, a required burn above 125% of principal or not matching Core's formula for the health given, DGB outputs above the collateral plus fee inputs, no DGB output, DigiDollar inputs that do not cover the burn, funding that cannot cover amount and fee, or no wallet-owned change address.
 - **FR-010**: The cryptography layer MUST provide signing for both: the mint's ordinary inputs, and the redeem's collateral script-path input plus its DigiDollar and fee inputs. The collateral input needs a Schnorr signature by the **untweaked** owner private key over the script-path sighash for the Normal leaf, with that leaf and its control block in the witness. This is a new capability: the wallet's DigiDollar keys today only sign key-path spends with the tweaked key.
 - **FR-010a**: The mint's owner key MUST be a fresh external DigiDollar key of the wallet, never reused for another mint. The cryptography layer provides the owner key for any index (untweaked key and its tweaked receive key); choosing the index and counting it toward the wallet's limit on unused addresses is spec 016's job.
-- **FR-011**: The cryptography layer MUST provide a reader that classifies a raw transaction as mint, redeem or neither, returns position facts for a mint and closing facts for a redeem, rebuilds the collateral script from the mint's facts and checks it matches, and reports malformed or contradictory data as invalid with a reason.
+- **FR-011**: The cryptography layer MUST provide a reader that classifies a raw transaction as mint, redeem or neither, returns vault facts for a mint and closing facts for a redeem, rebuilds the collateral script from the mint's facts and checks it matches, and reports malformed or contradictory data as invalid with a reason.
 - **FR-012**: Builders, signers and reader MUST be pure: no network access, no clock reads, no randomness except through caller-supplied keys and the signature scheme's nonce rules.
 - **FR-013**: Each builder MUST be tested against every relevant golden vector for equal outputs, order, scripts, amounts and data payload. Because the collateral script uses DigiDollar opcodes that no library outside DigiByte Core executes, built-and-signed transactions MUST also be checked by real DigiByte Core nodes in two places: (a) a local regtest node (the project's `docker-compose.yml` regtest service) with Core's mock oracle (`enablemockoracle`, `setmockoracleprice`) setting price and health, where every rule is exercised, including mints in every tier, normal redeems, emergency redeems at health below 100%, a normal redeem rejected after health falls below 100%, and each refusal case the network itself enforces; (b) one tier-0 mint and its redeem on testnet26 with the real oracle and test funds, sent, mined and recorded. The regtest checks in (a) MUST run automatically in CI as a separate job that starts a DigiByte Core v9.26.7 regtest node, triggered by pull requests that change the cryptography layer (`DigiByte.Crypto`) or the node API's DigiDollar code, and a failure MUST block the merge. The job MUST be a required check in branch protection, so it runs on every pull request and passes at once when none of those paths changed; otherwise pull requests outside those paths would wait on it forever. The testnet26 round trip in (b) is run once and recorded, not in CI.
 - **FR-014**: Builders and reader MUST work for mainnet and testnet26, take the network as an input, and refuse a request whose addresses belong to the other network.
@@ -243,9 +244,9 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 
 **Node API reads (public, no node wallet)**
 
-- **FR-016**: The node API's DigiDollar index MUST record, for every mint it indexes, the position facts from FR-011, and for every redeem the position it closed, with reorg rollback as the index already does for DigiDollar outputs. Adding this MUST rebuild the index once (the index version mechanism from PR #159).
-- **FR-017**: The node API MUST offer a read of positions by owner key: owner keys only in the request body (never in the URL), at most 200 keys per request (above that, `413` with the error `too_many_keys`, matching `/addresses/utxos`), every position of the keys asked for in the answer (owner keys are never reused, so about one per key), the same error shape and wallet-data rules as `/addresses/utxos`, and states open, unlockable, pending, expired, redeemed. Pending and expired come from the mempool overlay and the confirmation window.
-- **FR-018**: The node API MUST offer a read of what a redeem of one position needs now: can-redeem, blocks to unlock, the required burn and whether the emergency rule applies, and the height the answer was computed at. The health and the emergency ratio MUST come from the node's own figures (`getprotectionstatus` `err.current_ratio` and `err.err_ratio_bps`). The node API applies only Core's final step, `ceil(principal × 10000 / err_ratio_bps)` (the principal itself when the ratio is 10000), and MUST NOT hold its own table from health to ratio, which could drift from Core. The node's `err.required_burn_per_10000` is returned alongside as a check. The answer MUST include the health it was computed from.
+- **FR-016**: The node API's DigiDollar index MUST record, for every mint it indexes, the vault facts from FR-011, and for every redeem the vault it closed, with reorg rollback as the index already does for DigiDollar outputs. Adding this MUST rebuild the index once (the index version mechanism from PR #159).
+- **FR-017**: The node API MUST offer a read of vaults by owner key (`POST /api/digidollar/vaults/by-owner`): owner keys only in the request body (never in the URL), at most 200 keys per request (above that, `413` with the error `too_many_keys`, matching `/addresses/utxos`), every vault of the keys asked for in the answer (owner keys are never reused, so about one per key), the same error shape and wallet-data rules as `/addresses/utxos`, and states open, unlockable, pending, expired, redeemed. Pending and expired come from the mempool overlay and the confirmation window.
+- **FR-018**: The node API MUST offer a read of what a redeem of one vault needs now (`GET /api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs`): can-redeem, blocks to unlock, the required burn and whether the emergency rule applies, and the height the answer was computed at. The health and the emergency ratio MUST come from the node's own figures (`getprotectionstatus` `err.current_ratio` and `err.err_ratio_bps`). The node API applies only Core's final step, `ceil(principal × 10000 / err_ratio_bps)` (the principal itself when the ratio is 10000), and MUST NOT hold its own table from health to ratio, which could drift from Core. The node's `err.required_burn_per_10000` is returned alongside as a check. The answer MUST include the health it was computed from.
 - **FR-019**: Both reads MUST say when the node is not synced or the index is behind the tip, rather than return an incomplete list as complete.
 - **FR-020**: The node API's existing `GET /api/digidollar/collateral/estimate` MUST be documented as the quote source, and MUST pass through Core's restriction, reason, minimum collateral, wallet collateral (with margin), price, health, factor and effective ratio unchanged.
 
@@ -274,8 +275,8 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - **Format record**: The written description of mint and redeem, tiers, limits, fees and the emergency and Thaw Day rules, with each rule's evidence level.
 - **Lock tier**: One of ten levels with a lock length and a collateral ratio.
 - **Mint request / Redeem request**: The inputs a builder takes (FR-007, FR-008).
-- **Position (vault)**: Collateral outpoint and amount, DigiDollar minted, tier, unlock height, owner key, mint height, network, and a state: pending, open, unlockable, expired, redeemed (with the redeem txid).
-- **Redeem requirement**: For one position at one height: can-redeem, blocks to unlock, required burn, emergency flag.
+- **Vault (Core: position)**: Collateral outpoint and amount, DigiDollar minted, tier, unlock height, owner key, mint height, network, and a state: pending, open, unlockable, expired, redeemed (with the redeem txid).
+- **Redeem requirement**: For one vault at one height: can-redeem, blocks to unlock, required burn, emergency flag.
 - **Collateral estimate**: The node's answer for an amount and tier: minimum and wallet collateral, price, health, factor, effective ratio, restriction and reason, and the height it applies to.
 - **Collateral quote**: An estimate that passed the wallet's check (FR-021), with the height it applies to and usable for 4 blocks from that height (FR-022b), or "no quote" with the reason.
 
@@ -285,9 +286,9 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 
 - **SC-001**: Every rule in the format record is marked confirmed or documentation/source only, and at least 90% of the rules the builders depend on are confirmed against real chain transactions; the rest are listed by name.
 - **SC-002**: The builders reproduce 100% of the golden vectors (outputs, order, scripts, amounts and data payload). DGB change matches to the satoshi for every vector built at Core's default fee rate; a vector built at another rate is compared on everything except the change, and each such exception is listed with its fee rate. The reader decodes 100% of the vectors to their recorded facts.
-- **SC-003**: Every refusal in FR-009 and every malformed case in FR-015 has a test, and none returns a position or a transaction.
+- **SC-003**: Every refusal in FR-009 and every malformed case in FR-015 has a test, and none returns a vault or a transaction.
 - **SC-004**: On regtest with the mock oracle, mints in all 10 tiers and redeems at health above and below 100% built by the builders confirm, and each network-enforced invalid case is rejected with the expected reason; these regtest checks pass in the CI job on the pull request that adds the builders; on testnet26 one tier-0 mint and its redeem confirm, with both txids recorded.
-- **SC-005**: On the live home node, over a mainnet block range containing every golden vector, the node API's positions-by-owner read returns exactly the positions the reader finds for each owner key, with the right state. Reorg handling is proven in the node API tests on synthetic chains and against the regtest node with `invalidateblock` and `reconsiderblock`, not on the live node.
+- **SC-005**: On the live home node, over a mainnet block range containing every golden vector, the node API's vaults-by-owner read returns exactly the vaults the reader finds for each owner key, with the right state. Reorg handling is proven in the node API tests on synthetic chains and against the regtest node with `invalidateblock` and `reconsiderblock`, not on the live node.
 - **SC-006**: The wallet's collateral check agrees with `estimatecollateral` to the satoshi for all 10 tiers × 4 health factors, the emergency-burn calculator agrees with Core's `GetRequiredDDBurn` across health values from 1% to 99%, and every altered, restricted or unavailable estimate in the tests gives "no quote".
 - **SC-007**: No wallet screen, route or flow changes: a review finds no user-reachable difference, and the existing wallet, cryptography and node API test suites still pass.
 
@@ -299,4 +300,4 @@ A maintainer can get, for a DigiDollar amount and tier, the DGB a mint must lock
 - The wallet's existing DigiDollar keys serve as owner keys: they are BIP86 keys whose untweaked key matches what Core writes in the mint data output and whose tweaked key matches the minted DigiDollar output (`DigiDollarKeyDerivation`, checked against Core vectors in spec 001). Vaults are recoverable from the recovery phrase by asking the node API for the owner keys the wallet derives on both coin types it scans.
 - The cryptography layer's current dependencies suffice for Taproot script trees and script-path signing; any new dependency is proposed in the plan and flagged as security-relevant under the project's rules.
 - Sending owner keys to the project's own node API is the same exposure as the existing address-scoped DigiDollar reads, under the same rules (keys in the body, no logging of request bodies).
-- Follow-ups outside this spec: a public testnet26 node and node API serving the vault reads (needed before spec 016 offers testnet26 vaults), spec 016 (wallet service: quotes, coin selection and merges, expired-mint coin release, position tracking, and handing out owner keys counted toward the unused-address limit), spec 017 (screens behind a switch), multisig mint and redeem, and moving spec 014's oracle display from digibyte.io to the node's price.
+- Follow-ups outside this spec: a public testnet26 node and node API serving the vault reads (needed before spec 016 offers testnet26 vaults), spec 016 (wallet service: quotes, coin selection and merges, expired-mint coin release, vault tracking, and handing out owner keys counted toward the unused-address limit), spec 017 (screens behind a switch), multisig mint and redeem, and moving spec 014's oracle display from digibyte.io to the node's price.
