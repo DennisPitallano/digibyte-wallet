@@ -5,7 +5,6 @@ namespace DigiByte.Wallet.Services.DigiDollarMint;
 // Calls whose user stories are not built yet (spec 016 tasks Phases 4-9). Each moves to its own file with its tests.
 public sealed partial class DigiDollarMintService
 {
-    public Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default) => throw new NotImplementedException();
 
     public Task<MintResult> MintAsync(MintQuote quote, CancellationToken ct = default) => throw new NotImplementedException();
 
