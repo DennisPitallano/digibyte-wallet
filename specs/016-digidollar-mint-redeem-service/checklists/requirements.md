@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,9 +31,7 @@
 
 ## Notes
 
-- **Two open questions for `/speckit-clarify`**:
-  - FR-010: when coins are too fragmented for one mint, does the service build and send the merge itself, or only report "merge needed" and leave it to the existing Consolidate tool?
-  - FR-026: may the returned collateral go to an external DGB address the user enters, or only to the wallet's own address?
+- **Open questions resolved by `/speckit-clarify` (2026-12-07)**: FR-010 (the service only reports "merge needed"; merging stays in the Consolidate tool) and FR-026 (collateral always returns to a fresh internal-chain address of the wallet). FR-012 was also settled: a mint is refused while 20 DigiDollar addresses in a row are unused.
 - **Implementation details, judged acceptable**: like spec 015, the spec names the node API reads (`collateral/estimate`, `vaults/by-owner`, `redeem-needs`), their `503` causes, Core's rejection reasons, and the owner-key derivation paths. These are the contract this service is defined against (fixed by spec 015 and Core v9.26.7), not choices of how to build it. No language, framework, class or storage design is prescribed.
 - **Stakeholders**: the readers are the wallet's maintainers and spec 017's author, so DigiDollar terms (vault, owner key, health, emergency burn) are used after the Background defines them.
 - **Value read in the plan**: FR-010 depends on the input count at which Core v9.26.7 answers `consolidation_pending`; the plan reads it from Core's source.
