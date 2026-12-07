@@ -39,7 +39,10 @@ The wallet gets everything it needs to mint and redeem DigiDollar later, with no
 **Testing**:
 - xUnit in `tests/DigiByte.Crypto.Tests`: golden vectors, every refusal, the reader's malformed inputs, and the calculators.
 - `tests/DigiByte.NodeApi.Tests`: index store, reads and reorg, on synthetic blocks plus the golden vectors.
-- `DigiDollarMintRedeemRegtestTests`: opt-in with `DD_REGTEST=1`. Runs against the `docker-compose.yml` regtest node; this is the CI job.
+- Regtest suites, opt-in with `DD_REGTEST=1` (category `DdRegtest`), run against the `docker-compose.yml` regtest node through the shared `tests/Shared/RegtestNode.cs` helper; together they are the `digidollar-regtest` CI job:
+  - `DigiDollarMintRedeemRegtestTests` (Crypto tests): mints in every tier, redeems, emergency redeems and the rejected cases.
+  - `CollateralQuoteRegtestTests` (Crypto tests): `estimatecollateral` against the calculator for 10 tiers × 4 health bands.
+  - `DdVaultRegtestReorgTests` (node API tests): the vault index follows `invalidateblock` and `reconsiderblock`.
 - `DigiDollarTestnetRoundTripTests`: opt-in with `DD_TESTNET=1`, run by hand once; the result is recorded in the format record.
 
 **Target Platform**:
