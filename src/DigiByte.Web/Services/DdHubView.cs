@@ -1,0 +1,127 @@
+using System.Globalization;
+using System.Text;
+using DigiByte.Wallet.Models;
+
+namespace DigiByte.Web.Services;
+
+/// <summary>The Vaults tab's filter chips.</summary>
+public enum DdVaultFilter { All, Locked, Ready, Redeemed }
+
+/// <summary>The Activity tab's filter chips.</summary>
+public enum DdActivityFilter { All, Received, Sent, Vaults }
+
+/// <summary>What an activity row was: a payment in or out, a move between own addresses, or a vault mint or redeem.</summary>
+public enum DdActivityKind { Received, Sent, Self, Mint, Redeem }
+
+/// <summary>Vaults of one metal still holding DGB: how many and the DigiDollar they minted.</summary>
+public sealed record DdMetalTotal(DdVaultTier Tier, int Count, long Cents);
+
+/// <summary>Activity rows of one local day, newest first.</summary>
+public sealed record DdDayGroup(DateOnly Day, IReadOnlyList<DigiDollarTransaction> Items);
+
+/// <summary>
+/// Pure logic behind the hub's lists (spec 016 polish): vault filters and metal totals, activity kinds, filters and day groups,
+/// the vault page's countdown and its calendar file. No rendering, so it is unit-tested.
+/// </summary>
+public static class DdHubView
+{
+    /// <summary>Locked: confirming or time-locked. Ready: can be redeemed, or is being redeemed. All: every vault (expired attempts never are).</summary>
+    public static bool Matches(Vault v, DdVaultFilter filter) => filter switch
+    {
+        DdVaultFilter.Locked => v.State is VaultState.Pending or VaultState.Open,
+        DdVaultFilter.Ready => v.State is VaultState.Unlockable or VaultState.RedeemPending,
+        DdVaultFilter.Redeemed => v.State is VaultState.Redeemed,
+        _ => v.State is not VaultState.Expired,
+    };
+
+    public static int Count(IEnumerable<Vault> vaults, DdVaultFilter filter) => vaults.Count(v => Matches(v, filter));
+
+    /// <summary>Per metal, bronze to obsidian, the vaults still holding DGB (not redeemed, not expired). Metals with none are left out.</summary>
+    public static IReadOnlyList<DdMetalTotal> MetalTotals(IEnumerable<Vault> vaults) => vaults
+        .Where(v => v.State is VaultState.Pending or VaultState.Open or VaultState.Unlockable or VaultState.RedeemPending)
+        .GroupBy(v => DdVaultText.Tier(v.PrincipalCents))
+        .OrderBy(g => g.Key)
+        .Select(g => new DdMetalTotal(g.Key, g.Count(), g.Sum(v => v.PrincipalCents)))
+        .ToList();
+
+    /// <summary>A transaction that minted or redeemed one of the wallet's vaults is that, whatever its DigiDollar direction.</summary>
+    public static DdActivityKind Kind(DigiDollarTransaction tx, IEnumerable<Vault> vaults)
+    {
+        foreach (var v in vaults)
+        {
+            if (string.Equals(v.MintTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)) return DdActivityKind.Mint;
+            if (string.Equals(v.RedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(v.PendingRedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)) return DdActivityKind.Redeem;
+        }
+        return tx.Direction switch
+        {
+            DdDirection.Received => DdActivityKind.Received,
+            DdDirection.Sent => DdActivityKind.Sent,
+            _ => DdActivityKind.Self,
+        };
+    }
+
+    /// <summary>Moves between own addresses show only under All.</summary>
+    public static bool Matches(DdActivityKind kind, DdActivityFilter filter) => filter switch
+    {
+        DdActivityFilter.Received => kind == DdActivityKind.Received,
+        DdActivityFilter.Sent => kind == DdActivityKind.Sent,
+        DdActivityFilter.Vaults => kind is DdActivityKind.Mint or DdActivityKind.Redeem,
+        _ => true,
+    };
+
+    /// <summary>Rows grouped by the day they happened in <paramref name="zone"/>, newest day and newest row first.</summary>
+    public static IReadOnlyList<DdDayGroup> ByDay(IEnumerable<DigiDollarTransaction> items, TimeZoneInfo zone) => items
+        .OrderByDescending(t => t.Timestamp)
+        .GroupBy(t => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(t.Timestamp, zone).DateTime))
+        .Select(g => new DdDayGroup(g.Key, g.ToList()))
+        .ToList();
+
+    /// <summary>"dd.history.today", "dd.history.yesterday", or null for an older day (shown as a date).</summary>
+    public static string? DayKey(DateOnly day, DateOnly today) =>
+        day == today ? "dd.history.today" : day == today.AddDays(-1) ? "dd.history.yesterday" : null;
+
+    /// <summary>
+    /// The countdown's words, as a key and its two numbers: "29 d 23 h" a day or more out, "5 h 12 m" within a day, "12 m" within an
+    /// hour, "under a minute" after that. Rounded down, so it never promises more than is left.
+    /// </summary>
+    public static (string Key, int A, int B) Countdown(TimeSpan left)
+    {
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        if (left.TotalDays >= 1) return ("dd.vault.countdown.dh", (int)left.TotalDays, left.Hours);
+        if (left.TotalHours >= 1) return ("dd.vault.countdown.hm", left.Hours, left.Minutes);
+        if (left.TotalMinutes >= 1) return ("dd.vault.countdown.m", left.Minutes, 0);
+        return ("dd.vault.countdown.soon", 0, 0);
+    }
+
+    /// <summary>
+    /// An iCalendar event at the estimated unlock time, with a reminder when it starts. Nothing in it names the vault on chain (no
+    /// txid, no amount, no address), since calendars sync to other services; a fresh UID each time.
+    /// </summary>
+    public static string Ics(DateTimeOffset unlockAt, DateTimeOffset now, string summary, string description, Guid uid)
+    {
+        static string Utc(DateTimeOffset t) => t.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
+        static string Esc(string s) => s.Replace("\\", "\\\\").Replace(";", "\\;").Replace(",", "\\,").Replace("\r\n", "\\n").Replace("\n", "\\n");
+        var b = new StringBuilder();
+        void Line(string s) => b.Append(s).Append("\r\n");
+        Line("BEGIN:VCALENDAR");
+        Line("VERSION:2.0");
+        Line("PRODID:-//DigiByte Wallet//DigiDollar//EN");
+        Line("CALSCALE:GREGORIAN");
+        Line("BEGIN:VEVENT");
+        Line($"UID:{uid:N}@digibyte-wallet");
+        Line($"DTSTAMP:{Utc(now)}");
+        Line($"DTSTART:{Utc(unlockAt)}");
+        Line($"DTEND:{Utc(unlockAt.AddMinutes(30))}");
+        Line($"SUMMARY:{Esc(summary)}");
+        Line($"DESCRIPTION:{Esc(description)}");
+        Line("BEGIN:VALARM");
+        Line("ACTION:DISPLAY");
+        Line("TRIGGER:PT0M");
+        Line($"DESCRIPTION:{Esc(summary)}");
+        Line("END:VALARM");
+        Line("END:VEVENT");
+        Line("END:VCALENDAR");
+        return b.ToString();
+    }
+}

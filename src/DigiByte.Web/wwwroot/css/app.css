@@ -2055,3 +2055,125 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 /* A redeem figure that moved since the user last saw it (spec 016 FR-046): marked in colour and with a dot. */
 .dd-changed { position: relative; border-radius: 0.5rem; background: rgb(245 158 11 / 0.12); box-shadow: 0 0 0 4px rgb(245 158 11 / 0.12); }
 .dd-review-list .dd-changed dt::before { content: "●"; color: #d97706; font-size: 0.6rem; margin-right: 0.25rem; }
+
+/* ---- DigiDollar hub, second polish pass ---------------------------------------------------------------------------------- */
+
+/* Loading: vault cards drawn as safes (body, round door, nameplate). */
+.dd-skel-safe {
+    width: 150px; height: 186px; padding: 12px; border-radius: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border: 1px solid #e2e8f0; background: #f8fafc;
+}
+.dark .dd-skel-safe { border-color: rgb(255 255 255 / 0.08); background: rgb(255 255 255 / 0.03); }
+.dd-skel-door { width: 86px; height: 86px; border-radius: 9999px; }
+.dd-skel-plate { align-self: stretch; flex: 1; border-radius: 0.65rem; }
+
+/* No vaults yet: an empty safe, its door open. */
+.dd-safe-empty .dd-safe-plate { align-items: flex-start; }
+
+/* A vault ready to redeem glows, and carries its own Redeem button. */
+.dd-safe.is-ready { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+.dd-safe-link { border-radius: 0.8rem; }
+.dd-safe-link:focus-visible, .dd-safe-redeem:focus-visible { outline: 2px solid #0066ff; outline-offset: 3px; }
+.dd-safe-redeem {
+    align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.25rem;
+    border-radius: 0.65rem; font-size: 12px; font-weight: 700; color: #ffffff;
+    background: linear-gradient(180deg, #10b981, #047857); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 6px -2px rgb(4 120 87 / 0.6);
+}
+.dd-safe-redeem:active { transform: translateY(1px); }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-safe.is-ready { animation: dd-ready-glow 2.4s ease-in-out infinite; }
+    @keyframes dd-ready-glow {
+        0%, 100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+        50% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 3px #34d399, 0 12px 30px -6px rgb(16 185 129 / 0.8); }
+    }
+}
+
+/* Filter chips (Vaults and Activity). */
+.dd-chips { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem 2px; }
+.dd-chips::-webkit-scrollbar { display: none; }
+.dd-chip {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.85rem; border-radius: 9999px;
+    font-size: 13px; font-weight: 600; color: #334155; background: #ffffff; border: 1px solid #e2e8f0;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.dd-chip:hover { border-color: #cbd5e1; }
+.dd-chip:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-chip[aria-pressed="true"] { color: #ffffff; background: #0052cc; border-color: #0052cc; }
+.dd-chip-count { min-width: 1.25rem; padding: 0 0.3rem; border-radius: 9999px; font-size: 11px; font-weight: 700; text-align: center; background: #f1f5f9; color: #475569; }
+.dd-chip[aria-pressed="true"] .dd-chip-count { background: rgb(255 255 255 / 0.22); color: #ffffff; }
+.dark .dd-chip { color: #e2e8f0; background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); }
+.dark .dd-chip[aria-pressed="true"] { color: #ffffff; background: #0066ff; border-color: #0066ff; }
+.dark .dd-chip-count { background: rgb(255 255 255 / 0.1); color: #cbd5e1; }
+
+/* Metal swatches: a small disc of the metal, on the mint quick picks and the totals by metal. */
+.dd-swatch {
+    display: inline-block; flex-shrink: 0; width: 0.8rem; height: 0.8rem; border-radius: 9999px; vertical-align: -0.1em;
+    background: radial-gradient(circle at 35% 30%, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    box-shadow: inset 0 0 0 1px var(--steel-edge);
+}
+.choice-pill .dd-swatch { margin-right: 0.35rem; }
+.dd-metal-total {
+    display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem 0.2rem 0.4rem; border-radius: 9999px;
+    font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: #334155; background: #f1f5f9;
+}
+.dark .dd-metal-total { color: #e2e8f0; background: rgb(255 255 255 / 0.06); }
+
+/* The mint amount's metal, shown as it changes. */
+.dd-metal-badge {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem 0.2rem 0.25rem; border-radius: 9999px;
+    font-size: 11px; font-weight: 700; color: var(--metal-ink);
+    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+    transition: background 250ms ease, color 250ms ease;
+}
+
+/* Redeemed vaults folded under History. */
+.dd-history-fold > summary { list-style: none; }
+.dd-history-fold > summary::-webkit-details-marker { display: none; }
+.dd-history-fold > summary .dd-fold-chevron { transition: transform 200ms ease; }
+.dd-history-fold:not([open]) > summary .dd-fold-chevron { transform: rotate(-90deg); }
+
+/* Activity: lists per day, a type icon per row. */
+.dd-list { display: flex; flex-direction: column; background: #ffffff; border: 1px solid rgb(226 232 240 / 0.8); border-radius: 1rem; }
+.dd-list > li + li { border-top: 1px solid #f1f5f9; }
+.dark .dd-list { background: #002352; border-color: rgb(255 255 255 / 0.08); }
+.dark .dd-list > li + li { border-top-color: rgb(255 255 255 / 0.06); }
+.dd-day { padding: 0 0.25rem; font-size: 12px; font-weight: 700; color: #64748b; }
+.dark .dd-day { color: #94a3b8; }
+.dd-kind { width: 2.25rem; height: 2.25rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dd-kind.is-received { background: #ecfdf5; color: #059669; }
+.dd-kind.is-sent, .dd-kind.is-self { background: #eff6ff; color: #0052cc; }
+.dd-kind.is-mint { background: #fffbeb; color: #b45309; }
+.dd-kind.is-redeem { background: #f5f3ff; color: #6d28d9; }
+.dd-kind.is-failed { background: #fef2f2; color: #dc2626; }
+.dark .dd-kind.is-received { background: rgb(16 185 129 / 0.16); color: #6ee7b7; }
+.dark .dd-kind.is-sent, .dark .dd-kind.is-self { background: rgb(59 130 246 / 0.16); color: #93c5fd; }
+.dark .dd-kind.is-mint { background: rgb(245 158 11 / 0.16); color: #fcd34d; }
+.dark .dd-kind.is-redeem { background: rgb(139 92 246 / 0.18); color: #c4b5fd; }
+.dark .dd-kind.is-failed { background: rgb(239 68 68 / 0.16); color: #fca5a5; }
+
+/* The vault page's countdown. */
+.dd-countdown-icon { width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #eff6ff; color: #0052cc; }
+.dark .dd-countdown-icon { background: rgb(59 130 246 / 0.16); color: #93c5fd; }
+
+/* Redeem done: the DGB back, counted up. */
+.dd-countup { font-size: 2rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; color: #047857; }
+.dark .dd-countup { color: #6ee7b7; }
+
+/* High contrast (Windows forced colours): the door and safes drop their metal for system colours, keeping every line. */
+@media (forced-colors: active) {
+    .dd-door svg :is(circle, rect, path, line, ellipse) { fill: Canvas; stroke: CanvasText; }
+    .dd-door .dd-door-wheel :is(circle, rect, path, line) { stroke: CanvasText; }
+    .dd-door.is-ready .dd-door-arc, .dd-door.is-redeemed .dd-door-arc { stroke: Highlight; }
+    .dd-door-ring circle { fill: none; }
+    .dd-door-ring .dd-door-arc { stroke: Highlight; }
+    .dd-door image { opacity: 0.6; }
+    .dd-safe, .dd-safe-plate, .dd-metal-badge, .dd-skel-safe { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; animation: none; }
+    .dd-safe.is-ready { outline: 3px solid Highlight; }
+    .dd-safe-tier, .dd-safe-amount { color: CanvasText; }
+    .dd-safe::before, .dd-safe::after { background: CanvasText; border-color: CanvasText; }
+    .dd-safe-redeem { forced-color-adjust: none; background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; box-shadow: none; }
+    .dd-swatch { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+    .dd-chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+    .dd-status { border: 1px solid CanvasText; }
+    .dd-timelock-fill { forced-color-adjust: none; background: Highlight; }
+}

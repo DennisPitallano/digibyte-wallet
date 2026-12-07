@@ -72,8 +72,16 @@
 
             @if (step == MintStep.Amount)
             {
+                var metal = DdVaultText.Tier(Vm.AmountCents);
                 <div class="card p-5 flex flex-col gap-4">
-                    <label for="dd-mint-amount" class="section-label">@L.T("dd.mint.amount.label")</label>
+                    <div class="flex items-center justify-between gap-3">
+                        <label for="dd-mint-amount" class="section-label">@L.T("dd.mint.amount.label")</label>
+                        @* The vault's metal follows the amount as it is picked: bronze, silver, gold, obsidian. *@
+                        <span class="dd-metal-badge dd-metal @DdVaultText.TierClass(metal)">
+                            <span aria-hidden="true"><DdVaultDoor Size="30" Tier="metal" State="VaultState.Open" Progress="0" Label="" /></span>
+                            <span>@DdVaultText.TierName(L, metal)</span>
+                        </span>
+                    </div>
                     @if (Vm.Trial)
                     {
                         <p class="text-4xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vm.AmountCents)</p>
@@ -91,7 +99,7 @@
                             {
                                 var cents = pick;
                                 <button type="button" class="choice choice-pill" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
-                                        @onclick="() => PickAmount(cents)">@Dd.Usd(cents)</button>
+                                        @onclick="() => PickAmount(cents)"><span class="dd-swatch dd-metal @DdVaultText.TierClass(DdVaultText.Tier(cents))" aria-hidden="true"></span>@Dd.Usd(cents)</button>
                             }
                         </div>
                     }

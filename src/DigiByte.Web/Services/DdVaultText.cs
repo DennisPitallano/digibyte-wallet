@@ -73,6 +73,15 @@ public static class DdVaultText
         _ => "dd.vault.tier.bronze",
     });
 
+    /// <summary>"Gold", for the metal totals.</summary>
+    public static string MetalName(LocalizationService l, DdVaultTier tier) => l.T(tier switch
+    {
+        DdVaultTier.Silver => "dd.vault.metal.silver",
+        DdVaultTier.Gold => "dd.vault.metal.gold",
+        DdVaultTier.Obsidian => "dd.vault.metal.obsidian",
+        _ => "dd.vault.metal.bronze",
+    });
+
     /// <summary>"30 days left", "1 day left", "Less than a day left".</summary>
     public static string Left(LocalizationService l, Vault v) => DaysLeft(v) switch
     {

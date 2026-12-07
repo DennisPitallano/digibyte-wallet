@@ -13,7 +13,7 @@
         <DdVaultDoor Size="44" Tier="DdVaultText.Tier(vault.PrincipalCents)" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
         <a class="flex-1 min-w-0" href="@DdHubRoutes.Vault(vault, "overview")" @onclick="() => Reminders.Dismiss(vault.Key)">
             <span class="block text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.reminder", Dd.Usd(vault.PrincipalCents))</span>
-            <span class="block text-xs text-emerald-700 dark:text-emerald-300">@L.T("dd.vault.reminder.action")</span>
+            <DdVaultStatus Vault="vault" Class="mt-1" />
         </a>
         <button type="button" class="icon-btn icon-btn-sm" aria-label="@L.T("dd.vault.reminder.dismiss")" @onclick="() => Reminders.Dismiss(vault.Key)">
             <svg class="w-4 h-4 text-slate-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>

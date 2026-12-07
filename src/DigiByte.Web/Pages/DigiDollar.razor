@@ -59,7 +59,19 @@
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
 
-        @if (d is null && Dd.Scan is null)
+        @if (d is null && Dd.Scan is null && Dd.LoadFailed && !Dd.IsRefreshing)
+        {
+            @* The first load failed and nothing is saved: say so and offer Try again, rather than placeholders forever. *@
+            <div class="dd-rise card p-6 flex flex-col items-center gap-3 text-center" role="alert">
+                <span class="w-14 h-14 rounded-2xl bg-amber-50 dark:bg-amber-900/25 text-amber-600 dark:text-amber-300 flex items-center justify-center"><DdIcon Name="warning" Class="w-7 h-7" /></span>
+                <p class="text-base font-bold text-slate-900 dark:text-white">@L.T("dd.hub.loadFailed.title")</p>
+                <p class="text-sm text-slate-600 dark:text-slate-400 max-w-xs">@L.T("dd.hub.loadFailed.body")</p>
+                <button class="btn-primary btn-sm" @onclick="RefreshAsync">
+                    <DdIcon Name="refresh" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.retry")
+                </button>
+            </div>
+        }
+        else if (d is null && Dd.Scan is null)
         {
             <DdSkeleton Kind="@(MintSwitch.ShowVaults ? "hub" : "overview")" />
         }
@@ -119,18 +131,12 @@
                     }
                     else if (active.Count == 0)
                     {
-                        <a class="dd-rise card flex items-center gap-3 p-4 border-2 border-dashed border-dgb-200 dark:border-dgb-700" href="/digidollar/mint">
-                            <span class="w-11 h-11 rounded-2xl bg-dgb-50 dark:bg-dgb-800 text-dgb-500 flex items-center justify-center shrink-0"><DdIcon Name="mint" Class="w-6 h-6" /></span>
-                            <span class="flex-1 min-w-0">
-                                <span class="block text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.hub.invite.title")</span>
-                                <span class="block text-xs text-slate-500 dark:text-slate-400">@L.T("dd.hub.invite.body")</span>
-                            </span>
-                        </a>
+                        <DdEmptySafe />
                     }
                     else
                     {
                         <div class="dd-scroll -mx-4 px-4 flex gap-2.5 overflow-x-auto pb-1">
-                            @foreach (var v in active.Take(6))
+                            @foreach (var v in active.OrderBy(v => v.State == VaultState.Unlockable ? 0 : 1).Take(6))
                             {
                                 <DdVaultCard Vault="v" />
                             }
@@ -157,7 +163,7 @@
                         <h3 class="section-label">@L.T("dd.hub.recent")</h3>
                         <a class="btn-ghost btn-sm" href="/digidollar/activity">@L.T("dd.hub.seeAll")</a>
                     </div>
-                    <DdHistoryList Items="d.History.Take(RecentCount).ToList()" />
+                    <DdHistoryList Items="d.History.Take(RecentCount).ToList()" Vaults="vaults" />
                 }
             }
             else if (tab == "vaults")
@@ -172,17 +178,73 @@
                         <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">@Dd.Usd(totals.DdMintedCents)</p>
                     </div>
                 </div>
+                @if (metals.Count > 0)
+                {
+                    <div class="flex flex-col gap-1.5">
+                        <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.hub.byMetal")</p>
+                        <ul class="flex flex-wrap gap-1.5">
+                            @foreach (var m in metals)
+                            {
+                                <li class="dd-metal-total">
+                                    <span class="dd-swatch dd-metal @DdVaultText.TierClass(m.Tier)" aria-hidden="true"></span>
+                                    @L.T("dd.hub.metal.line", DdVaultText.MetalName(L, m.Tier), m.Count, Dd.Usd(m.Cents))
+                                </li>
+                            }
+                        </ul>
+                    </div>
+                }
                 @if (vaultList.Stale)
                 {
                     <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.vault.stale")</p>
                 }
                 @if (shown.Count == 0)
                 {
-                    <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.hub.vaults.empty")</p>
+                    @if (MintSwitch.IsMintOn)
+                    {
+                        <DdEmptySafe />
+                    }
+                    else
+                    {
+                        <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.hub.vaults.empty")</p>
+                    }
                 }
-                @foreach (var v in shown)
+                else
                 {
-                    <DdVaultRow Vault="v" LastConfirmed="@(vaultList.Stale ? vaultList.LastConfirmedAt : null)" />
+                    <div class="dd-chips" role="group" aria-label="@L.T("dd.hub.filter.label")">
+                        @foreach (var f in Enum.GetValues<DdVaultFilter>())
+                        {
+                            var chip = f;
+                            var n = DdHubView.Count(vaults, chip);
+                            <button type="button" class="dd-chip" aria-pressed="@(vaultFilter == chip ? "true" : "false")" @onclick="() => vaultFilter = chip">
+                                @VaultFilterName(chip)<span class="dd-chip-count">@n</span>
+                            </button>
+                        }
+                    </div>
+                    var list = vaultFilter == DdVaultFilter.All ? shown.Where(v => v.State != VaultState.Redeemed).ToList() : shown.Where(v => DdHubView.Matches(v, vaultFilter)).ToList();
+                    var history = vaultFilter == DdVaultFilter.All ? shown.Where(v => v.State == VaultState.Redeemed).ToList() : [];
+                    @if (list.Count == 0 && history.Count == 0)
+                    {
+                        <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.hub.filter.empty")</p>
+                    }
+                    @foreach (var v in list)
+                    {
+                        <DdVaultRow Vault="v" LastConfirmed="@(vaultList.Stale ? vaultList.LastConfirmedAt : null)" />
+                    }
+                    @if (history.Count > 0)
+                    {
+                        @* Redeemed vaults are done: folded under History so the open ones lead. *@
+                        <details class="dd-history-fold">
+                            <summary class="section-label flex items-center gap-1.5 cursor-pointer select-none min-h-11">
+                                <DdIcon Name="chevron" Class="dd-fold-chevron w-4 h-4" StrokeWidth="2" />@L.T("dd.hub.history", history.Count)
+                            </summary>
+                            <div class="flex flex-col gap-2.5 pt-1">
+                                @foreach (var v in history)
+                                {
+                                    <DdVaultRow Vault="v" LastConfirmed="@(vaultList.Stale ? vaultList.LastConfirmedAt : null)" />
+                                }
+                            </div>
+                        </details>
+                    }
                 }
                 @if (failed.Count > 0)
                 {
@@ -214,7 +276,24 @@
                 }
                 else
                 {
-                    <DdHistoryList Items="d.History" />
+                    <div class="dd-chips" role="group" aria-label="@L.T("dd.history.filter.label")">
+                        @foreach (var f in ActivityFilters)
+                        {
+                            var chip = f;
+                            <button type="button" class="dd-chip" aria-pressed="@(activityFilter == chip ? "true" : "false")" @onclick="() => activityFilter = chip">
+                                @ActivityFilterName(chip)
+                            </button>
+                        }
+                    </div>
+                    var items = d.History.Where(t => DdHubView.Matches(DdHubView.Kind(t, vaults), activityFilter)).ToList();
+                    @if (items.Count == 0)
+                    {
+                        <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-6">@L.T("dd.history.filter.empty")</p>
+                    }
+                    else
+                    {
+                        <DdHistoryList Items="items" Vaults="vaults" ByDay="true" />
+                    }
                 }
             }
             </div>
@@ -243,6 +322,31 @@
         .OrderBy(v => v.State == VaultState.Redeemed).ThenBy(v => v.State == VaultState.Unlockable ? 0 : 1).ThenBy(v => v.UnlockHeight).ToList();
 
     private List<Vault> failed => vaults.Where(v => v.State == VaultState.Expired).ToList();
+
+    private IReadOnlyList<DdMetalTotal> metals => DdHubView.MetalTotals(vaults);
+
+    private DdVaultFilter vaultFilter = DdVaultFilter.All;
+    private DdActivityFilter activityFilter = DdActivityFilter.All;
+
+    private string VaultFilterName(DdVaultFilter f) => L.T(f switch
+    {
+        DdVaultFilter.Locked => "dd.hub.filter.locked",
+        DdVaultFilter.Ready => "dd.hub.filter.ready",
+        DdVaultFilter.Redeemed => "dd.hub.filter.redeemed",
+        _ => "dd.hub.filter.all",
+    });
+
+    /// <summary>The Vaults chip only where the wallet shows vaults.</summary>
+    private IEnumerable<DdActivityFilter> ActivityFilters =>
+        Enum.GetValues<DdActivityFilter>().Where(f => f != DdActivityFilter.Vaults || MintSwitch.ShowVaults);
+
+    private string ActivityFilterName(DdActivityFilter f) => L.T(f switch
+    {
+        DdActivityFilter.Received => "dd.history.received",
+        DdActivityFilter.Sent => "dd.history.sent",
+        DdActivityFilter.Vaults => "dd.hub.tab.vaults",
+        _ => "dd.history.filter.all",
+    });
     private MintTotals totals;
     private int openVaults;
 

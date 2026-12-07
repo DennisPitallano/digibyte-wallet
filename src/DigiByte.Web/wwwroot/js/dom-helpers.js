@@ -159,6 +159,11 @@ window.domHelpers = {
         });
         el.addEventListener('pointerleave', reset);
         el.addEventListener('click', function () {
+            // A short buzz where the device can: one tap for a locked handle, two for a ready one.
+            if (navigator.vibrate) {
+                if (el.classList.contains('is-locked')) navigator.vibrate(30);
+                else if (el.classList.contains('is-ready')) navigator.vibrate([15, 40, 15]);
+            }
             if (still()) return;
             el.classList.remove('is-try');
             void el.offsetWidth; // restart the animation on a second tap
@@ -167,6 +172,22 @@ window.domHelpers = {
         el.addEventListener('animationend', function (e) {
             if (e.animationName === 'dd-rattle' || e.animationName === 'dd-spin-free') el.classList.remove('is-try');
         });
+    },
+    // Redeem done: count a figure up from 0 to its value (ease-out, 1.4 s), formatted for the wallet's language. The element
+    // already holds the final text, so with reduced motion, or if this never runs, it simply shows the result.
+    countUp: function (el, to, decimals, locale, suffix) {
+        if (!el || !(to > 0)) return;
+        if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        var fmt;
+        try { fmt = new Intl.NumberFormat(locale, { minimumFractionDigits: 0, maximumFractionDigits: decimals }); }
+        catch (e) { fmt = new Intl.NumberFormat('en-US', { maximumFractionDigits: decimals }); }
+        var start = performance.now(), ms = 1400, final = el.textContent;
+        var step = function (t) {
+            var p = Math.min(1, (t - start) / ms), eased = 1 - Math.pow(1 - p, 3);
+            el.textContent = p < 1 ? fmt.format(to * eased) + (suffix || '') : final;
+            if (p < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
     },
     // Slide to confirm: keep the drag on the thumb even when the pointer leaves it (pointer capture),
     // and return how far the thumb can travel in px (track width minus the thumb and its 4px insets).

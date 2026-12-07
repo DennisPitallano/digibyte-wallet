@@ -1,0 +1,136 @@
+using DigiByte.Wallet.Models;
+using DigiByte.Web.Services;
+using Xunit;
+
+namespace DigiByte.Wallet.Tests.DigiDollarMint;
+
+/// <summary>Spec 016 polish: the hub's vault filters and metal totals, activity kinds and day groups, the countdown and the calendar file.</summary>
+public class HubViewTests
+{
+    private static Vault V(VaultState state, long cents = 10_000, string txid = "a", string? redeem = null, string? pendingRedeem = null) => new()
+    {
+        MintTxid = txid,
+        CollateralVout = 0,
+        State = state,
+        CollateralSats = 1,
+        PrincipalCents = cents,
+        Tier = 0,
+        UnlockHeight = 1000,
+        RedeemTxid = redeem,
+        PendingRedeemTxid = pendingRedeem,
+        OwnerKeyHex = "",
+        OwnerIndex = 0,
+        OwnerCoinType = 1,
+    };
+
+    private static DigiDollarTransaction Tx(string txid, DdDirection dir, DateTimeOffset at) =>
+        new(txid, dir, null, 100, null, 1, at, DdTxStatus.Confirmed);
+
+    [Theory]
+    [InlineData(VaultState.Pending, DdVaultFilter.Locked)]
+    [InlineData(VaultState.Open, DdVaultFilter.Locked)]
+    [InlineData(VaultState.Unlockable, DdVaultFilter.Ready)]
+    [InlineData(VaultState.RedeemPending, DdVaultFilter.Ready)]
+    [InlineData(VaultState.Redeemed, DdVaultFilter.Redeemed)]
+    public void EachVaultSitsUnderOneChipAndAll(VaultState state, DdVaultFilter chip)
+    {
+        var v = V(state);
+        Assert.True(DdHubView.Matches(v, DdVaultFilter.All));
+        foreach (var f in new[] { DdVaultFilter.Locked, DdVaultFilter.Ready, DdVaultFilter.Redeemed })
+            Assert.Equal(f == chip, DdHubView.Matches(v, f));
+    }
+
+    [Fact]
+    public void AnExpiredAttemptIsNeverListed()
+    {
+        var v = V(VaultState.Expired);
+        Assert.All(Enum.GetValues<DdVaultFilter>(), f => Assert.False(DdHubView.Matches(v, f)));
+    }
+
+    [Fact]
+    public void MetalTotalsCountOnlyVaultsStillHoldingDgb_BronzeFirst()
+    {
+        var totals = DdHubView.MetalTotals([
+            V(VaultState.Open, 300_000),
+            V(VaultState.Open, 10_000),
+            V(VaultState.Unlockable, 20_000),
+            V(VaultState.Redeemed, 10_000),
+            V(VaultState.Expired, 10_000),
+        ]);
+        Assert.Equal([new DdMetalTotal(DdVaultTier.Bronze, 2, 30_000), new DdMetalTotal(DdVaultTier.Obsidian, 1, 300_000)], totals);
+    }
+
+    [Fact]
+    public void MintsAndRedeemsAreKnownByTheirVault()
+    {
+        var vaults = new[] { V(VaultState.Redeemed, txid: "m1", redeem: "r1"), V(VaultState.RedeemPending, txid: "m2", pendingRedeem: "r2") };
+        var at = DateTimeOffset.UnixEpoch;
+        Assert.Equal(DdActivityKind.Mint, DdHubView.Kind(Tx("M1", DdDirection.Received, at), vaults));
+        Assert.Equal(DdActivityKind.Redeem, DdHubView.Kind(Tx("r1", DdDirection.Sent, at), vaults));
+        Assert.Equal(DdActivityKind.Redeem, DdHubView.Kind(Tx("r2", DdDirection.Sent, at), vaults));
+        Assert.Equal(DdActivityKind.Received, DdHubView.Kind(Tx("x", DdDirection.Received, at), vaults));
+        Assert.Equal(DdActivityKind.Sent, DdHubView.Kind(Tx("x", DdDirection.Sent, at), vaults));
+        Assert.Equal(DdActivityKind.Self, DdHubView.Kind(Tx("x", DdDirection.SelfTransfer, at), vaults));
+    }
+
+    [Theory]
+    [InlineData(DdActivityKind.Received, DdActivityFilter.Received)]
+    [InlineData(DdActivityKind.Sent, DdActivityFilter.Sent)]
+    [InlineData(DdActivityKind.Mint, DdActivityFilter.Vaults)]
+    [InlineData(DdActivityKind.Redeem, DdActivityFilter.Vaults)]
+    public void ActivityChips(DdActivityKind kind, DdActivityFilter chip)
+    {
+        Assert.True(DdHubView.Matches(kind, DdActivityFilter.All));
+        foreach (var f in new[] { DdActivityFilter.Received, DdActivityFilter.Sent, DdActivityFilter.Vaults })
+            Assert.Equal(f == chip, DdHubView.Matches(kind, f));
+    }
+
+    [Fact]
+    public void ActivityGroupsByLocalDay_NewestFirst()
+    {
+        var zone = TimeZoneInfo.CreateCustomTimeZone("plus8", TimeSpan.FromHours(8), "plus8", "plus8");
+        var groups = DdHubView.ByDay([
+            Tx("a", DdDirection.Sent, new DateTimeOffset(2026, 12, 7, 10, 0, 0, TimeSpan.Zero)),  // 18:00 on the 7th locally
+            Tx("b", DdDirection.Sent, new DateTimeOffset(2026, 12, 7, 17, 0, 0, TimeSpan.Zero)),  // 01:00 on the 8th locally
+            Tx("c", DdDirection.Sent, new DateTimeOffset(2026, 12, 7, 2, 0, 0, TimeSpan.Zero)),   // 10:00 on the 7th locally
+        ], zone);
+        Assert.Equal([new DateOnly(2026, 12, 8), new DateOnly(2026, 12, 7)], groups.Select(g => g.Day));
+        Assert.Equal(["a", "c"], groups[1].Items.Select(t => t.Txid));
+    }
+
+    [Fact]
+    public void TodayAndYesterdayHaveWords()
+    {
+        var today = new DateOnly(2026, 12, 8);
+        Assert.Equal("dd.history.today", DdHubView.DayKey(today, today));
+        Assert.Equal("dd.history.yesterday", DdHubView.DayKey(today.AddDays(-1), today));
+        Assert.Null(DdHubView.DayKey(today.AddDays(-2), today));
+    }
+
+    [Theory]
+    [InlineData(30 * 1440, "dd.vault.countdown.dh", 30, 0)]
+    [InlineData(29 * 1440 + 23 * 60 + 59, "dd.vault.countdown.dh", 29, 23)]
+    [InlineData(1440, "dd.vault.countdown.dh", 1, 0)]
+    [InlineData(1439, "dd.vault.countdown.hm", 23, 59)]
+    [InlineData(60, "dd.vault.countdown.hm", 1, 0)]
+    [InlineData(59, "dd.vault.countdown.m", 59, 0)]
+    [InlineData(1, "dd.vault.countdown.m", 1, 0)]
+    [InlineData(0, "dd.vault.countdown.soon", 0, 0)]
+    [InlineData(-5, "dd.vault.countdown.soon", 0, 0)]
+    public void CountdownRoundsDown(int minutes, string key, int a, int b) =>
+        Assert.Equal((key, a, b), DdHubView.Countdown(TimeSpan.FromMinutes(minutes) + TimeSpan.FromSeconds(30)));
+
+    [Fact]
+    public void CalendarFileIsAValidEventWithNothingOnChainInIt()
+    {
+        var at = new DateTimeOffset(2027, 1, 6, 9, 30, 0, TimeSpan.FromHours(-5));
+        var ics = DdHubView.Ics(at, DateTimeOffset.UnixEpoch, "Vault unlocks", "Open the wallet; redeem it, then\nenjoy", Guid.Empty);
+        Assert.StartsWith("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n", ics);
+        Assert.EndsWith("END:VEVENT\r\nEND:VCALENDAR\r\n", ics);
+        Assert.Contains("DTSTART:20270106T143000Z\r\n", ics);
+        Assert.Contains("DTEND:20270106T150000Z\r\n", ics);
+        Assert.Contains("DESCRIPTION:Open the wallet\\; redeem it\\, then\\nenjoy\r\n", ics);
+        Assert.DoesNotContain("\n\n", ics.Replace("\r\n", "|"));
+        Assert.Equal(ics.Split("\r\n").Length - 1, ics.Count(c => c == '\n'));
+    }
+}

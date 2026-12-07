@@ -1,6 +1,6 @@
 @inject LocalizationService L
 
-@* Placeholders shaped like the hub (hero, action row, vault cards, activity rows), so nothing moves when data arrives.
+@* Placeholders shaped like the hub (hero, action row, vault cards drawn as safes, activity rows), so nothing moves when data arrives.
    The shimmer is static grey under prefers-reduced-motion (app.css). *@
 <div class="flex flex-col gap-4" role="status" aria-label="@L.T("dd.hub.loading")">
     @if (Kind is "hub" or "overview")
@@ -19,7 +19,11 @@
         <div class="flex gap-2.5 overflow-hidden">
             @for (var i = 0; i < 3; i++)
             {
-                <div class="dd-skel h-[150px] w-[150px] shrink-0 rounded-2xl"></div>
+                @* A safe: body, a round door in its bay, a nameplate below. *@
+                <div class="dd-skel-safe shrink-0" aria-hidden="true">
+                    <span class="dd-skel dd-skel-door"></span>
+                    <span class="dd-skel dd-skel-plate"></span>
+                </div>
             }
         </div>
     }

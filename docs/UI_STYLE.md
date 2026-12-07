@@ -295,6 +295,28 @@ action: the next control is usable while it plays. A figure that moved since the
   - folded, it shows the warning instead of the price whenever the oracle is not live;
   - the header is one button with `aria-expanded`, and the status is still announced;
   - only the hub folds it; Analytics shows it open.
+- **Loading and errors:**
+  - placeholders keep the hub's shape, with the vault cards drawn as safes (`.dd-skel-safe`);
+  - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`).
+- **No vaults yet** (`DdEmptySafe`): an empty silver safe with its door open, linking to mint.
+- **Ready vaults:** the hub card glows green and carries its own Redeem button, beside the card's link (never inside it). The Home reminder uses the same state pill.
+- **Vaults tab:**
+  - filter chips, All, Locked, Ready and Redeemed, each with its count (`aria-pressed`);
+  - under All, redeemed vaults fold under "History (n)";
+  - "Still locked, by metal" lists a swatch, a count and the total for each metal.
+- **Activity tab:**
+  - filter chips, All, Received, Sent and Vaults (Vaults only where the wallet shows vaults);
+  - rows grouped under Today, Yesterday or the date;
+  - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`).
+- **Mint:** a badge beside the amount shows the vault's metal as the amount changes, and each quick pick has a swatch of its metal.
+- **Vault page:**
+  - an open vault counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time;
+  - "Add to calendar" saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.
+- **Redeem done:** the DGB coming back counts up from 0 (1.4 s). The sentence below gives the same figure, and the counter is hidden from screen readers.
+- **Touch and high contrast:**
+  - pressing the vault page's door buzzes once when the vault is locked and twice when it is ready, where the device can vibrate;
+  - under forced colours the door, safes, swatches and chips use system colours, and the ready glow becomes a Highlight outline.
+- **Not done: a two-column hub on wide screens.** The whole app is drawn in a 480 px column at every size (`MainLayout`), so two columns would mean widening the shell for every page.
 
 ## Chosen look
 

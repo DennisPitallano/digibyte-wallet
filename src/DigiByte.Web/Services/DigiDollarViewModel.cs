@@ -81,6 +81,7 @@ public sealed class DigiDollarViewModel : IDisposable
         var id = _sessions.GetDigiDollarSession()?.WalletId;
         if (id == _loadedFor) return;
         Dashboard = null;
+        LoadFailed = false;
         Scan = null;
         _used = false;
         _usedFor = null;
@@ -95,6 +96,9 @@ public sealed class DigiDollarViewModel : IDisposable
     public DdDashboard? Dashboard { get; private set; }
 
     public bool IsRefreshing => _refreshing;
+
+    /// <summary>The last refresh failed and there is no dashboard to show: the hub offers Try again instead of waiting forever.</summary>
+    public bool LoadFailed { get; private set; }
 
     /// <summary>Restore-scan progress while one is running (FR-007), otherwise null.</summary>
     public DdScanProgress? Scan { get; private set; }
@@ -188,12 +192,14 @@ public sealed class DigiDollarViewModel : IDisposable
             _used = true;
             _usedFor = _sessions.GetDigiDollarSession()?.WalletId;
             ok = Dashboard is not null;
+            LoadFailed = false;
             await AnnounceFailedSendsAsync(Dashboard);
         }
         catch (OperationCanceledException) { /* page left */ }
         catch
         {
             // A DigiDollar failure must never break the page or DGB flows: keep the last dashboard.
+            LoadFailed = Dashboard is null;
         }
         finally
         {
@@ -225,6 +231,7 @@ public sealed class DigiDollarViewModel : IDisposable
         _loadedFor = null;
         _reads.Reset();
         Dashboard = null;
+        LoadFailed = false;
         Scan = null;
         _used = false;
         _usedFor = null;

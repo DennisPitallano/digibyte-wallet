@@ -4,53 +4,105 @@
 @inject LocalizationService L
 
 @* DigiDollar activity rows with status and explorer link (the old page's list, shared by Overview and Activity). *@
-<ul class="dd-rise flex flex-col divide-y divide-slate-100 dark:divide-dgb-800 bg-white dark:bg-dgb-900 rounded-2xl border border-slate-200/80 dark:border-dgb-800" aria-label="@L.T("dd.history")">
-    @foreach (var tx in Items)
+@if (ByDay)
+{
+    @* Activity tab: one list per day, newest first, under "Today", "Yesterday" or the date. *@
+    var today = DateOnly.FromDateTime(DateTime.Now);
+    @foreach (var g in DdHubView.ByDay(Items, TimeZoneInfo.Local))
     {
-        var received = tx.Direction == DdDirection.Received;
-        <li class="px-4 py-3 flex items-center gap-3">
-            <span class="w-9 h-9 rounded-full flex items-center justify-center shrink-0 @(tx.Status == DdTxStatus.Failed ? "bg-red-50 dark:bg-red-900/30 text-red-500" : received ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-300" : "bg-dgb-50 dark:bg-dgb-800 text-dgb-600 dark:text-dgb-300")">
-                <DdIcon Name="@(tx.Status == DdTxStatus.Failed ? "warning" : received ? "receive" : "send")" Class="w-[18px] h-[18px]" StrokeWidth="2" />
-            </span>
-            <div class="min-w-0 flex-1">
-                <div class="flex items-center gap-2">
-                    <p class="text-sm font-semibold text-slate-900 dark:text-white">@DirectionLabel(tx)</p>
-                    @if (tx.Status == DdTxStatus.Pending)
-                    {
-                        <span class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.pending")</span>
-                    }
-                    else if (tx.Status == DdTxStatus.Failed)
-                    {
-                        <span class="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.failed")</span>
-                    }
-                </div>
-                @if (tx.CounterpartyAddress is { } who)
+        var dayKey = DdHubView.DayKey(g.Day, today);
+        <section class="dd-rise flex flex-col gap-1.5">
+            <h4 class="dd-day">@DayLabel(g.Day, dayKey)</h4>
+            <ul class="dd-list" aria-label="@L.T("dd.history")">
+                @foreach (var tx in g.Items)
                 {
-                    <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="@who">@Short(who)</p>
+                    @Row(tx)
                 }
-                <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                    @tx.Timestamp.ToLocalTime().ToString("g", Dd.Culture)
-                    @if (tx.Status == DdTxStatus.Confirmed)
-                    {
-                        <span>&middot; @L.T("dd.status.confirmations", tx.Confirmations)</span>
-                    }
-                </p>
-                @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
-                {
-                    <a class="inline-flex items-center min-h-11 -my-3 text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
-                }
-            </div>
-            <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-700 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
-                @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
-            </p>
-        </li>
+            </ul>
+        </section>
     }
-</ul>
+}
+else
+{
+    <ul class="dd-rise dd-list" aria-label="@L.T("dd.history")">
+        @foreach (var tx in Items)
+        {
+            @Row(tx)
+        }
+    </ul>
+}
 
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     [Parameter, EditorRequired] public IReadOnlyList<DigiDollarTransaction> Items { get; set; } = [];
+
+    /// <summary>The wallet's vaults, so a mint or redeem shows as one.</summary>
+    [Parameter] public IReadOnlyList<Vault> Vaults { get; set; } = [];
+
+    /// <summary>Group the rows by day (the Activity tab).</summary>
+    [Parameter] public bool ByDay { get; set; }
+
+    private RenderFragment Row(DigiDollarTransaction tx) => __builder =>
+    {
+            var received = tx.Direction == DdDirection.Received;
+            var kind = DdHubView.Kind(tx, Vaults);
+            <li class="px-4 py-3 flex items-center gap-3">
+                <span class="dd-kind is-@(tx.Status == DdTxStatus.Failed ? "failed" : kind.ToString().ToLowerInvariant())">
+                    <DdIcon Name="@Icon(tx, kind)" Class="w-[18px] h-[18px]" StrokeWidth="2" />
+                </span>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">@Label(tx, kind)</p>
+                        @if (tx.Status == DdTxStatus.Pending)
+                        {
+                            <span class="text-[11px] font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.pending")</span>
+                        }
+                        else if (tx.Status == DdTxStatus.Failed)
+                        {
+                            <span class="text-[11px] font-semibold text-red-700 dark:text-red-300 bg-red-50 dark:bg-red-900/25 px-1.5 py-0.5 rounded-full">@L.T("dd.status.failed")</span>
+                        }
+                    </div>
+                    @if (tx.CounterpartyAddress is { } who)
+                    {
+                        <p class="font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="@who">@Short(who)</p>
+                    }
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                        @tx.Timestamp.ToLocalTime().ToString(ByDay ? "t" : "g", Dd.Culture)
+                        @if (tx.Status == DdTxStatus.Confirmed)
+                        {
+                            <span>&middot; @L.T("dd.status.confirmations", tx.Confirmations)</span>
+                        }
+                    </p>
+                    @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
+                    {
+                        <a class="inline-flex items-center min-h-11 -my-3 text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
+                    }
+                </div>
+                <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-700 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
+                    @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
+                </p>
+            </li>
+    };
+
+    private static string Icon(DigiDollarTransaction tx, DdActivityKind kind) => tx.Status == DdTxStatus.Failed ? "warning" : kind switch
+    {
+        DdActivityKind.Mint => "mint",
+        DdActivityKind.Redeem => "unlock",
+        DdActivityKind.Received => "receive",
+        DdActivityKind.Self => "refresh",
+        _ => "send",
+    };
+
+    private string Label(DigiDollarTransaction tx, DdActivityKind kind) => kind switch
+    {
+        DdActivityKind.Mint => L.T("dd.history.minted"),
+        DdActivityKind.Redeem => L.T("dd.history.redeemed"),
+        _ => DirectionLabel(tx),
+    };
+
+    private string DayLabel(DateOnly day, string? key) =>
+        key is null ? day.ToString("D", Dd.Culture) : L.T(key);
 
     private string DirectionLabel(DigiDollarTransaction tx) => tx.Direction switch
     {

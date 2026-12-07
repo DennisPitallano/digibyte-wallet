@@ -8,6 +8,7 @@
 @inject DdReminders Reminders
 @inject LocalizationService L
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 @* One vault (spec 016 US9-2): the door large, what it holds, when it opens, how far along it is, and Redeem only when it can be
    redeemed and the list is current. Reachable whenever the wallet shows vaults. *@
@@ -79,6 +80,22 @@
                 }
             </dl>
 
+            @if (v.State == VaultState.Open && unlockAt is { } ua)
+            {
+                var (cdKey, cdA, cdB) = DdHubView.Countdown(ua - DateTimeOffset.Now);
+                @* Counts down each half minute from the estimated unlock time (15 s a block); the event file carries the same time. *@
+                <div class="dd-countdown card p-4 flex items-center gap-3">
+                    <span class="dd-countdown-icon"><DdIcon Name="clock" Class="w-5 h-5" StrokeWidth="2" /></span>
+                    <div class="flex-1 min-w-0">
+                        <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.vault.countdown")</p>
+                        <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white" role="timer">@L.T(cdKey, cdA, cdB)</p>
+                    </div>
+                    <button type="button" class="btn-secondary btn-sm shrink-0" @onclick="AddToCalendarAsync">
+                        <DdIcon Name="calendar" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.calendar")
+                    </button>
+                </div>
+            }
+
             @if (v.State is not VaultState.Expired and not VaultState.Pending)
             {
                 <div class="card p-5">
@@ -138,6 +155,37 @@
     private VaultList list = VaultList.Empty;
     private Vault? vault;
 
+    /// <summary>The estimated unlock time, set when the vault's blocks to go change, so the countdown runs on between reads.</summary>
+    private DateTimeOffset? unlockAt;
+    private int unlockBlocks = -1;
+    private readonly CancellationTokenSource ticking = new();
+    private bool tickStarted;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (tickStarted || vault?.State != VaultState.Open) return;
+        tickStarted = true;
+        _ = TickAsync();
+    }
+
+    private async Task TickAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ticking.Token)) await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task AddToCalendarAsync()
+    {
+        if (unlockAt is not { } at) return;
+        var ics = DdHubView.Ics(at, DateTimeOffset.UtcNow, L.T("dd.vault.calendar.summary"), L.T("dd.vault.calendar.body"), Guid.NewGuid());
+        try { await JS.InvokeVoidAsync("downloadTextFile", ics, "digidollar-vault.ics", "text/calendar;charset=utf-8"); }
+        catch (JSException) { }
+    }
+
     protected override async Task OnParametersSetAsync()
     {
         Mint.Changed -= OnMintChanged;
@@ -159,6 +207,11 @@
     {
         list = l;
         vault = l.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+        if (vault is { State: VaultState.Open } open && open.BlocksToUnlock != unlockBlocks)
+        {
+            unlockBlocks = open.BlocksToUnlock;
+            unlockAt = DdVaultText.UnlockDate(open, DateTimeOffset.Now);
+        }
     }
 
     private void OnMintChanged() => _ = InvokeAsync(async () =>
@@ -178,5 +231,10 @@
         return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
     }
 
-    public void Dispose() => Mint.Changed -= OnMintChanged;
+    public void Dispose()
+    {
+        Mint.Changed -= OnMintChanged;
+        ticking.Cancel();
+        ticking.Dispose();
+    }
 }
