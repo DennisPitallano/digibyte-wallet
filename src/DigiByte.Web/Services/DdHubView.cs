@@ -61,6 +61,24 @@ public static class DdHubView
         };
     }
 
+    /// <summary>
+    /// A redeem that burned more DigiDollar than its vault minted: an emergency redeem, taken while network health was under 100%.
+    /// A normal redeem burns exactly the principal.
+    /// </summary>
+    public static bool IsEmergencyRedeem(DigiDollarTransaction tx, IEnumerable<Vault> vaults) =>
+        vaults.FirstOrDefault(v => string.Equals(v.RedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)
+                                   || string.Equals(v.PendingRedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)) is { } vault
+        && tx.AmountCents > vault.PrincipalCents;
+
+    /// <summary>After this long a loading screen says what it is waiting for.</summary>
+    public static readonly TimeSpan SlowAfter = TimeSpan.FromSeconds(4);
+
+    /// <summary>After this long it says the network is slow, and offers a way back.</summary>
+    public static readonly TimeSpan VerySlowAfter = TimeSpan.FromSeconds(25);
+
+    /// <summary>0: placeholders only; 1: "checking with the network"; 2: "the network is slow", with a way back.</summary>
+    public static int LoadStage(TimeSpan waited) => waited < SlowAfter ? 0 : waited < VerySlowAfter ? 1 : 2;
+
     /// <summary>Moves between own addresses show only under All.</summary>
     public static bool Matches(DdActivityKind kind, DdActivityFilter filter) => filter switch
     {

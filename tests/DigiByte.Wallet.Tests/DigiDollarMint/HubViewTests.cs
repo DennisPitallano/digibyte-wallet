@@ -26,6 +26,30 @@ public class HubViewTests
     private static DigiDollarTransaction Tx(string txid, DdDirection dir, DateTimeOffset at) =>
         new(txid, dir, null, 100, null, 1, at, DdTxStatus.Confirmed);
 
+    [Fact]
+    public void ARedeemThatBurnedMoreThanThePrincipal_IsAnEmergencyRedeem()
+    {
+        var at = DateTimeOffset.UtcNow;
+        Vault[] vaults = [V(VaultState.Redeemed, 10_000, "m1", redeem: "r1"), V(VaultState.Redeemed, 10_000, "m2", redeem: "r2"),
+            V(VaultState.RedeemPending, 10_000, "m3", pendingRedeem: "r3")];
+        DigiDollarTransaction Burn(string txid, long cents) => Tx(txid, DdDirection.Sent, at) with { AmountCents = cents };
+
+        Assert.True(DdHubView.IsEmergencyRedeem(Burn("r1", 10_527), vaults));
+        Assert.False(DdHubView.IsEmergencyRedeem(Burn("r2", 10_000), vaults));
+        Assert.True(DdHubView.IsEmergencyRedeem(Burn("R3", 12_500), vaults)); // pending, any case
+        Assert.False(DdHubView.IsEmergencyRedeem(Burn("other", 99_999), vaults));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(3.9, 0)]
+    [InlineData(4, 1)]
+    [InlineData(24.9, 1)]
+    [InlineData(25, 2)]
+    [InlineData(600, 2)]
+    public void ALongWait_SaysWhatItIsWaitingFor_ThenThatTheNetworkIsSlow(double seconds, int stage) =>
+        Assert.Equal(stage, DdHubView.LoadStage(TimeSpan.FromSeconds(seconds)));
+
     [Theory]
     [InlineData(VaultState.Pending, DdVaultFilter.Locked)]
     [InlineData(VaultState.Open, DdVaultFilter.Locked)]

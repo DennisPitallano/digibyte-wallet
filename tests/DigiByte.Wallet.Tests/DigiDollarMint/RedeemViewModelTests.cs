@@ -45,6 +45,39 @@ public class RedeemViewModelTests
         Assert.Equal((0L, 0m), DigiDollarRedeemViewModel.EmergencyExtra(Prep(), 10_000));
 
     [Fact]
+    public async Task WhileTheNodeIsUnreachable_ARecheckShowsTheReviewOnceItAnswers()
+    {
+        var rc = await RedeemFixture.UnlockableAsync();
+        var vm = new DigiDollarRedeemViewModel(rc.Env.Service);
+        rc.Env.Fees.ReadFails = true;
+
+        await vm.PrepareAsync(rc.Key);
+        Assert.True(vm.WaitingForNode);
+
+        await vm.RecheckAsync(); // still down: the notice stays
+        Assert.True(vm.WaitingForNode);
+        Assert.Equal("dd.redeem.err.unreachable", vm.Notice!.Key);
+
+        rc.Env.Fees.ReadFails = false;
+        await vm.RecheckAsync();
+
+        Assert.NotNull(vm.Prepared);
+        Assert.Null(vm.Notice);
+        Assert.False(vm.WaitingForNode);
+    }
+
+    [Fact]
+    public async Task ARefusal_IsNotRecheckedOnItsOwn()
+    {
+        var rc = await RedeemFixture.UnlockableAsync(ddCents: [100]); // too little DigiDollar: nothing to wait for
+        var vm = new DigiDollarRedeemViewModel(rc.Env.Service);
+        await vm.PrepareAsync(rc.Key);
+
+        Assert.NotNull(vm.ShortfallCents);
+        Assert.False(vm.WaitingForNode);
+    }
+
+    [Fact]
     public async Task AVaultStillLockedSaysSo()
     {
         var env = new MintTestEnv();

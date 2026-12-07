@@ -43,9 +43,9 @@
                 }
             </div>
         }
-        else if (Vm.Preparing && Vm.Prepared is null)
+        else if ((findingVault || Vm.Preparing) && Vm.Prepared is null)
         {
-            <DdSkeleton Kind="activity" Rows="4" />
+            <DdSkeleton Kind="activity" Rows="4" ExplainSlow="true" BackHref="@VaultHref" />
         }
         else if (vault is null)
         {
@@ -113,7 +113,8 @@
                         <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n2.Key, n2.Args)</p>
                         @if (n2.Action is DdNextAction.WaitForNode)
                         {
-                            <button type="button" class="btn-secondary btn-sm self-start" @onclick="PrepareAsync">@L.T("dd.retry")</button>
+                            <p class="text-xs text-amber-800 dark:text-amber-200" aria-live="polite">@L.T(Vm.Rechecking ? "dd.redeem.recheck.now" : "dd.redeem.recheck.auto")</p>
+                            <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Rechecking" @onclick="PrepareAsync">@L.T("dd.retry")</button>
                         }
                         else if (n2.Action is DdNextAction.GetMoreDgb)
                         {
@@ -168,12 +169,34 @@
         }
         _ = RefreshBalanceAsync(); // a fresh balance for "DigiDollar after"; the review doesn't wait for it
         await PrepareAsync();
+        recheck = new Timer(_ => InvokeAsync(RecheckAsync), null, RecheckEvery, RecheckEvery);
     }
+
+    /// <summary>True until the vault list has answered (the page opens reading it): "not in this wallet" waits for the answer.</summary>
+    private bool findingVault = true;
 
     private async Task PrepareAsync()
     {
-        vault = (await Mint.GetVaultsAsync()).Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+        findingVault = true;
+        try { vault = await FindVaultAsync(); }
+        finally { findingVault = false; }
         await Vm.PrepareAsync(new VaultKey(Txid, Vout));
+    }
+
+    private async Task<Vault?> FindVaultAsync() =>
+        (await Mint.GetVaultsAsync()).Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+
+    /// <summary>How often the review checks again on its own while the node isn't ready.</summary>
+    private static readonly TimeSpan RecheckEvery = TimeSpan.FromSeconds(20);
+
+    private Timer? recheck;
+
+    /// <summary>While the review waits on the node (nothing sent), check again quietly; the review appears when the node answers.</summary>
+    private async Task RecheckAsync()
+    {
+        if (phase != Phase.Review || !Vm.WaitingForNode) return;
+        try { vault ??= await FindVaultAsync(); } catch { }
+        await Vm.RecheckAsync();
     }
 
     /// <summary>
@@ -225,5 +248,6 @@
     {
         Vm.Changed -= OnChanged;
         watch?.Dispose();
+        recheck?.Dispose();
     }
 }

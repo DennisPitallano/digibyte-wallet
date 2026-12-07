@@ -1,4 +1,5 @@
 @inject LocalizationService L
+@implements IDisposable
 
 @* Placeholders shaped like the hub (hero, action row, vault cards drawn as safes, activity rows), so nothing moves when data arrives.
    The shimmer is static grey under prefers-reduced-motion (app.css). *@
@@ -31,6 +32,17 @@
     {
         <div class="dd-skel h-[60px] rounded-2xl" style="opacity: @((1.0 - i * 0.2).ToString(System.Globalization.CultureInfo.InvariantCulture))"></div>
     }
+    @if (stage > 0)
+    {
+        @* A wait that runs long says what it is waiting for, then that the network is slow, with a way back. *@
+        <div class="flex flex-col items-center gap-2 text-center pt-1">
+            <p class="text-sm text-slate-600 dark:text-slate-300">@L.T(stage == 1 ? "dd.loading.slow" : "dd.loading.verySlow")</p>
+            @if (stage == 2 && BackHref is { } back)
+            {
+                <a class="btn-ghost btn-sm" href="@back">@L.T("dd.back")</a>
+            }
+        </div>
+    }
 </div>
 
 @code {
@@ -41,4 +53,41 @@
     [Parameter] public string Kind { get; set; } = "hub";
 
     [Parameter] public int Rows { get; set; } = 3;
+
+    /// <summary>Say what the screen is waiting for when the wait runs long (<see cref="DdHubView.LoadStage"/>).</summary>
+    [Parameter] public bool ExplainSlow { get; set; }
+
+    /// <summary>Where "Back" goes once the wait is very long; no link when null.</summary>
+    [Parameter] public string? BackHref { get; set; }
+
+    private int stage;
+    private CancellationTokenSource? ticking;
+
+    protected override void OnInitialized()
+    {
+        if (ExplainSlow) _ = TickAsync((ticking = new()).Token);
+    }
+
+    private async Task TickAsync(CancellationToken ct)
+    {
+        var started = DateTimeOffset.UtcNow;
+        try
+        {
+            while (stage < 2)
+            {
+                await Task.Delay(1000, ct);
+                var now = DdHubView.LoadStage(DateTimeOffset.UtcNow - started);
+                if (now == stage) continue;
+                stage = now;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    public void Dispose()
+    {
+        ticking?.Cancel();
+        ticking?.Dispose();
+    }
 }

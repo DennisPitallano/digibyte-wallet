@@ -54,24 +54,66 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
         Changed?.Invoke();
         try
         {
-            switch (await mint.PrepareRedeemAsync(vault, ct))
-            {
-                case RedeemPrepResult.Prepared p:
-                    Prepared = p.Redeem;
-                    break;
-                case RedeemPrepResult.Refused r:
-                    if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) ShortfallCents = r.Refusal.ShortfallCents;
-                    Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
-                    break;
-                case RedeemPrepResult.Unavailable u:
-                    Notice = DdMintNotices.ForRedeem(u.Cause);
-                    break;
-            }
+            Apply(await mint.PrepareRedeemAsync(vault, ct));
         }
         finally
         {
             Preparing = false;
             Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// The review couldn't be prepared because the node wasn't ready, and nothing has been sent: safe to check again on its own.
+    /// Never after a send was attempted (the review is then prepared, so this is false).
+    /// </summary>
+    public bool WaitingForNode => Prepared is null && !Preparing && !Sending && Sent is null && Vault is not null
+                                  && Notice is { Action: DdNextAction.WaitForNode };
+
+    /// <summary>True while <see cref="RecheckAsync"/> runs.</summary>
+    public bool Rechecking { get; private set; }
+
+    /// <summary>
+    /// Prepare again without clearing the screen: the notice stays until there is an answer, so a check every few seconds
+    /// doesn't flash the placeholders. Does nothing unless <see cref="WaitingForNode"/>.
+    /// </summary>
+    public async Task RecheckAsync(CancellationToken ct = default)
+    {
+        if (!WaitingForNode || Rechecking || Vault is not { } vault) return;
+        Rechecking = true;
+        Changed?.Invoke();
+        try
+        {
+            Apply(await mint.PrepareRedeemAsync(vault, ct));
+        }
+        catch (OperationCanceledException) { }
+        catch
+        {
+            // keep the notice; the next check tries again
+        }
+        finally
+        {
+            Rechecking = false;
+            Changed?.Invoke();
+        }
+    }
+
+    private void Apply(RedeemPrepResult result)
+    {
+        Notice = null;
+        ShortfallCents = null;
+        switch (result)
+        {
+            case RedeemPrepResult.Prepared p:
+                Prepared = p.Redeem;
+                break;
+            case RedeemPrepResult.Refused r:
+                if (r.Refusal.Reason == MintRefusalReason.InsufficientDd) ShortfallCents = r.Refusal.ShortfallCents;
+                Notice = DdMintNotices.For(r.Refusal, Dgb, Usd);
+                break;
+            case RedeemPrepResult.Unavailable u:
+                Notice = DdMintNotices.ForRedeem(u.Cause);
+                break;
         }
     }
 

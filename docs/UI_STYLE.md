@@ -297,7 +297,9 @@ action: the next control is usable while it plays. A figure that moved since the
   - only the hub folds it; Analytics shows it open.
 - **Loading and errors:**
   - placeholders keep the hub's shape, with the vault cards drawn as safes (`.dd-skel-safe`);
-  - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`).
+  - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`);
+  - on mint and redeem a long wait is explained (`DdSkeleton ExplainSlow`): after 4 s "Checking your wallet with the network…", after 25 s "The network is slow to answer…" with a Back link;
+  - the redeem page shows placeholders until the vault list has answered, never "This vault isn't in this wallet" while it is still loading.
 - **No vaults yet** (`DdEmptySafe`): an empty silver safe with its door open, linking to mint.
 - **Card nameplate:** the 150 px hub card gives the metal alone ("Gold", "OBSIDIANA"), on one line; the vault page's large safe gives the full name ("Gold vault"). "Bóveda de obsidiana" did not fit the small card.
 - **Mint shortfall:** said once, by the notice under the card (with Receive DGB); the line under the amount only reports an amount out of range.
@@ -310,7 +312,8 @@ action: the next control is usable while it plays. A figure that moved since the
   - filter chips, All, Received, Sent and Vaults (Vaults only where the wallet shows vaults);
   - rows grouped under Today, Yesterday or the date;
   - a redeem burns DigiDollar, so it shows as money out by the amount burned (−$100.00), not as a move between own addresses; the rows add up to the balance;
-  - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`).
+  - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`);
+  - a redeem that burned more than its vault minted carries an amber "Emergency" tag (`DdHubView.IsEmergencyRedeem`).
 - **Mint:**
   - the amount is drawn as a field, with a border, a focus ring and a pencil, so it is plain that any amount can be typed;
   - "Type any amount, or pick one:" heads four metal tiles ($100 bronze, $500 silver, $1,000 gold, $2,500 obsidian), each with a coin, the amount and the metal;
@@ -320,6 +323,7 @@ action: the next control is usable while it plays. A figure that moved since the
 - **Vault page:**
   - an open vault's time-lock card counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time. Time left is said once, there;
   - "Add to calendar", in the same card, saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.
+- **Redeem waiting on the node:** an unreachable, syncing or catching-up node is worded for a redeem ("The redeem waits until it's back"). The review checks again quietly every 20 seconds and appears once the node answers; Try again stays. Only before anything is sent: a redeem that was being sent is never retried on its own.
 - **Redeem done:** the DGB coming back counts up from 0 (1.4 s). The sentence below gives the same figure, and the counter is hidden from screen readers.
 - **Touch and high contrast:**
   - pressing the vault page's door buzzes once when the vault is locked and twice when it is ready, where the device can vibrate;
