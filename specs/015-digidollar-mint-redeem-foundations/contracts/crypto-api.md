@@ -104,6 +104,6 @@ static class VaultReader
 
 ## Key derivation addition
 
-`DigiDollarKeyDerivation` gains a way to get the **untweaked** private key and x-only public key for external index `i` on a given coin type. It's used for owner keys (FR-010a) and for restore lookups, on coin types 20 and 0 on mainnet, and 1 on testnet.
+`DigiDollarKeyDerivation` gains a way to get the **untweaked** private key and x-only public key for external index `i` on a given coin type. It's used for owner keys (FR-010a) and for restore lookups. Choosing the index and counting it toward the unused-address limit is spec 016's job. It covers coin types 20 and 0 on mainnet, and 1 on testnet.
 
 Tests check the derived owner key and the tweaked receive key against Core's vectors (spec 001), plus the wrong-network and wrong-coin-type negative paths.

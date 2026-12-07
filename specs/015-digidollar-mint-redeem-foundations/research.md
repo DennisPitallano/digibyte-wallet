@@ -185,7 +185,7 @@ The project rule in spec acceptance 8 is stricter than Core: the builder **requi
 - NodeApi's `DdTxParser` keeps its transfer handling. For type 1 and type 3 transactions it calls `VaultReader` and stores the result in `dd_vault`.
 - NodeApi already references Crypto through `DigiByte.Wallet`, so no new reference is needed.
 
-**Rationale**: Principle IV (one owner per concept). And SC-005 says the index must equal "the positions the reader finds", which is true by construction when it is the reader.
+**Rationale**: Principle IV (one owner per concept). And SC-005 says the index must equal "the vaults the reader finds", which is true by construction when it is the reader.
 
 **Alternatives considered**: Extending `DdTxParser` alone was rejected: it would make two decoders that could drift.
 

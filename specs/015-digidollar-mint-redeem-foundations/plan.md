@@ -12,7 +12,7 @@ The wallet gets everything it needs to mint and redeem DigiDollar later, with no
 - **Cryptography layer** (`DigiByte.Crypto/DigiDollar/`, new folder):
   - A pure mint builder and redeem builder that copy Core's output order, scripts, lock time, sequences and fee calculation.
   - A collateral script builder: a NUMS internal key and the Normal and ERR leaves.
-  - A position reader.
+  - A vault reader.
   - A collateral calculator and quote check.
   - An emergency-burn calculator.
   - A Normal-leaf script-path signer that uses the untweaked owner key.
@@ -87,6 +87,7 @@ The wallet gets everything it needs to mint and redeem DigiDollar later, with no
 - Phase 1 added no new project, dependency or reference direction.
 - The emergency burn follows FR-018 as revised after `/speckit-analyze` (research R10). The node API takes the emergency ratio (`err_ratio_bps`) and health from the node's `getprotectionstatus`, and applies Core's one-line ceiling division to the vault's principal. The band table, the part that could drift, is never copied into the node API.
 - The CI job builds the project's own `docker/digibyted` image, the same one `docker-compose.yml` uses. It downloads the official v9.26.7 release and checks it against the release's SHA256SUMS (research R11). It doesn't pull any third-party image.
+- Spec clarifications after `/speckit-analyze` (the "vault" wording; counting owner keys toward the unused-address limit moved to spec 016) change no design. Crypto provides the owner key for any index (contracts/crypto-api.md); choosing and counting the index is spec 016's.
 - ✅ Gate passes.
 
 ## Project Structure

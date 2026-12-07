@@ -100,7 +100,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ---
 
-## Phase 3: User Story 3 - Read a position back from the chain (Priority: P1)
+## Phase 3: User Story 3 - Read a vault back from the chain (Priority: P1)
 
 **Goal**: A pure reader that classifies a transaction as mint, redeem, neither or invalid, and returns vault facts or closing facts (FR-011, FR-014, FR-015).
 
@@ -303,7 +303,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ---
 
-## Phase 6: User Story 4 - Find a wallet's positions through the node API (Priority: P1)
+## Phase 6: User Story 4 - Find a wallet's vaults through the node API (Priority: P1)
 
 **Goal**: The node API indexes vaults (using `VaultReader`) and offers vaults-by-owner and redeem-needs reads (FR-016–FR-019, SC-005).
 
