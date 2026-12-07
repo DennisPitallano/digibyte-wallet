@@ -265,8 +265,11 @@
         Mint.Changed += OnVaultsChanged;
         Nav.LocationChanged += OnLocationChanged;
         Dd.StartPolling();
+        var opened = DateTimeOffset.UtcNow;
         try { await Dd.EnsureLoadedAsync(); }
         catch { /* DigiDollar failures stay inside DigiDollar */ }
+        // A saved dashboard shows at once; health and balance are then re-read rather than left until the first poll (15 s).
+        _ = Dd.RefreshSinceAsync(opened);
         await LoadVaultsAsync();
 
         // Anonymous aggregate count of DigiDollar section views (numerator of SC-005); only when the page is really shown.

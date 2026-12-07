@@ -27,30 +27,21 @@
 
     private readonly Dictionary<string, ElementReference> refs = [];
     private string? focusKey;
-    private DateTime focusUntil;
 
     private void OnKeyDown(KeyboardEventArgs e)
     {
         var tabs = Tabs.ToList();
-        var at = tabs.FindIndex(t => t.Key == Current);
-        var to = e.Key switch
-        {
-            "ArrowRight" => (at + 1) % tabs.Count,
-            "ArrowLeft" => (at - 1 + tabs.Count) % tabs.Count,
-            "Home" => 0,
-            "End" => tabs.Count - 1,
-            _ => -1,
-        };
-        if (to < 0 || to == at) return;
-        focusKey = tabs[to].Key;
-        focusUntil = DateTime.UtcNow.AddSeconds(2);
-        Nav.NavigateTo(tabs[to].Href);
+        if (DdHubRoutes.TabAfterKey(tabs.Select(t => t.Key).ToList(), Current, e.Key) is not { } key) return;
+        focusKey = key;
+        Nav.NavigateTo(tabs.First(t => t.Key == key).Href);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // The hub re-renders a few times as the new tab loads; keep the chosen tab focused through those for a moment.
-        if (focusKey != Current || DateTime.UtcNow > focusUntil || !refs.TryGetValue(Current, out var tab)) return;
+        // Focus the chosen tab once the URL, and so Current, has moved to it. The buttons are keyed so Blazor keeps each tab's
+        // element across renders (before the key, the move to Vaults left focus on the old tab).
+        if (focusKey != Current || !refs.TryGetValue(Current, out var tab)) return;
+        focusKey = null;
         try { await tab.FocusAsync(); } catch { /* the tab left the page */ }
     }
 

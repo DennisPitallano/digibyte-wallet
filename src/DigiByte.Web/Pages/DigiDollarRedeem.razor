@@ -167,10 +167,12 @@
         balanceFresh && Dd.Dashboard?.Balance is { } b && b.ConfirmedCents >= p.BurnCents ? b.ConfirmedCents - p.BurnCents : null;
 
     private bool balanceFresh;
+    private readonly DateTimeOffset openedAt = DateTimeOffset.UtcNow;
 
+    /// <summary>Wait for a balance read that started after this page opened (a refresh already running may be older).</summary>
     private async Task RefreshBalanceAsync()
     {
-        try { await Dd.RefreshAsync(); balanceFresh = Dd.Dashboard?.Balance is not null; }
+        try { balanceFresh = await Dd.RefreshSinceAsync(openedAt) && Dd.Dashboard?.Balance is not null; }
         catch { /* "DigiDollar after" stays hidden */ }
         await InvokeAsync(StateHasChanged);
     }
