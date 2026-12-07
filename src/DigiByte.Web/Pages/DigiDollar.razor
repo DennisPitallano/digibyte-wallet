@@ -112,7 +112,12 @@
                             <a class="btn-ghost btn-sm" href="/digidollar/vaults">@L.T("dd.hub.seeAll")</a>
                         }
                     </div>
-                    @if (active.Count == 0)
+                    @if (active.Count == 0 && !MintSwitch.IsMintOn)
+                    {
+                        @* Minting off and nothing locked: only redeemed vaults remain, with no way into mint (SC-009). *@
+                        <a class="btn-ghost btn-sm self-start" href="/digidollar/vaults">@L.T("dd.hub.seeAll")</a>
+                    }
+                    else if (active.Count == 0)
                     {
                         <a class="dd-rise card flex items-center gap-3 p-4 border-2 border-dashed border-dgb-200 dark:border-dgb-700" href="/digidollar/mint">
                             <span class="w-11 h-11 rounded-2xl bg-dgb-50 dark:bg-dgb-800 text-dgb-500 flex items-center justify-center shrink-0"><DdIcon Name="mint" Class="w-6 h-6" /></span>

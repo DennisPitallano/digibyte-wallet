@@ -993,6 +993,26 @@ End: lifetime over / creator closes / broadcast + 60 s → RoomEnded; proposals 
 /not-found    → 404 error page
 ```
 
+### DigiDollar: mint, vaults and redeem (spec 016)
+
+```
+/digidollar hub: Overview | Vaults | Activity (one page; tabs change the URL, not the page)
+  Mint shows only when DigiDollar:MintEnabled or the wallet's labs toggle is on, and is disabled while the node isn't online
+/digidollar/mint → Amount → Lock period → Review (?trial=1: $100 for about an hour, no lock step)
+  Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)
+  Slide → build + sign in the browser → broadcast → Sealing (history entry replaced): signed, sent, waiting for a block, sealed
+  Not mined within the window → the attempt shows under "Didn't go through" with its reason; its DGB is free again
+Vault list: saved list first, then POST vaults/by-owner in the background
+  Read fails → last list kept, marked stale with "last confirmed", node actions hidden
+  A vault turns Unlockable with its reminder on → reminder card on Home and the hub until opened or dismissed
+/digidollar/vaults/{txid}/{vout} → door, figures, time-lock bar; Redeem only when Unlockable and the list is current
+/digidollar/vaults/{txid}/{vout}/redeem → GET redeem-needs → review: DGB back, DD to return, DD after, fixed fee
+  Health below 100% → emergency note: the extra DD in dollars and as a percentage
+  DD short → the shortfall and Receive, no slide; no confirmed DGB for the fee → Get DGB
+  Slide → figures moved since the review ("requirement changed") → back to the review, moved figures marked, new slide
+        → else broadcast → Opening (history entry replaced) → Done once the redeem is in a block
+```
+
 ### DigiPay: buyer pays in DGB or DigiDollar (spec 033)
 
 ```

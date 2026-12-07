@@ -317,6 +317,15 @@ The building blocks for minting and redeeming DigiDollar from the wallet's own k
 - **Node API**: the DigiDollar indexer runs every type 1 and type 3 transaction through the same `VaultReader` into the `dd_vault` table (index version 3), so the index and the wallet can't read a vault differently. The mempool overlay adds pending mints, pending redeems and recently seen mints. `POST /api/digidollar/vaults/by-owner` and `GET /api/digidollar/vaults/{mintTxid}/{vout}/redeem-needs` serve them; states are worked out at read time.
 - **Tests**: golden vectors from real chains (`Vectors/golden-vectors.json`), and opt-in regtest suites (`Category=DdRegtest`) that the `digidollar-regtest` CI job runs against a real Core node.
 
+## DigiDollar mint and redeem service (specs/016)
+
+The screens that mint and redeem DigiDollar on top of the spec 015 building blocks. Minting stays behind `DigiDollar:MintEnabled` (off) or the wallet's labs toggle; a wallet that already has vaults always sees them and can redeem.
+
+- **`DigiDollarMintService`** (`DigiByte.Wallet/Services/DigiDollarMint/`, behind `IDigiDollarMintService`): quote, mint, vault list, redeem and unlock reminders. Keys never leave the browser; it builds and signs with the spec 015 builders and checks the node's figures with the calculators instead of trusting them.
+- **Seams**: `IDdSessionProvider` (the unlocked seed wallet), `IDigiDollarNodeApi` (node reads and broadcast), `DigiDollarStore` (the per-wallet list of attempts, vaults, pending redeems and reminders, encrypted like the rest of the wallet), `IDdFeeSource` (the wallet's own SegWit DGB outputs that pay fees) and a clock. Tests replace each of them.
+- **Node API reads it uses**: `GET /api/digidollar/collateral/estimate` (the quote), `POST /api/digidollar/vaults/by-owner` (owner keys only ever in the body) and `GET /api/digidollar/vaults/{txid}/{vout}/redeem-needs`. A failed read keeps the last list, marked stale with its cause; node actions are hidden while it is stale.
+- **Web layer**: `DigiDollarMintSwitch` (release setting or labs flag, and whether the wallet has vaults), `DigiDollarMintViewModel` and `DigiDollarRedeemViewModel` (the only callers besides the hub and vault pages), `DdReminders` (due unlock reminders; reloads when the vault list changes and refreshes it in the background while a vault is locked), and the `Components/DigiDollar/Dd*` pieces: hub tabs, balance hero, step bar, tier picker, quote ring, vault door, time-lock bar.
+
 ## Online multisig signing rooms (specs/017-multisig-online-signing)
 
 `DigiByte.Api` hosts `/hubs/multisig-signing` (`MultisigSigningHub`, rules in `Multisig/SigningRoomRegistry`), a
