@@ -144,6 +144,34 @@ public static class DigiDollarScripts
 
     // ---------- CScriptNum ----------
 
+    /// <summary>Core's <c>CScriptNum(value).getvch()</c>: minimal sign-magnitude little-endian bytes (empty for 0).</summary>
+    internal static byte[] ScriptNumBytes(long value) => EncodeScriptNum(value);
+
+    /// <summary>Core's <c>script &lt;&lt; CScriptNum(value)</c>: always a data push (0 becomes OP_0, an empty push).</summary>
+    internal static void AppendScriptNumPush(List<byte> script, long value)
+    {
+        var data = EncodeScriptNum(value);
+        if (data.Length == 0) { script.Add(0x00); return; }
+        AppendPush(script, data);
+    }
+
+    /// <summary>Core's <c>script &lt;&lt; int64</c> (<c>push_int64</c>): OP_0, OP_1NEGATE and OP_1..OP_16 for small values, else a data push.</summary>
+    internal static void AppendInt64(List<byte> script, long value)
+    {
+        if (value == 0) { script.Add(0x00); return; }
+        if (value == -1) { script.Add(0x4f); return; }
+        if (value is >= 1 and <= 16) { script.Add((byte)(0x50 + value)); return; }
+        AppendPush(script, EncodeScriptNum(value));
+    }
+
+    /// <summary>Appends a data push of up to 75 bytes (a single length byte).</summary>
+    internal static void AppendDataPush(List<byte> script, ReadOnlySpan<byte> data)
+    {
+        if (data.Length is 0 or > 75) throw new ArgumentException("Only 1-75 byte pushes are supported.", nameof(data));
+        script.Add((byte)data.Length);
+        script.AddRange(data.ToArray());
+    }
+
     private static byte[] EncodeScriptNum(long value)
     {
         if (value == 0) return [];

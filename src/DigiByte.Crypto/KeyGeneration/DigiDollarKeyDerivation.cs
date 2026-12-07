@@ -136,6 +136,26 @@ public sealed class DigiDollarKeyDerivation
     }
 
     /// <summary>
+    /// The UNTWEAKED owner key for a DigiDollar vault at external index <paramref name="index"/> (spec 015, FR-010a):
+    /// the private key at <c>m/86'/{coin}'/0'/0/{index}</c> before the BIP341 tweak, and its 32-byte x-only public key.
+    /// This is the key Core puts in the collateral leaves and signs the Normal leaf with. Its BIP86 tweak is the receive
+    /// key <see cref="Derive"/> returns for the same index. Coin types: 20 or 0 on mainnet, 1 on testnet.
+    /// Choosing the index and counting it toward the unused-address limit is spec 016's job.
+    /// </summary>
+    internal (Key UntweakedPrivate, byte[] OwnerXOnly) DeriveOwnerKey(int index)
+    {
+        if (index < 0)
+            throw new ArgumentOutOfRangeException(nameof(index), "Index must be non-negative.");
+        var allowed = _network == "mainnet" ? _coinType is MainnetCoinType or CoreMainnetCoinType : _coinType == TestnetCoinType;
+        if (!allowed)
+            throw new InvalidOperationException($"Coin type {_coinType} is not a DigiDollar coin type on {_network}.");
+
+        var extKey = _master.Derive(new KeyPath($"m/{Purpose}'/{_coinType}'/0'/{(int)DigiDollarChain.Receive}/{index}"));
+        var key = extKey.PrivateKey;
+        return (key, key.PubKey.TaprootInternalKey.ToBytes());
+    }
+
+    /// <summary>
     /// The DigiDollar account public key at <c>m/86'/{coin}'/0'</c> (specs/035). A merchant gives this to DigiPay, which
     /// derives the same receive addresses as <see cref="Derive"/> from it with <see cref="DigiDollarAccountKey"/>. It can't spend.
     /// </summary>

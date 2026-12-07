@@ -40,13 +40,13 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 **Purpose**: Branch, folders, test plumbing.
 
-- [ ] T001 Create branch `feature/015-digidollar-mint-redeem` from `main`, after `docs/015-clarify` has merged. Confirm `dotnet build` and `dotnet test` pass at the start.
-- [ ] T002 [P] Create the folders `src/DigiByte.Crypto/DigiDollar/` and `src/DigiByte.Crypto/DigiDollar/Models/`, and `tests/DigiByte.Crypto.Tests/DigiDollar/` and `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/`. Add `Vectors/*.json` as `CopyToOutputDirectory=PreserveNewest` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj`.
-- [ ] T003 [P] Add the shared test helper `tests/Shared/RegtestNode.cs`, and link it into both test projects with `<Compile Include="..\Shared\RegtestNode.cs" Link="Shared\RegtestNode.cs" />` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj` and `tests/DigiByte.NodeApi.Tests/DigiByte.NodeApi.Tests.csproj`. A linked source file keeps one copy without one test project referencing another:
+- [X] T001 Create branch `feature/015-digidollar-mint-redeem` from `main`, after `docs/015-clarify` has merged. Confirm `dotnet build` and `dotnet test` pass at the start.
+- [X] T002 [P] Create the folders `src/DigiByte.Crypto/DigiDollar/` and `src/DigiByte.Crypto/DigiDollar/Models/`, and `tests/DigiByte.Crypto.Tests/DigiDollar/` and `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/`. Add `Vectors/*.json` as `CopyToOutputDirectory=PreserveNewest` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj`.
+- [X] T003 [P] Add the shared test helper `tests/Shared/RegtestNode.cs`, and link it into both test projects with `<Compile Include="..\Shared\RegtestNode.cs" Link="Shared\RegtestNode.cs" />` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj` and `tests/DigiByte.NodeApi.Tests/DigiByte.NodeApi.Tests.csproj`. A linked source file keeps one copy without one test project referencing another:
   - It's a JSON-RPC client for the `docker-compose.yml` regtest node: `DD_REGTEST=1` turns it on, and `DD_REGTEST_RPC` (default `http://127.0.0.1:18443`) sets the address. It uses the regtest credentials already in `docker-compose.yml`.
   - It wraps `generatetoaddress`, `sendrawtransaction`, `testmempoolaccept`, `getrawtransaction`, `getblockhash`, `invalidateblock`, `reconsiderblock`, `enablemockoracle`, `setmockoracleprice`, `estimatecollateral`, `getprotectionstatus`, and the regtest node wallet's `createwallet` and `mintdigidollar` (for setup vaults that don't need this project's builders).
   - Mark every test that uses it with `[Trait("Category", "DdRegtest")]`, and skip it when `DD_REGTEST` isn't `1`, following `DigiDollarRegtestAcceptanceTests.cs`.
-- [ ] T004 [P] Create `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/golden-vectors.json` as an empty array, plus `tests/DigiByte.Crypto.Tests/DigiDollar/GoldenVectors.cs`.
+- [X] T004 [P] Create `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/golden-vectors.json` as an empty array, plus `tests/DigiByte.Crypto.Tests/DigiDollar/GoldenVectors.cs`.
   - `GoldenVectors.cs` loads the file into records with the fields in data-model.md "GoldenVector": `id`, `network`, `kind` (`mint`, `redeem-full`, `redeem-change` or `redeem-err`), `block`, `height`, `txid`, `hex`, `spentOutputs[]`, `facts`, `feeRateIsDefault`, `feeSats`, `buildHeight?` and `source` (`mainnet-chain`, `testnet26-chain` or `regtest-core-wallet`).
   - It also exposes them as xUnit `MemberData`.
 
@@ -60,37 +60,37 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests first
 
-- [ ] T005 [P] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarConsensusTests.cs`:
+- [X] T005 [P] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarConsensusTests.cs`:
   - Every tier in research R3 maps index ↔ lock blocks ↔ ratio: 240/1000, 172800/500, 518400/400, 1036800/350, 2102400/300, 4204800/275, 6307200/250, 10512000/225, 14716800/212, 21024000/200.
   - An unknown index or lock-block count returns `null`.
   - `UnlockHeight(build, tier) = build + lockBlocks + 100`, and `LastMintableHeight(unlock, tier) = unlock − lockBlocks`.
   - The real mint at height 24,402,725 (tier 4, unlock 26,505,184) is still mintable at that height.
   - `For(network)` returns `MinOutputCents` 100, `MinMintCents` 10,000, `MaxMintCents` 10,000,000, `ConfirmationBufferBlocks` 100, and `DdCoinType` 20 on mainnet and 1 on testnet and regtest.
-- [ ] T006 [P] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralScriptTests.cs`:
+- [X] T006 [P] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralScriptTests.cs`:
   - The Normal and ERR leaf bytes equal the templates in research R2. The opcodes 0xbb, 0xbc and 0xbe are written as raw bytes, and the numbers are minimally encoded.
   - The internal key equals the NUMS x-only `50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0`.
   - The output key equals a hand-computed BIP341 tree (TapLeaf and TapBranch tagged hashes with the two branches sorted, then TapTweak).
   - The Normal control block verifies against the output key.
   - `ScriptPubKey` for the known mainnet mint `c59a6716…f011` (already in `DdTxParserTests`) equals its collateral output. Take the facts from its data output.
   - An owner key that isn't a valid x-only point is refused.
-- [ ] T007 [P] Extend `tests/DigiByte.Crypto.Tests/DigiDollarKeyDerivationTests.cs`:
+- [X] T007 [P] Extend `tests/DigiByte.Crypto.Tests/DigiDollarKeyDerivationTests.cs`:
   - The new untweaked-key accessor returns, for index i, an x-only public key whose BIP86 tweak equals the existing receive key. Check this against the Core vectors from spec 001 for coin type 0, and against the wallet's own coin type 20.
   - Negative paths: wrong network, wrong coin type for the network, and a negative index.
 
 ### Implementation
 
-- [ ] T008 [P] Implement `src/DigiByte.Crypto/DigiDollar/LockTier.cs` and `src/DigiByte.Crypto/DigiDollar/DigiDollarConsensus.cs`. Follow data-model.md "LockTier", "DigiDollarNetwork", and `contracts/crypto-api.md` "Consensus tables":
+- [X] T008 [P] Implement `src/DigiByte.Crypto/DigiDollar/LockTier.cs` and `src/DigiByte.Crypto/DigiDollar/DigiDollarConsensus.cs`. Follow data-model.md "LockTier", "DigiDollarNetwork", and `contracts/crypto-api.md` "Consensus tables":
   - There's one static tier table, the same for all networks.
   - Include `TierByIndex`, `TierByLockBlocks`, `UnlockHeight`, `LastMintableHeight` and `For(Network)` for mainnet, testnet26 and regtest.
   - Constants: `MIN_DD_TX_FEE` 10,000,000; `MIN_DD_FEE_RATE` 35,000,000 sat/kB; `DUST_THRESHOLD` 1,000; `COLLATERAL_DUST` 546; `MAX_FEE_RATIO` 0.5; `MINT_LOCK_CONFIRMATION_BUFFER_BLOCKS` 100.
   - Confirm the lock-block counts against `collateralRatios` in Core's `src/consensus/digidollar.h` (v9.26.7). If they differ, fix both the code and research R3. Makes T005 pass.
-- [ ] T009 Implement `src/DigiByte.Crypto/DigiDollar/CollateralScript.cs` per `contracts/crypto-api.md`:
+- [X] T009 Implement `src/DigiByte.Crypto/DigiDollar/CollateralScript.cs` per `contracts/crypto-api.md`:
   - `For(unlockHeight, principalCents, ownerXOnly)` builds both leaves as `TapScript` with leaf version 0xC0.
   - It builds a `TaprootSpendInfo` with NBitcoin's `TaprootBuilder`: NUMS internal key, both leaves at depth 1, in the order Core's `src/digidollar/scripts.cpp` adds them.
   - It exposes `ScriptPubKey`, `NormalLeaf`, `ErrLeaf` and `NormalControlBlock`.
   - Reuse the push-number helpers in `src/DigiByte.Crypto/Transactions/DigiDollarScripts.cs`. Makes T006 pass.
-- [ ] T010 [P] Add an untweaked owner-key accessor to `src/DigiByte.Crypto/KeyGeneration/DigiDollarKeyDerivation.cs`: `(Key untweakedPrivate, byte[] ownerXOnly)` for external index i on a given coin type. Keep it internal to Crypto plus `InternalsVisibleTo` the tests, unless spec 016 needs it public. Makes T007 pass.
-- [ ] T011 [P] Add the shared models to `src/DigiByte.Crypto/DigiDollar/Models/`:
+- [X] T010 [P] Add an untweaked owner-key accessor to `src/DigiByte.Crypto/KeyGeneration/DigiDollarKeyDerivation.cs`: `(Key untweakedPrivate, byte[] ownerXOnly)` for external index i on a given coin type. Keep it internal to Crypto plus `InternalsVisibleTo` the tests, unless spec 016 needs it public. Makes T007 pass.
+- [X] T011 [P] Add the shared models to `src/DigiByte.Crypto/DigiDollar/Models/`:
   - `CoinInput` (outpoint, value, scriptPubKey) and `DdCoinInput` (`CoinInput` + amountCents).
   - `BuildResult`: `Built(Transaction unsigned, IReadOnlyList<TxOut> spentOutputs, long feeSats, long? dgbChangeSats, long? ddChangeCents)` | `Refused(string reason, string detail)`. A refusal never carries a transaction.
   - `VaultFacts` and `RedeemFacts`, with the fields in data-model.md.
