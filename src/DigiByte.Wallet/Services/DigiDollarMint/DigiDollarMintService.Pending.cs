@@ -6,7 +6,6 @@ namespace DigiByte.Wallet.Services.DigiDollarMint;
 public sealed partial class DigiDollarMintService
 {
 
-    public Task<MintResult> MintAsync(MintQuote quote, CancellationToken ct = default) => throw new NotImplementedException();
 
     public Task<VaultList> GetVaultsAsync(CancellationToken ct = default) => throw new NotImplementedException();
 
