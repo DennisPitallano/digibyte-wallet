@@ -4,9 +4,26 @@
 @inject LocalizationService L
 @inject DigiDollarViewModel Dd
 
-@* "Your $250 vault is ready to redeem" (spec 016 FR-047): one card per vault whose reminder is on and that turned
-   unlockable. Opening the vault or dismissing the card clears it. In-app only: the wallet has no push channel. *@
-@foreach (var v in Reminders.Due)
+@* "Your $250 vault is ready to redeem" (spec 016 FR-047): a card for a vault whose reminder is on and that turned
+   unlockable; several at once share one card. Opening the vault or dismissing the card clears it. In-app only: the wallet has no push channel. *@
+@if (Reminders.Due.Count > 1)
+{
+    @* Several at once: one card with the count and the total, opening the Vaults tab, where ready vaults come first. *@
+    var due = Reminders.Due;
+    var top = due.MaxBy(x => x.PrincipalCents)!;
+    var total = due.Sum(x => x.PrincipalCents);
+    <div class="dd-rise card p-3.5 flex items-center gap-3 border border-emerald-200 dark:border-emerald-800/60" role="status">
+        <DdVaultDoor Size="44" Tier="DdVaultText.Tier(top.PrincipalCents)" State="top.State" Progress="100" Label="" />
+        <a class="flex-1 min-w-0" href="/digidollar/vaults" @onclick="Reminders.DismissAll">
+            <span class="block text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.reminder.many", due.Count, Dd.Usd(total))</span>
+            <span class="block text-xs text-emerald-700 dark:text-emerald-300 mt-0.5">@L.T("dd.vault.reminder.manyHint")</span>
+        </a>
+        <button type="button" class="icon-btn icon-btn-sm" aria-label="@L.T("dd.vault.reminder.dismiss")" @onclick="Reminders.DismissAll">
+            <svg class="w-4 h-4 text-slate-400" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+        </button>
+    </div>
+}
+@foreach (var v in Reminders.Due.Count > 1 ? Enumerable.Empty<DigiByte.Wallet.Models.Vault>() : Reminders.Due)
 {
     var vault = v;
     <div class="dd-rise card p-3.5 flex items-center gap-3 border border-emerald-200 dark:border-emerald-800/60" role="status">

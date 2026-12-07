@@ -43,6 +43,25 @@ public class DdRemindersTests
         Assert.Equal(1, changed);
     }
 
+    /// <summary>Several ready at once share one card on Home; opening or dismissing it clears them all.</summary>
+    [Fact]
+    public async Task DismissAllClearsEveryCardOnce()
+    {
+        var mint = new FakeMint { Saved = [V('a', VaultState.Unlockable), V('b', VaultState.Unlockable)] };
+        mint.Due = [V('a', VaultState.Unlockable), V('b', VaultState.Unlockable)];
+        var reminders = new DdReminders(mint, () => _now);
+        await reminders.LoadAsync();
+        Assert.Equal(2, reminders.Due.Count);
+        var changed = 0;
+        reminders.Changed += () => changed++;
+
+        reminders.DismissAll();
+        reminders.DismissAll();
+
+        Assert.Empty(reminders.Due);
+        Assert.Equal(1, changed);
+    }
+
     [Fact]
     public async Task WithNothingLockedThereIsNoBackgroundRefresh()
     {
@@ -161,6 +180,7 @@ public class DdRemindersTests
         public Task<RedeemPrepResult> PrepareRedeemAsync(VaultKey vault, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<RedeemResult> RedeemAsync(PreparedRedeem redeem, CancellationToken ct = default) => throw new NotSupportedException();
         public MintTotals GetTotals() => default;
+        public Task<MintAttempt?> GetLatestMintAttemptAsync(CancellationToken ct = default) => Task.FromResult<MintAttempt?>(null);
         public Task<bool> GetLabsMintEnabledAsync(CancellationToken ct = default) => Task.FromResult(false);
         public Task SetLabsMintEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
         public Task SetReminderAsync(VaultKey vault, bool enabled, CancellationToken ct = default) => Task.CompletedTask;

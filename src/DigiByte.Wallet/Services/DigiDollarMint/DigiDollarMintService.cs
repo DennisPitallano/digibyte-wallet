@@ -117,4 +117,10 @@ public sealed partial class DigiDollarMintService : IDigiDollarMintService
     }
 
     public MintTotals GetTotals() => _totals;
+
+    public async Task<MintAttempt?> GetLatestMintAttemptAsync(CancellationToken ct = default)
+    {
+        if (Resolve() is not { } c) return null;
+        return await Gated(async () => (await LoadStateAsync(c)).MintAttempts.MaxBy(a => a.CreatedAt), ct);
+    }
 }

@@ -101,6 +101,26 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>Pick up a mint sent earlier (the page was reloaded mid-seal): its amount, tier and sealing clock.</summary>
+    public void Resume(MintAttempt attempt)
+    {
+        StopTipWatch();
+        Trial = attempt.Tier == 0;
+        Tier = attempt.Tier;
+        AmountCents = attempt.AmountCents;
+        Quote = null;
+        QuotedAt = null;
+        Notice = null;
+        Minted = attempt;
+        MintedAt = attempt.CreatedAt;
+        Changed?.Invoke();
+    }
+
+    /// <summary>When the minted vault unlocks, estimated at 15 seconds a block from when it was sent.</summary>
+    public DateTimeOffset? MintedUnlockEstimate => Minted is { } m && MintedAt is { } at
+        ? at.AddSeconds((m.UnlockHeight - m.BuildHeight) * 15.0)
+        : null;
+
     public async Task LoadAvailableAsync()
     {
         try { AvailableSats = await _available(); }

@@ -44,7 +44,16 @@
                     }
                     @ExplorerLink
                     @* Back to the tab the redeem started from: Vaults says "See your vaults", Overview and Activity say Done. *@
-                    <a class="btn-primary w-full" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
+                    @if (nextReady is { } nv)
+                    {
+                        @* Several ready at once: the next one is a tap away, not back through the list. *@
+                        <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(nv.MintTxid, nv.CollateralVout, From)">@L.T("dd.redeem.next", Dd.Usd(nv.PrincipalCents))</a>
+                        <a class="btn-ghost btn-sm" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
+                    }
+                    else
+                    {
+                        <a class="btn-primary w-full" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
+                    }
                 }
                 else
                 {
@@ -52,7 +61,7 @@
                     <div class="self-stretch text-left"><DdSealingSteps Redeem="true" Reached="2" /></div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
                     @ExplorerLink
-                    <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.dontWait")</button>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="DontWait">@L.T("dd.mint.seal.dontWait")</button>
                 }
             </div>
         }
@@ -66,6 +75,14 @@
         }
         else
         {
+            @if (dropped)
+            {
+                @* The redeem sent earlier never made it into a block and the vault is ready again: nothing was spent. *@
+                <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="alert">
+                    <p class="text-sm font-semibold text-amber-900 dark:text-amber-100">@L.T("dd.redeem.dropped.title")</p>
+                    <p class="text-xs text-amber-800 dark:text-amber-200 mt-1">@L.T("dd.redeem.dropped.body")</p>
+                </div>
+            }
             <div class="card p-5 flex items-center gap-4">
                 <DdVaultDoor Size="72" Tier="DdVaultText.Tier(vault.PrincipalCents)" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
                 <div class="min-w-0">
@@ -271,6 +288,7 @@
         phase = Phase.Opening;
         opened = confirmed = vault.State == VaultState.Redeemed;
         if (!opened) StartWatch();
+        else await FindNextAsync();
         return true;
     }
 
@@ -351,21 +369,63 @@
         StartWatch();
     }
 
+    /// <summary>Checks in a row that found the vault ready to redeem again while it was opening.</summary>
+    private int readyAgain;
+
+    /// <summary>The redeem sent earlier didn't go through: the review is back, with a note saying so.</summary>
+    private bool dropped;
+
+    /// <summary>Another vault ready to redeem, offered on the done screen.</summary>
+    private Vault? nextReady;
+
     private async Task CheckOpenedAsync()
     {
+        if (phase != Phase.Opening || confirmed) return;
         try
         {
             var list = await Mint.RefreshVaultsAsync();
-            if (list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout) is { State: VaultState.Redeemed } done)
+            var now = list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout);
+            if (now is { State: VaultState.Redeemed })
             {
-                vault = done;
+                vault = now;
                 opened = confirmed = true;
                 watch?.Dispose();
+                nextReady = Next(list.Vaults);
             }
+            else if (now is { State: VaultState.Unlockable } && ++readyAgain >= 2)
+            {
+                // Twice, so a list read from just before the redeem went out isn't taken for a failure.
+                watch?.Dispose();
+                vault = now;
+                phase = Phase.Review;
+                opened = confirmed = counted = false;
+                dropped = true;
+                readyAgain = 0;
+                Nav.NavigateTo(DdHubRoutes.Redeem(Txid, Vout, From), replace: true);
+                await PrepareAsync();
+                recheck ??= new Timer(_ => InvokeAsync(RecheckAsync), null, RecheckEvery, RecheckEvery);
+            }
+            else if (now is not { State: VaultState.Unlockable }) readyAgain = 0;
         }
         catch { }
         StateHasChanged();
     }
+
+    private async Task DontWait()
+    {
+        opened = true;
+        await FindNextAsync();
+    }
+
+    private async Task FindNextAsync()
+    {
+        try { nextReady = Next((await Mint.GetVaultsAsync()).Vaults); } catch { }
+    }
+
+    /// <summary>The oldest other vault ready to redeem (soonest unlocked first).</summary>
+    private Vault? Next(IEnumerable<Vault> vaults) =>
+        vaults.Where(v => v.State == VaultState.Unlockable && !(v.MintTxid == Txid && v.CollateralVout == Vout))
+            .OrderBy(v => v.UnlockHeight).FirstOrDefault();
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 

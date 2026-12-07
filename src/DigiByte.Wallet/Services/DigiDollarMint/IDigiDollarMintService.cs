@@ -35,6 +35,9 @@ public interface IDigiDollarMintService : IDdVaultRefresher
     /// <summary>The vault list from the saved cache, with no network call.</summary>
     Task<VaultList> GetVaultsAsync(CancellationToken ct = default);
 
+    /// <summary>The newest mint this wallet sent (saved, any state), with no network call: a reload mid-seal picks it up again.</summary>
+    Task<MintAttempt?> GetLatestMintAttemptAsync(CancellationToken ct = default);
+
     // RefreshVaultsAsync and RestoreVaultsAsync come from IDdVaultRefresher.
 
     /// <summary>What redeeming the vault takes now, computed and checked before anything is signed.</summary>

@@ -277,6 +277,22 @@
                                     Disabled="@(!q.FundsCover || Vm.Sending)" OnConfirmed="Confirm" />
                 }
             }
+            else if (Vm.Quoting || Vm.Notice is null)
+            {
+                @* The first price can take a while right after unlocking (the wallet is still loading): say so, not a bare button. *@
+                <div class="card p-5 flex flex-col gap-3" role="status" aria-live="polite">
+                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                        <span class="w-3.5 h-3.5 border-2 border-dgb-500 dark:border-dgb-300 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>@L.T("dd.mint.review.quoting")
+                    </p>
+                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-2/3"></div>
+                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-1/2"></div>
+                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-3/5"></div>
+                </div>
+                @if (!Vm.Quoting)
+                {
+                    <button type="button" class="btn-primary w-full" @onclick="FreshPrice">@L.T("dd.mint.freshPrice")</button>
+                }
+            }
             else
             {
                 @NoticeView()
@@ -346,9 +362,23 @@
             Nav.NavigateTo("/digidollar", replace: true);
             return;
         }
-        if (StepQuery == "sealing" && Vm.Minted is not null && Vm.Trial == IsTrial)
+        if (StepQuery == "sealing")
         {
             // Back on the mint after leaving mid-seal: show that mint (sealing, sealed or failed), not a blank amount step.
+            // After a reload the view model is empty, so the mint comes from the saved attempts; with none recent, Vaults.
+            if (Vm.Minted is null || Vm.Trial != IsTrial)
+            {
+                MintAttempt? saved = null;
+                try { saved = await Mint.GetLatestMintAttemptAsync(); } catch { }
+                if (saved is not null && (saved.Tier == 0) == IsTrial
+                    && (saved.State == MintAttemptState.Pending || DateTimeOffset.UtcNow - saved.CreatedAt < ResumeWithin))
+                    Vm.Resume(saved);
+                else
+                {
+                    Nav.NavigateTo("/digidollar/vaults", replace: true);
+                    return;
+                }
+            }
             ready = true;
             await ResumeSealingAsync();
             return;
@@ -399,6 +429,9 @@
             await Vm.QuoteAsync();
         }
     }
+
+    /// <summary>How long after sending a reloaded sealing address still shows that mint (sealed or not), not Vaults.</summary>
+    private static readonly TimeSpan ResumeWithin = TimeSpan.FromHours(1);
 
     private bool IsMintAddress =>
         Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("digidollar/mint", StringComparison.OrdinalIgnoreCase);
@@ -567,7 +600,7 @@
 
     /// <summary>The unlock time estimate for a height, at 15 seconds a block from the quote's height.</summary>
     private DateTimeOffset? UnlockAt(int unlockHeight) =>
-        Vm.Quote is { } q ? q.UnlockDateEstimate.AddSeconds((unlockHeight - q.UnlockHeight) * 15.0) : null;
+        Vm.Quote is { } q ? q.UnlockDateEstimate.AddSeconds((unlockHeight - q.UnlockHeight) * 15.0) : Vm.MintedUnlockEstimate;
 
     private string UnlockDate(int unlockHeight) => UnlockAt(unlockHeight) is { } at ? DateText(at) : "";
 

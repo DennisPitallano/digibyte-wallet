@@ -85,6 +85,30 @@ public class MintViewModelTests
         Assert.Null(vm.MintedAt);
     }
 
+    /// <summary>A reload mid-seal empties the view model: the saved attempt brings the mint and its sealing clock back.</summary>
+    [Fact]
+    public async Task AMintSentBeforeAReloadIsPickedUpAgain()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(25_000);
+        await vm.QuoteAsync();
+        Assert.True(await vm.ConfirmAsync());
+
+        var saved = await _env.Service.GetLatestMintAttemptAsync();
+        Assert.Equal(vm.Minted!.Txid, saved!.Txid);
+
+        _now = _now.AddMinutes(3);
+        var reloaded = Vm();
+        reloaded.Resume(saved);
+        Assert.Equal(saved, reloaded.Minted);
+        Assert.Equal(saved.CreatedAt, reloaded.MintedAt);
+        Assert.Equal(25_000, reloaded.AmountCents);
+        Assert.Equal(saved.Tier, reloaded.Tier);
+        Assert.False(reloaded.Trial);
+        Assert.Equal(saved.CreatedAt.AddSeconds((saved.UnlockHeight - saved.BuildHeight) * 15.0), reloaded.MintedUnlockEstimate);
+    }
+
     [Fact]
     public async Task AQuoteNotCoveredSaysHowMuchMoreDgbIsNeeded()
     {

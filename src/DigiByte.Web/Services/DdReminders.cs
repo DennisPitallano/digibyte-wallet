@@ -52,6 +52,14 @@ public sealed class DdReminders : IDisposable
         if (_due.RemoveAll(v => v.Key == key) > 0) Changed?.Invoke();
     }
 
+    /// <summary>Clear every card: the one "N vaults ready" card was opened or dismissed.</summary>
+    public void DismissAll()
+    {
+        if (_due.Count == 0) return;
+        _due.Clear();
+        Changed?.Invoke();
+    }
+
     private async Task TakeAsync(CancellationToken ct)
     {
         IReadOnlyList<Vault> taken;

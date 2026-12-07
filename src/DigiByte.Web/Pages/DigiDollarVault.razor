@@ -199,8 +199,15 @@
 
     private const string CalendarSaltKey = "dgb-dd-calendar-salt";
 
+    /// <summary>The vault this page last loaded: query parameters follow every address change, also on the way out.</summary>
+    private VaultKey? loadedFor;
+
     protected override async Task OnParametersSetAsync()
     {
+        // Leaving for another page still sets parameters here (with the new address's query): only a new vault reloads, so
+        // leaving doesn't re-read the node or dismiss the reminder again.
+        if (loadedFor == new VaultKey(Txid, Vout)) return;
+        loadedFor = new VaultKey(Txid, Vout);
         Mint.Changed -= OnMintChanged;
         Mint.Changed += OnMintChanged;
         try { await MintSwitch.RefreshAsync(); } catch { }

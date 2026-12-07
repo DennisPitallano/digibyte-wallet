@@ -2887,5 +2887,11 @@
   "dd.history.filter.label": "Mostrar actividad",
   "dd.history.filter.all": "Todo",
   "dd.history.filter.empty": "Nada aquí todavía.",
-  "dd.redeem.done.back": "De vuelta en tu billetera"
+  "dd.redeem.done.back": "De vuelta en tu billetera",
+  "dd.redeem.next": "Canjear el siguiente ({0})",
+  "dd.redeem.dropped.title": "El canje no se completó",
+  "dd.redeem.dropped.body": "No se incluyó en un bloque, así que no se gastó nada. Tu bóveda sigue lista: desliza de nuevo para canjearla.",
+  "dd.vault.reminder.many": "{0} bóvedas están listas para canjear · {1}",
+  "dd.vault.reminder.manyHint": "Abre Bóvedas para canjearlas",
+  "dd.mint.review.quoting": "Obteniendo el precio de hoy…"
 }
