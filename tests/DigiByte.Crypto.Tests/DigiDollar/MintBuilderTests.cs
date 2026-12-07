@@ -71,9 +71,9 @@ public class MintBuilderTests
             tx.Outputs[1].ScriptPubKey);
         Assert.True(DigiDollarScripts.IsDdDataOutput(tx.Outputs[2].ScriptPubKey));
         Assert.Equal(req.ChangeAddress!.ScriptPubKey, tx.Outputs[3].ScriptPubKey);
-        // Core's formula, not the 0.1 DGB floor: a one-input mint is about 255 vB after the 35% margin.
-        Assert.Equal(DigiDollarFeeEstimator.Fee(tx), built.FeeSats);
-        Assert.True(built.FeeSats > 10_000_000);
+        // The Qt wallet's mint rate puts a one-input mint far under 0.1 DGB, so it pays the floor, like mainnet mints.
+        Assert.Equal(DigiDollarFeeEstimator.MintFee(tx), built.FeeSats);
+        Assert.Equal(10_000_000, built.FeeSats);
         Assert.Equal(2_000_000_000 - 600_000_000 - built.FeeSats, built.DgbChangeSats);
         Assert.Equal(2_000_000_000, tx.Outputs.Sum(o => o.Value.Satoshi) + built.FeeSats);
         Assert.Null(built.DdChangeCents);
@@ -99,7 +99,7 @@ public class MintBuilderTests
         }));
         var skeleton = built.Unsigned.Clone();
         skeleton.Outputs.RemoveAt(3);
-        return DigiDollarFeeEstimator.Fee(skeleton);
+        return DigiDollarFeeEstimator.MintFee(skeleton);
     }
 
     [Fact]
@@ -115,15 +115,17 @@ public class MintBuilderTests
     }
 
     [Fact]
-    public void ChangeThatBecomesDustOnTheSecondPass_GoesToTheFee()
+    public void ChangeAtTheDustThreshold_IsKept_BecauseTheFloorDoesntMove()
     {
         var req = Mint(out _, out _);
         var f0 = FeeWithoutChange(req);
-        // Change of 1,000 passes the first check, but the change output raises the fee, so it's removed again.
+        Assert.Equal(10_000_000, f0);
+        // Adding the change output doesn't lift the fee off the 0.1 DGB floor, so change of exactly 1,000 sats stays.
         req = req with { FundingCoins = [req.FundingCoins[0] with { ValueSats = req.CollateralSats + f0 + 1_000 }] };
-        var result = MintBuilder.Build(req);
-        // The second-pass fee is higher than f0 + 1,000, so Core reports insufficient funds here.
-        Assert.Equal(RefusalReasons.InsufficientFunds, Assert.IsType<BuildResult.Refused>(result).Reason);
+        var built = Assert.IsType<BuildResult.Built>(MintBuilder.Build(req));
+        Assert.Equal(10_000_000, built.FeeSats);
+        Assert.Equal(1_000, built.DgbChangeSats);
+        Assert.Equal(4, built.Unsigned.Outputs.Count);
     }
 
     [Theory]

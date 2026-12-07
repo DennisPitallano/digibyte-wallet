@@ -90,12 +90,14 @@ Core's DigiDollar fee (`txbuilder.cpp:1717`, `:151`; `src/rpc/digidollar.cpp:180
 base   = serialized size of the unsigned transaction (no witness)
 vsize0 = floor((base × 3 + base + 110 × inputs) / 4)
 vsize  = vsize0 + floor(vsize0 × 35 / 100)
-fee    = max(floor(vsize × 35,000,000 / 1000), 10,000,000)      # 0.35 DGB/kB, floor 0.1 DGB
+fee    = max(floor(vsize × rate / 1000), 10,000,000)            # floor 0.1 DGB
+rate   = 500,000 sat/kB for a mint (Qt wallet, src/qt/walletmodel.cpp:985)
+         35,000,000 sat/kB for a redeem (and the mintdigidollar RPC)
 ```
 
 - The mint fee is computed twice: without a change output, then with one. Change below 1,000 sats goes to the fee. A fee above 50% of the inputs is refused. *source*.
 - The redeem fee is computed once, before the fee change output is added, and paid from the fee inputs only. *source*.
-- **What the chain shows.** Redeems pay exactly this formula, priced before the fee change output: `e615bcaa…` paid 12,180,000 (348 vB) and `aa93849a…` paid 18,375,000 (525 vB). Mints don't: every mint vector paid the 10,000,000 floor, including a 4-input mint the formula prices at 21,665,000. On the index, 1,011 of 1,052 mints paid the floor, up to the newest (height 24,687,177); the other 41 paid formula-like amounts and stop at 24,501,298. See [conflict C1](#conflicts).
+- **What the chain shows.** Redeems pay the 35,000,000 rate exactly, priced before the fee change output: `e615bcaa…` paid 12,180,000 (348 vB) and `aa93849a…` paid 18,375,000 (525 vB). Mints pay the floor: at 500,000 sat/kB a mint stays under 0.1 DGB until about 20,000 vB. Every mint vector paid 10,000,000, including a 4-input mint. On the index, 1,011 of 1,052 mints paid the floor, up to the newest (height 24,687,177); the other 41 paid the RPC's 35,000,000 rate and stop at 24,501,298. The builders now match both, and every golden vector's fee and DGB change are byte-exact.
 
 ## 7. Redeem
 
@@ -148,7 +150,7 @@ The rule is "the chain wins". Where the chain can't decide yet, the conflict sta
 
 | # | One side | Other side | Rule chosen |
 |---|---|---|---|
-| C1 | Research R6 and FR-007b: Core prices every DigiDollar transaction with the section 6 formula, floor 0.1 DGB. | The chain: redeems pay the formula exactly, but mints pay the 0.1 DGB floor (1,011 of 1,052 mints, including every recent one), even where the formula gives 0.12–0.22 DGB. | **Open, needs a decision.** The redeem builder matches Core byte for byte, so the redeem vectors are `feeRateIsDefault: true`. The mint builder follows the formula, so it pays about 0.02 DGB more than Core's wallet does. Core accepts that, and the mint vectors are `feeRateIsDefault: false`. Matching Core means the mint builder pays the floor. That changes FR-007b, so it waits for the maintainer. Which Core code path gives the floor isn't known yet. |
+| C1 | Research R6 and the first FR-007b: Core prices every DigiDollar transaction at 35,000,000 sat/kB, floor 0.1 DGB. | The chain: redeems pay that rate, but mints pay the 0.1 DGB floor (1,011 of 1,052). The Qt wallet passes 500,000 sat/kB to the mint builder (`src/qt/walletmodel.cpp:985`); the RPC passes 35,000,000. | **Closed 2026-12-07.** The maintainer chose to match the Qt wallet: mints use 500,000 sat/kB (`DigiDollarFeeEstimator.MintFee`), redeems 35,000,000. All 12 mainnet vectors are `feeRateIsDefault: true` and rebuild with byte-exact fees and change. |
 | C2 | Research R3 took the tier lock blocks from `LockDaysToBlocks` (`days × 5760`). | At first the chain confirmed only tier 4. | **Closed.** The chain now confirms every tier (section 4), and the source values stand. |
 
 ## Regtest evidence (2026-12-07)
@@ -166,7 +168,7 @@ The regtest suites ran against the `docker-compose.yml` regtest node (v9.26.7) w
 | Collateral can't pay the fee | Rejected `bad-collateral-release-incomplete`. |
 | ERR band below 85% and ceiling division | At health 4% `getprotectionstatus` gave `err_ratio_bps` 8000; the builders' emergency redeem (125% of principal, the cap) was mined. A normal burn, and a burn one cent short, were rejected `bad-collateral-release-partial-burn`. |
 | `getprotectionstatus` field names | `err.current_ratio`, `err.err_ratio_bps`, `err.required_burn_per_10000` (10000 when healthy). |
-| Fee (C1) | Core's mempool accepted the builders' redeem fee of 0.1162 DGB. That shows the formula's fee is enough, not that Core would refuse 0.1 DGB, so C1 stays open. |
+| Fee (C1) | Core accepted and mined the builders' redeems at 0.35 DGB/kB (0.1162 DGB) and, after C1 closed, their mints at the 0.1 DGB floor for every tier. |
 
 Not covered by regtest yet: mint limits and the minimum DD output, the mint change threshold, the legacy data output rejection, the burn checked at the mining block's health, and the confirmation window.
 
@@ -184,7 +186,7 @@ Confirmed on chain:
 - Mints: the version marker, the output order, the data payload, and the DD output to the owner key tweaked.
 - Collateral script: the NUMS key, both leaves and the leaf version, and the leaf script encoding.
 - Timing: the unlock-height rule and the lock blocks of every tier.
-- Fees: what Core charges (C1).
+- Fees: what Core charges, for mints and redeems (C1, closed).
 - Redeems: the input order and sequences, the output order and full collateral return, the DD change and data output, `nLockTime`, and the Normal-leaf witness and sighash.
 
 Confirmed on regtest only. No mainnet transaction can show these:
@@ -201,7 +203,7 @@ Still source only:
 | Rule | What would confirm it |
 |---|---|
 | Mint limits and minimum DD output | a regtest case at the limits |
-| Mint change threshold and two-pass fee | settling C1 |
+| Mint change threshold and two-pass fee | a regtest case with change near 1,000 sats |
 | Legacy data output rejected | a regtest case |
 | Burn checked at the mining block's health | a regtest case that changes health between relay and mining |
 | Confirmation window (mint after `unlock − lock blocks` invalid) | a regtest case that mines a mint late |

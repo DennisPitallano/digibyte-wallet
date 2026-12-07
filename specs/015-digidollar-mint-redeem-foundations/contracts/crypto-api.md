@@ -51,7 +51,8 @@ static class EmergencyBurnCalculator
 static class DigiDollarFeeEstimator
 {
     long EstimateVSize(Transaction unsigned);                      // Core EstimateTransactionVSize
-    long Fee(Transaction unsigned);                                // max(vsize × 35_000_000 / 1000, 10_000_000)
+    long Fee(Transaction unsigned, long feeRatePerKb = 35_000_000); // max(vsize × rate / 1000, 10_000_000); redeems
+    long MintFee(Transaction unsigned);                            // Fee at the Qt wallet's mint rate, 500_000 sat/kB
 }
 ```
 

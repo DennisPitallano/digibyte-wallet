@@ -31,7 +31,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 24402684,
     "source": "mainnet-chain"
@@ -83,7 +83,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 23876969,
     "source": "mainnet-chain"
@@ -120,7 +120,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 23870446,
     "source": "mainnet-chain"
@@ -157,7 +157,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 23884660,
     "source": "mainnet-chain"
@@ -194,7 +194,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 23974295,
     "source": "mainnet-chain"
@@ -231,7 +231,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 24081540,
     "source": "mainnet-chain"
@@ -268,7 +268,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 24181413,
     "source": "mainnet-chain"
@@ -305,7 +305,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 23869535,
     "source": "mainnet-chain"
@@ -441,7 +441,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 24223939,
     "source": "mainnet-chain"
@@ -478,7 +478,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": false,
+    "feeRateIsDefault": true,
     "feeSats": 10000000,
     "buildHeight": 24148564,
     "source": "mainnet-chain"

@@ -20,8 +20,26 @@ public class DigiDollarFeeEstimatorTests
         Assert.Equal(342, DigiDollarFeeEstimator.EstimateVSize(tx));
         Assert.Equal(11_970_000, DigiDollarFeeEstimator.CalculatedFee(tx));
         Assert.Equal(11_970_000, DigiDollarFeeEstimator.Fee(tx));
-        // The chain paid the 0.1 DGB floor, so this vector's fee rate isn't Core v9.26.7's default.
-        Assert.NotEqual(10_000_000, DigiDollarFeeEstimator.Fee(tx));
+        // At the Qt wallet's mint rate it's 342 × 500,000 / 1000 = 171,000, so the mint pays the 0.1 DGB floor, as it did on chain.
+        Assert.Equal(171_000, DigiDollarFeeEstimator.CalculatedFee(tx, DigiDollarConsensus.QtMintFeeRate));
+        Assert.Equal(10_000_000, DigiDollarFeeEstimator.MintFee(tx));
+    }
+
+    [Fact]
+    public void MintFee_PassesTheFloorOnlyAbove20000VBytes()
+    {
+        // 30 inputs and 30 outputs: about 1,900 vB, still the floor at 500,000 sat/kB.
+        var tx = DigiByteNetworkSet.Instance.Regtest.CreateTransaction();
+        for (uint i = 0; i < 30; i++) tx.Inputs.Add(new OutPoint(uint256.One, i));
+        for (var i = 0; i < 30; i++) tx.Outputs.Add(new TxOut(Money.Coins(1), new Key().PubKey.WitHash.ScriptPubKey));
+        Assert.Equal(10_000_000, DigiDollarFeeEstimator.MintFee(tx));
+        Assert.True(DigiDollarFeeEstimator.Fee(tx) > 10_000_000);
+
+        // Past 20,000 vB the rate takes over.
+        for (uint i = 30; i < 400; i++) tx.Inputs.Add(new OutPoint(uint256.One, i));
+        var vsize = DigiDollarFeeEstimator.EstimateVSize(tx);
+        Assert.True(vsize > 20_000);
+        Assert.Equal(vsize * 500_000 / 1000, DigiDollarFeeEstimator.MintFee(tx));
     }
 
     [Fact]
@@ -55,7 +73,8 @@ public class DigiDollarFeeEstimatorTests
             // Core prices a redeem before it adds the fee change output, so measure it without that output.
             var outputsBeforeFeeChange = v.Kind == "redeem-full" ? 1 : 3;
             if (v.IsRedeem && tx.Outputs.Count > outputsBeforeFeeChange) tx.Outputs.RemoveAt(tx.Outputs.Count - 1);
-            Assert.True(v.FeeSats == DigiDollarFeeEstimator.Fee(tx), $"{v.Id}: fee {v.FeeSats}, estimate {DigiDollarFeeEstimator.Fee(tx)}");
+            var estimate = v.IsMint ? DigiDollarFeeEstimator.MintFee(tx) : DigiDollarFeeEstimator.Fee(tx);
+            Assert.True(v.FeeSats == estimate, $"{v.Id}: fee {v.FeeSats}, estimate {estimate}");
         }
     }
 }

@@ -11,7 +11,8 @@ namespace DigiByte.Crypto.DigiDollar;
 /// <item>Version <c>0x0770 | (1 &lt;&lt; 24)</c>; inputs are the funding coins in the caller's order.</item>
 /// <item>Outputs: collateral P2TR, the zero-value DigiDollar P2TR to the owner key tweaked, the data output
 /// <c>OP_RETURN "DD" 1 &lt;cents&gt; &lt;unlock&gt; &lt;tier&gt; &lt;owner32&gt;</c>, then DGB change of at least 1,000 sats.</item>
-/// <item>Two-pass fee: without change, then with change; change that becomes dust goes to the fee.</item>
+/// <item>Two-pass fee at the Qt wallet's mint rate (<see cref="DigiDollarFeeEstimator.MintFee"/>): without change, then with
+/// change; change that becomes dust goes to the fee.</item>
 /// </list>
 /// Every validation runs first, and a refusal carries no transaction (FR-009). Pure (FR-012). Nothing is signed or sent.
 /// </summary>
@@ -74,7 +75,7 @@ public static class MintBuilder
         tx.Outputs.Add(new TxOut(Money.Zero, DataOutput(request.PrincipalCents, unlock, request.Tier, request.OwnerKey)));
 
         // Core's two passes (txbuilder.cpp:510–563).
-        var feeWithoutChange = DigiDollarFeeEstimator.Fee(tx);
+        var feeWithoutChange = DigiDollarFeeEstimator.MintFee(tx);
         var change = totalIn - request.CollateralSats - feeWithoutChange;
         if (change < 0)
             return Refuse(RefusalReasons.InsufficientFunds, "The coins don't cover the collateral and the fee.");
@@ -84,7 +85,7 @@ public static class MintBuilder
         if (change >= DigiDollarConsensus.DustThreshold)
         {
             tx.Outputs.Add(new TxOut(Money.Satoshis(change), request.ChangeAddress.ScriptPubKey));
-            fee = DigiDollarFeeEstimator.Fee(tx);
+            fee = DigiDollarFeeEstimator.MintFee(tx);
             if (fee > totalIn * DigiDollarConsensus.MaxFeeRatio)
                 return Refuse(RefusalReasons.FeeTooHigh, "The fee would be more than half of the inputs.");
             change = totalIn - request.CollateralSats - fee;

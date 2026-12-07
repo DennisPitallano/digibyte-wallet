@@ -123,7 +123,7 @@ src/DigiByte.Crypto/
 │   ├── CollateralScript.cs                  # NUMS key, Normal/ERR leaves, TaprootSpendInfo, P2TR output
 │   ├── CollateralCalculator.cs              # Health bands, effective ratio, required, +1% margin, quote check
 │   ├── EmergencyBurnCalculator.cs           # ERR ratio bps bands, ceil(principal*10000/bps), 125% cap
-│   ├── DigiDollarFeeEstimator.cs            # Core's EstimateTransactionVSize + 0.35 DGB/kB, 0.1 DGB floor
+│   ├── DigiDollarFeeEstimator.cs            # Core's EstimateTransactionVSize; 0.005 DGB/kB mints, 0.35 DGB/kB redeems; 0.1 DGB floor
 │   ├── MintBuilder.cs                       # MintRequest → unsigned mint or refusal
 │   ├── RedeemBuilder.cs                     # RedeemRequest → unsigned redeem or refusal
 │   ├── DigiDollarSigner.cs                  # Key-path inputs + Normal-leaf script-path (untweaked owner key)

@@ -133,10 +133,11 @@ The project rule in spec acceptance 8 is stricter than Core: the builder **requi
 - `vsize0 = floor((base × 3 + base + 110 × inputs) / 4)`, where `base` is the serialized size of the **unsigned** transaction (no witness).
 - `vsize = vsize0 + floor(vsize0 × 35 / 100)`.
 - `fee = floor(vsize × feeRate / 1000)`, with `feeRate = 35,000,000` sat/kB (0.35 DGB/kB), then `max(fee, 10,000,000)` (0.1 DGB).
-- **Corrected during implementation**: 35,000,000 sat/kB is 35,000 sats per vB, so a normal one-input mint or redeem (about 340 vB after the 35% uplift) comes to about 0.116–0.12 DGB, **above** the 0.1 DGB floor. This entry first said the floor always applies; that was a factor-of-ten slip. The real mainnet mint `c59a6716…` paid exactly 0.1 DGB, which the formula doesn't explain: see conflict C1 in the format record. The regtest suite decides.
+- **Mints differ** (found 2026-12-07): the Qt wallet passes `feeRate = 500,000` sat/kB to the mint builder (`src/qt/walletmodel.cpp:985`), so a normal mint's calculated fee is about 0.0017 DGB and it pays the 0.1 DGB floor. The `mintdigidollar` RPC passes 35,000,000. On mainnet 1,011 of 1,052 mints paid the floor; the other 41 match the RPC rate. The mint builder follows the Qt wallet; redeems use 35,000,000.
+- **Corrected during implementation**: 35,000,000 sat/kB is 35,000 sats per vB, so a normal one-input mint or redeem (about 340 vB after the 35% uplift) comes to about 0.116–0.12 DGB, **above** the 0.1 DGB floor. This entry first said the floor always applies; that was a factor-of-ten slip. The real mainnet mint `c59a6716…` paid exactly 0.1 DGB, explained by the Qt mint rate above (conflict C1 in the format record, now closed).
 - Change below 1,000 sats is added to the fee.
 
-**Decision**: `DigiDollarFeeEstimator` copies these steps on the unsigned skeleton the builder has made, using the same two passes as Core (R1). There's no fee-rate parameter in this spec (FR-007b).
+**Decision**: `DigiDollarFeeEstimator` copies these steps on the unsigned skeleton the builder has made, using the same two passes as Core (R1). Mints use `MintFee` (500,000 sat/kB), redeems `Fee` (35,000,000 sat/kB). There's no caller-chosen fee rate in this spec (FR-007b).
 
 **Rationale**: Byte-exact DGB change in the vectors (SC-002).
 

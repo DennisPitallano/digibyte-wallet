@@ -139,9 +139,17 @@ public static class DigiDollarFeeEstimator
         return vsize0 + vsize0 * 35 / 100;
     }
 
-    /// <summary>The calculated fee without the floor: <c>floor(vsize × 35,000,000 / 1000)</c>.</summary>
-    public static long CalculatedFee(Transaction unsigned) => EstimateVSize(unsigned) * DigiDollarConsensus.MinDdFeeRate / 1000;
+    /// <summary>The calculated fee without the floor: <c>floor(vsize × rate / 1000)</c>, rate in sat/kB (default 35,000,000).</summary>
+    public static long CalculatedFee(Transaction unsigned, long feeRatePerKb = DigiDollarConsensus.MinDdFeeRate) =>
+        EstimateVSize(unsigned) * feeRatePerKb / 1000;
 
-    /// <summary><c>max(floor(vsize × 35,000,000 / 1000), 10,000,000)</c>.</summary>
-    public static long Fee(Transaction unsigned) => Math.Max(CalculatedFee(unsigned), DigiDollarConsensus.MinDdTxFee);
+    /// <summary><c>max(floor(vsize × rate / 1000), 10,000,000)</c>, rate in sat/kB (default 35,000,000, Core's redeem rate).</summary>
+    public static long Fee(Transaction unsigned, long feeRatePerKb = DigiDollarConsensus.MinDdFeeRate) =>
+        Math.Max(CalculatedFee(unsigned, feeRatePerKb), DigiDollarConsensus.MinDdTxFee);
+
+    /// <summary>
+    /// A mint's fee as Core's Qt wallet sets it: <see cref="Fee"/> at <see cref="DigiDollarConsensus.QtMintFeeRate"/>. That
+    /// is the 0.1 DGB floor for any mint under 20,000 vB (conflict C1 in the format record).
+    /// </summary>
+    public static long MintFee(Transaction unsigned) => Fee(unsigned, DigiDollarConsensus.QtMintFeeRate);
 }

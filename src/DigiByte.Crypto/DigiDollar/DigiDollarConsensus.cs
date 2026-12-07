@@ -28,8 +28,14 @@ public static class DigiDollarConsensus
     /// <summary>Core's <c>MIN_DD_TX_FEE</c>: 0.1 DGB.</summary>
     public const long MinDdTxFee = 10_000_000;
 
-    /// <summary>Core's <c>MIN_DD_FEE_RATE</c> in sat/kB.</summary>
+    /// <summary>Core's <c>MIN_DD_FEE_RATE</c> in sat/kB, used for redeems.</summary>
     public const long MinDdFeeRate = 35_000_000;
+
+    /// <summary>
+    /// The rate Core's Qt wallet passes to the mint builder, in sat/kB (<c>src/qt/walletmodel.cpp:985</c> @ v9.26.7). Any
+    /// normal mint then comes to less than <see cref="MinDdTxFee"/>, so it pays the 0.1 DGB floor, as mainnet mints do.
+    /// </summary>
+    public const long QtMintFeeRate = 500_000;
 
     /// <summary>Change below this many sats goes to the fee (Core's mint builder).</summary>
     public const long DustThreshold = 1_000;
