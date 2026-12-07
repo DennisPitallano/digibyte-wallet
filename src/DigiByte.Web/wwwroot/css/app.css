@@ -1691,7 +1691,7 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-skel { background: #e2e8f0; }
 .dark .dd-skel { background: rgb(255 255 255 / 0.1); }
 
-.dd-scroll { scroll-snap-type: x mandatory; scrollbar-width: none; }
+.dd-scroll { scroll-snap-type: x mandatory; scroll-padding-inline: 1rem; scrollbar-width: none; } /* snaps inside the px-4 gutter, so an edge card keeps its ring */
 .dd-scroll::-webkit-scrollbar { display: none; }
 .dd-scroll > * { scroll-snap-align: start; }
 
