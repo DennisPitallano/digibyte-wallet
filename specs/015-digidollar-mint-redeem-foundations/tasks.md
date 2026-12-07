@@ -42,9 +42,9 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 - [ ] T001 Create branch `feature/015-digidollar-mint-redeem` from `main`, after `docs/015-clarify` has merged. Confirm `dotnet build` and `dotnet test` pass at the start.
 - [ ] T002 [P] Create the folders `src/DigiByte.Crypto/DigiDollar/` and `src/DigiByte.Crypto/DigiDollar/Models/`, and `tests/DigiByte.Crypto.Tests/DigiDollar/` and `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/`. Add `Vectors/*.json` as `CopyToOutputDirectory=PreserveNewest` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj`.
-- [ ] T003 [P] Add the shared test helper `tests/DigiByte.Crypto.Tests/DigiDollar/RegtestNode.cs`:
+- [ ] T003 [P] Add the shared test helper `tests/Shared/RegtestNode.cs`, and link it into both test projects with `<Compile Include="..\Shared\RegtestNode.cs" Link="Shared\RegtestNode.cs" />` in `tests/DigiByte.Crypto.Tests/DigiByte.Crypto.Tests.csproj` and `tests/DigiByte.NodeApi.Tests/DigiByte.NodeApi.Tests.csproj`. A linked source file keeps one copy without one test project referencing another:
   - It's a JSON-RPC client for the `docker-compose.yml` regtest node: `DD_REGTEST=1` turns it on, and `DD_REGTEST_RPC` (default `http://127.0.0.1:18443`) sets the address. It uses the regtest credentials already in `docker-compose.yml`.
-  - It wraps `generatetoaddress`, `sendrawtransaction`, `testmempoolaccept`, `getrawtransaction`, `enablemockoracle`, `setmockoracleprice`, `estimatecollateral` and `getprotectionstatus`.
+  - It wraps `generatetoaddress`, `sendrawtransaction`, `testmempoolaccept`, `getrawtransaction`, `getblockhash`, `invalidateblock`, `reconsiderblock`, `enablemockoracle`, `setmockoracleprice`, `estimatecollateral`, `getprotectionstatus`, and the regtest node wallet's `createwallet` and `mintdigidollar` (for setup vaults that don't need this project's builders).
   - Mark every test that uses it with `[Trait("Category", "DdRegtest")]`, and skip it when `DD_REGTEST` isn't `1`, following `DigiDollarRegtestAcceptanceTests.cs`.
 - [ ] T004 [P] Create `tests/DigiByte.Crypto.Tests/DigiDollar/Vectors/golden-vectors.json` as an empty array, plus `tests/DigiByte.Crypto.Tests/DigiDollar/GoldenVectors.cs`.
   - `GoldenVectors.cs` loads the file into records with the fields in data-model.md "GoldenVector": `id`, `network`, `kind` (`mint`, `redeem-full`, `redeem-change` or `redeem-err`), `block`, `height`, `txid`, `hex`, `spentOutputs[]`, `facts`, `feeRateIsDefault`, `feeSats`, `buildHeight?` and `source` (`mainnet-chain`, `testnet26-chain` or `regtest-core-wallet`).
@@ -324,6 +324,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - Every key asked for is present (`[]` when empty), and a key not asked for never appears.
   - States as in research R14: `pending` (mempool), `expired` (seen in the mempool, `tip ≥ unlock − lockBlocks`, not mined), `open`, `unlockable` (`tip ≥ unlock`), `redeemed`; and `pendingRedeemTxid` when a redeem is in the mempool.
   - `blocksToUnlock = max(0, unlock − height)`.
+  - A 200-key request against a store holding 10,000 vaults answers in under 1 s (plan Performance Goals).
 - [ ] T041 [P] [US4] Add redeem-needs tests to `tests/DigiByte.NodeApi.Tests/DdVaultReadHandlersTests.cs`, per `contracts/vault-redeem-needs.md`, with a fake `getprotectionstatus`:
   - Health ≥ 100 → `requiredBurnCents = principal`.
   - Health 87 with `err_ratio_bps` 8500 and principal 50,000 → 58,824.
@@ -354,7 +355,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - `group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner)` and `group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds)`.
   - Public, with the same rate limit and CORS as `/addresses/utxos`, and not wallet-scoped.
   - Make sure request bodies aren't logged (check the request-logging middleware).
-- [ ] T048 [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultRegtestReorgTests.cs`, marked `[Trait("Category","DdRegtest")]` and run in the `digidollar-regtest` CI job (SC-005):
+- [ ] T048 [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultRegtestReorgTests.cs`, using the shared `RegtestNode` (T003), marked `[Trait("Category","DdRegtest")]` and run in the `digidollar-regtest` CI job (SC-005):
   - Run the DigiDollar indexer against the regtest node from `docker-compose.yml`.
   - Mint a tier-0 vault and mine it: the vault is `open`. After the unlock height it's `unlockable`.
   - Redeem it and mine the redeem: it's `redeemed`.
@@ -389,7 +390,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 - [ ] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
 - [ ] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
 - [ ] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
-  1. `enablemockoracle true` and a high price, then mint one tier-9 vault of a known size so the network has open DigiDollar.
+  1. `enablemockoracle true` and a high price, then mint one tier-9 vault of a known size **with the regtest node's own wallet** (`mintdigidollar`), so the network has open DigiDollar. Using Core's wallet here keeps US5 independent of US2's builders.
   2. For each health band, set the price that puts health in it: ≥150%, 120–149%, 110–119%, below 110%. Work the price out from health = collateral value ÷ DigiDollar outstanding, and confirm the band with `getprotectionstatus`.
   3. At each band, call `estimatecollateral` for all 10 tiers and compare `FactorBps`, `RequiredSats` and `WithWalletMargin` from `CollateralCalculator` to the satoshi.
   4. Check that `CheckQuote` accepts each real answer.

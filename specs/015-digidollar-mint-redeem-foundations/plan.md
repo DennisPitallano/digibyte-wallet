@@ -153,6 +153,7 @@ tests/DigiByte.Crypto.Tests/
 │   ├── DigiDollarMintRedeemRegtestTests.cs  # DD_REGTEST=1, real node + mock oracle
 │   ├── CollateralQuoteRegtestTests.cs       # DD_REGTEST=1, 10 tiers × 4 health bands vs estimatecollateral
 │   └── DigiDollarTestnetRoundTripTests.cs   # DD_TESTNET=1, manual tier-0 round trip (no keys committed)
+tests/Shared/RegtestNode.cs                  # NEW: regtest RPC helper, linked into both test projects
 tests/DigiByte.NodeApi.Tests/
 ├── DdVaultIndexTests.cs                     # record, states, reorg, version reset
 ├── DdVaultReadHandlersTests.cs              # 200-key limit, 413, behind/not-synced, redeem-needs
