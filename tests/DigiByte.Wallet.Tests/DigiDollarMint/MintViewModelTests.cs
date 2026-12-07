@@ -216,4 +216,12 @@ public class MintViewModelTests
     [InlineData(100_000_000_000_000L, "1M")]
     public void TilesShowWholeCoinsOrMillions(long sats, string expected) =>
         Assert.Equal(expected, DigiDollarMintViewModel.CompactDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+    /// <summary>The review's "Worth $505.00 today": DGB times the quote's price in micro-dollars.</summary>
+    [Theory]
+    [InlineData(7_214_285_714_286L, 7_000L, 50_500L)]
+    [InlineData(100_000_000L, 1_000_000L, 100L)]
+    [InlineData(0L, 7_000L, 0L)]
+    public void TheLockedDgbIsValuedAtTheQuotePrice(long sats, long priceMicroUsd, long cents) =>
+        Assert.Equal(cents, DigiDollarMintViewModel.ValueCents(sats, priceMicroUsd));
 }

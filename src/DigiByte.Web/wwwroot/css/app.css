@@ -1864,6 +1864,59 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-review-list dt { color: #94a3b8; }
 .dark .dd-review-list dd, .dark .dd-review-list .dd-review-total dt, .dark .dd-review-list .dd-review-total dd { color: #f8fafc; }
 .dark .dd-review-list .dd-review-total { border-top-color: rgb(255 255 255 / 0.08); }
+/* Review, second pass: a value with a muted line under it, small "Change" buttons, info buttons, DGB left after, and the
+   market chips that open an explanation. */
+.dd-review-list .dd-review-row { align-items: flex-start; }
+.dd-review-list .dd-review-row dd { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; }
+.dd-review-list [hidden], .dd-review-why[hidden] { display: none; }
+.dd-review-sub { font-size: 11px; font-weight: 500; color: #64748b; }
+.dark .dd-review-sub { color: #94a3b8; }
+.dd-review-change {
+    display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.55rem; margin: 0.15rem -0.55rem 0; border-radius: 9999px;
+    font-size: 12px; font-weight: 700; color: #0052cc; position: relative;
+}
+.dd-review-change::after { content: ""; position: absolute; inset: -8px -2px; }
+.dd-review-change:hover { background: #eff6ff; }
+.dd-review-change:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+.dd-review-list .dd-review-row .dd-review-change { margin: 0 -0.3rem 0 0; min-height: 1.5rem; padding: 0 0.45rem; font-size: 11px; }
+.dark .dd-review-change { color: #93c5fd; }
+.dark .dd-review-change:hover { background: rgb(59 130 246 / 0.14); }
+.dd-info-btn { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; margin: -0.25rem -0.25rem -0.25rem -0.1rem; border-radius: 9999px; color: #94a3b8; position: relative; }
+.dd-info-btn::after { content: ""; position: absolute; inset: -6px; }
+.dd-info-btn:hover, .dd-info-btn[aria-expanded="true"] { color: #0066ff; }
+.dd-info-btn:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+.dark .dd-info-btn:hover, .dark .dd-info-btn[aria-expanded="true"] { color: #93c5fd; }
+.dd-review-list .dd-review-after dt, .dd-review-list .dd-review-after dd { font-size: 0.78rem; color: #64748b; font-weight: 500; }
+.dark .dd-review-list .dd-review-after dt, .dark .dd-review-list .dd-review-after dd { color: #94a3b8; }
+.dd-market {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.55rem 0.7rem; border-radius: 0.8rem; text-align: left;
+    background: #f8fafc; border: 1px solid #e2e8f0; transition: border-color 150ms ease, background-color 150ms ease;
+}
+.dd-market:hover { border-color: #93c5fd; }
+.dd-market[aria-expanded="true"] { border-color: #0066ff; background: #eff6ff; }
+.dd-market:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-market-label { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 11px; font-weight: 600; color: #64748b; }
+.dd-market-value { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+.dark .dd-market { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); }
+.dark .dd-market[aria-expanded="true"] { border-color: #3b82f6; background: rgb(59 130 246 / 0.14); }
+.dark .dd-market-label { color: #94a3b8; }
+.dark .dd-market-value { color: #f8fafc; }
+.dd-health-chip { font-size: 10px; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 9999px; }
+.dd-health-chip.is-good { color: #047857; background: #d1fae5; }
+.dd-health-chip.is-low { color: #b45309; background: #fef3c7; }
+.dark .dd-health-chip.is-good { color: #6ee7b7; background: rgb(16 185 129 / 0.16); }
+.dark .dd-health-chip.is-low { color: #fcd34d; background: rgb(245 158 11 / 0.16); }
+.dd-review-why { font-size: 12px; line-height: 1.45; color: #475569; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #f1f5f9; }
+.dark .dd-review-why { color: #cbd5e1; background: rgb(255 255 255 / 0.05); }
+/* The sealing clock beside the waiting step. */
+.dd-seal-note { margin-left: auto; font-size: 12px; font-weight: 600; color: #64748b; }
+.dark .dd-seal-note { color: #94a3b8; }
+@media (forced-colors: active) {
+    .dd-market { border: 1px solid ButtonText; }
+    .dd-market[aria-expanded="true"] { outline: 2px solid Highlight; }
+    .dd-health-chip { border: 1px solid CanvasText; }
+    .dd-review-why { border: 1px solid CanvasText; }
+}
 .dd-fixed-tag { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.4rem; border-radius: 9999px; color: #475569; background: #f1f5f9; }
 .dark .dd-fixed-tag { color: #cbd5e1; background: rgb(255 255 255 / 0.08); }
 /* The Emergency badge in Activity: a small button that shows why under the row. The padding keeps a usable tap area. */

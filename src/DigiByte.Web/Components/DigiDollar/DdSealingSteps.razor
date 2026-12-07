@@ -9,6 +9,11 @@
         <li class="dd-seal-step @state" aria-current="@(i == Reached ? "step" : null)">
             <span class="dd-seal-dot" aria-hidden="true">@if (i < Reached){<DdIcon Name="check" Class="w-3.5 h-3.5" StrokeWidth="3" />}</span>
             <span>@L.T(Keys[i])@if (i < Reached){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}</span>
+            @if (i == Reached && CurrentNote is { Length: > 0 } note)
+            {
+                @* How long this step has run, e.g. "0:23": a wait that moves reads as progress, not a hang. *@
+                <span class="dd-seal-note tabular-nums" aria-hidden="true">@note</span>
+            }
         </li>
     }
 </ol>
@@ -18,6 +23,9 @@
 
     /// <summary>How many steps are done: 0–4 (4 = sealed).</summary>
     [Parameter] public int Reached { get; set; }
+
+    /// <summary>Beside the current step, e.g. the time it has run ("0:23"). Not read out: it changes every second.</summary>
+    [Parameter] public string? CurrentNote { get; set; }
 
     /// <summary>A redeem's steps: the last one is "Opened" instead of "Sealed".</summary>
     [Parameter] public bool Redeem { get; set; }

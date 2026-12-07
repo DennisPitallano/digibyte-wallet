@@ -270,6 +270,10 @@ public sealed class DigiDollarMintViewModel : IDisposable
     public bool EstimateShort(LockTier tier) =>
         EstimateCollateralSats(tier) is long sats && AvailableSats is long avail && _base is { } b && sats + b.FeeSats > avail;
 
+    /// <summary>What DGB is worth in cents at a price in micro-dollars (the review's "worth $505 today").</summary>
+    public static long ValueCents(long sats, long priceMicroUsd) =>
+        (long)Math.Round((decimal)sats * priceMicroUsd / 1_000_000_000_000m, MidpointRounding.AwayFromZero);
+
     /// <summary>DGB for a small tile: whole coins, or millions to one decimal ("72.1M") from a million up.</summary>
     public static string CompactDgb(long sats, CultureInfo culture)
     {

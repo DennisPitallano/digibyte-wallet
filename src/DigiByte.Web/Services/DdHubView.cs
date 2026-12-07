@@ -70,6 +70,13 @@ public static class DdHubView
                                    || string.Equals(v.PendingRedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)) is { } vault
         && tx.AmountCents > vault.PrincipalCents;
 
+    /// <summary>A running wait as "0:23", "4:05", or "1:02:09" from an hour; never negative.</summary>
+    public static string Elapsed(TimeSpan t)
+    {
+        var s = (long)Math.Max(0, Math.Floor(t.TotalSeconds));
+        return s >= 3600 ? $"{s / 3600}:{s / 60 % 60:00}:{s % 60:00}" : $"{s / 60}:{s % 60:00}";
+    }
+
     /// <summary>After this long a loading screen says what it is waiting for.</summary>
     public static readonly TimeSpan SlowAfter = TimeSpan.FromSeconds(4);
 

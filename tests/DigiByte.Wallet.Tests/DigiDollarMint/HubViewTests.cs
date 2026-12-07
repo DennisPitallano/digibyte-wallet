@@ -171,4 +171,13 @@ public class HubViewTests
         Assert.Equal(32, id.Length);
         Assert.DoesNotContain("aaaaaaaa", id);
     }
+
+    [Theory]
+    [InlineData(0, "0:00")]
+    [InlineData(23.9, "0:23")]
+    [InlineData(245, "4:05")]
+    [InlineData(3729, "1:02:09")]
+    [InlineData(-5, "0:00")]
+    public void TheSealingClockReadsMinutesAndSeconds(double seconds, string expected) =>
+        Assert.Equal(expected, DdHubView.Elapsed(TimeSpan.FromSeconds(seconds)));
 }
