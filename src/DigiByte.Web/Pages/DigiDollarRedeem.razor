@@ -1,0 +1,198 @@
+@page "/digidollar/vaults/{Txid}/{Vout:int}/redeem"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject DigiDollarRedeemViewModel Vm
+@inject IDigiDollarMintService Mint
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+@inject NavigationManager Nav
+
+@* Redeem a vault (spec 016 US10, FR-046): one review, then the door opening, then done. Reachable whenever the wallet shows
+   vaults, whatever the mint switch says. Below 100% health the emergency rule is explained in dollars and as a percentage.
+   A changed requirement brings the review back with the moved figures marked, and needs a new slide. *@
+
+<PageTitle>@L.T("dd.redeem.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.redeem.title")" BackLabel="@L.T("dd.back")" BackHref="@VaultHref" />
+
+        @if (phase == Phase.Opening && vault is { } ov)
+        {
+            <div class="card p-6 flex flex-col items-center gap-4 text-center" role="status">
+                <DdVaultDoor Size="180" State="@(opened ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")" />
+                <h3 class="block-title">@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")</h3>
+                @if (opened && Vm.Prepared is { } dp)
+                {
+                    <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.redeem.done.body", Vm.Dgb(dp.CollateralReturnSats), Dd.Usd(dp.BurnCents))</p>
+                    <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
+                }
+                else
+                {
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.continue")</button>
+                }
+            </div>
+        }
+        else if (Vm.Preparing && Vm.Prepared is null)
+        {
+            <DdSkeleton Kind="activity" Rows="4" />
+        }
+        else if (vault is null)
+        {
+            <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-10">@L.T("dd.vault.notFound")</p>
+        }
+        else
+        {
+            <div class="card p-5 flex items-center gap-4">
+                <DdVaultDoor Size="72" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
+                <div class="min-w-0">
+                    <p class="section-label">@L.T("dd.redeem.back")</p>
+                    <p class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white @Mark(RedeemChange.Collateral)">
+                        @Vm.Dgb(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats)
+                    </p>
+                </div>
+            </div>
+
+            @if (Vm.Prepared is { } p)
+            {
+                var extra = DigiDollarRedeemViewModel.EmergencyExtra(p, vault.PrincipalCents);
+                <div class="card p-5 flex flex-col gap-3">
+                    <dl class="dd-review-list">
+                        <div class="@Mark(RedeemChange.Burn)"><dt>@L.T("dd.redeem.return")</dt><dd>@Dd.Usd(p.BurnCents)</dd></div>
+                        @if (DdAfter(p) is long after)
+                        {
+                            <div class="@Mark(RedeemChange.Burn | RedeemChange.DdChange)"><dt>@L.T("dd.redeem.after")</dt><dd>@Dd.Usd(after)</dd></div>
+                        }
+                        <div class="@Mark(RedeemChange.Fee)">
+                            <dt>@L.T("dd.mint.review.fee") <span class="dd-fixed-tag">@L.T("dd.mint.review.fixed")</span></dt>
+                            <dd>@Vm.Dgb(p.FeeSats)</dd>
+                        </div>
+                        <div class="dd-review-note">@L.T("dd.mint.review.feeWhy")</div>
+                    </dl>
+                </div>
+                @if (p.Emergency || p.Health < 100)
+                {
+                    <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="note">
+                        <p class="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                            @L.T("dd.redeem.emergency.title", Dd.Usd(extra.ExtraCents), extra.Percent.ToString("0.#", Dd.Culture))
+                        </p>
+                        <p class="text-xs text-amber-800 dark:text-amber-200 mt-1">@L.T("dd.redeem.emergency.why", p.Health)</p>
+                    </div>
+                }
+                @if (Vm.Notice is { } n)
+                {
+                    <p class="text-sm text-amber-700 dark:text-amber-300 text-center" role="alert">@L.T(n.Key, n.Args)</p>
+                }
+                <SlideToConfirm @key="p" Label="@L.T("dd.redeem.slide")" BusyLabel="@L.T("dd.redeem.sending")"
+                                ActionDescription="@L.T("dd.redeem.slideDescription", Dd.Usd(p.BurnCents), Vm.Dgb(p.CollateralReturnSats))"
+                                Disabled="@Vm.Sending" OnConfirmed="Confirm" />
+            }
+            else
+            {
+                @if (Vm.ShortfallCents is long shortCents)
+                {
+                    <div class="card p-5 flex flex-col gap-2 text-center" role="alert">
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.redeem.err.insufficientDd", Dd.Usd(shortCents))</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.shortfall.hint")</p>
+                        <a class="btn-secondary btn-sm self-center" href="/digidollar/receive?from=vaults">@L.T("dd.receive")</a>
+                    </div>
+                }
+                else if (Vm.Notice is { } n2)
+                {
+                    <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
+                        <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n2.Key, n2.Args)</p>
+                        @if (n2.Action is DdNextAction.WaitForNode)
+                        {
+                            <button type="button" class="btn-secondary btn-sm self-start" @onclick="PrepareAsync">@L.T("dd.retry")</button>
+                        }
+                        else if (n2.Action is DdNextAction.GetMoreDgb)
+                        {
+                            <a class="btn-secondary btn-sm self-start" href="/receive">@L.T("dd.mint.action.getDgb")</a>
+                        }
+                    </div>
+                }
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public string Txid { get; set; } = "";
+
+    [Parameter] public int Vout { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+
+    private enum Phase { Review, Opening }
+
+    private Phase phase;
+    private bool opened;
+    private Vault? vault;
+    private Timer? watch;
+
+    private string VaultHref => $"/digidollar/vaults/{Txid}/{Vout}?from={From ?? "vaults"}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Vm.Changed += OnChanged;
+        Vm.Culture = Dd.Culture;
+        try { await MintSwitch.RefreshAsync(); } catch { }
+        if (!MintSwitch.ShowVaults)
+        {
+            Nav.NavigateTo("/digidollar", replace: true);
+            return;
+        }
+        try { _ = Dd.EnsureLoadedAsync(); } catch { }
+        await PrepareAsync();
+    }
+
+    private async Task PrepareAsync()
+    {
+        vault = (await Mint.GetVaultsAsync()).Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+        await Vm.PrepareAsync(new VaultKey(Txid, Vout));
+    }
+
+    /// <summary>Spendable DigiDollar left after this redeem, when the balance is known.</summary>
+    private long? DdAfter(PreparedRedeem p) =>
+        Dd.Dashboard?.Balance is { } b ? Math.Max(0, b.ConfirmedCents - p.BurnCents) : null;
+
+    private string Mark(RedeemChange which) => (Vm.ChangedFigures & which) != 0 ? "dd-changed" : "";
+
+    private async Task Confirm()
+    {
+        if (!await Vm.ConfirmAsync()) return;
+        phase = Phase.Opening;
+        Nav.NavigateTo($"/digidollar/vaults/{Txid}/{Vout}/redeem?from={From ?? "vaults"}&step=opening", replace: true);
+        watch = new Timer(_ => InvokeAsync(CheckOpenedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+    }
+
+    private async Task CheckOpenedAsync()
+    {
+        try
+        {
+            var list = await Mint.RefreshVaultsAsync();
+            if (list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout) is { State: VaultState.Redeemed })
+            {
+                opened = true;
+                watch?.Dispose();
+            }
+        }
+        catch { }
+        StateHasChanged();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Vm.Changed -= OnChanged;
+        watch?.Dispose();
+    }
+}

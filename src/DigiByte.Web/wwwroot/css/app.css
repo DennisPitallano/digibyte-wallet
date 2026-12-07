@@ -1756,3 +1756,70 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-step-bar, .dd-ring-arc { transition: none; }
     .dd-burst { display: none; }
 }
+
+/* ── The vault door (spec 016 US9, research R10). Sized by --door; themed by the variables below. ───────────────────── */
+.dd-door {
+    --door-ring: #0066ff; --door-metal-1: #e2e8f0; --door-metal-2: #94a3b8; --door-face-1: #f8fafc; --door-face-2: #cbd5e1;
+    --door-bolt: #64748b; --door-track: rgb(148 163 184 / 0.25);
+    position: relative; width: var(--door); height: var(--door); flex-shrink: 0;
+}
+.dark .dd-door { --door-metal-1: #475569; --door-metal-2: #1e293b; --door-face-1: #334155; --door-face-2: #0f172a; --door-bolt: #94a3b8; --door-track: rgb(255 255 255 / 0.1); }
+.dd-door.is-confirming { --door-ring: #3b82f6; }
+.dd-door.is-ready { --door-ring: #10b981; }
+.dd-door.is-opening { --door-ring: #f59e0b; }
+.dd-door.is-redeemed { --door-ring: #94a3b8; }
+.dd-door.is-expired { --door-ring: #ef4444; }
+.dd-door-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.dd-door-ring circle { fill: none; stroke-width: 6; }
+.dd-door-track { stroke: var(--door-track); }
+.dd-door-arc { stroke: var(--door-ring); stroke-linecap: round; transition: stroke-dasharray 400ms ease-out; }
+.dd-door-frame {
+    position: absolute; inset: 11%; border-radius: 9999px; padding: 6%;
+    background: conic-gradient(from 210deg, var(--door-metal-1), var(--door-metal-2), var(--door-metal-1), var(--door-metal-2), var(--door-metal-1));
+    box-shadow: 0 2px 6px rgb(15 23 42 / 0.25);
+    perspective: calc(var(--door) * 4);
+}
+.dd-door-panel {
+    position: relative; width: 100%; height: 100%; border-radius: 9999px; transform-origin: left center;
+    background: radial-gradient(circle at 35% 30%, var(--door-face-1), var(--door-face-2));
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.25), inset 0 -3px 6px rgb(0 0 0 / 0.18);
+}
+.dd-door-bolt { position: absolute; width: 8%; height: 8%; margin: -4% 0 0 -4%; border-radius: 9999px; background: var(--door-bolt); }
+.dd-door-wheel { position: absolute; inset: 24%; border-radius: 9999px; }
+.dd-door-spoke { position: absolute; left: 50%; top: 0; bottom: 0; width: 9%; margin-left: -4.5%; border-radius: 9999px; background: var(--door-bolt); }
+.dd-door-hub {
+    position: absolute; inset: 22%; border-radius: 9999px; background: var(--door-face-1); display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 0 2px var(--door-bolt);
+}
+.dd-door-hub img { width: 80%; height: 80%; border-radius: 9999px; }
+.dd-door.is-redeemed .dd-door-panel, .dd-door.is-expired .dd-door-panel { filter: grayscale(1); opacity: 0.7; }
+.dd-door.is-redeemed .dd-door-panel { transform: rotateY(-70deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dd-door.is-confirming .dd-door-ring { animation: dd-spin 1.4s linear infinite; }
+    .dd-door.is-closing .dd-door-panel { animation: dd-close 700ms cubic-bezier(.3,.7,.3,1) both; }
+    .dd-door.is-closing .dd-door-wheel { animation: dd-turn 900ms 600ms ease-in-out both; }
+    .dd-door.is-ready .dd-door-wheel { animation: dd-wiggle 2.4s ease-in-out infinite; }
+    .dd-door.is-opening .dd-door-wheel { animation: dd-turn 900ms ease-in-out reverse both; }
+    .dd-door.is-opening .dd-door-panel { animation: dd-open 900ms 800ms cubic-bezier(.3,.7,.3,1) both; }
+    @keyframes dd-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+    @keyframes dd-close { from { transform: rotateY(-80deg); } to { transform: rotateY(0); } }
+    @keyframes dd-open { from { transform: rotateY(0); } to { transform: rotateY(-70deg); } }
+    @keyframes dd-turn { from { transform: rotate(0); } to { transform: rotate(240deg); } }
+    @keyframes dd-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 92% { transform: rotate(10deg); } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-door-arc { transition: none; }
+    .dd-door * { animation: none !important; }
+    .dd-door.is-opening .dd-door-panel { transform: rotateY(-70deg); }
+}
+
+.dd-timelock { display: flex; flex-direction: column; gap: 0.4rem; }
+.dd-timelock-track { position: relative; height: 8px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }
+.dd-timelock-fill { position: absolute; inset: 0 auto 0 0; border-radius: inherit; background: linear-gradient(90deg, #2b7fff, #0066ff); }
+.dark .dd-timelock-track { background: rgb(255 255 255 / 0.1); }
+
+/* A redeem figure that moved since the user last saw it (spec 016 FR-046): marked in colour and with a dot. */
+.dd-changed { position: relative; border-radius: 0.5rem; background: rgb(245 158 11 / 0.12); box-shadow: 0 0 0 4px rgb(245 158 11 / 0.12); }
+.dd-review-list .dd-changed dt::before { content: "●"; color: #d97706; font-size: 0.6rem; margin-right: 0.25rem; }

@@ -1,0 +1,57 @@
+using DigiByte.Wallet.Models;
+using DigiByte.Web.Services;
+using Xunit;
+
+namespace DigiByte.Wallet.Tests.DigiDollarMint;
+
+/// <summary>Spec 016 US10: the redeem screen's figures and what changed between review and confirm.</summary>
+public class RedeemViewModelTests
+{
+    private static PreparedRedeem Prep(long burn = 10_000, long required = 10_000, long fee = 10_000_000, long collateral = 7_000_000_000_000, long change = 0) => new()
+    {
+        Vault = new VaultKey(new string('a', 64), 0),
+        BurnCents = burn,
+        RequiredBurnCents = required,
+        Emergency = required > 10_000,
+        ErrRatioBps = 12_500,
+        Health = 80,
+        FeeSats = fee,
+        CollateralReturnSats = collateral,
+        DdChangeCents = change,
+        DdInputs = [],
+        FeeInputs = [],
+        ComputedAtHeight = 1000,
+    };
+
+    [Fact]
+    public void OnlyTheFiguresThatMovedAreFlagged()
+    {
+        Assert.Equal(RedeemChange.None, DigiDollarRedeemViewModel.Diff(Prep(), Prep()));
+        Assert.Equal(RedeemChange.Burn | RedeemChange.DdChange,
+            DigiDollarRedeemViewModel.Diff(Prep(), Prep(burn: 12_500, required: 12_500, change: 500)));
+        Assert.Equal(RedeemChange.Fee, DigiDollarRedeemViewModel.Diff(Prep(), Prep(fee: 12_000_000)));
+    }
+
+    [Fact]
+    public void TheEmergencyExtraIsInDollarsAndAsAPercentageOfThePrincipal()
+    {
+        var (extra, percent) = DigiDollarRedeemViewModel.EmergencyExtra(Prep(burn: 12_500, required: 12_500), 10_000);
+        Assert.Equal(2_500, extra);
+        Assert.Equal(25.0m, percent);
+    }
+
+    [Fact]
+    public void AtFullHealthThereIsNoExtra() =>
+        Assert.Equal((0L, 0m), DigiDollarRedeemViewModel.EmergencyExtra(Prep(), 10_000));
+
+    [Fact]
+    public async Task AVaultStillLockedSaysSo()
+    {
+        var env = new MintTestEnv();
+        var vm = new DigiDollarRedeemViewModel(env.Service);
+        await vm.PrepareAsync(new VaultKey(new string('b', 64), 0));
+
+        Assert.Null(vm.Prepared);
+        Assert.NotNull(vm.Notice);
+    }
+}

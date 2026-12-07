@@ -347,6 +347,8 @@ builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));
 builder.Services.AddScoped<DigiDollarViewModel>();
 builder.Services.AddScoped<DigiDollarMintSwitch>();
+builder.Services.AddScoped<DdReminders>();
+builder.Services.AddScoped<DigiDollarRedeemViewModel>();
 builder.Services.AddScoped(sp => new DigiDollarMintViewModel(
     sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
     async () => (await sp.GetRequiredService<WalletService>().GetBalanceAsync()).ConfirmedSatoshis));

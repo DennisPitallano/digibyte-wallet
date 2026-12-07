@@ -10,6 +10,10 @@ public static class DdHubRoutes
         _ => "/digidollar",
     };
 
+    /// <summary>A vault's detail screen, remembering the tab it was opened from.</summary>
+    public static string Vault(DigiByte.Wallet.Models.Vault v, string from) =>
+        $"/digidollar/vaults/{v.MintTxid}/{v.CollateralVout}?from={from}";
+
     /// <summary>
     /// The key the layout gives the page for a path. The hub's three tabs share one, so switching tabs keeps the page (no
     /// entrance animation, no reload); every other path is its own key.

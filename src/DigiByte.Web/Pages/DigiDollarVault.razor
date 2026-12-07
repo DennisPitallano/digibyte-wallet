@@ -1,0 +1,132 @@
+@page "/digidollar/vaults/{Txid}/{Vout:int}"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject IDigiDollarMintService Mint
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject DdReminders Reminders
+@inject LocalizationService L
+@inject NavigationManager Nav
+
+@* One vault (spec 016 US9-2): the door large, what it holds, when it opens, how far along it is, and Redeem only when it can be
+   redeemed and the list is current. Reachable whenever the wallet shows vaults. *@
+
+<PageTitle>@L.T("dd.vault.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.vault.title")" BackLabel="@L.T("dd.back")" BackHref="@DdHubRoutes.BackTo(From)" />
+
+        @if (!loaded)
+        {
+            <DdSkeleton Kind="activity" Rows="3" />
+        }
+        else if (vault is null)
+        {
+            <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-10">@L.T("dd.vault.notFound")</p>
+        }
+        else
+        {
+            var v = vault;
+            <div class="card p-6 flex flex-col items-center gap-3 text-center">
+                <DdVaultDoor Size="200" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
+                <p class="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</p>
+                <p class="text-sm font-semibold text-dgb-600 dark:text-dgb-300">@DdVaultText.State(L, v)</p>
+                @if (list.Stale && list.LastConfirmedAt is { } at)
+                {
+                    <p class="text-xs text-amber-700 dark:text-amber-300" role="status">@L.T("dd.vault.lastConfirmed", at.ToLocalTime().ToString("g", Dd.Culture))</p>
+                }
+            </div>
+
+            <div class="card p-5 flex flex-col gap-4">
+                <dl class="dd-review-list">
+                    <div><dt>@L.T("dd.vault.minted")</dt><dd>@Dd.Usd(v.PrincipalCents)</dd></div>
+                    <div><dt>@L.T("dd.vault.locked")</dt><dd>@Dgb(v.CollateralSats)</dd></div>
+                    <div><dt>@L.T("dd.vault.period")</dt><dd>@Period(v.Tier)</dd></div>
+                    @if (v.State is VaultState.Open or VaultState.Pending)
+                    {
+                        <div><dt>@L.T("dd.vault.unlockDate")</dt><dd>@DdVaultText.UnlockDate(v, DateTimeOffset.Now).ToString("d", Dd.Culture)</dd></div>
+                        <div><dt>@L.T("dd.vault.daysLeft")</dt><dd>@DdVaultText.DaysLeft(v)</dd></div>
+                    }
+                </dl>
+                @if (v.State is not VaultState.Expired and not VaultState.Pending)
+                {
+                    <DdTimeLockBar Percent="v.ProgressPercent" CurrentHeight="list.Height" UnlockHeight="v.UnlockHeight" />
+                }
+            </div>
+
+            <div class="card p-4 flex flex-col gap-2">
+                @if (Dd.ExplorerTxUrl(v.MintTxid) is { } mintUrl)
+                {
+                    <a class="text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@mintUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.mint")</a>
+                }
+                @if ((v.RedeemTxid ?? v.PendingRedeemTxid) is { } r && Dd.ExplorerTxUrl(r) is { } redeemUrl)
+                {
+                    <a class="text-sm font-medium text-dgb-600 dark:text-dgb-300" href="@redeemUrl" target="_blank" rel="noopener">@L.T("dd.vault.explorer.redeem")</a>
+                }
+            </div>
+
+            @if (v.State == VaultState.Unlockable && !list.Stale)
+            {
+                <a class="btn-primary w-full" href="@($"/digidollar/vaults/{v.MintTxid}/{v.CollateralVout}/redeem?from={From}")">@L.T("dd.vault.redeem")</a>
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public string Txid { get; set; } = "";
+
+    [Parameter] public int Vout { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+
+    private bool loaded;
+    private VaultList list = VaultList.Empty;
+    private Vault? vault;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        Mint.Changed -= OnMintChanged;
+        Mint.Changed += OnMintChanged;
+        try { await MintSwitch.RefreshAsync(); } catch { }
+        if (!MintSwitch.ShowVaults)
+        {
+            Nav.NavigateTo("/digidollar", replace: true);
+            return;
+        }
+        Reminders.Dismiss(new VaultKey(Txid, Vout));
+        Apply(await Mint.GetVaultsAsync());
+        loaded = true;
+        StateHasChanged();
+        try { Apply(await Mint.RefreshVaultsAsync()); } catch { /* keep the saved list */ }
+    }
+
+    private void Apply(VaultList l)
+    {
+        list = l;
+        vault = l.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+    }
+
+    private void OnMintChanged() => _ = InvokeAsync(async () =>
+    {
+        try { Apply(await Mint.GetVaultsAsync()); } catch { }
+        StateHasChanged();
+    });
+
+    private string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
+
+    private string Period(int tier)
+    {
+        if (DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(tier) is not { } t) return "";
+        var (count, unit) = DigiDollarMintViewModel.Length(t);
+        return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
+    }
+
+    public void Dispose() => Mint.Changed -= OnMintChanged;
+}

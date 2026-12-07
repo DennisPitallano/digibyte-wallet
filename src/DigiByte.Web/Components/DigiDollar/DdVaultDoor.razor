@@ -1,0 +1,64 @@
+@using System.Globalization
+@using DigiByte.Wallet.Models
+
+@* A vault drawn as a safe door in a progress ring (spec 016 FR-045, research R10): SVG ring, conic-gradient frame, radial
+   door, eight bolts and a three-spoke wheel around the DigiDollar logo. One class per vault state; is-closing plays the
+   sealing animation. Pure CSS, scales from 64 px to 230 px, and every movement stops under reduced motion (app.css). The
+   caller's Label says the vault and its state in words, so nothing depends on colour. *@
+<div class="dd-door @StateClass" style="--door: @(Size)px" role="img" aria-label="@Label">
+    <svg class="dd-door-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="dd-door-track" cx="50" cy="50" r="46" />
+        <circle class="dd-door-arc" cx="50" cy="50" r="46" pathLength="100"
+                style="stroke-dasharray: @Dash 100" />
+    </svg>
+    <div class="dd-door-frame" aria-hidden="true">
+        <div class="dd-door-panel">
+            @for (var i = 0; i < 8; i++)
+            {
+                var a = i * Math.PI / 4;
+                <span class="dd-door-bolt" style="left: @Pct(50 + 40 * Math.Cos(a)); top: @Pct(50 + 40 * Math.Sin(a))"></span>
+            }
+            <div class="dd-door-wheel">
+                <span class="dd-door-spoke"></span>
+                <span class="dd-door-spoke" style="transform: rotate(60deg)"></span>
+                <span class="dd-door-spoke" style="transform: rotate(120deg)"></span>
+                <span class="dd-door-hub"><img src="/images/digidollar-logo-64.png" alt="" /></span>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    /// <summary>Outer size in pixels (64 for cards, up to 230 for the detail hero).</summary>
+    [Parameter] public int Size { get; set; } = 64;
+
+    [Parameter] public VaultState State { get; set; }
+
+    /// <summary>Lock elapsed, 0–100.</summary>
+    [Parameter] public int Progress { get; set; }
+
+    /// <summary>Play the closing animation (sealing screen).</summary>
+    [Parameter] public bool Closing { get; set; }
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    private string StateClass => Closing ? "is-closing" : State switch
+    {
+        VaultState.Pending => "is-confirming",
+        VaultState.Open => "is-locked",
+        VaultState.Unlockable => "is-ready",
+        VaultState.RedeemPending => "is-opening",
+        VaultState.Redeemed => "is-redeemed",
+        _ => "is-expired",
+    };
+
+    private string Dash => (State switch
+    {
+        VaultState.Pending => 25,
+        VaultState.Unlockable or VaultState.RedeemPending or VaultState.Redeemed => 100,
+        VaultState.Expired => 0,
+        _ => Math.Clamp(Progress, 0, 100),
+    }).ToString(CultureInfo.InvariantCulture);
+
+    private static string Pct(double v) => v.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+}
