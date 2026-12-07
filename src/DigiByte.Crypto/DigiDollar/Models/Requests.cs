@@ -24,7 +24,12 @@ public sealed record RedeemRequest(
     IReadOnlyList<CoinInput> FeeCoins,
     BitcoinAddress CollateralDestination,
     BitcoinAddress? ChangeAddress,
-    DigiDollarNetwork Network);
+    DigiDollarNetwork Network,
+    /// <summary>
+    /// DigiDollar burned on top of the requirement (spec 016 FR-025): only a remainder below the minimum output (100 ¢) that
+    /// cannot be returned as change. Consensus accepts a burn of at least the requirement.
+    /// </summary>
+    long ExtraBurnCents = 0);
 
 /// <summary>The refusal reasons the builders return (data-model.md "MintRequest" and "RedeemRequest").</summary>
 public static class RefusalReasons

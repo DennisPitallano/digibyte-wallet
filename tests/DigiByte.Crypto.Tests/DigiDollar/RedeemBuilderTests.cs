@@ -123,6 +123,21 @@ public class RedeemBuilderTests
     }
 
     [Fact]
+    public void AnExtraBurnBelow100Cents_BurnsTheRemainder_AndAnythingElseIsRefused()
+    {
+        var vault = Vault(out _);
+        var req = Redeem(vault, out _, out _, ddCents: [10_099]);
+
+        var built = Assert.IsType<BuildResult.Built>(RedeemBuilder.Build(req with { ExtraBurnCents = 99 }));
+
+        Assert.Equal(0, built.DdChangeCents);
+        Assert.DoesNotContain(built.Unsigned.Outputs, o => DigiDollarScripts.IsDdDataOutput(o.ScriptPubKey));
+        Assert.Equal(RefusalReasons.BurnMismatch, Refusal(RedeemBuilder.Build(req with { ExtraBurnCents = 100 })));
+        Assert.Equal(RefusalReasons.BurnMismatch, Refusal(RedeemBuilder.Build(req with { ExtraBurnCents = -1 })));
+        Assert.Equal(RefusalReasons.DdChangeBelowMinimum, Refusal(RedeemBuilder.Build(req with { ExtraBurnCents = 98 })));
+    }
+
+    [Fact]
     public void InsufficientFeeInputs()
     {
         var vault = Vault(out _);
