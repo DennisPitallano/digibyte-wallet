@@ -143,6 +143,31 @@ window.domHelpers = {
     isHidden: function () {
         return typeof document !== 'undefined' && document.hidden === true;
     },
+    // The vault page's big door (DdVaultDoor Interactive): it tilts toward a mouse or pen, and a tap tries the handle
+    // (app.css .is-try: a locked handle rattles, a ready one spins). Nothing moves under reduced motion. Decoration only.
+    vaultDoor: function (el) {
+        if (!el || el.dataset.ddDoor) return;
+        el.dataset.ddDoor = '1';
+        var still = function () { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
+        var reset = function () { el.style.setProperty('--tilt-x', '0deg'); el.style.setProperty('--tilt-y', '0deg'); };
+        el.addEventListener('pointermove', function (e) {
+            if (e.pointerType === 'touch' || still()) return;
+            var r = el.getBoundingClientRect();
+            var x = (e.clientX - r.left) / r.width - 0.5, y = (e.clientY - r.top) / r.height - 0.5;
+            el.style.setProperty('--tilt-x', (x * 16).toFixed(1) + 'deg');
+            el.style.setProperty('--tilt-y', (-y * 16).toFixed(1) + 'deg');
+        });
+        el.addEventListener('pointerleave', reset);
+        el.addEventListener('click', function () {
+            if (still()) return;
+            el.classList.remove('is-try');
+            void el.offsetWidth; // restart the animation on a second tap
+            el.classList.add('is-try');
+        });
+        el.addEventListener('animationend', function (e) {
+            if (e.animationName === 'dd-rattle' || e.animationName === 'dd-spin-free') el.classList.remove('is-try');
+        });
+    },
     // Slide to confirm: keep the drag on the thumb even when the pointer leaves it (pointer capture),
     // and return how far the thumb can travel in px (track width minus the thumb and its 4px insets).
     beginSlide: function (thumb, pointerId) {

@@ -223,10 +223,22 @@ New animations should use these tokens instead of new hard-coded durations.
 
 ## DigiDollar vault door and mint screens
 
-`DdVaultDoor` draws a vault as a safe door (SVG ring, eight bolts, a three-spoke wheel and the
-DigiDollar logo) from 44 px rows to the 230 px hero. One class per state: `is-confirming`,
+`DdVaultDoor` draws a vault as a bank-vault door inside a progress ring:
+- the frame: a riveted steel frame with hinges;
+- the door: eight chrome locking bolts, milled rings, a dial plate, and a spoked handle with ball ends round the DigiDollar logo.
+
+It scales from 44 px rows to the 230 px hero, and below 80 px the rivets, grooves and ticks are dropped. One class per state: `is-confirming`,
 `is-locked`, `is-ready`, `is-opening`, `is-redeemed`, `is-expired`, plus `is-closing` for the
-sealing screen. Each door has a text label ("Vault, $1,000, unlocks in 137 days") and the state is
+sealing screen.
+
+The bolts are out while locked and pull in once the vault can be opened. Opening plays: bolts in, handle turns, door swings on its hinges.
+
+Interaction:
+- Hover or focus on the door's link: the handle gives a little and a glint sweeps the face.
+- Pressing a locked vault: the handle rattles against the bolts.
+- Pressing a ready vault: the handle spins free.
+- `Interactive` (the vault page's hero): the door tilts toward a mouse or pen, and a tap tries the handle (`domHelpers.vaultDoor`).
+- All of it is decoration only, and it stops under reduced motion. Each door has a text label ("Vault, $1,000, unlocks in 137 days") and the state is
 always written next to it, never shown by colour alone.
 
 Its keyframes (`dd-spin`, `dd-close`, `dd-turn`, `dd-open`, `dd-wiggle`) and the mint pieces

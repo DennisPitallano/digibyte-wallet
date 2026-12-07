@@ -31,7 +31,7 @@
         {
             var v = vault;
             <div class="card p-6 flex flex-col items-center gap-3 text-center">
-                <DdVaultDoor Size="200" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
+                <DdVaultDoor Size="200" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
                 <p class="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</p>
                 <p class="text-sm font-semibold text-dgb-600 dark:text-dgb-300">@DdVaultText.State(L, v)</p>
                 @if (list.Stale && list.LastConfirmedAt is { } at)
