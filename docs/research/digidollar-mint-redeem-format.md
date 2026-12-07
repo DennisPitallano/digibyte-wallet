@@ -178,6 +178,27 @@ Two regtest behaviours the suites work around, neither a builder rule:
 - Core's own wallet can't make an emergency redeem on regtest. At 4% health (`err_ratio_bps` 8000) `redeemdigidollar` builds a redeem that burns only the principal, and Core's mempool rejects it: `bad-collateral-release-partial-burn`, burned 10,000 < required 12,500. The RPC reads health from the ERR state or `GetCurrentSystemHealth` (`src/rpc/digidollar.cpp` ≈2813), which on regtest doesn't see what consensus checks. So there's no `regtest-core-wallet` emergency vector (T019). The builders' own emergency redeem was accepted and mined.
 - A block with a DD mint or redeem needs a fresh oracle bundle. With a stale mock price the miner leaves DD transactions out without an error (`generateblock` says `bad-oracle-missing`), so the suites set the price again before mining.
 
+## Deployed vault reads (2026-12-07, T060)
+
+PR #165 was deployed to the mainnet home node by rolling only the NodeApi container. The vault index (version 3) rebuilt from height 23,869,440 and caught up at 24,693,306. Then `POST /api/digidollar/vaults/by-owner` was queried with the owner key of every mainnet vector. For the two redeems, that's the owner key from the closed vault's mint data output.
+
+| Vector | State | Tier | Unlock height |
+|---|---|---|---|
+| mint tier 0 `69a0f7ff…` | redeemed (by a later transaction) | 0 | 23,877,309 |
+| mint tier 1 `f4ff8a68…` | unlockable | 1 | 24,043,346 |
+| mint tier 2 `6a3c0283…` | redeemed (by a later transaction) | 2 | 24,403,160 |
+| mint tier 3 `4d2c47b3…` | open | 3 | 25,011,195 |
+| mint tier 4 `c59a6716…` | open | 4 | 26,505,184 |
+| mint tier 5 `6ec45a34…` | open | 5 | 28,286,440 |
+| mint tier 6 `719c6531…` | open | 6 | 30,488,713 |
+| mint tier 7 `43847d5b…` | open | 7 | 34,736,039 |
+| mint tier 8 `215cdcdf…` | open | 8 | 38,865,464 |
+| mint tier 9 `ababa454…` | open | 9 | 44,893,635 |
+| redeem-full `e615bcaa…` (closed vault) | redeemed, `redeemTxid` = `e615bcaa…` | 0 | 24,667,604 |
+| redeem-change `aa93849a…` (closed vault) | redeemed, `redeemTxid` = `aa93849a…` | 1 | 24,650,985 |
+
+Every vault was found under its owner key with the right mint outpoint, tier and unlock height, and both redeemed vaults point at the recorded redeem. `GET /api/digidollar/vaults/c59a6716…/0/redeem-needs` at height 24,693,306 returned `canRedeem: false`, reason `not_unlocked`, 1,811,878 blocks to unlock, principal 50,000 ¢, health 200%, ERR inactive, required burn 50,000 ¢ (10,000 per 10,000).
+
 ## Unconfirmed rules the builders depend on
 
 SC-001 asks that at least 90% of the rules the builders depend on are confirmed against real chain transactions. Today **16 of 27 (59%)** are, so SC-001 isn't met yet. Counting regtest as well, 22 of 27 (81%) are.
