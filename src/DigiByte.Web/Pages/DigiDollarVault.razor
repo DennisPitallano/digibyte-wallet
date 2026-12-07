@@ -22,7 +22,7 @@
 
         @if (!loaded)
         {
-            <DdSkeleton Kind="activity" Rows="3" />
+            <DdSkeleton Kind="activity" Rows="3" ExplainSlow="true" BackHref="@DdHubRoutes.BackTo(From)" />
         }
         else if (vault is null)
         {

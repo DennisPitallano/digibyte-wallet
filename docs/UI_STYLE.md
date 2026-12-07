@@ -298,7 +298,7 @@ action: the next control is usable while it plays. A figure that moved since the
 - **Loading and errors:**
   - placeholders keep the hub's shape, with the vault cards drawn as safes (`.dd-skel-safe`);
   - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`);
-  - on mint and redeem a long wait is explained (`DdSkeleton ExplainSlow`): after 4 s "Checking your wallet with the network…", after 25 s "The network is slow to answer…" with a Back link;
+  - on mint, redeem and the vault page a long wait is explained (`DdSkeleton ExplainSlow`): after 4 s "Checking your wallet with the network…", after 25 s "The network is slow to answer…" with a Back link;
   - the redeem page shows placeholders until the vault list has answered, never "This vault isn't in this wallet" while it is still loading.
 - **No vaults yet** (`DdEmptySafe`): an empty silver safe with its door open, linking to mint.
 - **Card nameplate:** the 150 px hub card gives the metal alone ("Gold", "OBSIDIANA"), on one line; the vault page's large safe gives the full name ("Gold vault"). "Bóveda de obsidiana" did not fit the small card.
