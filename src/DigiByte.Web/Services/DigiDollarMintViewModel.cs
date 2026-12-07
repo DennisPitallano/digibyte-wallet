@@ -66,6 +66,9 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     public MintAttempt? Minted { get; private set; }
 
+    /// <summary>When <see cref="Minted"/> was sent: the sealing clock, also after leaving the page and coming back.</summary>
+    public DateTimeOffset? MintedAt { get; private set; }
+
     /// <summary>Confirmed DGB on this wallet, for the Amount step.</summary>
     public long? AvailableSats { get; private set; }
 
@@ -94,6 +97,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
         QuotedAt = null;
         Notice = null;
         Minted = null;
+        MintedAt = null;
         Changed?.Invoke();
     }
 
@@ -215,6 +219,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
             if (result is MintResult.Minted m)
             {
                 Minted = m.Attempt;
+                MintedAt = _now();
                 return true;
             }
             Notice = DdMintNotices.For(result, Dgb, Usd);
@@ -269,10 +274,6 @@ public sealed class DigiDollarMintViewModel : IDisposable
     /// <summary>True when the estimate for a tier, plus the fee, is more than the DGB available. False when either is unknown.</summary>
     public bool EstimateShort(LockTier tier) =>
         EstimateCollateralSats(tier) is long sats && AvailableSats is long avail && _base is { } b && sats + b.FeeSats > avail;
-
-    /// <summary>What DGB is worth in cents at a price in micro-dollars (the review's "worth $505 today").</summary>
-    public static long ValueCents(long sats, long priceMicroUsd) =>
-        (long)Math.Round((decimal)sats * priceMicroUsd / 1_000_000_000_000m, MidpointRounding.AwayFromZero);
 
     /// <summary>DGB for a small tile: whole coins, or millions to one decimal ("72.1M") from a million up.</summary>
     public static string CompactDgb(long sats, CultureInfo culture)

@@ -42,17 +42,18 @@ public static class DdHubRoutes
     public static string Vault(DigiByte.Wallet.Models.Vault v, string from) => VaultPage(v.MintTxid, v.CollateralVout, from);
 
     /// <summary>
-    /// The key the layout gives the page for a path. The hub's three tabs share one, so switching tabs keeps the page (no
-    /// entrance animation, no reload); every other path is its own key.
+    /// The key the layout renders the page under: the routed page's type and its route values, so the hub's three tabs (one
+    /// page, three routes) share a key and switching tabs keeps the page, while any other page, or another vault, gets its own.
+    /// Taken from the router's RouteData, never from the address: while the router's OnNavigateAsync runs, the app renders the
+    /// new address with the old page still routed, and an address key then rebuilt the old page once more (re-initialized with
+    /// the new address's query: the mint page reset a mint mid-seal, and pages reloaded their data on the way out).
     /// </summary>
-    public static string PageKey(string path)
-    {
-        var p = path.TrimEnd('/');
-        return p.Equals("/digidollar/vaults", StringComparison.OrdinalIgnoreCase)
-               || p.Equals("/digidollar/activity", StringComparison.OrdinalIgnoreCase)
-            ? "/digidollar"
-            : path;
-    }
+    public static string PageKey(Type pageType, IReadOnlyDictionary<string, object?> routeValues) =>
+        routeValues.Count == 0
+            ? pageType.FullName ?? pageType.Name
+            : (pageType.FullName ?? pageType.Name) + "?" + string.Join("&",
+                routeValues.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+                    .Select(kv => kv.Key.ToLowerInvariant() + "=" + Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)));
 
     /// <summary>
     /// The tab a key moves to in the hub's tab list (WAI-ARIA tabs): Left and Right wrap, Home and End go to the ends. Null when

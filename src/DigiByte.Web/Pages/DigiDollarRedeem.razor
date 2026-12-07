@@ -24,10 +24,15 @@
         @if (phase == Phase.Opening && vault is { } ov)
         {
             <div class="card p-6 flex flex-col items-center gap-4 text-center" role="status">
-                <DdVaultDoor Size="180" Tier="DdVaultText.Tier(ov.PrincipalCents)" State="@(opened ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")" />
-                <h3 class="block-title">@L.T(opened ? "dd.redeem.done.title" : "dd.redeem.opening")</h3>
+                <DdVaultDoor Size="180" Tier="DdVaultText.Tier(ov.PrincipalCents)" State="@(confirmed ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(OpeningTitle)" />
+                <h3 class="block-title">@L.T(OpeningTitle)</h3>
                 @if (opened)
                 {
+                    @if (!confirmed)
+                    {
+                        @* Skipped ahead with "Don't wait": the page keeps checking and turns this into "Vault redeemed". *@
+                        <p class="dd-countdown-chip"><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.mint.seal.waiting")</p>
+                    }
                     @if (Done is { } dp)
                     {
                     @* The DGB coming back counts up as the door swings open; the sentence below says the same in words. *@
@@ -47,7 +52,7 @@
                     <div class="self-stretch text-left"><DdSealingSteps Redeem="true" Reached="2" /></div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
                     @ExplorerLink
-                    <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.continue")</button>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="() => opened = true">@L.T("dd.mint.seal.dontWait")</button>
                 }
             </div>
         }
@@ -68,6 +73,10 @@
                     <p class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white @Mark(RedeemChange.Collateral)">
                         @Vm.Dgb(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats)
                     </p>
+                    @if (PriceMicroUsd is long worthPrice)
+                    {
+                        <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.redeem.worth", Dd.Usd(DigiDollarFormat.DgbValueCents(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats, worthPrice)))</p>
+                    }
                 </div>
             </div>
 
@@ -82,11 +91,37 @@
                             <div class="@Mark(RedeemChange.Burn | RedeemChange.DdChange)"><dt>@L.T("dd.redeem.after")</dt><dd>@Dd.Usd(after)</dd></div>
                         }
                         <div class="@Mark(RedeemChange.Fee)">
-                            <dt>@L.T("dd.mint.review.fee") <span class="dd-fixed-tag">@L.T("dd.mint.review.fixed")</span></dt>
+                            <dt>
+                                @L.T("dd.mint.review.fee") <span class="dd-fixed-tag">@L.T("dd.mint.review.fixed")</span>
+                                <button type="button" class="dd-info-btn" aria-label="@L.T("dd.mint.review.feeInfo")" aria-expanded="@(why == "fee" ? "true" : "false")" aria-controls="dd-why-fee" @onclick="@(() => ToggleWhy("fee"))">
+                                    <DdIcon Name="info" Class="w-3.5 h-3.5" StrokeWidth="2" />
+                                </button>
+                            </dt>
                             <dd>@Vm.Dgb(p.FeeSats)</dd>
                         </div>
-                        <div class="dd-review-note">@L.T("dd.mint.review.feeWhy")</div>
+                        <div id="dd-why-fee" class="dd-review-note" hidden="@(why != "fee")">@L.T("dd.mint.review.feeWhy")</div>
                     </dl>
+
+                    @* The market the redeem was planned at: tap either chip for what it means. *@
+                    <div class="grid @(PriceMicroUsd is null ? "grid-cols-1" : "grid-cols-2") gap-2">
+                        @if (PriceMicroUsd is long chipPrice)
+                        {
+                            <button type="button" class="dd-market" aria-expanded="@(why == "price" ? "true" : "false")" aria-controls="dd-why-market" @onclick="@(() => ToggleWhy("price"))">
+                                <span class="dd-market-label">@L.T("dd.mint.review.price") <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" /></span>
+                                <span class="dd-market-value">@DigiDollarFormat.DgbPrice(chipPrice, Dd.Culture)</span>
+                            </button>
+                        }
+                        <button type="button" class="dd-market" aria-expanded="@(why == "health" ? "true" : "false")" aria-controls="dd-why-market" @onclick="@(() => ToggleWhy("health"))">
+                            <span class="dd-market-label">@L.T("dd.mint.review.health") <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" /></span>
+                            <span class="dd-market-value">
+                                @($"{p.Health}%")
+                                <span class="dd-health-chip @(p.Health >= 100 ? "is-good" : "is-low")">@L.T(p.Health >= 100 ? "dd.mint.review.healthGood" : "dd.mint.review.healthLow")</span>
+                            </span>
+                        </button>
+                    </div>
+                    <p id="dd-why-market" class="dd-review-why" hidden="@(why is not ("price" or "health"))" aria-live="polite">
+                        @(why == "health" ? L.T("dd.mint.review.healthWhy", p.Health) : why == "price" ? L.T("dd.redeem.priceWhy") : "")
+                    </p>
                 </div>
                 @if (p.Emergency || p.Health < 100)
                 {
@@ -175,7 +210,13 @@
     private enum Phase { Review, Opening }
 
     private Phase phase;
+    /// <summary>Showing the summary: the redeem was seen in a block, or "Don't wait" was tapped.</summary>
     private bool opened;
+
+    /// <summary>The vault list says the vault was redeemed (in a block).</summary>
+    private bool confirmed;
+
+    private string OpeningTitle => confirmed ? "dd.redeem.done.title" : opened ? "dd.redeem.done.titleSent" : "dd.redeem.opening";
     private ElementReference countUp;
     private bool counted;
 
@@ -228,7 +269,7 @@
         finally { findingVault = false; }
         if (vault?.State is not (VaultState.RedeemPending or VaultState.Redeemed)) return false;
         phase = Phase.Opening;
-        opened = vault.State == VaultState.Redeemed;
+        opened = confirmed = vault.State == VaultState.Redeemed;
         if (!opened) StartWatch();
         return true;
     }
@@ -292,6 +333,14 @@
         await InvokeAsync(StateHasChanged);
     }
 
+    /// <summary>Which review explanation is open: fee, price, health, or none.</summary>
+    private string? why;
+
+    private void ToggleWhy(string which) => why = why == which ? null : which;
+
+    /// <summary>The oracle price from the hub's latest health read, when it has one: "worth $X today" and the price chip.</summary>
+    private long? PriceMicroUsd => Dd.Dashboard?.Health is { OraclePriceAvailable: true, OraclePriceMicroUsd: long price } ? price : null;
+
     private string Mark(RedeemChange which) => (Vm.ChangedFigures & which) != 0 ? "dd-changed" : "";
 
     private async Task Confirm()
@@ -310,7 +359,7 @@
             if (list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout) is { State: VaultState.Redeemed } done)
             {
                 vault = done;
-                opened = true;
+                opened = confirmed = true;
                 watch?.Dispose();
             }
         }

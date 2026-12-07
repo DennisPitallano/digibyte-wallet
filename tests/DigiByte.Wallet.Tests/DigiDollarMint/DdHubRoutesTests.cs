@@ -83,19 +83,24 @@ public class DdHubRoutesTests
     public void AnOddTxidIsEscapedInTheLink() =>
         Assert.StartsWith("/digidollar/vaults/a%3Fb%2Fc/0?", DdHubRoutes.VaultPage("a?b/c", 0, "vaults"));
 
-    [Theory]
-    [InlineData("/digidollar")]
-    [InlineData("/digidollar/vaults")]
-    [InlineData("/digidollar/activity/")]
-    public void TheHubTabsShareOnePageKey(string path) =>
-        Assert.Equal("/digidollar", DdHubRoutes.PageKey(path));
+    [Fact]
+    public void TheHubTabsShareOnePageKey()
+    {
+        // The hub's tabs are one page with three routes and no route values.
+        var none = new Dictionary<string, object?>();
+        Assert.Equal(DdHubRoutes.PageKey(typeof(DigiByte.Web.Pages.DigiDollar), none), DdHubRoutes.PageKey(typeof(DigiByte.Web.Pages.DigiDollar), none));
+        Assert.NotEqual(DdHubRoutes.PageKey(typeof(DigiByte.Web.Pages.DigiDollar), none), DdHubRoutes.PageKey(typeof(DigiByte.Web.Pages.DigiDollarMint), none));
+    }
 
-    [Theory]
-    [InlineData("/digidollar/send")]
-    [InlineData("/digidollar/receive")]
-    [InlineData("/")]
-    public void OtherPathsKeepTheirOwnKey(string path) =>
-        Assert.Equal(path, DdHubRoutes.PageKey(path));
+    [Fact]
+    public void AnotherVaultIsAnotherPage()
+    {
+        var a = new Dictionary<string, object?> { ["Txid"] = new string('a', 64), ["Vout"] = 0 };
+        var b = new Dictionary<string, object?> { ["Txid"] = new string('b', 64), ["Vout"] = 0 };
+        var page = typeof(DigiByte.Web.Pages.DigiDollarVault);
+        Assert.NotEqual(DdHubRoutes.PageKey(page, a), DdHubRoutes.PageKey(page, b));
+        Assert.Equal(DdHubRoutes.PageKey(page, a), DdHubRoutes.PageKey(page, new Dictionary<string, object?> { ["Vout"] = 0, ["Txid"] = new string('a', 64) }));
+    }
 
     private static readonly string[] AllTabs = ["overview", "vaults", "activity"];
 

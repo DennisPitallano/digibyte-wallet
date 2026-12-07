@@ -44,24 +44,30 @@
                 {
                     <div class="self-stretch text-left"><DdSealingSteps Reached="sealReached" CurrentNote="@SealElapsed" /></div>
                     <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.seal.hint")</p>
-                    @if (Vm.Minted is { } em && Dd.ExplorerTxUrl(em.Txid) is { } mintUrl)
-                    {
-                        <a class="btn-ghost btn-sm inline-flex items-center gap-1.5" href="@mintUrl" target="_blank" rel="noopener">
-                            <DdIcon Name="external" Class="w-4 h-4" />@L.T("dd.vault.explorer.mint")
-                        </a>
-                    }
-                    <button type="button" class="btn-ghost btn-sm" @onclick="ShowDone">@L.T("dd.mint.seal.continue")</button>
+                    @MintExplorerLink
+                    @* Skips to the summary; the page keeps watching, and says so there until the mint is in a block. *@
+                    <button type="button" class="btn-ghost btn-sm" @onclick="ShowDone">@L.T("dd.mint.seal.dontWait")</button>
                 }
             </div>
         }
         else if (phase is Phase.Done && Vm.Minted is { } minted)
         {
             <div class="card p-6 flex flex-col items-center gap-4 text-center relative overflow-hidden" role="status">
-                <div class="relative">
-                    <DdCoinBurst />
-                    <span class="relative w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center"><DdIcon Name="check" Class="w-8 h-8" StrokeWidth="3" /></span>
-                </div>
-                <h3 class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">@L.T("dd.mint.done.title", Dd.Usd(minted.AmountCents))</h3>
+                @if (sealReached >= 4)
+                {
+                    <div class="relative">
+                        <DdCoinBurst />
+                        <span class="relative w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center"><DdIcon Name="check" Class="w-8 h-8" StrokeWidth="3" /></span>
+                    </div>
+                    <h3 class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">@L.T("dd.mint.done.title", Dd.Usd(minted.AmountCents))</h3>
+                }
+                else
+                {
+                    @* Skipped ahead with "Don't wait": not in a block yet. The page keeps checking; a failed mint shows the failure. *@
+                    <span class="relative w-16 h-16 rounded-full bg-dgb-500 text-white flex items-center justify-center"><DdIcon Name="clock" Class="w-8 h-8" StrokeWidth="2" /></span>
+                    <h3 class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">@L.T("dd.mint.done.titleSent", Dd.Usd(minted.AmountCents))</h3>
+                    <p class="dd-countdown-chip tabular-nums"><DdIcon Name="clock" Class="w-4 h-4" />@(SealElapsed is { } waited ? L.T("dd.mint.done.waitingFor", waited) : L.T("dd.mint.seal.waiting"))</p>
+                }
                 <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.done.body", Vm.Dgb(minted.CollateralSats), UnlockDate(minted.UnlockHeight))</p>
                 @if (UnlockAt(minted.UnlockHeight) is { } at && at - DateTimeOffset.Now is var left && left < TimeSpan.FromDays(1))
                 {
@@ -79,6 +85,7 @@
                         <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(remind ? "translate-x-5" : "translate-x-0")"></span>
                     </button>
                 </div>
+                @MintExplorerLink
                 <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
                 <a class="btn-ghost btn-sm" href="/digidollar">@L.T("dd.mint.backToHub")</a>
             </div>
@@ -183,7 +190,11 @@
                         <div class="min-w-0">
                             <p class="section-label">@L.T("dd.mint.review.receive")</p>
                             <p class="text-3xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(q.AmountCents)</p>
-                            <button type="button" class="dd-review-change" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                            @if (!Vm.Trial)
+                            {
+                                @* A trial's amount is fixed at $100. *@
+                                <button type="button" class="dd-review-change" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                            }
                         </div>
                         @if (!Vm.QuoteExpired)
                         {
@@ -200,7 +211,7 @@
                             <dt>@L.T("dd.mint.review.locked")</dt>
                             <dd>
                                 @Vm.Dgb(q.CollateralSats)
-                                <span class="dd-review-sub">@L.T("dd.mint.review.lockedWorth", Dd.Usd(DigiDollarMintViewModel.ValueCents(q.CollateralSats, q.PriceMicroUsd)), reviewTier?.RatioPercent ?? 0)</span>
+                                <span class="dd-review-sub">@L.T("dd.mint.review.lockedWorth", Dd.Usd(DigiDollarFormat.DgbValueCents(q.CollateralSats, q.PriceMicroUsd)), reviewTier?.RatioPercent ?? 0)</span>
                             </dd>
                         </div>
                         <div class="dd-review-row">
@@ -335,6 +346,13 @@
             Nav.NavigateTo("/digidollar", replace: true);
             return;
         }
+        if (StepQuery == "sealing" && Vm.Minted is not null && Vm.Trial == IsTrial)
+        {
+            // Back on the mint after leaving mid-seal: show that mint (sealing, sealed or failed), not a blank amount step.
+            ready = true;
+            await ResumeSealingAsync();
+            return;
+        }
         if (Vm.Minted is not null || Vm.Trial != IsTrial || Vm.Quote is null && Vm.AmountCents == 0) Vm.Start(IsTrial);
         amountText = Vm.AmountCents > 0 ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
         ready = true;
@@ -344,6 +362,9 @@
     protected override async Task OnParametersSetAsync()
     {
         if (!ready) return;
+        // Query parameters follow every address change, also while this page is on its way out: leaving for the hub reads
+        // as "no step", which would start a new mint and lose the one sealing. Only this page's own address counts.
+        if (!IsMintAddress) return;
         if (phase != Phase.Steps)
         {
             // Sealing and done keep "step=sealing" in the URL; any other mint URL (Mint tapped again) starts a new mint.
@@ -378,6 +399,9 @@
             await Vm.QuoteAsync();
         }
     }
+
+    private bool IsMintAddress =>
+        Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].TrimEnd('/').Equals("digidollar/mint", StringComparison.OrdinalIgnoreCase);
 
     private void Go(MintStep next)
     {
@@ -436,31 +460,72 @@
         sealReached = 2;
         Nav.NavigateTo(Vm.Trial ? "/digidollar/mint?trial=1&step=sealing" : "/digidollar/mint?step=sealing", replace: true);
         await Mint.SetReminderAsync(new VaultKey(Vm.Minted!.Txid, MintAttempt.CollateralVout), true);
+        StartSealWatch();
+    }
+
+    private void StartSealWatch()
+    {
+        sealTimer?.Dispose();
+        sealClock?.Dispose();
         sealTimer = new Timer(_ => InvokeAsync(CheckSealedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
-        sentAt = DateTimeOffset.UtcNow;
         sealClock = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
-    /// <summary>When the mint was sent, for the waiting step's clock. Unknown after a reload, and then no clock is shown.</summary>
-    private DateTimeOffset? sentAt;
+    /// <summary>
+    /// Opened at step=sealing with the mint still in hand (left mid-seal, then Back): read the vault list once and show the
+    /// mint where it is, then keep watching if it isn't in a block yet.
+    /// </summary>
+    private async Task ResumeSealingAsync()
+    {
+        phase = Phase.Sealing;
+        sealReached = 2;
+        Vault? v = null;
+        try { v = (await Mint.GetVaultsAsync()).Vaults.FirstOrDefault(x => x.MintTxid == Vm.Minted!.Txid); } catch { }
+        if (v is { State: VaultState.Expired })
+        {
+            sealFailed = true;
+            return;
+        }
+        if (v is { State: not VaultState.Pending })
+        {
+            sealReached = 4;
+            ShowDone();
+            return;
+        }
+        StartSealWatch();
+    }
+
+    private RenderFragment MintExplorerLink => __builder =>
+    {
+        if (Vm.Minted is { } m && Dd.ExplorerTxUrl(m.Txid) is { } url)
+        {
+            <a class="btn-ghost btn-sm inline-flex items-center gap-1.5" href="@url" target="_blank" rel="noopener">
+                <DdIcon Name="external" Class="w-4 h-4" />@L.T("dd.vault.explorer.mint")
+            </a>
+        }
+    };
 
     /// <summary>Re-renders the sealing screen every second while the waiting step's clock runs.</summary>
     private Timer? sealClock;
 
-    private string? SealElapsed => sentAt is { } at && sealReached is 2 or 3 && !sealFailed
+    private string? SealElapsed => Vm.MintedAt is { } at && sealReached is 2 or 3 && !sealFailed
         ? DdHubView.Elapsed(DateTimeOffset.UtcNow - at)
         : null;
 
-    /// <summary>Watch for the mint in a block; an expired attempt says so.</summary>
+    /// <summary>
+    /// Watch for the mint in a block, on the sealing screen and after "Don't wait" on the summary; an expired attempt says so
+    /// wherever the page is, so a summary never stands for a mint that failed.
+    /// </summary>
     private async Task CheckSealedAsync()
     {
-        if (phase != Phase.Sealing || Vm.Minted is not { } m) return;
+        if (phase == Phase.Steps || sealFailed || sealReached >= 4 || Vm.Minted is not { } m) return;
         try
         {
             var list = await Mint.RefreshVaultsAsync();
             var v = list.Vaults.FirstOrDefault(x => x.MintTxid == m.Txid);
             if (v is { State: VaultState.Expired })
             {
+                phase = Phase.Sealing;
                 sealFailed = true;
                 sealTimer?.Dispose();
                 sealClock?.Dispose();
@@ -470,9 +535,12 @@
                 sealReached = 4;
                 sealTimer?.Dispose();
                 sealClock?.Dispose();
-                StateHasChanged();
-                await Task.Delay(900);
-                ShowDone();
+                if (phase == Phase.Sealing)
+                {
+                    StateHasChanged();
+                    await Task.Delay(900);
+                    ShowDone();
+                }
             }
         }
         catch { /* try again on the next tick */ }
@@ -482,7 +550,6 @@
     private void ShowDone()
     {
         phase = Phase.Done;
-        sealClock?.Dispose();
         doneTick ??= new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
         StateHasChanged();
     }
