@@ -139,6 +139,18 @@ public class RedeemPlannerTests
         Assert.Equal(MintRefusalReason.NoFeeCoins, r.Refusal.Reason);
     }
 
+    /// <summary>DGB that couldn't be read is not "no DGB for the fee": the redeem waits for the network.</summary>
+    [Fact]
+    public async Task AFailedDgbRead_IsUnavailable_NotNoFeeCoins()
+    {
+        var rc = await RedeemFixture.UnlockableAsync();
+        rc.Env.Fees.ReadFails = true;
+
+        var r = Assert.IsType<RedeemPrepResult.Unavailable>(await rc.Env.Service.PrepareRedeemAsync(rc.Key));
+
+        Assert.Equal(MintUnavailableKind.Unreachable, r.Cause.Kind);
+    }
+
     [Fact]
     public async Task ARemainderUnder100Cents_IsBurnedToo_AndReported()
     {

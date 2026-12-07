@@ -205,6 +205,19 @@ public class DigiDollarSendTests
         Assert.Equal(DdSendIssue.InsufficientDgbFee, (await low.Service.CheckSendAsync(Env.Recipient(), 1000)).Issue);
     }
 
+    /// <summary>DGB that couldn't be read is never "not enough DGB for the fee".</summary>
+    [Fact]
+    public async Task AFailedDgbRead_IsOffline_NotTooLittleDgb()
+    {
+        var env = new Env();
+        env.Fund(0, 2500);
+        env.Fees.Add(1, 100_000_000);
+        await env.ReadyAsync();
+        env.Fees.ReadFails = true;
+
+        Assert.Equal(DdSendIssue.Offline, (await env.Service.CheckSendAsync(Env.Recipient(), 1000)).Issue);
+    }
+
     [Fact]
     public async Task ValidSend_IsQuoted_WithTheAutomaticFee_AndChange()
     {

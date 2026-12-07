@@ -895,9 +895,17 @@ public sealed class DigiDollarService : IDigiDollarService
         // 6. DGB fee (FR-013)
         if (_fees is null) return Fail(DdSendIssue.InsufficientDgbFee, available, own, degraded);
         var reserved = ReservedOutpoints(state);
-        var feeUtxos = (await _fees.GetFeeUtxosAsync(ct))
-            .Where(f => !reserved.Contains(new DdOutpoint(f.Txid, (int)f.Vout)))
-            .ToList();
+        List<DdFeeUtxo> feeUtxos;
+        try
+        {
+            feeUtxos = (await _fees.GetFeeUtxosAsync(ct))
+                .Where(f => !reserved.Contains(new DdOutpoint(f.Txid, (int)f.Vout)))
+                .ToList();
+        }
+        catch (DdBackendUnavailableException)
+        {
+            return Fail(DdSendIssue.Offline, available, own, degraded); // the DGB couldn't be checked: never "not enough"
+        }
         // Prefer confirmed DGB; fall back to unconfirmed only when confirmed cannot pay.
         var confirmedFees = feeUtxos.Where(f => f.Confirmations > 0).ToList();
         var feeInputs = (confirmedFees.Sum(f => f.ValueSats) >= DigiDollarTransferBuilder.MinFeeSats ? confirmedFees : feeUtxos)

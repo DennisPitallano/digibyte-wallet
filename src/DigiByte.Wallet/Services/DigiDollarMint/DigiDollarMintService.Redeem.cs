@@ -203,10 +203,18 @@ public sealed partial class DigiDollarMintService
             return new PlanOutcome(null, new MintRefusal(MintRefusalReason.InsufficientDd, ShortfallCents: shortfall), null);
 
         // DGB for the fee: the collateral can't pay it.
-        var feeCoins = (await _fees.GetFeeUtxosAsync(ct))
-            .Where(u => u.Confirmations >= 1 && !reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))
-            .OrderByDescending(u => u.ValueSats)
-            .ToList();
+        List<DdFeeUtxo> feeCoins;
+        try
+        {
+            feeCoins = (await _fees.GetFeeUtxosAsync(ct))
+                .Where(u => u.Confirmations >= 1 && !reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))
+                .OrderByDescending(u => u.ValueSats)
+                .ToList();
+        }
+        catch (DdBackendUnavailableException)
+        {
+            return new PlanOutcome(null, null, MintUnavailable.Unreachable);
+        }
         if (feeCoins.Count == 0) return new PlanOutcome(null, new MintRefusal(MintRefusalReason.NoFeeCoins), null);
 
         for (var count = 1; count <= Math.Min(feeCoins.Count, MaxRedeemFeeInputs); count++)

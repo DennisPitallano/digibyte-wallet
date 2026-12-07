@@ -41,9 +41,14 @@ public sealed partial class DigiDollarMintService
         // 2. Coins: confirmed, unreserved, largest first, at most 400.
         var state = await LoadStateAsync(c);
         var reserved = Reserved(state);
-        var coins = (await _fees.GetFeeUtxosAsync(ct))
-            .Where(u => u.Confirmations >= 1 && !reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))
-            .ToList();
+        List<DdFeeUtxo> coins;
+        try
+        {
+            coins = (await _fees.GetFeeUtxosAsync(ct))
+                .Where(u => u.Confirmations >= 1 && !reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))
+                .ToList();
+        }
+        catch (DdBackendUnavailableException) { return new MintResult.Unavailable(MintUnavailable.Unreachable); }
         var target = checked(quote.CollateralSats + DigiDollarConsensus.MinDdTxFee);
         switch (MintCoinSelector.Select(coins, target))
         {

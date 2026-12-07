@@ -112,6 +112,19 @@ public class QuoteTests
         Assert.Equal(0, env.Api.MintReadCalls);
     }
 
+    /// <summary>DGB that couldn't be read is never a shortfall: the quote says the network can't be reached.</summary>
+    [Fact]
+    public async Task AFailedDgbRead_IsUnavailable_NotAShortfall()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, long.MaxValue / 4);
+        env.Fees.ReadFails = true;
+
+        var result = Assert.IsType<QuoteResult.Unavailable>(await env.Service.GetQuoteAsync(10_000, 9));
+
+        Assert.Equal(MintUnavailableKind.Unreachable, result.Cause.Kind);
+    }
+
     [Fact]
     public async Task TheLimits_AreQuoted()
     {

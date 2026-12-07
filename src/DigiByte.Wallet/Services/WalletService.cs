@@ -135,12 +135,21 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var lookups = targets.Select(async t =>
         {
             await semaphore.WaitAsync(ct);
-            try { return (t.Key, Utxos: await _blockchain.GetUtxosAsync(t.Address)); }
+            // The verified read throws when no source answers; the plain one would read a failure as no coins.
+            try { return (t.Key, Utxos: await _blockchain.GetVerifiedUtxosAsync(t.Address)); }
             finally { semaphore.Release(); }
         });
 
+        (ExtKey Key, List<UtxoInfo> Utxos)[] read;
+        try { read = await Task.WhenAll(lookups); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            throw new DdBackendUnavailableException("Couldn't read the wallet's DGB coins.", ex);
+        }
+
         var result = new List<DdFeeUtxo>();
-        foreach (var (key, utxos) in await Task.WhenAll(lookups))
+        foreach (var (key, utxos) in read)
             foreach (var u in utxos)
                 result.Add(new DdFeeUtxo(u.TxId, u.OutputIndex, u.AmountSatoshis, u.Confirmations, key.PrivateKey));
         return result;

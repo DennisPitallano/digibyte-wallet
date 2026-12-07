@@ -31,7 +31,9 @@ public sealed partial class DigiDollarMintService
             case CollateralQuote checkedQuote:
                 var fee = DigiDollarConsensus.MinDdTxFee; // shown before build; the builder reports the actual fee
                 var total = checked(checkedQuote.WalletSats + fee);
-                var available = await SpendableDgbAsync(c, ct);
+                long available;
+                try { available = await SpendableDgbAsync(c, ct); }
+                catch (DdBackendUnavailableException) { return new QuoteResult.Unavailable(MintUnavailable.Unreachable); }
                 var unlock = DigiDollarConsensus.UnlockHeight(checkedQuote.Height, lockTier);
                 return new QuoteResult.Quoted(new MintQuote(
                     amountCents, tier, checkedQuote.WalletSats, fee, total, unlock,

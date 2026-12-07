@@ -93,8 +93,12 @@ internal sealed class FakeDdFeeSource : IDdFeeSource
         return u;
     }
 
-    public Task<IReadOnlyList<DdFeeUtxo>> GetFeeUtxosAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<DdFeeUtxo>>(Utxos.ToList());
+    /// <summary>While set, reading the DGB coins fails as an unreachable source does.</summary>
+    public bool ReadFails { get; set; }
+
+    public Task<IReadOnlyList<DdFeeUtxo>> GetFeeUtxosAsync(CancellationToken ct) => ReadFails
+        ? throw new DdBackendUnavailableException("test: DGB coins unreadable")
+        : Task.FromResult<IReadOnlyList<DdFeeUtxo>>(Utxos.ToList());
 
     public Task<Script> GetDgbChangeScriptAsync(CancellationToken ct) => Task.FromResult(ChangeScript);
 
