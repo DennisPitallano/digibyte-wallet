@@ -16,6 +16,16 @@ Expect every service rule to have a passing test: quotes (good, restricted, alte
 docker compose up -d digibyted node-api
 ```
 
+The `node-api` service sets `DIGIDOLLAR_ENABLED=true`, which turns on the DigiDollar index and the three reads the wallet uses. If port 5260 is already taken on your machine (for example by a home node API), run the node API from source on another port instead and point the suite at it with `DD_NODEAPI_URL`:
+
+```powershell
+$env:DigiByteNode__Host = "127.0.0.1"; $env:DigiByteNode__TestnetPort = "18443"; $env:DigiByteNode__IsTestnet = "true"; $env:DIGIDOLLAR_ENABLED = "true"; dotnet run --project src/DigiByte.NodeApi --urls http://localhost:5262
+```
+
+```powershell
+$env:DD_NODEAPI_URL = "http://localhost:5262"
+```
+
 ```powershell
 $env:DD_REGTEST = "1"; dotnet test tests/DigiByte.Wallet.Tests --filter "Category=DdRegtest&FullyQualifiedName~MintRedeemRegtest"
 ```

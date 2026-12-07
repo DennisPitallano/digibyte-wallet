@@ -27,6 +27,9 @@
   <ItemGroup>
     <!-- Shared PSBT test builders, so both test projects build PSBTs the same way. -->
     <Compile Include="..\DigiByte.Crypto.Tests\PsbtTestFixtures.cs" Link="PsbtTestFixtures.cs" />
+    <!-- The regtest helpers the Crypto and NodeApi suites share (spec 016 T003). -->
+    <Compile Include="..\Shared\RegtestNode.cs" Link="Shared\RegtestNode.cs" />
+    <Compile Include="..\Shared\RegtestDd.cs" Link="Shared\RegtestDd.cs" />
   </ItemGroup>
 
   <ItemGroup>
