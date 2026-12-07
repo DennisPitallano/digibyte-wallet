@@ -31,7 +31,7 @@
       "collateralReturnSats": null,
       "lockTime": null
     },
-    "feeRateIsDefault": null,
+    "feeRateIsDefault": false,
     "feeSats": 10000000,
     "buildHeight": 24402684,
     "source": "mainnet-chain"

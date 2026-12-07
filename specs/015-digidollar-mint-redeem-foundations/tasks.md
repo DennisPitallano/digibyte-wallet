@@ -198,16 +198,16 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests for User Story 2
 
-- [ ] T022 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarFeeEstimatorTests.cs`:
+- [X] T022 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarFeeEstimatorTests.cs`:
   - Hand-computed cases of `vsize0 = floor((base×3 + base + 110×inputs)/4)`, `vsize = vsize0 + floor(vsize0×35/100)` and `fee = max(floor(vsize × 35_000_000 / 1000), 10_000_000)`, with `base` the size of the unsigned transaction without witness.
   - The 0.1 DGB floor applies for typical 1–5 input mints.
   - Every golden vector with `feeRateIsDefault: true` gets its recorded `feeSats`.
-- [ ] T023 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/EmergencyBurnCalculatorTests.cs`:
+- [X] T023 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/EmergencyBurnCalculatorTests.cs`:
   - `RatioBps`: health ≥ 100 → 10000; 95–99 → 9500; 90–94 → 9000; 85–89 → 8500; below 85 → 8000.
   - `Required(p, h)` = p when h ≥ 100, else `ceil(p × 10000 / bps)`. Check every health from 1 to 99, for p in {100, 10000, 50000, 10000000} (SC-006).
   - The result is never above `p × 1.25`.
   - p ≤ 0 returns 0.
-- [ ] T024 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/MintBuilderTests.cs`:
+- [X] T024 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/MintBuilderTests.cs`:
   - Golden: for each mint vector, build from its facts plus inputs taken from the vector. Outputs, order, scripts, amounts and payload must equal it; DGB change must equal it when `feeRateIsDefault`. Covers SC-002.
   - Refusals, one test each (data-model.md "MintRequest"), each returning `Refused` with no transaction:
     - `amount_out_of_range` (9,999 and 10,000,001 cents), `unknown_tier`. (`dd_output_below_minimum` stays in the builder as a guard but can't trigger for a mint, since the 10,000-cent minimum mint is above the 100-cent minimum output; it's tested through the redeem's DigiDollar change in the redeem builder tests.)
@@ -217,7 +217,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
     - `no_change_address`, `wrong_network`, `invalid_owner_key`
     - fee above 50% of the inputs
   - Change below 1,000 sats goes to the fee and no change output is made.
-- [ ] T025 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/RedeemBuilderTests.cs`:
+- [X] T025 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/RedeemBuilderTests.cs`:
   - Golden: for each redeem vector, the outputs and the presence or absence of the data output equal the real transaction. DGB change matches when `feeRateIsDefault`.
   - For every built redeem:
     - `nLockTime == UnlockHeight`
@@ -230,7 +230,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
     - `not_unlocked`, `burn_mismatch` (the required burn differs from `EmergencyBurnCalculator`), `burn_above_cap`
     - `dd_inputs_short`, `dd_change_below_minimum`, `insufficient_fee_inputs`
     - `no_change_address` (spec acceptance 8), `wrong_network`, `multisig_not_supported`
-- [ ] T026 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarSignerTests.cs`:
+- [X] T026 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarSignerTests.cs`:
   - `SignMint` gives valid key-path/P2WPKH witnesses. Verify them with NBitcoin's script evaluator on the non-DigiDollar inputs.
   - `SignRedeem`: input 0's witness is `[sig64, NormalLeaf, NormalControlBlock]`. The signature verifies under BIP340 against the owner key, over the BIP341 script-path sighash (`SIGHASH_DEFAULT`, Normal leaf hash, all spent outputs).
   - The DD and fee inputs verify by key path.
@@ -239,20 +239,20 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
     - an owner key whose x-only key differs from the collateral's is refused before signing;
     - the ERR leaf never appears in a witness;
     - a missing or short spent-outputs list is refused.
-- [ ] T027 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/BuildReadRoundTripTests.cs`: for random valid mint and redeem requests (seeded), `VaultReader.Read(builder output)` returns facts equal to the request (US3 acceptance 5).
+- [X] T027 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/BuildReadRoundTripTests.cs`: for random valid mint and redeem requests (seeded), `VaultReader.Read(builder output)` returns facts equal to the request (US3 acceptance 5).
 
 ### Implementation for User Story 2
 
-- [ ] T028 [P] [US2] Implement `src/DigiByte.Crypto/DigiDollar/DigiDollarFeeEstimator.cs` exactly as in research R6 and `contracts/crypto-api.md`. There's no fee-rate parameter (FR-007b). Makes T022 pass.
-- [ ] T029 [P] [US2] Implement `src/DigiByte.Crypto/DigiDollar/EmergencyBurnCalculator.cs` (`RatioBps`, `Required`) from Core's `src/consensus/err.cpp:100`. Use `Int128` for the multiplication. Makes T023 pass.
-- [ ] T030 [P] [US2] Add `MintRequest` and `RedeemRequest` to `src/DigiByte.Crypto/DigiDollar/Models/`, with the fields in data-model.md.
-- [ ] T031 [US2] Implement `src/DigiByte.Crypto/DigiDollar/MintBuilder.cs` per research R1:
+- [X] T028 [P] [US2] Implement `src/DigiByte.Crypto/DigiDollar/DigiDollarFeeEstimator.cs` exactly as in research R6 and `contracts/crypto-api.md`. There's no fee-rate parameter (FR-007b). Makes T022 pass.
+- [X] T029 [P] [US2] Implement `src/DigiByte.Crypto/DigiDollar/EmergencyBurnCalculator.cs` (`RatioBps`, `Required`) from Core's `src/consensus/err.cpp:100`. Use `Int128` for the multiplication. Makes T023 pass.
+- [X] T030 [P] [US2] Add `MintRequest` and `RedeemRequest` to `src/DigiByte.Crypto/DigiDollar/Models/`, with the fields in data-model.md.
+- [X] T031 [US2] Implement `src/DigiByte.Crypto/DigiDollar/MintBuilder.cs` per research R1:
   - Run every validation in data-model.md "MintRequest" first.
   - Version `0x0770 | (1<<24)`. Inputs = the funding coins in the caller's order.
   - Outputs: collateral (`CollateralScript.For(UnlockHeight(build, tier), cents, owner)`), then the zero-value DD P2TR to the owner key tweaked (reuse `DigiDollarScripts`), then the mint data output, then change.
   - Two-pass fee as Core does (`txbuilder.cpp:515–548`). Change below 1,000 goes to the fee. Refuse a fee above 50% of the inputs.
   - Makes T024 pass.
-- [ ] T032 [US2] Implement `src/DigiByte.Crypto/DigiDollar/RedeemBuilder.cs` per research R4:
+- [X] T032 [US2] Implement `src/DigiByte.Crypto/DigiDollar/RedeemBuilder.cs` per research R4:
   - Run the validations in data-model.md "RedeemRequest", including `EmergencyBurnCalculator.Required(principal, health) == RequiredBurnCents` and the 125% cap.
   - Version `0x0770 | (3<<24)`, `nLockTime = UnlockHeight`.
   - Inputs: collateral, then DD inputs (`0xFFFFFFFE`), then fee coins (`0xFFFFFFFF`).
@@ -260,7 +260,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - The fee comes from the fee coins only.
   - Throw on a failed post-build check (data-model.md).
   - Makes T025 pass.
-- [ ] T033 [US2] Implement `src/DigiByte.Crypto/DigiDollar/DigiDollarSigner.cs` per research R7 and `contracts/crypto-api.md` "Signer":
+- [X] T033 [US2] Implement `src/DigiByte.Crypto/DigiDollar/DigiDollarSigner.cs` per research R7 and `contracts/crypto-api.md` "Signer":
   - `SignMint`: key path, or P2WPKH where the funding input is P2WPKH.
   - `SignRedeem`: input 0 uses NBitcoin's `TaprootExecutionData` with the Normal leaf hash, a `TaprootReadyPrecomputedTransactionData` over all spent outputs, and `Key.SignTaprootScriptSpend` with the untweaked owner key; the witness is `[sig, leaf, controlBlock]`. The other inputs are signed by key path as `DigiDollarTransferBuilder` does.
   - Refuse an owner key that doesn't match the collateral.
@@ -377,7 +377,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests for User Story 5
 
-- [ ] T049 [P] [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs`:
+- [X] T049 [P] [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs`:
   - `FactorBps`: below 110 → 20000; 110–119 → 15000; 120–149 → 12500; 150 and up → 10000. Test the edges at 109/110, 119/120 and 149/150.
   - `EffectiveRatio = ceil(base × bps / 10000)` for all tiers and bands.
   - `RequiredSats` matches Core's `CalculateRequiredCollateral` (`src/digidollar/validation.cpp:920`), with hand-worked cases including rounding at a price that doesn't divide evenly.
@@ -386,7 +386,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Implementation for User Story 5
 
-- [ ] T050 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T049 pass.
+- [X] T050 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T049 pass.
 - [ ] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
 - [ ] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
 - [ ] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
