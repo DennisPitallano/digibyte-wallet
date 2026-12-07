@@ -22,7 +22,7 @@ What is still missing is the wallet's own logic: which coins fund a mint, which 
 
 This spec adds the **wallet service** and the **screens** on top of it. The screens were first planned as spec 017; they were merged in on 2026-12-07 together with a redesign of the whole DigiDollar area (hub, mint, vaults, redeem), drawn as a playable prototype in the design canvas "DigiDollar UI/UX revamp" (https://claude.ai/artifact/MjkgpLuqi4u15JdxfXoUuX). Minting and redeeming sit behind a **feature switch that ships off**: with it off, users get the redesigned DigiDollar hub (Story 7) but no mint or redeem, and spec 001 FR-028 (no mint or redeem in the wallet) stays in force; with it on, FR-028 is lifted for that wallet.
 
-The service and the screens are planned and shipped in that order: the service stories (1 to 6) can be built and tested with no screen, and the screen stories (7 to 10) build on them.
+The hub (Story 7) does not depend on the service and ships to every user first, replacing today's DigiDollar page. The service stories (1 to 6) can be built and tested with no screen, and the mint, vault and redeem screens (Stories 8 to 10) build on them behind the switch.
 
 Terms follow spec 015: a **vault** is one locked collateral output and the DigiDollar minted against it (Core and the operator routes say "position"); the **owner key** is the x-only key in the mint's data output; a **quote** is a node estimate that passed the wallet's check. A **mint attempt** is a mint the wallet signed and broadcast that is not yet known to be mined or expired. The **confirmation window** is the 100 blocks after a mint is built during which it can still be mined (unlock height minus the tier's lock length).
 
@@ -51,6 +51,7 @@ Terms follow spec 015: a **vault** is one locked collateral output and the DigiD
 
 - Q: Who can turn on DigiDollar minting and redeeming? → A: Both levels: a release setting turns it on for everyone; while it is off, a hidden labs toggle lets testers turn it on for their own wallet.
 - Q: Should mainnet users see the 1-hour lock (tier 0, 1000% collateral)? → A: Not in the picker. The picker shows tiers 1 to 9; tier 0 is offered only from a "Try a 1-hour trial vault" link that states its collateral and fee first.
+- Q: Should the redesigned hub ship to every user right away, or wait behind the minting switch? → A: Ship it to everyone as soon as it is ready; only Mint, Vaults and Redeem wait for the switch, and the old DigiDollar page is removed.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -330,7 +331,7 @@ From a vault that is ready, the user taps Redeem and sees one review screen: the
 
 **Screens: hub and navigation**
 
-- **FR-035**: The DigiDollar area MUST become one hub with three tabs, Overview, Vaults and Activity, as in the design canvas. The Vaults tab MUST show only when the switch is on or the wallet has at least one vault or mint attempt.
+- **FR-035**: The DigiDollar area MUST become one hub with three tabs, Overview, Vaults and Activity, as in the design canvas. The hub MUST ship to every user as soon as it is ready, independent of the minting switch, and MUST replace today's DigiDollar page, which is removed; only Mint, the Vaults content and Redeem wait for the switch. The Vaults tab MUST show only when the switch is on or the wallet has at least one vault or mint attempt.
 - **FR-036**: Overview MUST show the spendable DigiDollar balance, the total DigiDollar minted in open vaults, the network's health, one row of actions (Receive, Send, Scan, and Mint when the switch is on), a row of vault cards, and recent activity. Activity MUST hold the full history and today's CSV export.
 - **FR-037**: Every DigiDollar feature reachable today (receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off mainnet) MUST stay reachable within two taps of the hub.
 - **FR-038**: The header MUST always show the node's state (online, syncing, offline). When the node is not online, a banner MUST say what still works and what waits, and the Mint action MUST be disabled with its reason available on tap and to screen readers.
