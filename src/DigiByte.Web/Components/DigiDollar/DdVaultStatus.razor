@@ -6,7 +6,7 @@
 @{ var kind = DdVaultText.StatusKind(Vault); }
 <span class="dd-status is-@kind @(OnDark ? "on-dark" : "") @Class">
     <span class="dd-status-icon" aria-hidden="true"><DdIcon Name="@Icon(kind)" Class="w-3.5 h-3.5" StrokeWidth="2.2" /></span>
-    <span>@DdVaultText.State(L, Vault)</span>
+    <span>@(Compact && kind == "ready" ? L.T("dd.vault.state.readyShort") : DdVaultText.State(L, Vault))</span>
 </span>
 
 @code {
@@ -18,6 +18,9 @@
     [Parameter] public bool OnDark { get; set; }
 
     [Parameter] public string Class { get; set; } = "";
+
+    /// <summary>The small safes: "Ready" alone, since their Redeem button says the rest.</summary>
+    [Parameter] public bool Compact { get; set; }
 
     private static string Icon(string kind) => kind switch
     {

@@ -35,6 +35,31 @@ public class DdHubRoutesTests
     public void ReceiveIgnoresABackThatIsNotARedeemOfThisWallet(string? back) =>
         Assert.Equal("/digidollar/vaults", DdHubRoutes.ReceiveBack(back, "vaults"));
 
+    /// <summary>The hub's "ready to redeem" pill: one ready vault opens its redeem, several open the Vaults tab.</summary>
+    [Fact]
+    public void TheReadyPillGoesToTheRedeemWhenOneVaultIsReady()
+    {
+        var one = Ready('c');
+        Assert.Equal(DdHubRoutes.Redeem(one.MintTxid, 0, "overview"), DdHubRoutes.Ready([one]));
+        Assert.Equal("/digidollar/vaults", DdHubRoutes.Ready([one, Ready('d')]));
+        Assert.Equal("/digidollar/vaults", DdHubRoutes.Ready([]));
+    }
+
+    private static DigiByte.Wallet.Models.Vault Ready(char id) => new()
+    {
+        MintTxid = new string(id, 64),
+        CollateralVout = 0,
+        State = DigiByte.Wallet.Models.VaultState.Unlockable,
+        CollateralSats = 1,
+        PrincipalCents = 10_000,
+        Tier = 0,
+        UnlockHeight = 1000,
+        BlocksToUnlock = 0,
+        OwnerKeyHex = "",
+        OwnerIndex = 0,
+        OwnerCoinType = 1,
+    };
+
     [Fact]
     public void ARedeemLinkKeepsOnlyAKnownTab() =>
         Assert.EndsWith("?from=vaults", DdHubRoutes.Redeem(new string('a', 64), 0, "https://x"));

@@ -190,8 +190,19 @@
         await Vm.PrepareAsync(new VaultKey(Txid, Vout));
     }
 
-    private async Task<Vault?> FindVaultAsync() =>
-        (await Mint.GetVaultsAsync()).Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+    /// <summary>
+    /// The vault from the saved list, or, when the saved list doesn't have it, from one fresh read of the node: "not in this
+    /// wallet" is only said once the node agrees, never from a stale or emptied list.
+    /// </summary>
+    private async Task<Vault?> FindVaultAsync()
+    {
+        if (Find((await Mint.GetVaultsAsync()).Vaults) is { } saved) return saved;
+        try { return Find((await Mint.RefreshVaultsAsync()).Vaults); }
+        catch { return null; }
+    }
+
+    private Vault? Find(IEnumerable<Vault> list) =>
+        list.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
 
     /// <summary>How often the review checks again on its own while the node isn't ready.</summary>
     private static readonly TimeSpan RecheckEvery = TimeSpan.FromSeconds(20);

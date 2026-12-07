@@ -112,7 +112,8 @@
             @if (tab == "overview")
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
-                               VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="d.Health" />
+                               VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="d.Health"
+                               ReadyCount="ready.Count" ReadyHref="@DdHubRoutes.Ready(ready)" />
                 <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
 
                 @if (MintSwitch.ShowVaults)
@@ -316,6 +317,8 @@
     private IReadOnlyList<Vault> vaults => vaultList.Vaults;
 
     /// <summary>Vaults still holding DGB or on their way: the Overview row.</summary>
+    private List<Vault> ready => vaults.Where(v => v.State == VaultState.Unlockable).ToList();
+
     private List<Vault> active => vaults.Where(v => v.State is VaultState.Pending or VaultState.Open or VaultState.Unlockable or VaultState.RedeemPending).ToList();
 
     /// <summary>Every vault the Vaults tab lists as a vault (expired attempts never are).</summary>

@@ -2162,10 +2162,14 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px;
     font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #0052cc; background: #eff6ff; border: 1px solid #bfdbfe;
 }
+.dd-ready-pill { background: rgb(16 185 129 / 0.28); color: #d1fae5; box-shadow: inset 0 0 0 1px rgb(52 211 153 / 0.45); }
+.dd-ready-pill:hover { background: rgb(16 185 129 / 0.4); }
+.dd-ready-pill:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
 .dark .dd-countdown-chip { color: #bfdbfe; background: rgb(59 130 246 / 0.16); border-color: rgb(96 165 250 / 0.35); }
 
 /* Filter chips (Vaults and Activity). */
-.dd-chips { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; margin: 0 -1rem; padding: 0 1rem 2px; }
+/* A scroller clips both ways: 4px of padding (taken back by the margins) keeps the chips' focus ring whole. */
+.dd-chips { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; margin: -4px -1rem -4px; padding: 4px 1rem 6px; }
 .dd-chips::-webkit-scrollbar { display: none; }
 .dd-chip {
     flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.85rem; border-radius: 9999px;
@@ -2257,4 +2261,5 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     .dd-skel { border: 1px solid CanvasText; }
     .dd-vault-row.is-ready { outline: 3px solid Highlight; }
     .dd-countdown-chip { border: 1px solid CanvasText; }
+    .dd-ready-pill { border: 1px solid LinkText; }
 }

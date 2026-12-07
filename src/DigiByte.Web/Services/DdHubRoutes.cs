@@ -24,6 +24,10 @@ public static class DdHubRoutes
     private static readonly System.Text.RegularExpressions.Regex RedeemPath =
         new(@"^/digidollar/vaults/[0-9a-f]{64}/\d{1,4}/redeem\?from=(vaults|activity|overview)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    /// <summary>Where the hub's "ready to redeem" pill goes: straight to the redeem when one vault is ready, else to Vaults.</summary>
+    public static string Ready(IReadOnlyList<DigiByte.Wallet.Models.Vault> ready) =>
+        ready.Count == 1 ? Redeem(ready[0].MintTxid, ready[0].CollateralVout, "overview") : "/digidollar/vaults";
+
     /// <summary>A vault's detail screen, remembering the tab it was opened from.</summary>
     public static string Vault(DigiByte.Wallet.Models.Vault v, string from) =>
         $"/digidollar/vaults/{v.MintTxid}/{v.CollateralVout}?from={from}";

@@ -18,8 +18,15 @@
         @if (VaultCents > 0 || (MintOn && VaultCount > 0))
         {
             <span class="inline-flex items-center gap-1.5 text-xs font-semibold tabular-nums bg-white/10 rounded-full px-2.5 py-1">
-                <DdIcon Name="shield" Class="w-3.5 h-3.5" />@L.T("dd.hub.inVaults", Dd.Usd(VaultCents), VaultCount)
+                <DdIcon Name="shield" Class="w-3.5 h-3.5" />@(VaultCount == 1 ? L.T("dd.hub.inVault", Dd.Usd(VaultCents)) : L.T("dd.hub.inVaults", Dd.Usd(VaultCents), VaultCount))
             </span>
+        }
+        @if (ReadyCount > 0 && ReadyHref is not null)
+        {
+            @* A vault that can be redeemed is said at the top, not only in the safes further down. *@
+            <a class="dd-ready-pill inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 min-h-7" href="@ReadyHref">
+                <DdIcon Name="unlock" Class="w-3.5 h-3.5" />@(ReadyCount == 1 ? L.T("dd.hub.readyOne") : L.T("dd.hub.readyMany", ReadyCount))<span aria-hidden="true">›</span>
+            </a>
         }
         @if (Health is { Available: true } h)
         {
@@ -38,5 +45,9 @@
     [Parameter] public long VaultCents { get; set; }
     [Parameter] public int VaultCount { get; set; }
     [Parameter] public bool MintOn { get; set; }
+
+    /// <summary>Vaults ready to redeem, and where the "ready" pill goes (<see cref="DdHubRoutes.Ready"/>).</summary>
+    [Parameter] public int ReadyCount { get; set; }
+    [Parameter] public string? ReadyHref { get; set; }
     [Parameter] public NetworkHealth? Health { get; set; }
 }
