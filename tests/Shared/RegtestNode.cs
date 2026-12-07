@@ -24,10 +24,14 @@ public sealed class RegtestNode : IDisposable
 
     public RegtestNode(string? url = null)
     {
-        _url = (url ?? DefaultUrl).TrimEnd('/');
+        // A URL may carry its own user:password (the opt-in testnet26 test reads it from DD_TESTNET_RPC); otherwise the
+        // throwaway regtest credentials apply. The credentials are never logged.
+        var uri = new Uri((url ?? DefaultUrl).TrimEnd('/'));
+        var userInfo = string.IsNullOrEmpty(uri.UserInfo) ? $"{RegtestUser}:{RegtestPassword}" : Uri.UnescapeDataString(uri.UserInfo);
+        _url = new UriBuilder(uri) { UserName = "", Password = "" }.Uri.ToString().TrimEnd('/');
         _http = new HttpClient { Timeout = TimeSpan.FromSeconds(120) };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue(
-            "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes($"{RegtestUser}:{RegtestPassword}")));
+            "Basic", Convert.ToBase64String(Encoding.UTF8.GetBytes(userInfo)));
     }
 
     /// <summary>True when <c>DD_REGTEST=1</c>.</summary>

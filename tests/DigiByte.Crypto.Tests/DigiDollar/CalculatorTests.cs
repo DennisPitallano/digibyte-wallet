@@ -203,3 +203,78 @@ public class CollateralCalculatorTests
         Assert.Equal("unavailable", Reason(null));
     }
 }
+
+/// <summary>Spec 015 T051: parsing the node's estimate JSON. The sample is shaped like Core v9.26.7's
+/// <c>estimatecollateral</c> (field names from <c>src/rpc/digidollar.cpp:4437</c>) plus the node API's <c>height</c>.</summary>
+public class CollateralEstimateParserTests
+{
+    // 10,000 cents, tier 0 (1000%), health 200 (factor 1.0), price 6,310 micro-USD:
+    // required = ceil(10000 × 1e8 × 1000 × 100 / 6310) = 15,847,860,538,828 sats; wallet = floor(× 1.01) = 16,006,339,144,216.
+    internal const string Sample = """
+        {
+          "minting_restricted": false,
+          "minting_restricted_reason": "none",
+          "required_dgb": 158478.60538828,
+          "minimum_required_dgb": 158478.60538828,
+          "wallet_collateral_dgb": 160063.39144216,
+          "collateral_safety_margin_dgb": 1584.78605388,
+          "dd_amount": 10000,
+          "lock_tier": 0,
+          "lock_days": 0,
+          "base_ratio": 1000,
+          "dca_multiplier": 1.0,
+          "effective_ratio": 1000,
+          "oracle_price_micro_usd": 6310,
+          "oracle_price_usd": 0.00631,
+          "system_health": 200,
+          "health_tier": "healthy",
+          "usd_value": 100.0,
+          "height": 5000
+        }
+        """;
+
+    [Fact]
+    public void SampleArithmetic_IsRight()
+    {
+        var tier0 = DigiDollarConsensus.TierByIndex(0)!;
+        Assert.Equal(15_847_860_538_828, CollateralCalculator.RequiredSats(10_000, tier0, 200, 6_310));
+        Assert.Equal(16_006_339_144_216, CollateralCalculator.WithWalletMargin(15_847_860_538_828));
+    }
+
+    [Fact]
+    public void ParsesEveryField_AndTheQuoteChecksOut()
+    {
+        Assert.True(CollateralEstimateParser.TryParse(Sample, out var e, out var failure));
+        Assert.Null(failure);
+        Assert.Equal(new CollateralEstimate(10_000, 0, 6_310, 200, 10_000, 1_000, 15_847_860_538_828, 16_006_339_144_216, false, "none", 5_000), e);
+        var q = Assert.IsType<CollateralQuote>(CollateralEstimateParser.ParseAndCheck(Sample));
+        Assert.Equal(5_004, q.UsableUntilHeight);
+    }
+
+    [Theory]
+    [InlineData("\"dd_amount\": 10000,", "")]
+    [InlineData("\"height\": 5000", "\"height\": \"5000\"")]
+    [InlineData("\"system_health\": 200,", "\"system_health\": null,")]
+    [InlineData("\"minting_restricted\": false,", "\"minting_restricted\": 0,")]
+    [InlineData("\"wallet_collateral_dgb\": 160063.39144216,", "\"wallet_collateral_dgb\": 160063.391442161,")]
+    public void AMissingOrWrongTypedField_IsNoQuote(string from, string to)
+    {
+        var json = Sample.Replace(from, to);
+        Assert.NotEqual(Sample, json);
+        Assert.False(CollateralEstimateParser.TryParse(json, out var e, out var failure));
+        Assert.Null(e);
+        Assert.Equal("missing_field", failure!.Reason);
+        Assert.Equal("missing_field", Assert.IsType<NoQuote>(CollateralEstimateParser.ParseAndCheck(json)).Reason);
+    }
+
+    [Fact]
+    public void AnAlteredFigure_IsNoQuote()
+    {
+        var json = Sample.Replace("\"minimum_required_dgb\": 158478.60538828", "\"minimum_required_dgb\": 158478.60538827");
+        Assert.Equal("minimum_mismatch", Assert.IsType<NoQuote>(CollateralEstimateParser.ParseAndCheck(json)).Reason);
+        var restricted = Sample.Replace("\"minting_restricted\": false", "\"minting_restricted\": true")
+            .Replace("\"minting_restricted_reason\": \"none\"", "\"minting_restricted_reason\": \"oracle_stale\"");
+        Assert.Equal("restricted:oracle_stale", Assert.IsType<NoQuote>(CollateralEstimateParser.ParseAndCheck(restricted)).Reason);
+        Assert.Equal("missing_field", Assert.IsType<NoQuote>(CollateralEstimateParser.ParseAndCheck("not json")).Reason);
+    }
+}

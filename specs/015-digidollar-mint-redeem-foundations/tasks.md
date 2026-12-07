@@ -265,7 +265,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - `SignRedeem`: input 0 uses NBitcoin's `TaprootExecutionData` with the Normal leaf hash, a `TaprootReadyPrecomputedTransactionData` over all spent outputs, and `Key.SignTaprootScriptSpend` with the untweaked owner key; the witness is `[sig, leaf, controlBlock]`. The other inputs are signed by key path as `DigiDollarTransferBuilder` does.
   - Refuse an owner key that doesn't match the collateral.
   - Makes T026 and T027 pass.
-- [ ] T034 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarMintRedeemRegtestTests.cs`. It's marked `[Trait("Category","DdRegtest")]` and uses `RegtestNode` from T003. Cases (research R11, quickstart §3):
+- [X] T034 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarMintRedeemRegtestTests.cs`. It's marked `[Trait("Category","DdRegtest")]` and uses `RegtestNode` from T003. Cases (research R11, quickstart §3):
   1. `enablemockoracle true`, then a high price; fund a test wallet by mining.
   2. Mint each tier 0–9 with `MintBuilder` and `DigiDollarSigner`, quoting from `estimatecollateral` at most 4 blocks old; every mint confirms.
   3. Mine 340 blocks, then redeem the tier-0 vault in full; it confirms. Then mint a tier-0 vault, send part of its DD, and redeem it with DD change; it confirms.
@@ -278,7 +278,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
      - collateral paying the fee (`bad-collateral-release-excessive`), using a hand-modified transaction;
      - a redeem before unlock;
      - a long-tier redeem attempt before unlock.
-- [ ] T035 [US2] Create `.github/workflows/digidollar-regtest.yml` (FR-013):
+- [X] T035 [US2] Create `.github/workflows/digidollar-regtest.yml` (FR-013):
   - Trigger on **every** `pull_request` to `main`, with no workflow-level `paths:` filter. A required check with a path filter never runs on other pull requests and leaves them waiting forever.
   - Runs on `ubuntu-latest`.
   - Steps:
@@ -291,8 +291,8 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
     7. Always run `docker compose down -v`.
   - No repository secrets.
   - After the workflow has run once on the PR, the maintainer adds `digidollar-regtest` as a **required status check** in `main`'s branch protection (FR-013). Record this in the PR description.
-- [ ] T036 [US2] Make sure the default `dotnet test` in `.github/workflows/wallet-tests.yml` doesn't run the `DdRegtest` or `DdTestnet` categories. They skip without `DD_REGTEST=1` / `DD_TESTNET=1`; confirm that, or add `--filter "Category!=DdRegtest&Category!=DdTestnet"` if any of them would fail rather than skip.
-- [ ] T037 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarTestnetRoundTripTests.cs`, an opt-in test marked `[Trait("Category","DdTestnet")]` that runs only with `DD_TESTNET=1`. It's a test rather than a console app, so no new project is added (plan: "No new project").
+- [X] T036 [US2] Make sure the default `dotnet test` in `.github/workflows/wallet-tests.yml` doesn't run the `DdRegtest` or `DdTestnet` categories. They skip without `DD_REGTEST=1` / `DD_TESTNET=1`; confirm that, or add `--filter "Category!=DdRegtest&Category!=DdTestnet"` if any of them would fail rather than skip.
+- [X] T037 [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/DigiDollarTestnetRoundTripTests.cs`, an opt-in test marked `[Trait("Category","DdTestnet")]` that runs only with `DD_TESTNET=1`. It's a test rather than a console app, so no new project is added (plan: "No new project").
   - `DD_TESTNET_RPC` gives the testnet26 node's address. `DD_TESTNET_WIF` gives a throwaway funded test key, never committed or logged.
   - `MintTier0`: builds and signs a tier-0 $100 mint from a fresh `estimatecollateral`, sends it, and prints the txid.
   - `RedeemTier0`: given `DD_TESTNET_MINT_TXID`, and once the tip is at or past the unlock height (240 + 100 blocks later), asks the node for health, builds and signs the redeem, sends it, and prints the txid.
@@ -387,9 +387,9 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 ### Implementation for User Story 5
 
 - [X] T050 [US5] Read Core's `CalculateRequiredCollateral` and `GetEffectiveCollateralRatio` at v9.26.7 for the exact integer steps. Implement `src/DigiByte.Crypto/DigiDollar/CollateralCalculator.cs` (`FactorBps`, `EffectiveRatio`, `RequiredSats`, `WithWalletMargin`, `CheckQuote`) per `contracts/crypto-api.md`, using `Int128` where Core uses `__int128`. Update research R3 with the exact formula. Makes T049 pass.
-- [ ] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
+- [X] T051 [US5] Add `CollateralEstimateParser` to `src/DigiByte.Crypto/DigiDollar/Models/CollateralEstimate.cs`. It turns the node API's `/api/digidollar/collateral/estimate` JSON into `CollateralEstimate`; a missing or wrong-typed field gives `NoQuote("missing_field")` and never a default (US5 acceptance 4). Add tests to `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralCalculatorTests.cs` that use a captured regtest response.
 - [ ] T052 [US5] Check `EstimateCollateral` in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`. It must pass through, unchanged, Core's restriction flag, reason, minimum collateral, wallet collateral, price, health, factor, effective ratio and height (FR-020). If Core's answer has no height, read the tip height (`getblockcount`) **before** calling `estimatecollateral` and return that, so a quote never claims to be newer than it is (FR-022b). Add whatever is missing, and a test in `tests/DigiByte.NodeApi.Tests/` with a fake RPC response. Document it as the quote source in the route summary and in `docs/HOME_NODE.md`.
-- [ ] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
+- [X] T053 [US5] Write `tests/DigiByte.Crypto.Tests/DigiDollar/CollateralQuoteRegtestTests.cs`, marked `[Trait("Category","DdRegtest")]` and using `RegtestNode` (T003), so it runs in the `digidollar-regtest` CI job (FR-021, SC-006):
   1. `enablemockoracle true` and a high price, then mint one tier-9 vault of a known size **with the regtest node's own wallet** (`mintdigidollar`), so the network has open DigiDollar. Using Core's wallet here keeps US5 independent of US2's builders.
   2. For each health band, set the price that puts health in it: ≥150%, 120–149%, 110–119%, below 110%. Work the price out from health = collateral value ÷ DigiDollar outstanding, and confirm the band with `getprotectionstatus`.
   3. At each band, call `estimatecollateral` for all 10 tiers and compare `FactorBps`, `RequiredSats` and `WithWalletMargin` from `CollateralCalculator` to the satoshi.

@@ -1,0 +1,69 @@
+# Spec 015 (FR-013a, SC-004/005/006): DigiDollar mint/redeem builders, the vault index and the collateral quote, checked
+# against a real DigiByte Core regtest node. Runs on EVERY pull request to main (no workflow-level path filter, so the
+# required check always reports); a path gate inside the job ends it at once when nothing DigiDollar changed.
+# No repository secrets: the regtest node's credentials are the throwaway ones in docker-compose.yml.
+name: digidollar-regtest
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  digidollar-regtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Path gate
+        id: gate
+        run: |
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          if echo "$changed" | grep -Eq '^(src/DigiByte\.Crypto/|src/DigiByte\.NodeApi/DigiDollar/|src/DigiByte\.NodeApi/Endpoints/DigiDollarEndpoints\.cs|tests/DigiByte\.Crypto\.Tests/DigiDollar/|tests/DigiByte\.NodeApi\.Tests/Dd|tests/Shared/|docker/digibyted/|\.github/workflows/digidollar-regtest\.yml)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "no DigiDollar changes"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.gate.outputs.run == 'true'
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Start the regtest node
+        if: steps.gate.outputs.run == 'true'
+        run: docker compose up -d --build digibyted
+
+      - name: Wait for the node
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for i in $(seq 1 36); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' dgb-regtest-node 2>/dev/null || echo starting)
+            if [ "$status" = "healthy" ]; then echo "node healthy"; exit 0; fi
+            sleep 5
+          done
+          echo "node did not become healthy within 3 minutes"
+          docker compose logs digibyted | tail -50
+          exit 1
+
+      - name: Crypto regtest suites
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DD_REGTEST: "1"
+        run: dotnet test tests/DigiByte.Crypto.Tests --filter "Category=DdRegtest" --logger "console;verbosity=normal"
+
+      - name: Node API regtest suites
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DD_REGTEST: "1"
+        run: dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest" --logger "console;verbosity=normal"
+
+      - name: Stop the regtest node
+        if: always() && steps.gate.outputs.run == 'true'
+        run: docker compose down -v

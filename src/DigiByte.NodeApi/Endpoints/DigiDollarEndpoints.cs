@@ -50,7 +50,7 @@ public static class DigiDollarEndpoints
         // Mint / Redeem (wallet, Phase 5)
         group.MapPost("/mint", MintDigiDollar).WithName("MintDigiDollar").WithSummary("Mint DigiDollar against DGB collateral").RequireCors("DdWalletScoped");
         group.MapPost("/redeem", RedeemDigiDollar).WithName("RedeemDigiDollar").WithSummary("Redeem a DigiDollar position").RequireCors("DdWalletScoped");
-        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral").WithSummary("Estimate collateral needed to mint");
+        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral").WithSummary("Collateral quote for a mint: Core's estimatecollateral plus the tip height read before it (the wallet's quote source)");
 
         // Positions (wallet)
         group.MapGet("/positions", ListPositions).WithName("ListDdPositions").WithSummary("DigiDollar positions in the node wallet").RequireCors("DdWalletScoped");
@@ -346,8 +346,16 @@ public static class DigiDollarEndpoints
         if (tier is < 0 or > 9)
             return Results.BadRequest(new { error = "invalid_tier" });
 
+        // Spec 015 FR-020/FR-022b: this is the wallet's quote source. Core's answer passes through unchanged (restriction
+        // flag and reason, minimum and wallet collateral, price, health, factor, effective ratio). Core gives no height, so
+        // the tip is read BEFORE the estimate: a quote never claims to be newer than the state it was computed on.
+        var height = await rpc.CallAsync<int>("getblockcount");
         var result = await rpc.CallAsync<JsonElement>("estimatecollateral", amountCents, tier);
-        return Results.Ok(result);
+        if (result.ValueKind != JsonValueKind.Object || result.TryGetProperty("height", out _))
+            return Results.Ok(result);
+        var withHeight = System.Text.Json.Nodes.JsonObject.Create(result)!;
+        withHeight["height"] = height;
+        return Results.Ok(withHeight);
     }
 
     // ==================== Positions ====================
