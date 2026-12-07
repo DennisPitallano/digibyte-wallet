@@ -174,4 +174,58 @@ public class DigiDollarKeyDerivationTests
         var dd = new DigiDollarKeyDerivation(Words(), network: "mainnet");
         Assert.Throws<ArgumentOutOfRangeException>(() => dd.Derive((DigiDollarChain)7, 0));
     }
+
+    // ---------- spec 015 T007: untweaked owner key ----------
+
+    [Theory]
+    // BIP86's own vector (Core's mainnet coin type 0): internal key, then the tweaked receive key Core derives.
+    [InlineData("mainnet", 0, 0, "cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115", "a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c")]
+    [InlineData("mainnet", 0, 1, null, "a82f29944d65b86ae6b5e5cc75e294ead6c59391a1edc5e016e3498c67fc7bbb")]
+    [InlineData("mainnet", 20, 0, null, "c658b546f759d43b3472685c282f6024ab34109550cb8e7a23fd665bd19cd5d1")]
+    [InlineData("mainnet", 20, 1, null, "1d06e2bb670bee35f80a46a719e395b2a4522b6b7661ea83d62477f1cffb6d64")]
+    [InlineData("testnet", 1, 1, null, "2befa14431d4cb71889ea1df7a7eaa2f1d8b9107e60b01564e15dabe5c0dfd32")]
+    public void OwnerKey_IsTheUntweakedKey_WhoseBip86TweakIsTheReceiveKey(string network, int coinType, int index, string? expectedInternal, string expectedOutput)
+    {
+        var dd = new DigiDollarKeyDerivation(Words(), network: network, coinType: coinType);
+
+        var (priv, owner) = dd.DeriveOwnerKey(index);
+
+        Assert.Equal(32, owner.Length);
+        if (expectedInternal is not null) Assert.Equal(expectedInternal, Hex(owner));
+        Assert.Equal(owner, priv.PubKey.TaprootInternalKey.ToBytes());
+        var tweaked = new TaprootInternalPubKey(owner).GetTaprootFullPubKey().OutputKey.ToBytes();
+        Assert.Equal(expectedOutput, Hex(tweaked));
+        Assert.Equal(Hex(dd.Derive(DigiDollarChain.Receive, index).OutputKey.ToBytes()), Hex(tweaked));
+        Assert.NotEqual(Hex(owner), Hex(tweaked));
+    }
+
+    [Theory]
+    [InlineData("mainnet", 1)]
+    [InlineData("mainnet", 44)]
+    [InlineData("testnet", 20)]
+    [InlineData("testnet", 0)]
+    public void OwnerKey_RefusesACoinTypeThatIsWrongForTheNetwork(string network, int coinType)
+    {
+        var dd = new DigiDollarKeyDerivation(Words(), network: network, coinType: coinType);
+        Assert.Throws<InvalidOperationException>(() => dd.DeriveOwnerKey(0));
+    }
+
+    [Fact]
+    public void OwnerKey_RefusesANegativeIndex()
+    {
+        var dd = new DigiDollarKeyDerivation(Words(), network: "mainnet");
+        Assert.Throws<ArgumentOutOfRangeException>(() => dd.DeriveOwnerKey(-1));
+    }
+
+    [Fact]
+    public void OwnerKey_RefusesAWrongNetwork() =>
+        Assert.Throws<ArgumentException>(() => new DigiDollarKeyDerivation(Words(), network: "regtest").DeriveOwnerKey(0));
+
+    [Fact]
+    public void OwnerKey_DiffersBetweenNetworks()
+    {
+        var main = new DigiDollarKeyDerivation(Words(), network: "mainnet").DeriveOwnerKey(0).OwnerXOnly;
+        var test = new DigiDollarKeyDerivation(Words(), network: "testnet").DeriveOwnerKey(0).OwnerXOnly;
+        Assert.NotEqual(Hex(main), Hex(test));
+    }
 }

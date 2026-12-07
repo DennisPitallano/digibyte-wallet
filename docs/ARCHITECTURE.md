@@ -304,6 +304,19 @@ The wallet dresses up for nine seasons: Winter Holidays (1–30 Dec), New Year (
 - **Adding a language**: add `wwwroot/locales/{code}.json` with every English key, one line in `SupportedLocales`, and check `BlazorIcuDataFileName` covers it. `LocaleFilesTests` enforce key parity, matching placeholders, that every `L.T("…")` key exists, and that the in-scope screens have no fixed English.
 - **Review**: Spanish security and money warnings need a native speaker's approval before release (`specs/028-spanish-language-option/translation-review.md`).
 
+## DigiDollar mint and redeem foundations (specs/015)
+
+The building blocks for minting and redeeming DigiDollar from the wallet's own keys. Nothing user-visible uses them yet; spec 016 adds the screens. The formats, with what's confirmed on chain and what's source only, are in [docs/research/digidollar-mint-redeem-format.md](research/digidollar-mint-redeem-format.md).
+
+- **`DigiByte.Crypto/DigiDollar/`** is pure (no network, clock, randomness or files; `PurityTests` enforces it):
+  - `DigiDollarConsensus`: tiers, limits and constants per network, from DigiByte Core v9.26.7.
+  - `CollateralScript`: the collateral P2TR (NUMS internal key, Normal and ERR leaves) and its control block.
+  - `MintBuilder`, `RedeemBuilder`: unsigned transactions in Core's exact layout, or a refusal with a reason. `DigiDollarSigner` signs them (the collateral through the Normal leaf, everything else key path).
+  - `CollateralCalculator`, `EmergencyBurnCalculator`, `DigiDollarFeeEstimator`: Core's arithmetic, used to check the node's figures rather than trust them.
+  - `VaultReader`: the **only** decoder of mints and redeems.
+- **Node API**: the DigiDollar indexer runs every type 1 and type 3 transaction through the same `VaultReader` into the `dd_vault` table (index version 3), so the index and the wallet can't read a vault differently. The mempool overlay adds pending mints, pending redeems and recently seen mints. `POST /api/digidollar/vaults/by-owner` and `GET /api/digidollar/vaults/{mintTxid}/{vout}/redeem-needs` serve them; states are worked out at read time.
+- **Tests**: golden vectors from real chains (`Vectors/golden-vectors.json`), and opt-in regtest suites (`Category=DdRegtest`) that the `digidollar-regtest` CI job runs against a real Core node.
+
 ## Online multisig signing rooms (specs/017-multisig-online-signing)
 
 `DigiByte.Api` hosts `/hubs/multisig-signing` (`MultisigSigningHub`, rules in `Multisig/SigningRoomRegistry`), a

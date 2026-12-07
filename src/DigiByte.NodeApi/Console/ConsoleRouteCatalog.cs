@@ -27,6 +27,9 @@ public static partial class ConsoleRouteCatalog
     private const string SampleAddress = "dgb1q0000000000000000000000000000000000000";
     private const string SampleHex = "0200000001...";
 
+    /// <summary>A sample x-only owner key: the BIP341 NUMS point, which no one holds a key for.</summary>
+    private const string SampleOwnerKey = "50929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0";
+
     public static readonly ConsoleRoute[] Routes =
     [
         // System
@@ -146,6 +149,8 @@ public static partial class ConsoleRouteCatalog
         new("POST", "/api/digidollar/addresses/utxos", RouteEffect.Read, "{\"addresses\":[\"" + SampleAddress + "\"]}"),
         new("POST", "/api/digidollar/addresses/history", RouteEffect.Read, "{\"addresses\":[\"" + SampleAddress + "\"],\"count\":20}"),
         new("GET", "/api/digidollar/tx/{txid}/status", RouteEffect.Read),
+        new("POST", "/api/digidollar/vaults/by-owner", RouteEffect.Read, "{\"ownerKeys\":[\"" + SampleOwnerKey + "\"]}"),
+        new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs", RouteEffect.Read),
         new("POST", "/api/digidollar/address/new", RouteEffect.Change),
         new("POST", "/api/digidollar/address/validate", RouteEffect.Read, "{\"address\":\"" + SampleAddress + "\"}"),
         new("GET", "/api/digidollar/addresses", RouteEffect.Read),

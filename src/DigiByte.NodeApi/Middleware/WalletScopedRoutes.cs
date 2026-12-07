@@ -45,6 +45,9 @@ public static class WalletScopedRoutes
         "/addresses/utxos",
         "/addresses/history",
         "/tx/{txid}/status",
+        // Spec 015 vault reads: owner keys only in the POST body; redeem-needs holds only a public outpoint.
+        "/vaults/by-owner",
+        "/vaults/{mintTxid}/{collateralVout:int}/redeem-needs",
     ];
 
     private static readonly Regex[] WalletScopedPatterns = WalletScopedTemplates.Select(ToRegex).ToArray();

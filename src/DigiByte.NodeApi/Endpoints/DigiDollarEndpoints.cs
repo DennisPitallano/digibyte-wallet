@@ -32,6 +32,10 @@ public static class DigiDollarEndpoints
         group.MapPost("/addresses/history", DigiDollarReadHandlers.History).WithName("GetDdAddressesHistory").WithSummary("DigiDollar history for a list of addresses");
         group.MapGet("/tx/{txid}/status", DigiDollarReadHandlers.TxStatus).WithName("GetDdTxStatus").WithSummary("Status of a DigiDollar transaction");
 
+        // Spec 015 vault reads: owner keys only in the POST body; the redeem-needs path holds only a public outpoint.
+        group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner).WithName("GetDdVaultsByOwner").WithSummary("DigiDollar vaults for a list of owner keys");
+        group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds).WithName("GetDdVaultRedeemNeeds").WithSummary("What a redeem of one vault needs now: unlock, health and the required burn");
+
         // Address
         group.MapPost("/address/new", GetNewAddress).WithName("GetNewDdAddress").WithSummary("New DigiDollar address in the node wallet").RequireCors("DdWalletScoped");
         group.MapPost("/address/validate", ValidateAddress).WithName("ValidateDdAddress").WithSummary("Check whether a DigiDollar address is valid");
@@ -48,12 +52,12 @@ public static class DigiDollarEndpoints
         group.MapPost("/send-many", SendManyDigiDollar).WithName("SendManyDigiDollar").WithSummary("Send DigiDollar to several recipients").RequireCors("DdWalletScoped");
 
         // Mint / Redeem (wallet, Phase 5)
-        group.MapPost("/mint", MintDigiDollar).WithName("MintDigiDollar").WithSummary("Mint DigiDollar against DGB collateral").RequireCors("DdWalletScoped");
-        group.MapPost("/redeem", RedeemDigiDollar).WithName("RedeemDigiDollar").WithSummary("Redeem a DigiDollar position").RequireCors("DdWalletScoped");
-        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral").WithSummary("Estimate collateral needed to mint");
+        group.MapPost("/mint", MintDigiDollar).WithName("MintDigiDollar").WithSummary("Mint DigiDollar against DGB collateral (operator only; 409 consolidation_pending while Core merges fragmented coins first)").RequireCors("DdWalletScoped");
+        group.MapPost("/redeem", RedeemDigiDollar).WithName("RedeemDigiDollar").WithSummary("Redeem a DigiDollar position (operator only; amountCents is the vault's full principal in cents)").RequireCors("DdWalletScoped");
+        group.MapGet("/collateral/estimate", EstimateCollateral).WithName("EstimateDdCollateral").WithSummary("Collateral quote for a mint: Core's estimatecollateral plus the tip height read before it (the wallet's quote source)");
 
         // Positions (wallet)
-        group.MapGet("/positions", ListPositions).WithName("ListDdPositions").WithSummary("DigiDollar positions in the node wallet").RequireCors("DdWalletScoped");
+        group.MapGet("/positions", ListPositions).WithName("ListDdPositions").WithSummary("DigiDollar positions in the node wallet (Core's states pass through unchanged, including expired_mint, abandoned_mint and conflicted_mint)").RequireCors("DdWalletScoped");
         group.MapGet("/positions/{positionId}/redemption", GetRedemptionInfo).WithName("GetDdRedemptionInfo").WithSummary("Redemption details for a position").RequireCors("DdWalletScoped");
 
         return group;
@@ -318,7 +322,22 @@ public static class DigiDollarEndpoints
 
         var result = await rpc.CallWalletAsync<JsonElement>(config.WalletName,
             "mintdigidollar", req.AmountCents, req.Tier);
+        // Spec 015 FR-023: when the funding coins are too fragmented, Core's wallet first sends a consolidation and answers
+        // consolidation_pending instead of minting. That isn't a mint, so it isn't a 200.
+        if (IsConsolidationPending(result))
+            return Results.Json(new { error = "consolidation_pending", detail = result }, statusCode: 409);
         return Results.Ok(result);
+    }
+
+    /// <summary>True when Core's mint answer reports a pending consolidation rather than a mint.</summary>
+    internal static bool IsConsolidationPending(JsonElement result)
+    {
+        if (result.ValueKind == JsonValueKind.String) return result.GetString() == "consolidation_pending";
+        if (result.ValueKind != JsonValueKind.Object) return false;
+        foreach (var name in new[] { "status", "result", "state" })
+            if (result.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() == "consolidation_pending")
+                return true;
+        return result.TryGetProperty("consolidation_pending", out var flag) && flag.ValueKind == JsonValueKind.True;
     }
 
     private static async Task<IResult> RedeemDigiDollar(DigiByteRpcClient rpc, DigiDollarConfig config, RedeemDdRequest req)
@@ -346,8 +365,16 @@ public static class DigiDollarEndpoints
         if (tier is < 0 or > 9)
             return Results.BadRequest(new { error = "invalid_tier" });
 
+        // Spec 015 FR-020/FR-022b: this is the wallet's quote source. Core's answer passes through unchanged (restriction
+        // flag and reason, minimum and wallet collateral, price, health, factor, effective ratio). Core gives no height, so
+        // the tip is read BEFORE the estimate: a quote never claims to be newer than the state it was computed on.
+        var height = await rpc.CallAsync<int>("getblockcount");
         var result = await rpc.CallAsync<JsonElement>("estimatecollateral", amountCents, tier);
-        return Results.Ok(result);
+        if (result.ValueKind != JsonValueKind.Object || result.TryGetProperty("height", out _))
+            return Results.Ok(result);
+        var withHeight = System.Text.Json.Nodes.JsonObject.Create(result)!;
+        withHeight["height"] = height;
+        return Results.Ok(withHeight);
     }
 
     // ==================== Positions ====================

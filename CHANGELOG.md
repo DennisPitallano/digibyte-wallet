@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Added
+- **DigiDollar mint and redeem foundations** (specs/015) — Groundwork only: nothing in the wallet changes yet. The Crypto library can now build and sign DigiDollar mints and redeems in DigiByte Core's exact layout, read them back, and check the node's collateral, fee and emergency-burn figures against Core's own arithmetic. The formats are written down, rule by rule, in `docs/research/digidollar-mint-redeem-format.md`. The node API indexes vaults and adds two public reads, `POST /api/digidollar/vaults/by-owner` and `GET /api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs`; `GET /api/digidollar/collateral/estimate` now includes the height it was worked out at; and the operator-only `/mint` answers `409 consolidation_pending` while Core merges fragmented coins first. The DigiDollar index moves to version 3 and rebuilds once on start (about 1.5 hours on mainnet, with DigiDollar reads reporting the index as catching up meanwhile). A new `digidollar-regtest` CI job checks the builders and the index against a real DigiByte Core regtest node.
+
 ### Fixed
 - **DigiDollar index: full redeems** — DigiByte Core writes a redeem's DigiDollar data output only when there is DigiDollar change, so a redeem that burns its DigiDollar exactly has none. The node API's DigiDollar index skipped those transactions, so the DigiDollar they burned still showed as unspent (balances too high, and sends built from it refused by the network). They are now indexed as redeems and their spends recorded. An index built by an older version is cleared and rebuilt once on start, so DigiDollar reads report the index as catching up until it reaches the tip again.
 

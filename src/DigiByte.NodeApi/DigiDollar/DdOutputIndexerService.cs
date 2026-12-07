@@ -44,7 +44,7 @@ public sealed class DdOutputIndexerService : BackgroundService
 
         var network = _node.IsTestnet ? Crypto.Networks.DigiByteNetwork.Testnet : Crypto.Networks.DigiByteNetwork.Mainnet;
         var start = _config.IndexStartHeight ?? (_node.IsTestnet ? 0 : MainnetActivationHeight);
-        var sync = new DdIndexSync(_store, _source, network, start);
+        var sync = new DdIndexSync(_store, _source, network, start, _logger);
         _logger.LogInformation("DdOutputIndexerService started (network={Network}, startHeight={Start})",
             _node.IsTestnet ? "testnet" : "mainnet", start);
 

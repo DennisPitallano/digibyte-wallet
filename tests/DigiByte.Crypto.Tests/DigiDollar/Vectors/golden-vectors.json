@@ -1,0 +1,486 @@
+[
+  {
+    "id": "mainnet-mint-tier4-c59a6716",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "6f25a2407d21d59999c28724fc58ad5bb6fabb0c7a4f64bde48fc1ee2df91835",
+    "height": 24402725,
+    "txid": "c59a6716028c720666e7c07c0de63bcca4388f1051013e7e7eb7635e4a6cf011",
+    "hex": "70070001000101d522d076ac2683d75bfb3aed766293950f4a2c2a4aaeda0ccfc007202b63de6e0000000000ffffffff04d4a931fd4928000022512009efac6fac6b48fe75e969d2bdb99c7e2a5d39c3714b4a25c29ef2fb3acb94ab0000000000000000225120d1242ac5231ddc645ed750bb5f086661a59c54f3362b03254106469e62adb06f0000000000000000326a02444401010350c30004e06f94010104207a1ec77082468ddd221e6ba5e5bcd4591d33cbfb98552039b0f48eb1fc38bc68ec2658043c080000160014b8adadceed895da7ac32e073293aa5577a77d4d20247304402207ece91ee831791f74ec5f5decb1a2a5a283a465d3809f61300d2c7b043ef106402200c4b71367ae497c0857bef5e8c0ab54c1819cfbc4cb1bbc980060629773f40370121033a0b8654273468abe2b88316074cc130048670d0924d2ab867d0c05bf7c6c0bb00000000",
+    "spentOutputs": [
+      {
+        "value": 53352119560000,
+        "scriptPubKey": "00148119f05da2641ff724939c368186c816f37f9ef8",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 44298245614036,
+      "principalCents": 50000,
+      "tier": 4,
+      "unlockHeight": 26505184,
+      "ownerKey": "7a1ec77082468ddd221e6ba5e5bcd4591d33cbfb98552039b0f48eb1fc38bc68",
+      "ddOutputVout": 1,
+      "ddOutputKey": "d1242ac5231ddc645ed750bb5f086661a59c54f3362b03254106469e62adb06f",
+      "ddOutputCents": 50000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 24402684,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier0-69a0f7ff",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "000000000000000064e447160b2933de822a17cca282a0ab994dd19069312e42",
+    "height": 23876979,
+    "txid": "69a0f7ffe3d03a54aeb64b3a985772b359d2e824f1f395a733bc33dd6cb0fe12",
+    "hex": "700700010001040e5b09162dfbd07205fb835f0a2dff8f32e2f9a5844a0e0daedfb022ca5f64570100000000ffffffff503ffa8259ac55acf05e4c467ce4b733b8b84f094ef108b7326199c01c305c0d0300000000ffffffffd3bd0167c19fd1a61fa25e3e6326de240b3368a1d2e87ba865eb2dcf357cc6340000000000ffffffffd3bd0167c19fd1a61fa25e3e6326de240b3368a1d2e87ba865eb2dcf357cc6340300000000ffffffff045f9a682b3b750000225120080e7055b158e116c04eeebd2d4d4e6828329f087bda628680f627e631500e460000000000000000225120a77e3f8f77f6b0a1bda50c819dc954ce5f97faf76eb9496c28465710605c5af30000000000000000316a02444401010310a40004bd566c010020064313f8327224f4fe91d47aa2002fc2eb30ac9332cbe3ece928e47eca093542077ca5ca30140000160014e5d01eba72b6f157ed89cdd08b2f6480d0684bdc0140938241388b8f6e5a727c7bf476cf47c697568f39517272cdd310ca4842719557003c26cae35f7d9f458b9268c6ddfbb074a219fc465620781847a1c337dd26cb02473044022032c36d442f104a733cc2a3bd91d1ea5837df95fa07f4dfe992fdf0ef463fcfce0220732071c4ecb00a08880228562593f1274996833d1242fafc1d26e39b9042f6cd0121038a4d282eb86085aa4447bcba0b2faf05539490e80bb4c8f15d986a7b0163a9860140455bc80bda4c13194576afdfd547261f9ff341d1b60f01a0dd7970941b24f768a3286aab922f3e34a217768b93a10f9ef9e06f23ad64091e6f45538ac986b9d20140207ad3c2faaaba8cc26472f49192b8e6cceb3491f8c9383b03874be78eaa1d0e028feee0ac182cd5871a24061e4a4d8ac177ffb8b132cbbeca866453dc09980700000000",
+    "spentOutputs": [
+      {
+        "value": 50000000000000,
+        "scriptPubKey": "5120cc3f2dd4c99aaa6f790e98e110f9556eed642118cfa9b84986c7f7b9a0396bb8",
+        "ddCents": null
+      },
+      {
+        "value": 40236763975897,
+        "scriptPubKey": "001447ccb7d56a1d0f137b3ccffc1f59ec3939562a4c",
+        "ddCents": null
+      },
+      {
+        "value": 33600131752306,
+        "scriptPubKey": "5120f4b7a8a9803bd4e6d2eb75fb0b01b866b718098c71654c66c978aa3ed8f1030e",
+        "ddCents": null
+      },
+      {
+        "value": 27259896896155,
+        "scriptPubKey": "5120153fc521308360ab87ba96c6b9498e13ad47f0924944adbf0d919df6d1d13574",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 128896991795807,
+      "principalCents": 42000,
+      "tier": 0,
+      "unlockHeight": 23877309,
+      "ownerKey": "064313f8327224f4fe91d47aa2002fc2eb30ac9332cbe3ece928e47eca093542",
+      "ddOutputVout": 1,
+      "ddOutputKey": "a77e3f8f77f6b0a1bda50c819dc954ce5f97faf76eb9496c28465710605c5af3",
+      "ddOutputCents": 42000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 23876969,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier1-f4ff8a68",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "00000000000000028d99b8832a9a211a9c59674cdbbc3184e585ca9c7657bba5",
+    "height": 23870447,
+    "txid": "f4ff8a685063d2f0b83562a66510548e9829fd9971d1d18415e1325b383a6cbe",
+    "hex": "700700010001014b9c59d3addc85ce908b3a257f54d852bf2852c3c282de747893ebfffc7214500300000000ffffffff04820087ae940e00002251200147191c04b25afe529fcbc3d22001cde42e3d39a11037e72fc23815aed5fa0e0000000000000000225120fa9b2060df8c07007405b3691724ae522033791cef6d6af058a16338a999ccc90000000000000000316a02444401010210270452df6e01010120d3c1eed0283ef0c6a87049fabc03353cef4ef2ddf6e9de8d7a982b90b0ffad0326e53504a76d0000160014e47191d505e62522da92e3ad909785fdebf97c4201401dbf778461efd71bc94afa45a57ce377a5aa55ab88c1cc1df2a788fc9f8b88d5199067603c0a65533410a251c5c1554fec025976f793572bfd377bd45366f0f800000000",
+    "spentOutputs": [
+      {
+        "value": 136595853638696,
+        "scriptPubKey": "5120c55b897ea1a8d545c800b7d9cf7b564c8ec1895b4c4abe16b38a7ed0fd1234aa",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 16031746031746,
+      "principalCents": 10000,
+      "tier": 1,
+      "unlockHeight": 24043346,
+      "ownerKey": "d3c1eed0283ef0c6a87049fabc03353cef4ef2ddf6e9de8d7a982b90b0ffad03",
+      "ddOutputVout": 1,
+      "ddOutputKey": "fa9b2060df8c07007405b3691724ae522033791cef6d6af058a16338a999ccc9",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 23870446,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier2-6a3c0283",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "00000000000000083a5201a3c8d575202f5d363c2686270700bde3469c61d564",
+    "height": 23884664,
+    "txid": "6a3c028373b61871e63c6400d7c2966ba3d9c04c2c752dc6eaa0956ab8b5881b",
+    "hex": "70070001000101e07c6deaae42645fa366805acf718b25e2393698a66d9bfeb29d6093515f1e910000000000ffffffff04095d8ffcbb0a0000225120bf4492be0ce33d336fbb6d88304fb9161a722f94ceb861f3cc80475185abd57d000000000000000022512040c8c0034b568a6836d3b3b16237d5433174d888b6430dc5916ffa0434c3afaf0000000000000000316a024444010102102704d85c7401010220d3484e0ae1eabdb4c41c3b1ce427987070698ff1b774d933016a81d23233b93b77e41db2160000001600142a684df0a915900f513bf94cb15f2dfa72b7a75f02473044022024109b3d34a864f06c80f5f62f1c3fc86e929500c27fb9e81e75c4138628a57c02207c036f18c5a9e0ff47478e4cb5eaffc8be82e663d1cdebf5b8ba2e4bef4e5609012103c3ab10d1de172676705ca7fefd05dc9ed0f886da5140080ef37d78965dd305db00000000",
+    "spentOutputs": [
+      {
+        "value": 11900000000000,
+        "scriptPubKey": "00143ac2bbb35056b09435dae11a8670304e49c2fee6",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 11802512416009,
+      "principalCents": 10000,
+      "tier": 2,
+      "unlockHeight": 24403160,
+      "ownerKey": "d3484e0ae1eabdb4c41c3b1ce427987070698ff1b774d933016a81d23233b93b",
+      "ddOutputVout": 1,
+      "ddOutputKey": "40c8c0034b568a6836d3b3b16237d5433174d888b6430dc5916ffa0434c3afaf",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 23884660,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier3-4d2c47b3",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "15550ff801bc11d6e9e01fb7cf3c85458386b4a8f5329e5c5476206bb4e1b2b9",
+    "height": 23974295,
+    "txid": "4d2c47b337472ec400623b6bf32cd79352f956194a997aabe2964061931e08bb",
+    "hex": "70070001000101364eba42feaf73ab309ce66fb0a6ad2ffe27578fd357b6edfbbf15a0786c35b80300000000ffffffff04ab3a1ed192080000225120b0659b58249cb50b70f42dacbf7bf95b67f9e686f26b225e020c8ce79437841b0000000000000000225120f7da31ce2ec4aa0c62cccb59306f7e8ab458ea33a9dd9dcfaed0df9943387b480000000000000000316a024444010102102704fba37d0101032005000940eb8923fdcc8e10fa4feebba505332391c6c9cca370c6c5be9efb03f8da8998eacf0d00001600142a4ac53a9a236470e574d1187f65456500ddcb3102473044022058c2f46a2125053f1367a2d0967a2b1095eac33c675a102e80ce52197e22a2cc022007bff59f841e9ab79e2ba272f7ae6ccef4c0911c2c5c268938f52eee10742649012102949f4b9a8e4a85ca78a3bbb61ff2b8cad0307ecf9cd8d64a5c2d90169feedd4b00000000",
+    "spentOutputs": [
+      {
+        "value": 24613321923333,
+        "scriptPubKey": "0014b5bc3a89604a7d084daa201779db9bcec746ada9",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 9426666666667,
+      "principalCents": 10000,
+      "tier": 3,
+      "unlockHeight": 25011195,
+      "ownerKey": "05000940eb8923fdcc8e10fa4feebba505332391c6c9cca370c6c5be9efb03f8",
+      "ddOutputVout": 1,
+      "ddOutputKey": "f7da31ce2ec4aa0c62cccb59306f7e8ab458ea33a9dd9dcfaed0df9943387b48",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 23974295,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier5-6ec45a34",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "30d4bc35b93d7788fc661bd48faa0ba26e5441bcd1bb19b02ae085e19b42304b",
+    "height": 24081540,
+    "txid": "6ec45a34df381ddb4cdbd5b65377cb77b1a9f8329b7f1905afbbc66995a44841",
+    "hex": "700700010001014a816bf012e40b8ceb1a04c19b7e8b24c10cddce1f06c299c4f4371879dea2110000000000ffffffff04756a7ae2d60500002251200f5b7817e14608f34cf9b00ee4008fa2c37351c10315a95fb71d4bd22fa84ba40000000000000000225120ce2d2454d0ed1a9cf19f6237ed2440c2f8e3e36a0b4362e9f582943483e6e3190000000000000000316a024444010102102704e89daf01010520fc25db08da7edb3a1784f3c47a693a6de2126fbe625e6d65e076b13ba5b1df4159327e9fd40f0000160014144595184599196f3cefd910f067e454116ae8b9014012e8482419806fa49dec5918e88736e17ce41e842af97b3a9905217650112d1ad168554c55b6f45020b59a2e5e0f02a4e02c88e1a539d486d26c1176fb04a59300000000",
+    "spentOutputs": [
+      {
+        "value": 23826374144846,
+        "scriptPubKey": "512068dc733627dd7731cc98ecb66a3422991907a018b4949c2919f980effa2e62c3",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 6420480813685,
+      "principalCents": 10000,
+      "tier": 5,
+      "unlockHeight": 28286440,
+      "ownerKey": "fc25db08da7edb3a1784f3c47a693a6de2126fbe625e6d65e076b13ba5b1df41",
+      "ddOutputVout": 1,
+      "ddOutputKey": "ce2d2454d0ed1a9cf19f6237ed2440c2f8e3e36a0b4362e9f582943483e6e319",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 24081540,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier6-719c6531",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "b30316e765c79c736859f593955f95e3a2818304678c21d6f0e0580f89a8b8b6",
+    "height": 24181413,
+    "txid": "719c6531fcac12f8397a89e3a1f892faed3b8a2a00c960bc3af119b68f9fa9a3",
+    "hex": "70070001000101f23d062638cf0ce10d434acec2d8bf07f6ff374e2f17ef1027e5e31b604064e20000000000ffffffff045d0a577ff6140000225120a093efb47584aebb696be24a32b6cc63e0d9d78101b459ac918648edfcf723220000000000000000225120e03485481443e63827ef6185d9566dc9f07e97dbd88fce38699dbab31fbfcd1d0000000000000000326a02444401010370ad00048938d101010620c638b427d60f0c93689b53dfdab79169c1edcd00e378dac7de651294afa1668923492a5e9e0f0000160014c75d9dee414694a3fbaea5f804935b7ae30584740247304402201181dbec38777977ee0481ba10afefd10e1bfa352759cd2cb690cbb57cbb4e9202206b4d43a400b3262615cdc7a1bfa17937dd226d024c46d31a40afe72eeac2e9130121026d8c0f59f81f0b55cc889e6b2e149ad47a50f166a734bb487acbff42d715686200000000",
+    "spentOutputs": [
+      {
+        "value": 40221800000000,
+        "scriptPubKey": "001446687a47c38ed8830504174c638c6369af646352",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 23048930921053,
+      "principalCents": 44400,
+      "tier": 6,
+      "unlockHeight": 30488713,
+      "ownerKey": "c638b427d60f0c93689b53dfdab79169c1edcd00e378dac7de651294afa16689",
+      "ddOutputVout": 1,
+      "ddOutputKey": "e03485481443e63827ef6185d9566dc9f07e97dbd88fce38699dbab31fbfcd1d",
+      "ddOutputCents": 44400,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 24181413,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier9-ababa454",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "00000000000000052cc3d211b3d16196a3585d46474202dfa42e9f770d02e9bd",
+    "height": 23869549,
+    "txid": "ababa4542ee1a530be0c0dc0d0076de1ac3cd3e6a516b3ec72c33aeed7f75ab0",
+    "hex": "70070001000101a4295f60439126096fd0eb964eaa71b88398523958e806753d60b04f04734bcc0000000000ffffffff04000f65d346060000225120c69955ee1a68e1f83c03b47e0ce4c5c883ec539094f8482b45ab44e9b2003a730000000000000000225120924865317876ba51a55ebab03794b0d0b60d04f86bb2040eebc35aba36d9575c0000000000000000316a024444010102102704c305ad02010920976ee78461b485e8f64b7c375c8a11e12f579af561670030d637c8b30fb204dc67221cbdf70500001600142eadcb2506a03ea7d656e069d359f5b4449547f60247304402206bbab678acc791b65670c4ed69692231e7a374a21a1e581dd6f9428a3fb471a202201c1dee24e4455415550cf7e715f6a203ff2a0f18d55f1fcc3defc86496b49ae0012102bed0675dc6c5785ea9013e2957771eabe5421c5433081b01d5703dcbd3671e0700000000",
+    "spentOutputs": [
+      {
+        "value": 13462861891559,
+        "scriptPubKey": "0014d494630aa21da7ebe1a67ff462e0e962ee05c3af",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 6901264092928,
+      "principalCents": 10000,
+      "tier": 9,
+      "unlockHeight": 44893635,
+      "ownerKey": "976ee78461b485e8f64b7c375c8a11e12f579af561670030d637c8b30fb204dc",
+      "ddOutputVout": 1,
+      "ddOutputKey": "924865317876ba51a55ebab03794b0d0b60d04f86bb2040eebc35aba36d9575c",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 23869535,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-redeem-full-e615bcaa",
+    "network": "mainnet",
+    "kind": "redeem-full",
+    "block": "7d1b633f24a1f2321d9cbcdf71843ccab61f6c84b9ecf88c39d795c9fb27fe23",
+    "height": 24668797,
+    "txid": "e615bcaa1ee3de877e4f3d5fb737099a88d86da13b02f37686c30593951dc4cf",
+    "hex": "700700030001031bb44f50b3f75f639050afdb5be153f5b09d2517c71cd7a6a4e0143eb1f512130000000000feffffff1bb44f50b3f75f639050afdb5be153f5b09d2517c71cd7a6a4e0143eb1f512130100000000feffffff06ec71eb649fabc9f24c64e67d69bd0880cf1f58166e68103cfaf1e83cc858f80000000000ffffffff025f65e8d8c82300002251200198f2b23ebb84d9d6c41f3b39a06ef56c96d849095ae0577a4a35a5cf0f5d4b0027d03a000000002251209ac4501a89144769a8568e3f5d157a4f582f20eb118a2549dc76fad4a74aed1f034013cb31431b629997c3a25f890e943125c78c509fdb028bcaa2bf5388e71b3cc80a15800a5e016514ecc5d33f06b569f98ee36fff933d55683b641b312e3f08842e04d4657801b175bb021027bc20214cd05880af2a362737712745acb09c5e848487424f78de6b230e2dce7861c4ac41c150929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac02796edd7aeb19188772d2ae6aee8d9942b5046d556d9dc17ee3f9351a8448e720140b69881396a652238aa53c9d81f0169c897d7913d2d57bae37c09751bbbdc664d96f330d3073b2a9e85489e83904c0acd2c54158c500ec678541a0d344aec8e5a02473044022068aa83cf578a2cbb856dc89f7d284f928f96d2c20f3218f2f4ffb3935419fddd0220545c4f75b57e27da5a80ee5fc9e0520cb68c0fdbf6da2c88f9a82efd0237e364012102b18907c612f87aef038f47c05d2ef1d779531299a6c4148f859458111c1b57aed4657801",
+    "spentOutputs": [
+      {
+        "value": 39345539540319,
+        "scriptPubKey": "5120b2f1b870d345f2de83fe528b8017e3a171478134a156137c0d0ade6dc08907d9",
+        "ddCents": null
+      },
+      {
+        "value": 0,
+        "scriptPubKey": "5120cde74aae59e110c59093a3409ed7a6973deaf6d3101e96b058264eea4b2abb96",
+        "ddCents": 10000
+      },
+      {
+        "value": 998900000,
+        "scriptPubKey": "0014fe970d20beddea1d6322241fab2f1c58c23350b4",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": null,
+      "collateralSats": null,
+      "principalCents": null,
+      "tier": null,
+      "unlockHeight": null,
+      "ownerKey": null,
+      "ddOutputVout": null,
+      "ddOutputKey": null,
+      "ddOutputCents": null,
+      "closedTxid": "1312f5b13e14e0a4a6d71cc717259db0f553e15bdbaf5090635ff7b3504fb41b",
+      "closedVout": 0,
+      "ddBurnedCents": 10000,
+      "ddChangeCents": 0,
+      "collateralReturnSats": 39345539540319,
+      "lockTime": 24667604
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 12180000,
+    "buildHeight": null,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-redeem-change-aa93849a",
+    "network": "mainnet",
+    "kind": "redeem-change",
+    "block": "9449960afc6367c755e59ee2c5a76838430850aaea044d0e7bcea4cb903d8043",
+    "height": 24660197,
+    "txid": "aa93849a7211d173c7decd9405c58c8c3b412eaa2945c996c4e1db1a779e4a80",
+    "hex": "70070003000104c4d5c93a565d67a3da3bed3c764ce6bcce200aee6faffb1038fba6d065c17f2f0000000000feffffffd0c3f9eca483bc5c4adc61afb0c84836e6cbb6631e236593e680cb78c5a22abb0100000000feffffffc4d5c93a565d67a3da3bed3c764ce6bcce200aee6faffb1038fba6d065c17f2f0100000000feffffffa4027e7ce5256d0ca6850c36364c325c2b80a7283054ceb3433a27b6fd1b38270100000000ffffffff04451f0036648b0000225120abf12f57733075160e3bc6350b85da629d8f8357eee57ad7413ae452cb49a4140000000000000000225120facd9873a4329ff60ec73677e639db0665fec1e963909444c1ea93734d843d5b00000000000000000a6a024444010303a4000167cb195e06000000225120bc19c28246961a206ef1eceb24db1b1e439c836bb5c0f208d0c29e64c2650e950340270c35604eae63baf11ea66ceb2f9a66a6baf0b418eb0509fd5a047a88f4f7a6b6ec695ee23e1b1a80ce9ad91c8a39f6d4c8925a236129356fcce3bba883166e2f04e9247801b175bb03a08601bc203edd4083d00fd5d1d8c8915a8fcd6a72ff9a700a054cfbd09f22394678440051ac41c050929b74c1a04954b78b4b6035e97a5e078a5a0f28ec96d547bfee9ace803ac0aace82b66b6860a428aff3e1a1117965ce525881b279cfd69eff0c902eb5a5fb01403a9d046a7ea460bff7e37c1832db13400d43a4f4b60907b9fcc7542b84c4b1e3745afb0598ca23a3ad445b2168b6e47d8add1fbc3199b6222560734ab57ed14b01405a03e919a76f02d911014873483d9c8e3caade416467020f93b2c89406e0e028578ced8b4958135ae8da2e31dad763680ef7a2f35ae8a9d67b6aafcbfa4ae44c01401d03ba24f0154249bb1047dfa9519ea8f277210d6be9a61f72175e7a30d35e1584c5bf90688ebae15084d509f6e77a611b661f8534dfe002beced54ec02c46d1e9247801",
+    "spentOutputs": [
+      {
+        "value": 153262518968133,
+        "scriptPubKey": "5120f793e7d7f91a1c478cad14c8614c094b879c3c28c458df4961067d8e8024968e",
+        "ddCents": null
+      },
+      {
+        "value": 0,
+        "scriptPubKey": "5120a233e22341ee76b9b34fb2d368ca6b878ddf9e971e2b974e74bb502e33540503",
+        "ddCents": 65700
+      },
+      {
+        "value": 0,
+        "scriptPubKey": "5120facd9873a4329ff60ec73677e639db0665fec1e963909444c1ea93734d843d5b",
+        "ddCents": 100000
+      },
+      {
+        "value": 27366927551,
+        "scriptPubKey": "51208009d1d886b454fb8e9cfd40fccb0298f90f798f86d8633d03627dd3f62486be",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": null,
+      "collateralSats": null,
+      "principalCents": null,
+      "tier": null,
+      "unlockHeight": null,
+      "ownerKey": null,
+      "ddOutputVout": null,
+      "ddOutputKey": null,
+      "ddOutputCents": null,
+      "closedTxid": "2f7fc165d0a6fb3810fbaf6fee0a20cebce64c763ced3bdaa3675d563ac9d5c4",
+      "closedVout": 0,
+      "ddBurnedCents": 100000,
+      "ddChangeCents": 65700,
+      "collateralReturnSats": 153262518968133,
+      "lockTime": 24650985
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 18375000,
+    "buildHeight": null,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier7-43847d5b",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "abd701f089135486ba4a2751aeb49c38db2568dcfbefa9e4e009a6735c9a72ba",
+    "height": 24223940,
+    "txid": "43847d5ba7febd97ecdc76154a3251ccb89374f849b67be697fb16813088ac6a",
+    "hex": "700700010001017898c1714e3469f707d21f53a19ed20e3c93d6b9d04ce12cc6f52fa7e8bdfb570000000000ffffffff040eb82ca1cd210000225120312e984329498ec272c1c67e9f4e698f8ad347a9bb88ea3d9a3a618586500e430000000000000000225120d5b0fbea44958dda4bf2993c0c469423e744fc4aee66270a795c988374f478a80000000000000000326a02444401010370110104a70712020107202f50429d5662397babdf0ac78ff30ee364f60c983f9140068f3cd52fb93ab90052162c259f05000016001401ab26ea7ccbebc1170a76b3df5a100577a488250247304402204ea12660b105178dc0731c4642583acc73493b0a4b6fca8ec76892a8ce8906bf0220148e23b9c5ec4b8a4570b093cb957783bdb03aae3902b53a842c9a73b51cc3e70121022df5e799210517ea9a040175cea2698b4ab240d179612455601e8e0f248166ad00000000",
+    "spentOutputs": [
+      {
+        "value": 43348147660000,
+        "scriptPubKey": "00141423f88c2efe923e6b09ae3adfc040323e1095f3",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 37167056074766,
+      "principalCents": 70000,
+      "tier": 7,
+      "unlockHeight": 34736039,
+      "ownerKey": "2f50429d5662397babdf0ac78ff30ee364f60c983f9140068f3cd52fb93ab900",
+      "ddOutputVout": 1,
+      "ddOutputKey": "d5b0fbea44958dda4bf2993c0c469423e744fc4aee66270a795c988374f478a8",
+      "ddOutputCents": 70000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 24223939,
+    "source": "mainnet-chain"
+  },
+  {
+    "id": "mainnet-mint-tier8-215cdcdf",
+    "network": "mainnet",
+    "kind": "mint",
+    "block": "4c3f68f1f093db04bb20ec5b1a6450b71fab75af84b26a02408b798b4c7a3c20",
+    "height": 24148568,
+    "txid": "215cdcdf70061287f4ca7b24328eba0af357e90c3f292bd768cd1179569be922",
+    "hex": "700700010001010e4cfdbbc0ac2096b71cbdb12197b62e4c342fd55948002e608b29f63e24a1990000000000ffffffff042a9b6098080400002251201214db63920b3b6f2a15b46f21ebe61ff6c586a35655f51b4c7cadba8a00a9800000000000000000225120ecea401c8b26dc2d82dfce1c68ec007370526037b71800624f6e2d2e0d5c7ea50000000000000000316a024444010102102704380a5102010820d13eb19e523130a914961122d8bf8aa944cad2e869c4c6eb67187194293692ef990e1c7f33000000160014d7f6e8f7948975a64ee713bc51e30e6db2bea4c90140d7955485dc759cde3fbcf6097a1d1111e0b7d5efe6fefe83e2b3efe221dc2bacfa868b2e550bd585e5f70a0aa4f27697cd3d8fb33fbbaf9ec5e215239d534bd900000000",
+    "spentOutputs": [
+      {
+        "value": 4656148594755,
+        "scriptPubKey": "5120c17c586152b13edefa458602f1c36548e8cd06dfda27d5b659af639a214ad2e5",
+        "ddCents": null
+      }
+    ],
+    "facts": {
+      "collateralVout": 0,
+      "collateralSats": 4434962717482,
+      "principalCents": 10000,
+      "tier": 8,
+      "unlockHeight": 38865464,
+      "ownerKey": "d13eb19e523130a914961122d8bf8aa944cad2e869c4c6eb67187194293692ef",
+      "ddOutputVout": 1,
+      "ddOutputKey": "ecea401c8b26dc2d82dfce1c68ec007370526037b71800624f6e2d2e0d5c7ea5",
+      "ddOutputCents": 10000,
+      "closedTxid": null,
+      "closedVout": null,
+      "ddBurnedCents": null,
+      "ddChangeCents": null,
+      "collateralReturnSats": null,
+      "lockTime": null
+    },
+    "feeRateIsDefault": true,
+    "feeSats": 10000000,
+    "buildHeight": 24148564,
+    "source": "mainnet-chain"
+  }
+]

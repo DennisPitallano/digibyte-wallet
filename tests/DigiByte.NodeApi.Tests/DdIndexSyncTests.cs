@@ -36,6 +36,12 @@ internal sealed class FakeChainSource : IDdChainSource
     public Task<ChainTxStatus> GetTxStatusAsync(string txid, CancellationToken ct) =>
         Task.FromResult(Statuses.TryGetValue(txid, out var s) ? s : new ChainTxStatus(ChainTxState.Unknown, 0));
 
+    /// <summary>What <c>getprotectionstatus</c> answers; null makes the call fail like an RPC error.</summary>
+    public DdProtectionStatus? Protection { get; set; }
+
+    public Task<DdProtectionStatus> GetProtectionStatusAsync(CancellationToken ct) =>
+        Protection is { } p ? Task.FromResult(p) : throw new InvalidOperationException("getprotectionstatus failed");
+
     public static ChainTx ToChainTx(Transaction tx, long? fee = 10_000_000) =>
         new(tx.GetHash().ToString(), tx.Version, tx.ToHex(), fee);
 

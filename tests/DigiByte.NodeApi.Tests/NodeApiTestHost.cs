@@ -42,7 +42,19 @@ public sealed class StubRpcServer : IAsyncDisposable
         var stub = new StubRpcServer(app);
         stub.UseHealthyDefaults();
 
-        app.MapPost("/", async (HttpContext http) =>
+        // Wallet-scoped calls go to /wallet/{name}; the stub answers them from the same table.
+        // The answer is executed here: a lambda returning Task<IResult> would bind as a RequestDelegate and drop it.
+        app.MapPost("/wallet/{name}", async (HttpContext http) => await (await Answer(stub, http)).ExecuteAsync(http));
+        app.MapPost("/", async (HttpContext http) => await (await Answer(stub, http)).ExecuteAsync(http));
+
+        await app.StartAsync();
+        var url = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+        stub.Port = new Uri(url).Port;
+        return stub;
+    }
+
+    private static async Task<IResult> Answer(StubRpcServer stub, HttpContext http)
+    {
         {
             using var doc = await JsonDocument.ParseAsync(http.Request.Body);
             var method = doc.RootElement.GetProperty("method").GetString() ?? "";
@@ -58,12 +70,7 @@ public sealed class StubRpcServer : IAsyncDisposable
                 return Microsoft.AspNetCore.Http.Results.Json(new { result = (object?)null, error = new { code = -1, message = "hung" }, id = "1" });
             }
             return Microsoft.AspNetCore.Http.Results.Json(new { result, error = (object?)null, id = "1" });
-        });
-
-        await app.StartAsync();
-        var url = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
-        stub.Port = new Uri(url).Port;
-        return stub;
+        }
     }
 
     /// <summary>A current mainnet node: 100 blocks, 100 headers, 8 peers, txindex ready, 5 in the mempool.</summary>
