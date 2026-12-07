@@ -135,7 +135,8 @@
                     }
                     else
                     {
-                        <div class="dd-scroll -mx-4 px-4 flex gap-2.5 overflow-x-auto pb-1">
+                        @* A scroller clips both ways: the padding (taken back by the margins) leaves room for a ready safe's ring and glow. *@
+                        <div class="dd-scroll -mx-4 px-4 -mt-1.5 -mb-2 pt-1.5 pb-3 flex gap-2.5 overflow-x-auto">
                             @foreach (var v in active.OrderBy(v => v.State == VaultState.Unlockable ? 0 : 1).Take(6))
                             {
                                 <DdVaultCard Vault="v" />
