@@ -210,7 +210,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 - [ ] T024 [P] [US2] Write `tests/DigiByte.Crypto.Tests/DigiDollar/MintBuilderTests.cs`:
   - Golden: for each mint vector, build from its facts plus inputs taken from the vector. Outputs, order, scripts, amounts and payload must equal it; DGB change must equal it when `feeRateIsDefault`. Covers SC-002.
   - Refusals, one test each (data-model.md "MintRequest"), each returning `Refused` with no transaction:
-    - `amount_out_of_range` (9,999 and 10,000,001 cents), `dd_output_below_minimum`, `unknown_tier`
+    - `amount_out_of_range` (9,999 and 10,000,001 cents), `unknown_tier`. (`dd_output_below_minimum` stays in the builder as a guard but can't trigger for a mint, since the 10,000-cent minimum mint is above the 100-cent minimum output; it's tested through the redeem's DigiDollar change in the redeem builder tests.)
     - `quote_mismatch`, `quote_stale` (build height − quote height = 5)
     - `collateral_below_requirement`, and collateral below 546
     - `multisig_not_supported` (a P2WSH/P2SH funding input), `insufficient_funds`
@@ -413,7 +413,9 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 - [ ] T057 [P] Add an `Unreleased` entry to `CHANGELOG.md` for the Crypto foundations, the node API vault reads, the index rebuild and the CI job. Say that nothing user-visible changed.
 - [ ] T058 Check boundaries (FR-024, SC-007):
   - `git diff main --stat -- src/DigiByte.Web src/DigiByte.Wallet` shows no changes beyond what's needed to compile.
-  - No call to `MintBuilder`, `RedeemBuilder` or the new routes exists outside tests, scripts and NodeApi.
+  - No call to `MintBuilder`, `RedeemBuilder` or the new routes exists outside tests and NodeApi.
+  - Spec 014's oracle display and the digibyte.io feed are unchanged: `git diff main` shows nothing in their code paths (FR-027).
+  - Add `tests/DigiByte.Crypto.Tests/DigiDollar/PurityTests.cs`. It scans every type in the `DigiByte.Crypto.DigiDollar` namespace and fails on any reference to `HttpClient`, `DateTime.Now`, `DateTime.UtcNow`, `DateTimeOffset.Now`, `Random` or `System.IO.File` (FR-012), so the builders, signer and reader stay pure.
   - `dotnet test` passes for every test project.
 - [ ] T059 Run quickstart §1, §2 and §3 locally and confirm the `digidollar-regtest` job is green on the PR. Mark the PR as security-relevant (new Taproot script-path signing; constitution Principle II and the merge gates), and list in it the golden vectors that aren't byte-exact on change, with their fee rates (SC-002).
 - [ ] T060 After the PR merges, deploy to the mainnet home node per quickstart §6 (FR-028, SC-005):
