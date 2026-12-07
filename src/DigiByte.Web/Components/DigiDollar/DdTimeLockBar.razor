@@ -5,7 +5,7 @@
 <div class="dd-timelock @(Ready ? "is-ready" : "")">
     <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.vault.timeLocked")</p>
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@(Ready || Countdown is null ? L.T("dd.vault.timeLocked") : L.T("dd.vault.countdown"))</p>
             @if (Ready)
             {
                 <p class="flex items-center gap-1.5 text-lg font-extrabold text-emerald-700 dark:text-emerald-300">
@@ -14,7 +14,14 @@
             }
             else
             {
-                <p class="text-lg font-extrabold text-slate-900 dark:text-white">@Left</p>
+                @if (Countdown is not null)
+                {
+                    <p class="text-lg font-extrabold tabular-nums text-slate-900 dark:text-white" role="timer">@Countdown</p>
+                }
+                else
+                {
+                    <p class="text-lg font-extrabold text-slate-900 dark:text-white">@Left</p>
+                }
                 @if (BlocksLeft > 0)
                 {
                     <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.vault.blocksToGo", BlocksLeft.ToString("N0"))</p>
@@ -37,6 +44,7 @@
             <dd class="tabular-nums">@UnlockHeight.ToString("N0")</dd>
         </div>
     </dl>
+    @ChildContent
 </div>
 
 @code {
@@ -53,6 +61,12 @@
 
     /// <summary>"30 days left" (DdVaultText.Left).</summary>
     [Parameter] public string Left { get; set; } = "";
+
+    /// <summary>The live countdown ("29 d 16 h") while the vault is locked; shown instead of <see cref="Left"/>, so time left is said once.</summary>
+    [Parameter] public string? Countdown { get; set; }
+
+    /// <summary>Below the blocks: the vault page puts Add to calendar here.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
 
     /// <summary>The vault can be opened (or already was): the bar turns green and says Unlocked.</summary>
     [Parameter] public bool Ready { get; set; }

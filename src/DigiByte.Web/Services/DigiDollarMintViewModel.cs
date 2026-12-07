@@ -231,6 +231,26 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Minted is { } m ? _mint.SetReminderAsync(new VaultKey(m.Txid, MintAttempt.CollateralVout), enabled) : Task.CompletedTask;
 
     /// <summary>A tier's lock length in words-ready parts: (count, unit) with unit one of hour, day, year.</summary>
+    /// <summary>
+    /// The most DigiDollar the available DGB covers, estimated from a quote: collateral grows in step with the amount and the fee
+    /// does not. Kept 2% under, for price moves before the next quote, and rounded down to whole dollars; capped at
+    /// <see cref="MaxCents"/>. Null when the quote can't say (no collateral); below <see cref="MinCents"/> when even the
+    /// smallest mint is out of reach.
+    /// </summary>
+    public static long? MostAffordableCents(long quotedCents, long collateralSats, long feeSats, long availableSats)
+    {
+        if (quotedCents <= 0 || collateralSats <= 0) return null;
+        var spendable = Math.Max(0, availableSats - feeSats);
+        var cents = (decimal)spendable * quotedCents / collateralSats * 0.98m;
+        var dollars = Math.Floor(cents / 100m);
+        return (long)Math.Min(dollars * 100m, MaxCents);
+    }
+
+    /// <summary><see cref="MostAffordableCents(long, long, long, long)"/> from the current quote and the DGB available.</summary>
+    public long? MostAffordableCents() => Quote is { } q && AvailableSats is long avail
+        ? MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, avail)
+        : null;
+
     public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch
     {
         <= 240 => (1, "hour"),

@@ -80,27 +80,19 @@
                 }
             </dl>
 
-            @if (v.State == VaultState.Open && unlockAt is { } ua)
-            {
-                var (cdKey, cdA, cdB) = DdHubView.Countdown(ua - DateTimeOffset.Now);
-                @* Counts down each half minute from the estimated unlock time (15 s a block); the event file carries the same time. *@
-                <div class="dd-countdown card p-4 flex items-center gap-3">
-                    <span class="dd-countdown-icon"><DdIcon Name="clock" Class="w-5 h-5" StrokeWidth="2" /></span>
-                    <div class="flex-1 min-w-0">
-                        <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.vault.countdown")</p>
-                        <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white" role="timer">@L.T(cdKey, cdA, cdB)</p>
-                    </div>
-                    <button type="button" class="btn-secondary btn-sm shrink-0" @onclick="AddToCalendarAsync">
-                        <DdIcon Name="calendar" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.calendar")
-                    </button>
-                </div>
-            }
-
             @if (v.State is not VaultState.Expired and not VaultState.Pending)
             {
                 <div class="card p-5">
+                    @* Time left is said once: a live countdown from the estimated unlock time (15 s a block), refreshed every half minute. *@
                     <DdTimeLockBar Percent="v.ProgressPercent" CurrentHeight="list.Height" UnlockHeight="v.UnlockHeight"
-                                   BlocksLeft="Math.Max(0, v.BlocksToUnlock)" Left="@DdVaultText.Left(L, v)" Ready="ready" />
+                                   BlocksLeft="Math.Max(0, v.BlocksToUnlock)" Left="@DdVaultText.Left(L, v)" Ready="ready" Countdown="@CountdownText(v)">
+                        @if (v.State == VaultState.Open && unlockAt is not null)
+                        {
+                            <button type="button" class="btn-secondary btn-sm self-start" @onclick="AddToCalendarAsync">
+                                <DdIcon Name="calendar" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.calendar")
+                            </button>
+                        }
+                    </DdTimeLockBar>
                 </div>
             }
 
@@ -176,6 +168,13 @@
             while (await timer.WaitForNextTickAsync(ticking.Token)) await InvokeAsync(StateHasChanged);
         }
         catch (OperationCanceledException) { }
+    }
+
+    private string? CountdownText(Vault v)
+    {
+        if (v.State != VaultState.Open || unlockAt is not { } at) return null;
+        var (key, a, b) = DdHubView.Countdown(at - DateTimeOffset.Now);
+        return L.T(key, a, b);
     }
 
     private async Task AddToCalendarAsync()

@@ -135,7 +135,7 @@ public sealed record DigiDollarBalance(
 public sealed record DigiDollarTransaction(
     string Txid,
     DdDirection Direction,
-    /// <summary>First non-own DD output for Sent; the first sender DD input address for Received when known.</summary>
+    /// <summary>First non-own DD output for Sent (null when the DD was burned, as by a redeem); the first sender DD input address for Received when known.</summary>
     string? CounterpartyAddress,
     /// <summary>Net DD to or from the user, in cents.</summary>
     long AmountCents,

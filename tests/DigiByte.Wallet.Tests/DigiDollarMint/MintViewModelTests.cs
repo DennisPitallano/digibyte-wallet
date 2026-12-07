@@ -149,4 +149,21 @@ public class MintViewModelTests
         Assert.Equal("dd.mint.err.ownerKeyGap",
             DdMintNotices.For(new MintResult.Refused(new MintRefusal(MintRefusalReason.OwnerKeyGap)), F, F)!.Key);
     }
+
+    /// <summary>"Mint the most you can": collateral scales with the amount, the fee doesn't; 2% under, whole dollars, capped.</summary>
+    [Theory]
+    // $1,000 takes 100,000 DGB of collateral; 50,000.1 DGB available with a 0.1 DGB fee covers $500, less 2% = $490.
+    [InlineData(100_000L, 10_000_000_000_000L, 10_000_000L, 5_000_010_000_000L, 49_000L)]
+    // Rounded down to whole dollars: $490.98 becomes $490.
+    [InlineData(100_000L, 10_000_000_000_000L, 0L, 5_010_000_000_000L, 49_000L)]
+    // Plenty of DGB: capped at the $100,000 maximum.
+    [InlineData(10_000L, 100_000_000L, 10_000_000L, 1_000_000_000_000_000L, DigiDollarMintViewModel.MaxCents)]
+    // Not even the fee: nothing.
+    [InlineData(10_000L, 1_000_000_000_000L, 10_000_000L, 5_000_000L, 0L)]
+    public void MostAffordable(long quoted, long collateral, long fee, long available, long expected) =>
+        Assert.Equal(expected, DigiDollarMintViewModel.MostAffordableCents(quoted, collateral, fee, available));
+
+    [Fact]
+    public void MostAffordable_NeedsACollateralFigure() =>
+        Assert.Null(DigiDollarMintViewModel.MostAffordableCents(10_000, 0, 10_000_000, 1_000_000_000));
 }

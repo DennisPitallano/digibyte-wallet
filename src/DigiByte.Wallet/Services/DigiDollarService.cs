@@ -655,6 +655,9 @@ public sealed class DigiDollarService : IDigiDollarService
         }
 
         var toOthers = e.DdOutputs.Where(o => !own.Contains(o.Address)).ToList();
+        // DigiDollar that left the wallet and went to no one was burned (a vault redeem): it is money out, not a move.
+        if (toOthers.Count == 0 && ownIn > ownOut)
+            return new DigiDollarTransaction(e.Txid, DdDirection.Sent, null, ownIn - ownOut, e.FeeSats, e.Confirmations, timestamp, status);
         if (toOthers.Count == 0)
             return new DigiDollarTransaction(e.Txid, DdDirection.SelfTransfer, null, ownOut, e.FeeSats, e.Confirmations, timestamp, status);
 

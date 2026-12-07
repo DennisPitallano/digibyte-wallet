@@ -445,6 +445,24 @@ public class DigiDollarServiceTests
         Assert.Equal(600, self.AmountCents);
     }
 
+    /// <summary>A redeem burns DigiDollar: it is money out by the amount burned, not a move of the change between own addresses.</summary>
+    [Fact]
+    public async Task History_BurnedDigiDollar_IsSentByTheAmountBurned()
+    {
+        var env = new Env();
+        var me = env.Recv(0);
+        var me2 = env.Recv(1);
+        env.Api.History.Add(Entry("redeemChange", 3, [(me, 19_473)], [(me2, 9_473)], fee: 10_000_000));
+        env.Api.History.Add(Entry("redeemAll", 4, [(me, 10_000)], [], fee: 10_000_000));
+        env.Fund(me, 100, 3, "x");
+
+        var d = await env.Service.RefreshAsync();
+
+        var byId = d.History.ToDictionary(t => t.Txid);
+        Assert.Equal((DdDirection.Sent, 10_000L, (string?)null), (byId["redeemChange"].Direction, byId["redeemChange"].AmountCents, byId["redeemChange"].CounterpartyAddress));
+        Assert.Equal((DdDirection.Sent, 10_000L, (string?)null), (byId["redeemAll"].Direction, byId["redeemAll"].AmountCents, byId["redeemAll"].CounterpartyAddress));
+    }
+
     [Fact]
     public async Task History_Unconfirmed_IsPending_WithAConfirmationCount()
     {

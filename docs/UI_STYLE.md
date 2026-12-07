@@ -307,15 +307,17 @@ action: the next control is usable while it plays. A figure that moved since the
 - **Activity tab:**
   - filter chips, All, Received, Sent and Vaults (Vaults only where the wallet shows vaults);
   - rows grouped under Today, Yesterday or the date;
+  - a redeem burns DigiDollar, so it shows as money out by the amount burned (−$100.00), not as a move between own addresses; the rows add up to the balance;
   - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`).
 - **Mint:**
   - the amount is drawn as a field, with a border, a focus ring and a pencil, so it is plain that any amount can be typed;
   - "Type any amount, or pick one:" heads four metal tiles ($100 bronze, $500 silver, $1,000 gold, $2,500 obsidian), each with a coin, the amount and the metal;
   - the chosen tile fills with its metal, and a typed amount leaves no tile chosen;
+  - from the latest quote the wallet estimates the most the DGB covers (collateral grows with the amount, the fee doesn't; 2% under, whole dollars). Tiles above it are dashed and say "Needs more DGB". Under a shortfall a button offers "Mint the most you can: $717";
   - a badge beside the label shows the vault's metal as the amount changes.
 - **Vault page:**
-  - an open vault counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time;
-  - "Add to calendar" saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.
+  - an open vault's time-lock card counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time. Time left is said once, there;
+  - "Add to calendar", in the same card, saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.
 - **Redeem done:** the DGB coming back counts up from 0 (1.4 s). The sentence below gives the same figure, and the counter is hidden from screen readers.
 - **Touch and high contrast:**
   - pressing the vault page's door buzzes once when the vault is locked and twice when it is ready, where the device can vibrate;

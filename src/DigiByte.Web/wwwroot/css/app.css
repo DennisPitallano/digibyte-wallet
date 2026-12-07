@@ -1772,6 +1772,19 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-pick[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); opacity: 0.85; }
 .dark .dd-pick { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); color: #ffffff; }
 .dark .dd-pick-metal { color: #94a3b8; }
+/* A tile the DGB available won't cover (estimated from the latest quote): still pickable, but marked. */
+.dd-pick.is-short:not([aria-pressed="true"]) { opacity: 0.6; border-style: dashed; }
+.dd-pick.is-short .dd-pick-metal { color: #b45309; text-transform: none; letter-spacing: 0; }
+.dark .dd-pick.is-short .dd-pick-metal { color: #fbbf24; }
+.dd-pick.is-short[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); }
+/* "Mint the most you can: $X" under a shortfall. */
+.dd-mint-max {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.9rem;
+    border-radius: 9999px; font-size: 13px; font-weight: 700; color: #0052cc; background: #eff6ff; border: 1px solid #bfdbfe;
+}
+.dd-mint-max:hover { background: #dbeafe; }
+.dd-mint-max:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-mint-max { color: #bfdbfe; background: rgb(59 130 246 / 0.16); border-color: rgb(96 165 250 / 0.35); }
 @media (forced-colors: active) {
     .dd-amount-field { border: 1px solid CanvasText; }
     .dd-pick { border: 1px solid ButtonText; }
@@ -2194,9 +2207,6 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-kind.is-redeem { background: rgb(139 92 246 / 0.18); color: #c4b5fd; }
 .dark .dd-kind.is-failed { background: rgb(239 68 68 / 0.16); color: #fca5a5; }
 
-/* The vault page's countdown. */
-.dd-countdown-icon { width: 2.5rem; height: 2.5rem; border-radius: 0.8rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #eff6ff; color: #0052cc; }
-.dark .dd-countdown-icon { background: rgb(59 130 246 / 0.16); color: #93c5fd; }
 
 /* Redeem done: the DGB back, counted up. */
 .dd-countup { font-size: 2rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; color: #047857; }

@@ -103,11 +103,12 @@
                                 {
                                     var cents = pick;
                                     var pickTier = DdVaultText.Tier(cents);
-                                    <button type="button" class="dd-pick dd-metal @DdVaultText.TierClass(pickTier)" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
-                                            aria-label="@($"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}")" @onclick="() => PickAmount(cents)">
+                                    var pickShort = mostAffordable is long most && cents > most;
+                                    <button type="button" class="dd-pick dd-metal @DdVaultText.TierClass(pickTier) @(pickShort ? "is-short" : "")" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
+                                            aria-label="@(pickShort ? $"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}, {L.T("dd.mint.amount.needsMore")}" : $"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}")" @onclick="() => PickAmount(cents)">
                                         <span class="dd-pick-coin" aria-hidden="true"></span>
                                         <span class="dd-pick-amount">@ShortUsd(cents)</span>
-                                        <span class="dd-pick-metal">@DdVaultText.MetalName(L, pickTier)</span>
+                                        <span class="dd-pick-metal">@(pickShort ? L.T("dd.mint.amount.needsMoreShort") : DdVaultText.MetalName(L, pickTier))</span>
                                     </button>
                                 }
                             </div>
@@ -116,6 +117,20 @@
                     @if (Vm.AvailableSats is long avail)
                     {
                         <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.available", Vm.Dgb(avail))</p>
+                    }
+                    @if (!Vm.Trial && Vm.Quote is { FundsCover: false } && mostAffordable is long max)
+                    {
+                        @* The quote says how much DGB each dollar takes, so the wallet can offer the most it covers. *@
+                        @if (max >= DigiDollarMintViewModel.MinCents)
+                        {
+                            <button type="button" class="dd-mint-max" @onclick="() => PickAmount(max)">
+                                <DdIcon Name="check" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.amount.useMost", ShortUsd(max))
+                            </button>
+                        }
+                        else
+                        {
+                            <p class="text-xs text-slate-600 dark:text-slate-300">@L.T("dd.mint.amount.belowMin", Dd.Usd(DigiDollarMintViewModel.MinCents))</p>
+                        }
                     }
                     <p id="dd-mint-amount-why" class="text-xs min-h-4 @(AmountWhy is null ? "text-slate-500 dark:text-slate-400" : "text-red-600 dark:text-red-400")" aria-live="polite">
                         @(AmountWhy ?? L.T("dd.mint.amount.range", Dd.Usd(DigiDollarMintViewModel.MinCents), Dd.Usd(DigiDollarMintViewModel.MaxCents)))
@@ -211,6 +226,18 @@
         MintStep.Review or MintStep.Lock => Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount",
         _ => "/digidollar",
     };
+
+    /// <summary>The most the DGB covers, from the latest quote; kept when the amount changes (the quote is dropped until the next one).</summary>
+    private long? mostAffordable;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (Vm.MostAffordableCents() is long most && most != mostAffordable)
+        {
+            mostAffordable = most;
+            StateHasChanged();
+        }
+    }
 
     private bool AmountOk => Vm.AmountInRange && !Vm.Quoting && Vm.Quote is { FundsCover: true };
 
