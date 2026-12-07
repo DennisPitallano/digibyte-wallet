@@ -103,6 +103,8 @@ public class DigiDollarWalletScopedAuthTests
         ["POST", "/api/digidollar/addresses/utxos"],
         ["POST", "/api/digidollar/addresses/history"],
         ["GET", "/api/digidollar/tx/abcdef/status"],
+        ["POST", "/api/digidollar/vaults/by-owner"],
+        ["GET", "/api/digidollar/vaults/abcdef/0/redeem-needs"],
         ["GET", "/api/blockchain/info"],
     ];
 

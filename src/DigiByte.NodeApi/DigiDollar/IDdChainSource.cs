@@ -15,6 +15,13 @@ public enum ChainTxState
 public sealed record ChainTxStatus(ChainTxState State, int Confirmations);
 
 /// <summary>
+/// The figures of <c>getprotectionstatus</c> a redeem needs (spec 015, research R10): <c>err.current_ratio</c> (health, %),
+/// <c>err.err_ratio_bps</c> and <c>err.required_burn_per_10000</c>. The last two are null while the emergency candidate is
+/// active but not ready.
+/// </summary>
+public sealed record DdProtectionStatus(int Health, int? ErrRatioBps, long? RequiredBurnPer10000);
+
+/// <summary>
 /// The slice of the node the DD index needs. Implemented over JSON-RPC in production
 /// (<see cref="RpcDdChainSource"/>) and faked in tests.
 /// </summary>
@@ -37,4 +44,11 @@ public interface IDdChainSource
 
     /// <summary>Mempool/confirmed/unknown status straight from the node (does not depend on the index).</summary>
     Task<ChainTxStatus> GetTxStatusAsync(string txid, CancellationToken ct);
+
+    /// <summary>
+    /// The node's <c>getprotectionstatus</c> figures. Throws when the call fails or <c>err.current_ratio</c> is missing,
+    /// so no figure is ever guessed.
+    /// </summary>
+    Task<DdProtectionStatus> GetProtectionStatusAsync(CancellationToken ct) =>
+        throw new NotSupportedException("This chain source has no getprotectionstatus.");
 }

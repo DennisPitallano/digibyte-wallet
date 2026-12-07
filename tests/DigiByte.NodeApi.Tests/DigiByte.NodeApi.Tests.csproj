@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <Compile Include="..\Shared\RegtestNode.cs" Link="Shared\RegtestNode.cs" />
+    <Compile Include="..\Shared\RegtestDd.cs" Link="Shared\RegtestDd.cs" />
   </ItemGroup>
 
 </Project>

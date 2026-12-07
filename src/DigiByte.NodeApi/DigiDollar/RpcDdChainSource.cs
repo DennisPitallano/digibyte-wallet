@@ -87,4 +87,20 @@ public sealed class RpcDdChainSource : IDdChainSource
             return new ChainTxStatus(ChainTxState.Unknown, 0);
         }
     }
+
+    public async Task<DdProtectionStatus> GetProtectionStatusAsync(CancellationToken ct)
+    {
+        var status = await _rpc.CallAsync<JsonElement>("getprotectionstatus");
+        if (!status.TryGetProperty("err", out var err) || err.ValueKind != JsonValueKind.Object)
+            throw new InvalidOperationException("getprotectionstatus has no err object.");
+        var health = Number(err, "current_ratio") ?? throw new InvalidOperationException("getprotectionstatus has no err.current_ratio.");
+        var bps = Number(err, "err_ratio_bps");
+        return new DdProtectionStatus((int)health, bps is null ? null : (int)bps, Number(err, "required_burn_per_10000"));
+    }
+
+    /// <summary>A whole number field, or null when it is missing or JSON null.</summary>
+    private static long? Number(JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
+            ? (v.TryGetInt64(out var l) ? l : (long)Math.Floor(v.GetDouble()))
+            : null;
 }

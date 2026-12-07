@@ -311,13 +311,13 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Tests for User Story 4
 
-- [ ] T039 [P] [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultIndexTests.cs`, using the patterns and `DdTestTx` helpers in `DdIndexStoreTests.cs`:
+- [X] T039 [P] [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultIndexTests.cs`, using the patterns and `DdTestTx` helpers in `DdIndexStoreTests.cs`:
   - Connecting a block with a mint inserts a `dd_vault` row with every column from data-model.md.
   - A block with its redeem sets `redeem_txid`, `redeem_height`, `dd_burned_cents` and `dd_change_cents`.
   - Disconnecting the redeem block clears `redeem_*`; disconnecting the mint block deletes the row.
   - A store at `user_version` 2 resets to 3, and `dd_vault` is emptied with the other tables.
   - `owner_key` lookups use `ix_dd_vault_owner`.
-- [ ] T040 [P] [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultReadHandlersTests.cs` for vaults-by-owner, per `contracts/vaults-by-owner.md`:
+- [X] T040 [P] [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultReadHandlersTests.cs` for vaults-by-owner, per `contracts/vaults-by-owner.md`:
   - 200 keys answer 200 and 201 keys answer `413 too_many_keys`.
   - Missing or empty `ownerKeys` → `400 invalid_request`; a bad key → `400 invalid_owner_key` with the bad entries.
   - Index more than 6 blocks behind → `503 indexer_behind {lagBlocks}`; node in IBD → `503 node_not_synced`; disabled → `503 digidollar_disabled`.
@@ -325,7 +325,7 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
   - States as in research R14: `pending` (mempool), `expired` (seen in the mempool, `tip ≥ unlock − lockBlocks`, not mined), `open`, `unlockable` (`tip ≥ unlock`), `redeemed`; and `pendingRedeemTxid` when a redeem is in the mempool.
   - `blocksToUnlock = max(0, unlock − height)`.
   - A 200-key request against a store holding 10,000 vaults answers in under 1 s (plan Performance Goals).
-- [ ] T041 [P] [US4] Add redeem-needs tests to `tests/DigiByte.NodeApi.Tests/DdVaultReadHandlersTests.cs`, per `contracts/vault-redeem-needs.md`, with a fake `getprotectionstatus`:
+- [X] T041 [P] [US4] Add redeem-needs tests to `tests/DigiByte.NodeApi.Tests/DdVaultReadHandlersTests.cs`, per `contracts/vault-redeem-needs.md`, with a fake `getprotectionstatus`:
   - Health ≥ 100 → `requiredBurnCents = principal`.
   - Health 87 with `err_ratio_bps` 8500 and principal 50,000 → 58,824.
   - `err_ratio_bps` null → `canRedeem:false, reason:"err_unavailable"`.
@@ -335,27 +335,27 @@ The DigiByte Core v9.26.7 source references are in [research.md](research.md); l
 
 ### Implementation for User Story 4
 
-- [ ] T042 [US4] Extend `src/DigiByte.NodeApi/DigiDollar/DdIndexStore.cs`:
+- [X] T042 [US4] Extend `src/DigiByte.NodeApi/DigiDollar/DdIndexStore.cs`:
   - Add `dd_vault` with the columns in data-model.md, PK `(mint_txid, collateral_vout)`, and `CREATE INDEX ix_dd_vault_owner ON dd_vault(owner_key)`.
   - `IndexVersion = 3`, and add `dd_vault` to the delete list in `ResetIfOlderVersion`.
   - Add `InsertVault`, `MarkVaultRedeemed`, `RollbackVaults(height)`, `GetVaultsByOwners(keys)` and `GetVault(outpoint)`. Makes T039 pass with T043.
-- [ ] T043 [US4] In `src/DigiByte.NodeApi/DigiDollar/DdTxParser.cs` and `src/DigiByte.NodeApi/DigiDollar/DdIndexSync.cs`:
+- [X] T043 [US4] In `src/DigiByte.NodeApi/DigiDollar/DdTxParser.cs` and `src/DigiByte.NodeApi/DigiDollar/DdIndexSync.cs`:
   - For type 1 and type 3 transactions, call `DigiByte.Crypto.DigiDollar.VaultReader` (research R9) and store the `VaultFacts` and `RedeemFacts`. Get DD input cents from `dd_output`.
   - Check `mint_height ≤ LastMintableHeight(unlock, tier)`, and log and skip a mint that fails it, because consensus wouldn't have accepted it.
   - Roll back on disconnect.
   - Keep the transfer handling and the PR #159 full-redeem spend fix unchanged; the existing `DdTxParserTests` must still pass.
-- [ ] T044 [US4] Extend `src/DigiByte.NodeApi/DigiDollar/DdMempoolOverlay.cs` with `PendingMints` (by owner), `PendingRedeems` (by collateral outpoint) and an in-memory `SeenMints`, kept until expiry plus 100 blocks (data-model.md "Mempool overlay additions").
-- [ ] T045 [US4] Add `GetProtectionStatusAsync` to `src/DigiByte.NodeApi/DigiDollar/RpcDdChainSource.cs` and `src/DigiByte.NodeApi/DigiDollar/IDdChainSource.cs`. It returns `err.current_ratio`, `err.err_ratio_bps` (nullable) and `err.required_burn_per_10000` (nullable) from `getprotectionstatus`.
-- [ ] T046 [US4] Implement `src/DigiByte.NodeApi/DigiDollar/DdVaultReadHandlers.cs` with `ByOwner` and `RedeemNeeds`, following `contracts/vaults-by-owner.md` and `contracts/vault-redeem-needs.md`:
+- [X] T044 [US4] Extend `src/DigiByte.NodeApi/DigiDollar/DdMempoolOverlay.cs` with `PendingMints` (by owner), `PendingRedeems` (by collateral outpoint) and an in-memory `SeenMints`, kept until expiry plus 100 blocks (data-model.md "Mempool overlay additions").
+- [X] T045 [US4] Add `GetProtectionStatusAsync` to `src/DigiByte.NodeApi/DigiDollar/RpcDdChainSource.cs` and `src/DigiByte.NodeApi/DigiDollar/IDdChainSource.cs`. It returns `err.current_ratio`, `err.err_ratio_bps` (nullable) and `err.required_burn_per_10000` (nullable) from `getprotectionstatus`.
+- [X] T046 [US4] Implement `src/DigiByte.NodeApi/DigiDollar/DdVaultReadHandlers.cs` with `ByOwner` and `RedeemNeeds`, following `contracts/vaults-by-owner.md` and `contracts/vault-redeem-needs.md`:
   - Reuse the `Error`, `Disabled` and `IndexBehind` patterns from `DigiDollarReadHandlers.cs`, with `MaxOwnerKeys = 200`.
   - The burn is `principal` when `errRatioBps == 10000`, else `ceil(principal × 10000 / errRatioBps)`. There's no health-to-ratio table in the node API (research R10).
   - States are computed at read time (research R14).
   - Makes T040 and T041 pass.
-- [ ] T047 [US4] Map the routes in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
+- [X] T047 [US4] Map the routes in `src/DigiByte.NodeApi/Endpoints/DigiDollarEndpoints.cs`:
   - `group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner)` and `group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds)`.
   - Public, with the same rate limit and CORS as `/addresses/utxos`, and not wallet-scoped.
   - Make sure request bodies aren't logged (check the request-logging middleware).
-- [ ] T048 [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultRegtestReorgTests.cs`, using the shared `RegtestNode` (T003), marked `[Trait("Category","DdRegtest")]` and run in the `digidollar-regtest` CI job (SC-005):
+- [X] T048 [US4] Write `tests/DigiByte.NodeApi.Tests/DdVaultRegtestReorgTests.cs`, using the shared `RegtestNode` (T003), marked `[Trait("Category","DdRegtest")]` and run in the `digidollar-regtest` CI job (SC-005):
   - Run the DigiDollar indexer against the regtest node from `docker-compose.yml`.
   - Mint a tier-0 vault and mine it: the vault is `open`. After the unlock height it's `unlockable`.
   - Redeem it and mine the redeem: it's `redeemed`.

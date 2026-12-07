@@ -1,6 +1,28 @@
+using DigiByte.Crypto.DigiDollar.Models;
 using Microsoft.Data.Sqlite;
 
 namespace DigiByte.NodeApi.DigiDollar;
+
+/// <summary>A vault row (spec 015, data-model.md "Table dd_vault"). Keys are 32-byte x-only owner keys.</summary>
+public sealed record DdVaultRow(
+    string MintTxid,
+    int CollateralVout,
+    byte[] OwnerKey,
+    long PrincipalCents,
+    long CollateralSats,
+    int Tier,
+    int UnlockHeight,
+    int MintHeight,
+    string? RedeemTxid,
+    int? RedeemHeight,
+    long? DdBurnedCents,
+    long? DdChangeCents);
+
+/// <summary>The vault changes one block makes: mints read by <c>VaultReader</c>, and redeems that close a vault.</summary>
+public sealed record DdVaultChanges(IReadOnlyList<VaultFacts> Mints, IReadOnlyList<RedeemFacts> Redeems)
+{
+    public static readonly DdVaultChanges None = new([], []);
+}
 
 /// <summary>A DD output row as stored in the index.</summary>
 public sealed record DdOutputRow(
@@ -31,8 +53,13 @@ public sealed class DdIndexStore : IDisposable
     /// <summary>
     /// Bumped whenever the parser starts reading blocks differently, so an index built by an older parser is cleared
     /// and rebuilt from the start height. 2: redeems with no DigiDollar change (no OP_RETURN) are indexed.
+    /// 3: vaults (spec 015, <c>dd_vault</c>).
     /// </summary>
-    public const int IndexVersion = 2;
+    public const int IndexVersion = 3;
+
+    private const string VaultColumns =
+        "mint_txid, collateral_vout, owner_key, principal_cents, collateral_sats, tier, unlock_height, mint_height, " +
+        "redeem_txid, redeem_height, dd_burned_cents, dd_change_cents";
 
     private const string OutputColumns =
         "txid, vout, output_key, amount_cents, script_pubkey, value_sats, block_height, spent_by_txid, spent_height";
@@ -61,6 +88,13 @@ public sealed class DdIndexStore : IDisposable
             CREATE TABLE IF NOT EXISTS indexer_state (
               id INTEGER PRIMARY KEY CHECK (id = 1), last_height INTEGER NULL, last_hash TEXT NULL);
             INSERT OR IGNORE INTO indexer_state (id, last_height, last_hash) VALUES (1, NULL, NULL);
+            CREATE TABLE IF NOT EXISTS dd_vault (
+              mint_txid TEXT NOT NULL, collateral_vout INTEGER NOT NULL, owner_key BLOB NOT NULL,
+              principal_cents INTEGER NOT NULL, collateral_sats INTEGER NOT NULL, tier INTEGER NOT NULL,
+              unlock_height INTEGER NOT NULL, mint_height INTEGER NOT NULL,
+              redeem_txid TEXT NULL, redeem_height INTEGER NULL, dd_burned_cents INTEGER NULL, dd_change_cents INTEGER NULL,
+              PRIMARY KEY (mint_txid, collateral_vout));
+            CREATE INDEX IF NOT EXISTS ix_dd_vault_owner ON dd_vault(owner_key);
             """);
         ResetIfOlderVersion();
     }
@@ -77,6 +111,7 @@ public sealed class DdIndexStore : IDisposable
             DELETE FROM dd_output;
             DELETE FROM dd_tx;
             DELETE FROM dd_block;
+            DELETE FROM dd_vault;
             UPDATE indexer_state SET last_height = NULL, last_hash = NULL WHERE id = 1;
             """, tx);
         Exec($"PRAGMA user_version = {IndexVersion}", tx);
@@ -116,11 +151,13 @@ public sealed class DdIndexStore : IDisposable
     /// Apply one block atomically: insert DD outputs, mark spends (transactions are processed in block order so a
     /// later tx can spend an earlier tx's output in the same block), record the tx rows, and advance the state.
     /// </summary>
-    public void ApplyBlock(int height, string hash, long blockTime, IReadOnlyList<(DdParsedTx Tx, long? FeeSats)> txs)
+    public void ApplyBlock(int height, string hash, long blockTime, IReadOnlyList<(DdParsedTx Tx, long? FeeSats)> txs,
+        DdVaultChanges? vaults = null)
     {
         lock (_gate)
         {
             using var tx = _db.BeginTransaction();
+            ApplyVaults(height, vaults ?? DdVaultChanges.None, tx);
             var seq = 0;
             foreach (var (parsed, fee) in txs)
             {
@@ -168,6 +205,11 @@ public sealed class DdIndexStore : IDisposable
             Exec("DELETE FROM dd_output WHERE block_height > $h", tx, ("$h", height));
             Exec("UPDATE dd_output SET spent_by_txid = NULL, spent_height = NULL WHERE spent_height > $h", tx, ("$h", height));
             Exec("DELETE FROM dd_tx WHERE block_height > $h", tx, ("$h", height));
+            Exec("DELETE FROM dd_vault WHERE mint_height > $h", tx, ("$h", height));
+            Exec("""
+                UPDATE dd_vault SET redeem_txid = NULL, redeem_height = NULL, dd_burned_cents = NULL, dd_change_cents = NULL
+                WHERE redeem_height > $h
+                """, tx, ("$h", height));
             Exec("DELETE FROM dd_block WHERE height > $h", tx, ("$h", height));
             Exec("UPDATE indexer_state SET last_height = $h, last_hash = $x WHERE id = 1", tx,
                 ("$h", height < 0 ? DBNull.Value : height), ("$x", (object?)hashAtHeight ?? DBNull.Value));
@@ -242,6 +284,79 @@ public sealed class DdIndexStore : IDisposable
         if (before is not null)
             rows = rows.Where(t => t.BlockHeight < before.BlockHeight || (t.BlockHeight == before.BlockHeight && t.Seq < before.Seq));
         return rows.Take(count).ToList();
+    }
+
+    // ------------------------------------------------------------------ vaults (spec 015)
+
+    /// <summary>The block's mints go in first, then its redeems close vaults.</summary>
+    private void ApplyVaults(int height, DdVaultChanges changes, SqliteTransaction tx)
+    {
+        foreach (var m in changes.Mints) InsertVault(m, height, tx);
+        foreach (var r in changes.Redeems) MarkVaultRedeemed(r, height, tx);
+    }
+
+    private void InsertVault(VaultFacts m, int height, SqliteTransaction tx) =>
+        Exec($"""
+            INSERT OR REPLACE INTO dd_vault ({VaultColumns})
+            VALUES ($t, $v, $k, $p, $c, $tier, $u, $h, NULL, NULL, NULL, NULL)
+            """, tx,
+            ("$t", m.MintTxid.ToString()), ("$v", (int)m.CollateralOutpoint.N), ("$k", Convert.FromHexString(m.OwnerKeyHex)),
+            ("$p", m.PrincipalCents), ("$c", m.CollateralSats), ("$tier", m.Tier), ("$u", m.UnlockHeight), ("$h", height));
+
+    private void MarkVaultRedeemed(RedeemFacts r, int height, SqliteTransaction tx) =>
+        Exec("""
+            UPDATE dd_vault SET redeem_txid = $r, redeem_height = $h, dd_burned_cents = $b, dd_change_cents = $c
+            WHERE mint_txid = $t AND collateral_vout = $v AND redeem_txid IS NULL
+            """, tx,
+            ("$r", r.RedeemTxid.ToString()), ("$h", height), ("$b", (object?)r.DdBurnedCents ?? DBNull.Value),
+            ("$c", r.DdChangeCents), ("$t", r.ClosedOutpoint.Hash.ToString()), ("$v", (int)r.ClosedOutpoint.N));
+
+    /// <summary>Every vault of the given owner keys (uses <c>ix_dd_vault_owner</c>).</summary>
+    public IReadOnlyList<DdVaultRow> GetVaultsByOwners(IReadOnlyCollection<byte[]> ownerKeys)
+    {
+        var rows = new List<DdVaultRow>();
+        foreach (var key in ownerKeys)
+            rows.AddRange(QueryVaults($"SELECT {VaultColumns} FROM dd_vault WHERE owner_key = $k ORDER BY mint_height, mint_txid", ("$k", key)));
+        return rows;
+    }
+
+    public DdVaultRow? GetVault(string mintTxid, int collateralVout) =>
+        QueryVaults($"SELECT {VaultColumns} FROM dd_vault WHERE mint_txid = $t AND collateral_vout = $v",
+            ("$t", mintTxid), ("$v", collateralVout)).FirstOrDefault();
+
+    /// <summary>The query plan of an owner lookup, so a test can check it uses the index.</summary>
+    public string ExplainOwnerLookup()
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"EXPLAIN QUERY PLAN SELECT {VaultColumns} FROM dd_vault WHERE owner_key = $k";
+            cmd.Parameters.AddWithValue("$k", new byte[32]);
+            using var r = cmd.ExecuteReader();
+            var plan = new List<string>();
+            while (r.Read()) plan.Add(r.GetString(r.FieldCount - 1));
+            return string.Join(" | ", plan);
+        }
+    }
+
+    private IReadOnlyList<DdVaultRow> QueryVaults(string sql, params (string Name, object Value)[] p)
+    {
+        var rows = new List<DdVaultRow>();
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = sql;
+            foreach (var (n, v) in p) cmd.Parameters.AddWithValue(n, v);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                rows.Add(new DdVaultRow(
+                    r.GetString(0), r.GetInt32(1), (byte[])r["owner_key"], r.GetInt64(3), r.GetInt64(4), r.GetInt32(5),
+                    r.GetInt32(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetInt32(9),
+                    r.IsDBNull(10) ? null : r.GetInt64(10), r.IsDBNull(11) ? null : r.GetInt64(11)));
+            }
+        }
+        return rows;
     }
 
     // ------------------------------------------------------------------ helpers

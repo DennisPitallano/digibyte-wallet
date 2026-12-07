@@ -1,3 +1,6 @@
+using DigiByte.Crypto.DigiDollar;
+using DigiByte.Crypto.DigiDollar.Models;
+using Microsoft.Extensions.Logging.Abstractions;
 using NBitcoin;
 
 namespace DigiByte.NodeApi.DigiDollar;
@@ -5,21 +8,26 @@ namespace DigiByte.NodeApi.DigiDollar;
 /// <summary>
 /// Walks the chain from the DD start height into the <see cref="DdIndexStore"/>: selects DigiDollar transactions
 /// (nVersion low 16 bits = 0x0770), decodes their outputs, marks spends, and handles reorgs by rolling back to the
-/// fork point (hash mismatch at the last indexed height).
+/// fork point (hash mismatch at the last indexed height). Mints and redeems are also read by the shared
+/// <see cref="VaultReader"/> into the vault table (spec 015, research R9).
 /// </summary>
 public sealed class DdIndexSync
 {
     private readonly DdIndexStore _store;
     private readonly IDdChainSource _source;
     private readonly Network _network;
+    private readonly DigiDollarNetwork _ddNetwork;
     private readonly int _startHeight;
+    private readonly ILogger _logger;
 
-    public DdIndexSync(DdIndexStore store, IDdChainSource source, Network network, int startHeight)
+    public DdIndexSync(DdIndexStore store, IDdChainSource source, Network network, int startHeight, ILogger? logger = null)
     {
         _store = store;
         _source = source;
         _network = network;
+        _ddNetwork = DigiDollarConsensus.For(network);
         _startHeight = startHeight;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>Index up to <paramref name="maxBlocks"/> new blocks. Returns how many blocks were applied.</summary>
@@ -36,17 +44,57 @@ public sealed class DdIndexSync
         {
             var block = await _source.GetBlockAsync(next, ct);
             var txs = new List<(DdParsedTx Tx, long? FeeSats)>();
+            var mints = new List<VaultFacts>();
+            var redeems = new List<RedeemFacts>();
+            // DD outputs created earlier in this block, so a redeem spending one in the same block knows its cents.
+            var blockOutputs = new Dictionary<DdOutpointRef, long>();
+
             foreach (var chainTx in block.Txs)
             {
                 if (!Crypto.Transactions.DigiDollarScripts.IsDigiDollarVersion(chainTx.Version)) continue;
-                var parsed = DdTxParser.Parse(Transaction.Parse(chainTx.Hex, _network));
-                if (parsed is not null) txs.Add((parsed, chainTx.FeeSats));
+                var tx = Transaction.Parse(chainTx.Hex, _network);
+                var parsed = DdTxParser.Parse(tx);
+                ReadVault(tx, next, blockOutputs, mints, redeems);
+                if (parsed is null) continue;
+                txs.Add((parsed, chainTx.FeeSats));
+                foreach (var o in parsed.Outputs) blockOutputs[new DdOutpointRef(parsed.Txid, o.Vout)] = o.AmountCents;
             }
-            _store.ApplyBlock(next, block.Hash, block.Time, txs);
+            _store.ApplyBlock(next, block.Hash, block.Time, txs, new DdVaultChanges(mints, redeems));
             next++;
             applied++;
         }
         return applied;
+    }
+
+    private void ReadVault(Transaction tx, int height, Dictionary<DdOutpointRef, long> blockOutputs,
+        List<VaultFacts> mints, List<RedeemFacts> redeems)
+    {
+        long? DdCents(OutPoint o)
+        {
+            var key = new DdOutpointRef(o.Hash.ToString(), (int)o.N);
+            if (blockOutputs.TryGetValue(key, out var cents)) return cents;
+            return _store.GetOutput(key.Txid, key.Vout)?.AmountCents;
+        }
+
+        switch (VaultReader.Read(tx, _ddNetwork, DdCents))
+        {
+            case ReadResult.Mint { Facts: var m }:
+                // Consensus accepts a mint only up to unlock − lock blocks; one mined later can't be real.
+                var tier = DigiDollarConsensus.TierByIndex(m.Tier)!;
+                if (height > DigiDollarConsensus.LastMintableHeight(m.UnlockHeight, tier))
+                {
+                    _logger.LogWarning("Skipping mint {Txid} at height {Height}: past its last mintable height.", m.MintTxid, height);
+                    return;
+                }
+                mints.Add(m);
+                break;
+            case ReadResult.Redeem { Facts: var r }:
+                redeems.Add(r);
+                break;
+            case ReadResult.Invalid { Reason: var reason }:
+                _logger.LogDebug("DD transaction {Txid} is not a readable mint or redeem: {Reason}", tx.GetHash(), reason);
+                break;
+        }
     }
 
     /// <summary>

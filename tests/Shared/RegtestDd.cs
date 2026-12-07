@@ -4,16 +4,15 @@ using DigiByte.Crypto.DigiDollar;
 using DigiByte.Crypto.DigiDollar.Models;
 using DigiByte.Crypto.Networks;
 using DigiByte.Crypto.Transactions;
-using DigiByte.Tests.Shared;
 using NBitcoin;
 
-namespace DigiByte.Crypto.Tests.DigiDollar;
+namespace DigiByte.Tests.Shared;
 
 /// <summary>
 /// Shared steps for the spec 015 regtest suites: fund throwaway keys from the node wallet, quote, mint, redeem.
 /// Every key is generated in memory for the run and never logged or stored (FR-026). Regtest only (FR-025).
 /// </summary>
-internal sealed class RegtestDd(RegtestNode node, string wallet)
+public sealed class RegtestDd(RegtestNode node, string wallet)
 {
     public static readonly DigiDollarNetwork Reg = DigiDollarConsensus.Regtest;
     public static Network Net => DigiByteNetworkSet.Instance.Regtest;

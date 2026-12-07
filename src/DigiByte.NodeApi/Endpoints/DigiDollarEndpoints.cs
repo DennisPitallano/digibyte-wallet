@@ -32,6 +32,10 @@ public static class DigiDollarEndpoints
         group.MapPost("/addresses/history", DigiDollarReadHandlers.History).WithName("GetDdAddressesHistory").WithSummary("DigiDollar history for a list of addresses");
         group.MapGet("/tx/{txid}/status", DigiDollarReadHandlers.TxStatus).WithName("GetDdTxStatus").WithSummary("Status of a DigiDollar transaction");
 
+        // Spec 015 vault reads: owner keys only in the POST body; the redeem-needs path holds only a public outpoint.
+        group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner).WithName("GetDdVaultsByOwner").WithSummary("DigiDollar vaults for a list of owner keys");
+        group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds).WithName("GetDdVaultRedeemNeeds").WithSummary("What a redeem of one vault needs now: unlock, health and the required burn");
+
         // Address
         group.MapPost("/address/new", GetNewAddress).WithName("GetNewDdAddress").WithSummary("New DigiDollar address in the node wallet").RequireCors("DdWalletScoped");
         group.MapPost("/address/validate", ValidateAddress).WithName("ValidateDdAddress").WithSummary("Check whether a DigiDollar address is valid");
