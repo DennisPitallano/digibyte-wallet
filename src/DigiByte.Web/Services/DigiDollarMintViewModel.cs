@@ -137,6 +137,8 @@ public sealed class DigiDollarMintViewModel : IDisposable
             if (result is QuoteResult.Quoted q)
             {
                 Quote = q.Quote;
+                if (DigiDollarConsensus.TierByIndex(q.Quote.Tier) is { } quotedTier)
+                    _base = (q.Quote.AmountCents, q.Quote.CollateralSats, quotedTier.RatioPercent, q.Quote.FeeSats);
                 QuotedAt = _now();
                 Tip = q.Quote.Height;
                 Notice = q.Quote.FundsCover ? null
@@ -250,6 +252,32 @@ public sealed class DigiDollarMintViewModel : IDisposable
     public long? MostAffordableCents() => Quote is { } q && AvailableSats is long avail
         ? MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, avail)
         : null;
+
+    /// <summary>The last quote for this amount, kept across tier changes: what the lock-period tiles estimate from.</summary>
+    private (long AmountCents, long CollateralSats, int RatioPercent, long FeeSats)? _base;
+
+    /// <summary>
+    /// The DGB a tier would lock for the current amount, estimated from the last quote (collateral scales with the tier's
+    /// ratio at one price). Null until there is a quote for this amount. The tier's own quote gives the exact figure.
+    /// </summary>
+    public long? EstimateCollateralSats(LockTier tier) =>
+        _base is { } b && b.AmountCents == AmountCents ? EstimateCollateralSats(b.CollateralSats, b.RatioPercent, tier.RatioPercent) : null;
+
+    public static long EstimateCollateralSats(long quotedSats, int quotedRatioPercent, int ratioPercent) =>
+        quotedRatioPercent <= 0 ? 0 : (long)Math.Round((decimal)quotedSats * ratioPercent / quotedRatioPercent);
+
+    /// <summary>True when the estimate for a tier, plus the fee, is more than the DGB available. False when either is unknown.</summary>
+    public bool EstimateShort(LockTier tier) =>
+        EstimateCollateralSats(tier) is long sats && AvailableSats is long avail && _base is { } b && sats + b.FeeSats > avail;
+
+    /// <summary>DGB for a small tile: whole coins, or millions to one decimal ("72.1M") from a million up.</summary>
+    public static string CompactDgb(long sats, CultureInfo culture)
+    {
+        var whole = Math.Round(sats / 100_000_000m, MidpointRounding.AwayFromZero);
+        return whole >= 1_000_000m
+            ? (Math.Floor(whole / 100_000m) / 10m).ToString("0.#", culture) + "M"
+            : whole.ToString("#,##0", culture);
+    }
 
     public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch
     {

@@ -152,7 +152,7 @@
             {
                 <div class="card p-5 flex flex-col gap-4">
                     <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
-                    <DdTierPicker Selected="Vm.Tier" OnPick="PickTier" />
+                    <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" />
                 </div>
                 <div class="card p-4 grid grid-cols-3 gap-2 text-center" aria-live="polite">
                     @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? Vm.Dgb(q1.CollateralSats) : "…")

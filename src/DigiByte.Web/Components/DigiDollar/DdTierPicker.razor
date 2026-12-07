@@ -2,22 +2,51 @@
 @using DigiByte.Web.Services
 @inject LocalizationService L
 
-@* Lock period tiles for tiers 1–9 (spec 016 FR-041): length and collateral ratio on each, aria-pressed as text. The one-hour
-   trial is a separate link, and the "no liquidations" note sits under the tiles. *@
+@* Lock period tiles for tiers 1–9 (spec 016 FR-041). Each says what the choice costs: the DGB it locks for this amount
+   (exact on the chosen tile, from its quote; estimated on the others from the last quote), a bar against the 30-day lock,
+   and the collateral ratio. A tile the DGB available won't cover is still pickable, but marked. aria-pressed, and each tile's
+   label says it all in words. The one-hour trial is a chip below, then the "no liquidations" note. *@
 <div class="flex flex-col gap-3">
-    <div class="grid grid-cols-3 gap-2" role="group" aria-label="@L.T("dd.mint.lock.title")">
+    <p class="dd-term-hint">
+        <DdIcon Name="clock" Class="w-3.5 h-3.5 shrink-0" />@L.T("dd.mint.lock.hint")
+    </p>
+    <div class="dd-terms" role="group" aria-label="@L.T("dd.mint.lock.title")">
         @foreach (var t in DigiDollarMintViewModel.Tiers.Where(t => t.Index > 0))
         {
             var tier = t;
             var selected = tier.Index == Selected;
-            <button type="button" class="choice dd-tier flex flex-col items-center gap-0.5 py-2.5" aria-pressed="@(selected ? "true" : "false")"
-                    @onclick="() => OnPick.InvokeAsync(tier.Index)">
-                <span class="text-sm font-bold">@LengthText(tier)</span>
-                <span class="text-[11px] opacity-80">@L.T("dd.mint.tier.ratio", tier.RatioPercent)</span>
+            var sats = selected && Vm.Quote is { } q && q.Tier == tier.Index ? q.CollateralSats : Vm.EstimateCollateralSats(tier);
+            var exact = selected && Vm.Quote is { } q2 && q2.Tier == tier.Index;
+            var isShort = !exact && Vm.EstimateShort(tier) || exact && Vm.Quote is { FundsCover: false };
+            var length = LengthText(tier);
+            <button type="button" class="dd-term @(isShort ? "is-short" : "")" aria-pressed="@(selected ? "true" : "false")"
+                    aria-label="@Label(length, tier, sats, exact, isShort)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
+                <span class="dd-term-check" aria-hidden="true"><DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" /></span>
+                <span class="dd-term-len">@length</span>
+                <span class="dd-term-dgb">
+                    @if (isShort)
+                    {
+                        @L.T("dd.mint.amount.needsMoreShort")
+                    }
+                    else if (sats is long s)
+                    {
+                        @($"{(exact ? "" : "≈")}{DigiDollarMintViewModel.CompactDgb(s, Vm.Culture)} DGB")
+                    }
+                    else
+                    {
+                        <span class="dd-term-wait">…</span>
+                    }
+                </span>
+                <span class="dd-term-foot" aria-hidden="true">
+                    <span class="dd-term-meter"><span style="width: @Meter(tier)%"></span></span>
+                    <span class="dd-term-ratio">@($"{tier.RatioPercent}%")</span>
+                </span>
             </button>
         }
     </div>
-    <a class="text-xs font-semibold text-dgb-600 dark:text-dgb-300 self-start" href="/digidollar/mint?trial=1&step=amount">@L.T("dd.mint.trial.link")</a>
+    <a class="dd-trial-chip" href="/digidollar/mint?trial=1&step=amount">
+        <DdIcon Name="clock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.trial.link")
+    </a>
     <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
         <DdIcon Name="shield" Class="w-3.5 h-3.5 mt-0.5 shrink-0" />@L.T("dd.mint.noLiquidation")
     </p>
@@ -26,13 +55,30 @@
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
+    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = default!;
+
     [Parameter] public int Selected { get; set; }
 
     [Parameter] public EventCallback<int> OnPick { get; set; }
+
+    /// <summary>The highest ratio among the tiles (the 30-day lock): the full bar.</summary>
+    private static readonly int MaxRatio = DigiDollarMintViewModel.Tiers.Where(t => t.Index > 0).Max(t => t.RatioPercent);
+
+    private static int Meter(LockTier tier) => (int)Math.Round(tier.RatioPercent * 100.0 / MaxRatio);
 
     private string LengthText(LockTier tier)
     {
         var (count, unit) = DigiDollarMintViewModel.Length(tier);
         return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
+    }
+
+    /// <summary>"30 days, 500% collateral, about 72,143 DGB", and "needs more DGB" when the DGB available won't cover it.</summary>
+    private string Label(string length, LockTier tier, long? sats, bool exact, bool isShort)
+    {
+        var parts = new List<string> { length, L.T("dd.mint.tier.ratio", tier.RatioPercent) };
+        if (sats is long s)
+            parts.Add(L.T(exact ? "dd.mint.lock.locks" : "dd.mint.lock.locksAbout", Vm.Dgb(s)));
+        if (isShort) parts.Add(L.T("dd.mint.amount.needsMore"));
+        return string.Join(", ", parts);
     }
 }

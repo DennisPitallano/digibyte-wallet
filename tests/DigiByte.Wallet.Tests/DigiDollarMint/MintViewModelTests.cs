@@ -174,4 +174,46 @@ public class MintViewModelTests
     [Fact]
     public void MostAffordable_NeedsACollateralFigure() =>
         Assert.Null(DigiDollarMintViewModel.MostAffordableCents(10_000, 0, 10_000_000, 1_000_000_000));
+
+    /// <summary>The lock-period tiles: once a tier is quoted, every tier has an estimate, kept while the tier changes and dropped with the amount.</summary>
+    [Fact]
+    public async Task TheTilesEstimateEveryTierFromTheLastQuoteForThisAmount()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(100_000);
+        var thirty = DigiDollarMintViewModel.Tiers.First(t => t.Index == 1);
+        var tenYears = DigiDollarMintViewModel.Tiers.First(t => t.Index == 9);
+        Assert.Null(vm.EstimateCollateralSats(tenYears));
+
+        await vm.QuoteAsync();
+        var quoted = vm.Quote!.CollateralSats;
+        Assert.Equal(quoted, vm.EstimateCollateralSats(thirty));
+        Assert.Equal(DigiDollarMintViewModel.EstimateCollateralSats(quoted, thirty.RatioPercent, tenYears.RatioPercent), vm.EstimateCollateralSats(tenYears));
+        Assert.True(vm.EstimateCollateralSats(tenYears) < quoted);
+
+        vm.SetTier(9); // the quote is dropped until the next one; the estimate stays
+        Assert.Null(vm.Quote);
+        Assert.NotNull(vm.EstimateCollateralSats(thirty));
+
+        vm.SetAmount(50_000);
+        Assert.Null(vm.EstimateCollateralSats(thirty));
+    }
+
+    [Theory]
+    [InlineData(500, 200, 100_000_000_000L, 40_000_000_000L)]
+    [InlineData(500, 500, 123L, 123L)]
+    [InlineData(0, 200, 100L, 0L)]
+    public void EstimatesScaleWithTheRatio(int quotedRatio, int ratio, long quotedSats, long expected) =>
+        Assert.Equal(expected, DigiDollarMintViewModel.EstimateCollateralSats(quotedSats, quotedRatio, ratio));
+
+    [Theory]
+    [InlineData(7_214_285_714_286L, "72,143")]
+    [InlineData(49_999_999L, "0")]
+    [InlineData(99_999_949_999_999L, "999,999")]
+    [InlineData(99_999_999_999_999L, "1M")] // rounds to a million: said as one
+    [InlineData(721_428_571_428_571L, "7.2M")]
+    [InlineData(100_000_000_000_000L, "1M")]
+    public void TilesShowWholeCoinsOrMillions(long sats, string expected) =>
+        Assert.Equal(expected, DigiDollarMintViewModel.CompactDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
 }

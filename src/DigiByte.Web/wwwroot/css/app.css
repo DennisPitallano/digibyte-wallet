@@ -1777,6 +1777,67 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-pick.is-short .dd-pick-metal { color: #b45309; text-transform: none; letter-spacing: 0; }
 .dark .dd-pick.is-short .dd-pick-metal { color: #fbbf24; }
 .dd-pick.is-short[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); }
+/* Lock period tiles: the length, the DGB it locks (estimated, "≈", on all but the chosen one), and a bar against the
+   30-day lock with the ratio. The chosen tile is tinted with a ring and a check, so its figures stay readable. */
+.dd-term-hint { display: flex; align-items: center; gap: 0.375rem; font-size: 12px; color: #64748b; margin-top: -0.25rem; }
+.dark .dd-term-hint { color: #94a3b8; }
+.dd-terms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.dd-term {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; min-height: 4.6rem;
+    padding: 0.55rem 0.65rem 0.55rem; border-radius: 0.9rem; text-align: left;
+    background: #ffffff; border: 1.5px solid #e2e8f0; color: #0f172a;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+@media (hover: hover) { .dd-term:hover { border-color: #93c5fd; } }
+.dd-term:active { transform: scale(0.97); }
+.dd-term:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-term-len { font-size: 0.85rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.dd-term-dgb { font-size: 11px; font-weight: 600; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dd-term-wait { opacity: 0.6; }
+.dd-term-foot { display: flex; align-items: center; gap: 0.35rem; width: 100%; margin-top: auto; padding-top: 0.2rem; }
+.dd-term-meter { flex: 1; height: 4px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }
+.dd-term-meter > span { display: block; height: 100%; border-radius: inherit; background: #94a3b8; transition: width 200ms ease; }
+.dd-term-ratio { font-size: 10px; font-weight: 700; color: #64748b; font-variant-numeric: tabular-nums; }
+.dd-term-check {
+    position: absolute; top: 0.4rem; right: 0.4rem; display: grid; place-items: center; width: 1.1rem; height: 1.1rem;
+    border-radius: 9999px; background: #0066ff; color: #ffffff; opacity: 0; transform: scale(0.6);
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+.dd-term[aria-pressed="true"] { background: #eff6ff; border-color: #0066ff; box-shadow: 0 0 0 1px #0066ff, 0 6px 14px -10px rgb(0 82 204 / 0.7); }
+.dd-term[aria-pressed="true"] .dd-term-check { opacity: 1; transform: none; }
+.dd-term[aria-pressed="true"] .dd-term-dgb { color: #0052cc; }
+.dd-term[aria-pressed="true"] .dd-term-meter > span { background: #0066ff; }
+.dark .dd-term { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); color: #ffffff; }
+.dark .dd-term-dgb { color: #cbd5e1; }
+.dark .dd-term-meter { background: rgb(255 255 255 / 0.12); }
+.dark .dd-term-meter > span { background: #64748b; }
+.dark .dd-term-ratio { color: #94a3b8; }
+.dark .dd-term[aria-pressed="true"] { background: rgb(59 130 246 / 0.16); border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+.dark .dd-term[aria-pressed="true"] .dd-term-dgb { color: #bfdbfe; }
+.dark .dd-term[aria-pressed="true"] .dd-term-meter > span { background: #60a5fa; }
+/* A lock the DGB available won't cover (estimated): still pickable, but marked. */
+.dd-term.is-short:not([aria-pressed="true"]) { border-style: dashed; opacity: 0.7; }
+.dd-term.is-short .dd-term-dgb { color: #b45309; }
+.dark .dd-term.is-short .dd-term-dgb { color: #fbbf24; }
+.dd-trial-chip {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.8rem;
+    border-radius: 9999px; font-size: 12px; font-weight: 700; color: #0052cc; border: 1px dashed #93c5fd; background: transparent;
+}
+.dd-trial-chip:hover { background: #eff6ff; }
+.dd-trial-chip:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-trial-chip { color: #bfdbfe; border-color: rgb(96 165 250 / 0.45); }
+.dark .dd-trial-chip:hover { background: rgb(59 130 246 / 0.12); }
+@media (prefers-reduced-motion: reduce) { .dd-term, .dd-term-check, .dd-term-meter > span { transition: none; } .dd-term:active { transform: none; } }
+@media (forced-colors: active) {
+    .dd-term { border: 1px solid ButtonText; }
+    .dd-term[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; }
+    .dd-term[aria-pressed="true"] :is(.dd-term-dgb, .dd-term-ratio) { color: HighlightText; }
+    .dd-term-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
+    .dd-term-meter { border: 1px solid CanvasText; }
+    .dd-term-meter > span { forced-color-adjust: none; background: CanvasText; }
+    .dd-term[aria-pressed="true"] .dd-term-meter > span { background: HighlightText; }
+    .dd-trial-chip { border: 1px dashed LinkText; }
+}
 /* "Mint the most you can: $X" under a shortfall. */
 .dd-mint-max {
     align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.9rem;
