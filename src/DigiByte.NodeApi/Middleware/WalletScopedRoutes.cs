@@ -46,6 +46,8 @@ public static class WalletScopedRoutes
         "/addresses/history",
         "/tx/{txid}/status",
         // Spec 015 vault reads: owner keys only in the POST body; redeem-needs holds only a public outpoint.
+        // The vault list is every vault on chain with outpoints and amounts only, never owner keys.
+        "/vaults",
         "/vaults/by-owner",
         "/vaults/{mintTxid}/{collateralVout:int}/redeem-needs",
     ];

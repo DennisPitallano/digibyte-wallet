@@ -1,0 +1,306 @@
+@page "/digidollar/vaults/{Txid}/{Vout:int}"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject IDigiDollarMintService Mint
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject DdReminders Reminders
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject NotificationService Notifications
+
+@* One vault (spec 016 US9-2): the door large, what it holds, when it opens, how far along it is, and Redeem only when it can be
+   redeemed and the list is current. Reachable whenever the wallet shows vaults. *@
+
+<PageTitle>@L.T("dd.vault.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.vault.title")" BackLabel="@L.T("dd.back")" BackHref="@DdHubRoutes.BackTo(From)" />
+
+        @if (!loaded)
+        {
+            <DdSkeleton Kind="activity" Rows="3" ExplainSlow="true" BackHref="@DdHubRoutes.BackTo(From)" />
+        }
+        else if (vault is null)
+        {
+            <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-10">@L.T("dd.vault.notFound")</p>
+        }
+        else
+        {
+            var v = vault;
+            var tier = DdVaultText.Tier(v.PrincipalCents);
+            var ready = v.State is VaultState.Unlockable or VaultState.RedeemPending or VaultState.Redeemed;
+            var mintUrl = Dd.ExplorerTxUrl(v.MintTxid);
+            var redeemTx = v.RedeemTxid ?? v.PendingRedeemTxid;
+            var redeemUrl = redeemTx is null ? null : Dd.ExplorerTxUrl(redeemTx);
+            <div class="dd-safe dd-metal is-hero @DdVaultText.TierClass(tier) p-5 pt-6 flex flex-col items-center gap-4">
+                <span class="dd-safe-bay">
+                    <DdVaultDoor Size="200" Tier="tier" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
+                </span>
+                <div class="dd-safe-plate gap-1 py-3">
+                    <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
+                    <p class="dd-safe-amount is-hero">@Dd.Usd(v.PrincipalCents)</p>
+                    <DdVaultStatus Vault="v" OnDark="true" Class="mt-1" />
+                    @if (list.Stale && list.LastConfirmedAt is { } at)
+                    {
+                        <p class="mt-1 text-[11px] text-amber-300" role="status">@L.T("dd.vault.lastConfirmed", at.ToLocalTime().ToString("g", Dd.Culture))</p>
+                    }
+                </div>
+            </div>
+
+            @* The vault's one action sits under the safe, so on a phone it is on screen without scrolling. *@
+            @if (v.State == VaultState.Unlockable && !list.Stale)
+            {
+                <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.redeem")</a>
+            }
+            else if (v.State == VaultState.Unlockable)
+            {
+                @* Ready, but the list is out of date: Redeem waits for the node, and says so rather than just going missing. *@
+                <DdStaleNote Text="@L.T("dd.vault.redeemWaits", StaleCause(list.StaleCause))" OnRetry="RetryAsync" />
+            }
+            else if (v.State == VaultState.RedeemPending)
+            {
+                @* Back to the redeem's progress (it keeps watching there and says when the vault is redeemed). *@
+                <a class="btn-secondary w-full" href="@DdHubRoutes.RedeemOpening(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.seeRedeem")</a>
+            }
+
+            <dl class="grid grid-cols-2 gap-2">
+                <div class="dd-stat">
+                    <dt><DdIcon Name="mint" Class="w-4 h-4" />@L.T("dd.vault.minted")</dt>
+                    <dd>@Dd.Usd(v.PrincipalCents)</dd>
+                </div>
+                <div class="dd-stat">
+                    <dt><DdIcon Name="shield" Class="w-4 h-4" />@L.T("dd.vault.locked")</dt>
+                    <dd>@Dgb(v.CollateralSats)</dd>
+                </div>
+                <div class="dd-stat">
+                    <dt><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.vault.period")</dt>
+                    <dd>@Period(v.Tier)</dd>
+                </div>
+                @if (v.State is VaultState.Open or VaultState.Pending)
+                {
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="calendar" Class="w-4 h-4" />@L.T("dd.vault.unlockDate")</dt>
+                        <dd>@DdVaultText.UnlockText(DdVaultText.UnlockDate(v, DateTimeOffset.Now), DateTimeOffset.Now, Dd.Culture)</dd>
+                    </div>
+                }
+                else
+                {
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="block" Class="w-4 h-4" />@L.T("dd.vault.unlockBlockLabel")</dt>
+                        <dd>@v.UnlockHeight.ToString("N0", Dd.Culture)</dd>
+                    </div>
+                }
+            </dl>
+
+            @if (v.State is not VaultState.Expired and not VaultState.Pending)
+            {
+                <div class="card p-5">
+                    @* Time left is said once: a live countdown from the estimated unlock time (15 s a block), refreshed every half minute. *@
+                    <DdTimeLockBar Percent="v.ProgressPercent" CurrentHeight="list.Height" UnlockHeight="v.UnlockHeight"
+                                   BlocksLeft="Math.Max(0, v.BlocksToUnlock)" Left="@DdVaultText.Left(L, v)" Ready="ready" Redeemed="@(v.State == VaultState.Redeemed)" Countdown="@CountdownText(v)">
+                        @if (v.State == VaultState.Open && unlockAt is not null)
+                        {
+                            <button type="button" class="btn-secondary btn-sm self-start" @onclick="AddToCalendarAsync">
+                                <DdIcon Name="calendar" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.calendar")
+                            </button>
+                        }
+                    </DdTimeLockBar>
+                </div>
+            }
+
+            @if (v.State is VaultState.Open or VaultState.Pending)
+            {
+                @* The reminder offered after the mint, here again: turned off there, it can be turned back on (and off). The whole row
+                   is the switch, so it is easy to hit. *@
+                <button type="button" role="switch" aria-checked="@(remind ? "true" : "false")" disabled="@remindBusy"
+                        class="card p-3.5 flex items-center gap-3 text-left w-full" @onclick="ToggleReminderAsync">
+                    <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.mint.remindShort")</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.vault.remind.hint")</span>
+                    </span>
+                    <span aria-hidden="true" class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(remind ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")">
+                        <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(remind ? "translate-x-5" : "translate-x-0")"></span>
+                    </span>
+                </button>
+            }
+
+            @if (mintUrl is not null || redeemUrl is not null)
+            {
+                <section class="card overflow-hidden" aria-labelledby="dd-vault-chain">
+                    <h2 id="dd-vault-chain" class="px-4 pt-3.5 pb-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.vault.onChain")</h2>
+                    @if (mintUrl is not null)
+                    {
+                        <a class="dd-chain-row" href="@mintUrl" target="_blank" rel="noopener">
+                            <span class="dd-chain-icon"><DdIcon Name="mint" Class="w-4 h-4" StrokeWidth="2" /></span>
+                            <span class="min-w-0 flex-1 flex flex-col">
+                                <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.explorer.mint")</span>
+                                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">@Short(v.MintTxid)</span>
+                            </span>
+                            <DdIcon Name="external" Class="w-4 h-4 text-slate-400" />
+                        </a>
+                    }
+                    @if (redeemUrl is not null)
+                    {
+                        <a class="dd-chain-row" href="@redeemUrl" target="_blank" rel="noopener">
+                            <span class="dd-chain-icon"><DdIcon Name="receive" Class="w-4 h-4" StrokeWidth="2" /></span>
+                            <span class="min-w-0 flex-1 flex flex-col">
+                                <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.vault.explorer.redeem")</span>
+                                <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">@Short(redeemTx!)</span>
+                            </span>
+                            <DdIcon Name="external" Class="w-4 h-4 text-slate-400" />
+                        </a>
+                    }
+                </section>
+            }
+
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public string Txid { get; set; } = "";
+
+    [Parameter] public int Vout { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+
+    private bool loaded;
+    private VaultList list = VaultList.Empty;
+    private Vault? vault;
+
+    /// <summary>The estimated unlock time, set when the vault's blocks to go change, so the countdown runs on between reads.</summary>
+    private DateTimeOffset? unlockAt;
+    private int unlockBlocks = -1;
+    private readonly CancellationTokenSource ticking = new();
+    private bool tickStarted;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (tickStarted || vault?.State != VaultState.Open) return;
+        tickStarted = true;
+        _ = TickAsync();
+    }
+
+    private async Task TickAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(30));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ticking.Token)) await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private string? CountdownText(Vault v)
+    {
+        if (v.State != VaultState.Open || unlockAt is not { } at) return null;
+        var (key, a, b) = DdHubView.Countdown(at - DateTimeOffset.Now);
+        return L.T(key, a, b);
+    }
+
+    private async Task AddToCalendarAsync()
+    {
+        if (unlockAt is not { } at || vault is not { } v) return;
+        DdCalendar.Say(Notifications, L, await DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(v.PrincipalCents)),
+            L.T("dd.vault.calendar.body"), v.MintTxid, v.CollateralVout));
+    }
+
+    /// <summary>The vault this page last loaded: query parameters follow every address change, also on the way out.</summary>
+    private VaultKey? loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Leaving for another page still sets parameters here (with the new address's query): only a new vault reloads, so
+        // leaving doesn't re-read the node or dismiss the reminder again.
+        if (loadedFor == new VaultKey(Txid, Vout)) return;
+        loadedFor = new VaultKey(Txid, Vout);
+        Mint.Changed -= OnMintChanged;
+        Mint.Changed += OnMintChanged;
+        try { await MintSwitch.RefreshAsync(); } catch { }
+        if (!MintSwitch.ShowVaults)
+        {
+            Nav.NavigateTo("/digidollar", replace: true);
+            return;
+        }
+        Reminders.Dismiss(new VaultKey(Txid, Vout));
+        try { remind = await Mint.IsReminderOnAsync(new VaultKey(Txid, Vout)); } catch { }
+        Apply(await Mint.GetVaultsAsync());
+        loaded = true;
+        StateHasChanged();
+        try { Apply(await Mint.RefreshVaultsAsync()); } catch { /* keep the saved list */ }
+    }
+
+    private void Apply(VaultList l)
+    {
+        list = l;
+        vault = l.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+        if (vault is { State: VaultState.Open } open && open.BlocksToUnlock != unlockBlocks)
+        {
+            unlockBlocks = open.BlocksToUnlock;
+            unlockAt = DdVaultText.UnlockDate(open, DateTimeOffset.Now);
+        }
+    }
+
+    private void OnMintChanged() => _ = InvokeAsync(async () =>
+    {
+        try { Apply(await Mint.GetVaultsAsync()); } catch { }
+        StateHasChanged();
+    });
+
+    /// <summary>This vault's unlock-day reminder (on unless turned off).</summary>
+    private bool remind = true;
+    private bool remindBusy;
+
+    private async Task ToggleReminderAsync()
+    {
+        if (remindBusy) return;
+        remindBusy = true;
+        var next = !remind;
+        try
+        {
+            await Mint.SetReminderAsync(new VaultKey(Txid, Vout), next);
+            remind = next;
+        }
+        catch { /* the switch stays as it was */ }
+        finally { remindBusy = false; }
+    }
+
+    /// <summary>Try again on the stale note: read the vaults now; Redeem shows once the list is current.</summary>
+    private async Task RetryAsync()
+    {
+        Apply(await Mint.RefreshVaultsAsync());
+        StateHasChanged();
+    }
+
+    private string StaleCause(MintUnavailable? cause)
+    {
+        var n = DdMintNotices.StaleCause(cause);
+        return L.T(n.Key, n.Args);
+    }
+
+    private static string Short(string txid) => txid.Length > 20 ? $"{txid[..8]}…{txid[^8..]}" : txid;
+
+    private string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
+
+    private string Period(int tier)
+    {
+        if (DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(tier) is not { } t) return "";
+        var (count, unit) = DigiDollarMintViewModel.Length(t);
+        return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
+    }
+
+    public void Dispose()
+    {
+        Mint.Changed -= OnMintChanged;
+        ticking.Cancel();
+        ticking.Dispose();
+    }
+}

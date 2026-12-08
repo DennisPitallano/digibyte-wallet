@@ -17,16 +17,18 @@ public sealed class AutoRefreshLoop(IJSRuntime js) : IAsyncDisposable
     private Func<Task>? _check;
     private Func<bool>? _isBusy;
     private bool _checking;
+    private bool _stopped;
 
     public bool IsRunning => _timer is not null;
 
     /// <summary>
     /// Starts ticking. <paramref name="check"/> does the page's refresh and must call <see cref="Report"/> with whether
-    /// anything changed. <paramref name="isBusy"/> lets the page skip a tick while it is already refreshing.
+    /// anything changed. <paramref name="isBusy"/> lets the page skip a tick while it is already refreshing. Does nothing once
+    /// <see cref="StopAsync"/> has run: a page left while it was still loading would otherwise start a loop nothing ever stops.
     /// </summary>
     public void Start(Func<Task> check, Func<bool>? isBusy = null)
     {
-        if (_timer is not null) return;
+        if (_timer is not null || _stopped) return;
         _check = check;
         _isBusy = isBusy;
         _pacer.Reset();
@@ -59,8 +61,10 @@ public sealed class AutoRefreshLoop(IJSRuntime js) : IAsyncDisposable
         finally { _checking = false; }
     }
 
+    /// <summary>Stops ticking for good (the page is gone); a later <see cref="Start"/> is ignored.</summary>
     public async Task StopAsync()
     {
+        _stopped = true;
         if (_timer is null) return;
         var timer = _timer;
         _timer = null;

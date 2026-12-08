@@ -2,7 +2,9 @@
     <Found Context="routeData">
         <ErrorBoundary @ref="errorBoundary">
             <ChildContent>
-                <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+                <CascadingValue Name="PageKey" Value="@DigiByte.Web.Services.DdHubRoutes.PageKey(routeData.PageType, routeData.RouteValues)">
+                    <RouteView RouteData="@routeData" DefaultLayout="@typeof(MainLayout)"/>
+                </CascadingValue>
                 <FocusOnNavigate RouteData="@routeData" Selector="h1" />
             </ChildContent>
             <ErrorContent Context="ex">

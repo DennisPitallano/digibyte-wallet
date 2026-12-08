@@ -20,21 +20,21 @@
 
 <CalmScreen />
 
-<PageTitle>Sign a PSBT — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("psbt.page_title")</PageTitle>
 
 <AuthGuard>
 <div class="flex flex-col gap-5">
-    <PageHeader Title="Sign a PSBT" BackHref="/settings"
-                Subtitle="Review a partially signed transaction made elsewhere, then add this wallet's signatures." />
+    <PageHeader Title="@L.T("psbt.title")" BackHref="/settings"
+                Subtitle="@L.T("psbt.subtitle")" />
 
     @if (AppState.IsSimpleMode)
     {
         <div class="rounded-2xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/30 p-4">
-            <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Advanced mode needed</p>
+            <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">@L.T("psbt.advanced.title")</p>
             <p class="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                Signing PSBTs is an advanced feature. Switch the display mode to Advanced in Settings to use it.
+                @L.T("psbt.advanced.body")
             </p>
-            <button class="mt-3 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick='() => Nav.NavigateTo("/settings")'>Go to Settings</button>
+            <button class="mt-3 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick='() => Nav.NavigateTo("/settings")'>@L.T("psbt.advanced.go")</button>
         </div>
     }
     else
@@ -43,7 +43,7 @@
         {
             <div class="rounded-2xl bg-slate-50 dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 p-4">
                 <p class="text-xs text-slate-600 dark:text-slate-300">
-                    This is a watch-only wallet. You can review a PSBT here, but signing and broadcasting need a wallet with its spending keys.
+                    @L.T("psbt.watch_only")
                 </p>
             </div>
         }
@@ -52,16 +52,16 @@
         {
             @* Input *@
             <div class="flex flex-col gap-3 slide-up-delay-1">
-                <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">PSBT (base64)</label>
+                <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("psbt.input.label")</label>
                 <textarea @bind="pastedText" @bind:event="oninput" rows="6" spellcheck="false"
-                          placeholder="Paste the PSBT as base64 text..."
+                          placeholder="@L.T("psbt.input.placeholder")"
                           class="input font-mono resize-none break-all"></textarea>
                 <div class="flex items-center gap-3">
                     <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-500 hover:bg-indigo-600 text-white text-xs font-semibold rounded-xl cursor-pointer transition-colors press-effect">
-                        Upload .psbt file
+                        @L.T("psbt.input.upload")
                         <InputFile OnChange="OnFileSelected" accept=".psbt,application/octet-stream" class="hidden" />
                     </label>
-                    <span class="text-[11px] text-slate-400">Up to 1 MB</span>
+                    <span class="text-[11px] text-slate-400">@L.T("psbt.input.max")</span>
                 </div>
             </div>
 
@@ -72,7 +72,7 @@
 
             <button class="btn-primary w-full"
                     @onclick="LoadTextAsync" disabled="@(isBusy || string.IsNullOrWhiteSpace(pastedText))">
-                @(isBusy ? "Checking..." : "Review")
+                @(isBusy ? L.T("psbt.checking") : L.T("psbt.review"))
             </button>
         }
         else if (review is not null)
@@ -82,18 +82,18 @@
                 @if (review.ChainStatus == ChainStatus.Unavailable)
                 {
                     <div class="rounded-2xl bg-amber-50 dark:bg-amber-900/10 border border-amber-200 dark:border-amber-800/30 p-4">
-                        <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">Unverified review</p>
+                        <p class="text-sm font-semibold text-amber-800 dark:text-amber-300">@L.T("psbt.unverified.title")</p>
                         <p class="text-xs text-amber-700 dark:text-amber-400 mt-1">
-                            The network couldn't be reached to check this wallet's coins, so the figures below come from the PSBT alone. Signing is unavailable until they can be checked.
+                            @L.T("psbt.unverified.body")
                         </p>
-                        <button class="mt-2 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick="RetryAsync" disabled="@isBusy">Retry</button>
+                        <button class="mt-2 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick="RetryAsync" disabled="@isBusy">@L.T("psbt.retry")</button>
                     </div>
                 }
 
                 @if (review.CanBroadcastSigned && result is null)
                 {
                     <div class="rounded-2xl bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800/30 p-4">
-                        <p class="text-sm text-slate-700 dark:text-slate-200">This transaction is already fully signed. You can broadcast it from this wallet.</p>
+                        <p class="text-sm text-slate-700 dark:text-slate-200">@L.T("psbt.already_signed")</p>
                     </div>
                 }
                 else if (review.Refusal is { Reason: PsbtRefusalReason.NothingToSign } nothing && result is null)
@@ -105,36 +105,36 @@
                 else if (review.Refusal is { } refusal)
                 {
                     <div class="rounded-2xl bg-red-50 dark:bg-red-900/10 border border-red-200 dark:border-red-800/30 p-4">
-                        <p class="text-sm font-semibold text-red-700 dark:text-red-300">This PSBT can't be signed</p>
+                        <p class="text-sm font-semibold text-red-700 dark:text-red-300">@L.T("psbt.cant_sign")</p>
                         <p class="text-xs text-red-600 dark:text-red-400 mt-1">@refusal.Message</p>
                         @if (refusal.Reason == PsbtRefusalReason.InputNotIdentified)
                         {
                             @* The lookup may have failed for a moment: checking again can identify the input (FR-035). *@
-                            <button class="mt-2 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick="RetryAsync" disabled="@isBusy">Retry</button>
+                            <button class="mt-2 text-sm text-dgb-500 hover:text-dgb-600 font-medium" @onclick="RetryAsync" disabled="@isBusy">@L.T("psbt.retry")</button>
                         }
                     </div>
                 }
 
                 <div class="card p-4">
                     <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                        @(review.NetAmount < 0 ? "This wallet receives" : "Leaving this wallet")
+                        @(review.NetAmount < 0 ? L.T("psbt.receives") : L.T("psbt.leaving"))
                     </p>
                     <p class="text-2xl font-bold text-slate-900 dark:text-white mt-1">@Dgb(Math.Abs(review.NetAmount)) DGB</p>
                     <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
-                        <span class="text-slate-500 dark:text-slate-400">Network fee</span>
+                        <span class="text-slate-500 dark:text-slate-400">@L.T("psbt.fee")</span>
                         <span class="text-right text-slate-900 dark:text-white">
-                            @(review.Fee is { } fee ? $"{Dgb(fee)} DGB" : "Unknown")
-                            <span class="text-slate-400">(@(review.FeeStatus == FeeStatus.Verified ? "verified" : "unverified"))</span>
+                            @(review.Fee is { } fee ? $"{Dgb(fee)} DGB" : L.T("psbt.fee_unknown"))
+                            <span class="text-slate-400">(@(review.FeeStatus == FeeStatus.Verified ? L.T("psbt.verified") : L.T("psbt.unverified")))</span>
                         </span>
-                        <span class="text-slate-500 dark:text-slate-400">Inputs this wallet signs</span>
+                        <span class="text-slate-500 dark:text-slate-400">@L.T("psbt.inputs_mine")</span>
                         <span class="text-right text-slate-900 dark:text-white">@review.InputsToSign</span>
-                        <span class="text-slate-500 dark:text-slate-400">Inputs belonging to others</span>
+                        <span class="text-slate-500 dark:text-slate-400">@L.T("psbt.inputs_others")</span>
                         <span class="text-right text-slate-900 dark:text-white">@review.OtherInputs</span>
                     </div>
                 </div>
 
                 <div class="flex flex-col gap-2">
-                    <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">Outputs</p>
+                    <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("psbt.outputs")</p>
                     @foreach (var output in review.Outputs)
                     {
                         <div class="rounded-xl bg-white dark:bg-dgb-900 border border-slate-200/80 dark:border-dgb-800 p-3">
@@ -142,7 +142,7 @@
                                 <span class="text-sm font-semibold text-slate-900 dark:text-white">@Dgb(output.Amount) DGB</span>
                                 @if (output.IsWallet)
                                 {
-                                    <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400">Returns to this wallet</span>
+                                    <span class="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400">@L.T("psbt.returns")</span>
                                 }
                             </div>
                             @switch (output.Label)
@@ -151,10 +151,10 @@
                                     <p class="text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all mt-1">@output.Address</p>
                                     break;
                                 case OutputLabel.Data:
-                                    <p class="text-[11px] text-slate-600 dark:text-slate-300 break-all mt-1">Data: @(output.DataText ?? "(not readable text)")</p>
+                                    <p class="text-[11px] text-slate-600 dark:text-slate-300 break-all mt-1">@L.T("psbt.data", output.DataText ?? L.T("psbt.data_unreadable"))</p>
                                     break;
                                 default:
-                                    <p class="text-[11px] text-amber-600 dark:text-amber-400 mt-1">Non-standard output: no address</p>
+                                    <p class="text-[11px] text-amber-600 dark:text-amber-400 mt-1">@L.T("psbt.nonstandard_long")</p>
                                     break;
                             }
                         </div>
@@ -175,7 +175,7 @@
                 {
                     <label class="flex items-start gap-2 text-xs text-slate-700 dark:text-slate-200">
                         <input type="checkbox" @bind="acknowledged" class="mt-0.5" />
-                        <span>I've read the warnings above and want to continue anyway.</span>
+                        <span>@L.T("psbt.acknowledge")</span>
                     </label>
                 }
 
@@ -183,7 +183,7 @@
                 {
                     <button class="btn-primary w-full"
                             @onclick="PrepareSignedAsync" disabled="@(isBusy || (review.NeedsAcknowledgment && !acknowledged))">
-                        @(isBusy ? "Checking..." : "Broadcast signed transaction")
+                        @(isBusy ? L.T("psbt.checking") : L.T("psbt.broadcast_signed"))
                     </button>
                 }
 
@@ -191,7 +191,7 @@
                 {
                     <button class="btn-primary w-full"
                             @onclick="SignAsync" disabled="@(isBusy || (review.NeedsAcknowledgment && !acknowledged))">
-                        @(isBusy ? "Signing..." : $"Sign {review.InputsToSign} input{(review.InputsToSign == 1 ? "" : "s")}")
+                        @(isBusy ? L.T("psbt.signing") : review.InputsToSign == 1 ? L.T("psbt.sign.one") : L.T("psbt.sign.other", review.InputsToSign))
                     </button>
                 }
 
@@ -203,8 +203,8 @@
                 @if (sentTxId is not null)
                 {
                     <div class="rounded-2xl bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-200 dark:border-emerald-800/30 p-4">
-                        <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">Broadcast</p>
-                        <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">Transaction ID</p>
+                        <p class="text-sm font-semibold text-emerald-800 dark:text-emerald-300">@L.T("psbt.broadcast_done")</p>
+                        <p class="text-xs text-emerald-700 dark:text-emerald-400 mt-1">@L.T("psbt.txid")</p>
                         <p class="text-[11px] font-mono text-slate-700 dark:text-slate-200 break-all">@sentTxId</p>
                     </div>
                 }
@@ -213,42 +213,42 @@
                     @* Result *@
                     <div class="rounded-2xl @(result.IsComplete ? "bg-emerald-50 dark:bg-emerald-900/10 border-emerald-200 dark:border-emerald-800/30" : "bg-indigo-50 dark:bg-indigo-900/10 border-indigo-200 dark:border-indigo-800/30") border p-4">
                         <p class="text-sm font-semibold text-slate-900 dark:text-white">
-                            @(result.IsComplete ? "Fully signed" : "Signed by this wallet")
+                            @(result.IsComplete ? L.T("psbt.result.complete") : L.T("psbt.result.partial"))
                         </p>
                         <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                            This wallet added @result.SignedCount signature@(result.SignedCount == 1 ? "" : "s").
+                            @(result.SignedCount == 1 ? L.T("psbt.result.added.one") : L.T("psbt.result.added.other", result.SignedCount))
                             @if (result.IsComplete)
                             {
-                                <span>The transaction is complete and ready to broadcast.</span>
+                                <span>@L.T("psbt.result.ready")</span>
                             }
                             else
                             {
-                                <span>@result.RemainingCount input@(result.RemainingCount == 1 ? " still needs" : "s still need") signatures from others.</span>
+                                <span>@(result.RemainingCount == 1 ? L.T("psbt.result.remaining.one") : L.T("psbt.result.remaining.other", result.RemainingCount))</span>
                             }
                         </p>
                         <div class="flex gap-2 mt-3">
                             <button class="btn-primary btn-sm flex-1" @onclick="CopyAsync">
-                                @(copied ? "Copied" : "Copy base64")
+                                @(copied ? L.T("common.copied") : L.T("psbt.copy"))
                             </button>
                             <button class="flex-1 py-2.5 bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold rounded-xl press-effect" @onclick="DownloadAsync">
-                                Download .psbt
+                                @L.T("psbt.download")
                             </button>
                         </div>
                         @if (CanBroadcastResult)
                         {
                             <button class="w-full mt-2 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl press-effect disabled:opacity-50"
                                     @onclick="() => showBroadcastConfirm = true" disabled="@isBroadcasting">
-                                Broadcast
+                                @L.T("psbt.broadcast")
                             </button>
                         }
                         @if (!string.IsNullOrEmpty(broadcastError))
                         {
-                            <p class="text-xs text-red-500 font-medium mt-2">Not sent: @broadcastError You can still copy or download the signed PSBT.</p>
+                            <p class="text-xs text-red-500 font-medium mt-2">@L.T("psbt.not_sent", broadcastError)</p>
                         }
                     </div>
                 }
 
-                <button class="text-sm text-dgb-500 hover:text-dgb-600 font-medium py-2" @onclick="Discard">Start over</button>
+                <button class="text-sm text-dgb-500 hover:text-dgb-600 font-medium py-2" @onclick="Discard">@L.T("psbt.start_over")</button>
             </div>
         }
     }
@@ -258,28 +258,28 @@
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
         <div class="w-full max-w-sm rounded-2xl bg-white dark:bg-dgb-950 border border-slate-200 dark:border-dgb-700 p-5 flex flex-col gap-3 max-h-[90vh] overflow-y-auto">
-            <p class="text-sm font-semibold text-slate-900 dark:text-white">Broadcast this transaction?</p>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Once sent, it can't be undone.</p>
+            <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("psbt.confirm.title")</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("psbt.confirm.body")</p>
             @foreach (var output in review.Outputs)
             {
                 <div class="text-xs border-b border-slate-100 dark:border-dgb-800 pb-2">
                     <div class="flex justify-between gap-2">
                         <span class="font-semibold text-slate-900 dark:text-white">@Dgb(output.Amount) DGB</span>
-                        @if (output.IsWallet) { <span class="text-emerald-600 dark:text-emerald-400">Returns to this wallet</span> }
+                        @if (output.IsWallet) { <span class="text-emerald-600 dark:text-emerald-400">@L.T("psbt.returns")</span> }
                     </div>
                     <p class="font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all">
-                        @(output.Label switch { OutputLabel.Address => output.Address, OutputLabel.Data => $"Data: {output.DataText ?? "(not readable text)"}", _ => "Non-standard output" })
+                        @(output.Label switch { OutputLabel.Address => output.Address, OutputLabel.Data => L.T("psbt.data", output.DataText ?? L.T("psbt.data_unreadable")), _ => L.T("psbt.nonstandard") })
                     </p>
                 </div>
             }
             <div class="flex justify-between text-xs">
-                <span class="text-slate-500 dark:text-slate-400">Network fee</span>
-                <span class="text-slate-900 dark:text-white">@(review.Fee is { } f ? $"{Dgb(f)} DGB" : "Unknown") (@(review.FeeStatus == FeeStatus.Verified ? "verified" : "unverified"))</span>
+                <span class="text-slate-500 dark:text-slate-400">@L.T("psbt.fee")</span>
+                <span class="text-slate-900 dark:text-white">@(review.Fee is { } f ? $"{Dgb(f)} DGB" : L.T("psbt.fee_unknown")) (@(review.FeeStatus == FeeStatus.Verified ? L.T("psbt.verified") : L.T("psbt.unverified")))</span>
             </div>
             <div class="flex gap-2 mt-1">
-                <button class="flex-1 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300" @onclick="() => showBroadcastConfirm = false" disabled="@isBroadcasting">Cancel</button>
+                <button class="flex-1 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300" @onclick="() => showBroadcastConfirm = false" disabled="@isBroadcasting">@L.T("common.cancel")</button>
                 <button class="flex-1 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl disabled:opacity-50"
-                        @onclick="BroadcastAsync" disabled="@isBroadcasting">@(isBroadcasting ? "Sending..." : "Broadcast")</button>
+                        @onclick="BroadcastAsync" disabled="@isBroadcasting">@(isBroadcasting ? L.T("psbt.sending") : L.T("psbt.broadcast"))</button>
             </div>
         </div>
     </div>
@@ -293,9 +293,9 @@
             <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("credential.enter_to_sign", CredentialText.Word(L, credKind))</p>
             <CredentialInput Kind="credKind" @ref="pinInput" ValueChanged="v => pin = v" OnSubmit="SubmitPinAsync" Error="@pinError" />
             <div class="flex gap-2 w-full">
-                <button class="flex-1 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300" @onclick="CancelPin">Cancel</button>
+                <button class="flex-1 py-2.5 text-sm font-medium text-slate-600 dark:text-slate-300" @onclick="CancelPin">@L.T("common.cancel")</button>
                 <button class="btn-primary btn-sm flex-1"
-                        @onclick="SubmitPinAsync" disabled="@(!Ready(pin) || isCheckingPin)">@(isCheckingPin ? L.T("credential.checking") : "Confirm")</button>
+                        @onclick="SubmitPinAsync" disabled="@(!Ready(pin) || isCheckingPin)">@(isCheckingPin ? L.T("credential.checking") : L.T("psbt.confirm"))</button>
             </div>
         </div>
     </div>
@@ -348,15 +348,15 @@
 
     private static string Dgb(long satoshis) => (satoshis / SatoshisPerDgb).ToString("#,0.########");
 
-    private static string WarningText(PsbtWarning warning) => warning switch
+    private string WarningText(PsbtWarning warning) => warning switch
     {
-        PsbtWarning.LockTime => "This transaction has a lock time, so it may not be accepted by the network until a later block or date.",
-        PsbtWarning.UnconfirmedInput => "This wallet's coins in this transaction aren't confirmed yet.",
-        PsbtWarning.NonStandardOutput => "An output has no address. Funds sent to it may be impossible to spend.",
-        PsbtWarning.HighFee => "The network fee is more than 10% of what is being sent.",
-        PsbtWarning.UnverifiedFee => "Other participants' amounts come from the PSBT alone, so the fee can't be verified.",
-        PsbtWarning.SharedOutputsNotChecked => "Outputs in a shared transaction were not checked against what each participant agreed to. Make sure they match.",
-        PsbtWarning.OutOfRangeNote => "Inputs from addresses this wallet doesn't scan are treated as someone else's and aren't signed.",
+        PsbtWarning.LockTime => L.T("psbt.warning.lock_time"),
+        PsbtWarning.UnconfirmedInput => L.T("psbt.warning.unconfirmed"),
+        PsbtWarning.NonStandardOutput => L.T("psbt.warning.nonstandard"),
+        PsbtWarning.HighFee => L.T("psbt.warning.high_fee"),
+        PsbtWarning.UnverifiedFee => L.T("psbt.warning.unverified_fee"),
+        PsbtWarning.SharedOutputsNotChecked => L.T("psbt.warning.shared"),
+        PsbtWarning.OutOfRangeNote => L.T("psbt.warning.out_of_range"),
         _ => warning.ToString(),
     };
 
@@ -365,7 +365,7 @@
         loadRefusal = null;
         if (e.File.Size > PsbtDocument.MaxBytes)
         {
-            loadRefusal = new PsbtRefusal(PsbtRefusalReason.TooLarge, "This file is larger than 1 MB, which is far bigger than any PSBT this wallet signs.");
+            loadRefusal = new PsbtRefusal(PsbtRefusalReason.TooLarge, L.T("psbt.error.too_large"));
             return;
         }
 
@@ -379,7 +379,7 @@
         }
         catch (Exception)
         {
-            loadRefusal = new PsbtRefusal(PsbtRefusalReason.NotAPsbt, "The file couldn't be read.");
+            loadRefusal = new PsbtRefusal(PsbtRefusalReason.NotAPsbt, L.T("psbt.error.unreadable"));
         }
         finally
         {
@@ -455,7 +455,7 @@
         }
         catch (Exception)
         {
-            error = "Signing failed. Nothing was signed.";
+            error = L.T("psbt.error.sign_failed");
         }
         finally
         {
@@ -494,7 +494,7 @@
         }
         catch (Exception)
         {
-            error = "This transaction couldn't be prepared for broadcast.";
+            error = L.T("psbt.error.prepare_failed");
         }
         finally
         {
@@ -540,7 +540,7 @@
         var walletId = await WalletService.GetActiveWalletIdAsync();
         if (walletId is null) return null;
         var check = await SpendingLimit.CheckLimitAsync(walletId, amountDgb);
-        return check.Allowed ? null : check.Message ?? "This would go over your spending limit.";
+        return check.Allowed ? null : check.Message ?? L.T("psbt.error.over_limit");
     }
 
     private async Task<bool> ConfirmWarningsAsync(ReviewSummary current)
@@ -640,7 +640,7 @@
         }
         catch (Exception)
         {
-            error = "Couldn't copy to the clipboard. Use the download instead.";
+            error = L.T("psbt.error.copy_failed");
         }
     }
 

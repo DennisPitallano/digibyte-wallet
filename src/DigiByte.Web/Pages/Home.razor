@@ -189,6 +189,8 @@
                             @L.T("home.pending", (balance.UnconfirmedSatoshis > 0 ? "+" : "−") + Math.Abs(balance.UnconfirmedDgb).ToString("N8"))
                         </p>
                     }
+                    @* DGB locked in DigiDollar vaults (spec 016 FR-019): not in the figure above; says where it went after a mint. *@
+                    <DigiByte.Web.Components.DigiDollar.DdLockedLine Hidden="hideBalance" WalletId="@ActiveWalletId" />
 
                     @* DGB price move: 24h change and a 7-day sparkline; opens Analytics. Left out when the data is unavailable. *@
                     @if (market is not null)
@@ -300,6 +302,7 @@
         </div>
 
         @* ===== DigiDollar (view/send switches, seed wallets only; loads independently of DGB) ===== *@
+        <DigiByte.Web.Components.DigiDollar.DdUnlockReminder />
         <DigiDollarHomeCard DgbSatoshis="@balance.AvailableSatoshis" />
         <DigiDollarUnavailableLine />
 
@@ -415,6 +418,11 @@
                         <div>
                             <p class="text-xs font-semibold text-slate-900 dark:text-white">@L.T("home.searching.title")</p>
                             <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">@L.T("home.searching.body")</p>
+                            @* A restored wallet or a slow explorer can keep this card up for a while: the count shows it is working. *@
+                            @if (WalletService.AddressesChecked is var checkedCount and > 1)
+                            {
+                                <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1 tabular-nums" data-testid="home-searching-progress">@L.T("home.searching.progress", checkedCount.ToString("N0", L.CurrentCulture))</p>
+                            }
                         </div>
                     </div>
                     <ReceiveEmptyState Address="@receivingAddress" />
@@ -643,19 +651,26 @@
         AppState.ResetLockTimer();
         Seasons.OnChanged += OnSeasonChanged;
 
-        // Anonymous aggregate count of home-screen views (denominator of SC-005); fire and forget.
-        _ = UsageCounter.RecordAsync("home_view");
-
         WalletService.SetNetworkMode(AppState.NetworkMode);
+
+        // Locked (a reload lands here first): AuthGuard is sending the person to the unlock screen and nothing below can load.
+        // Without this the page read the cache, tried the network and started its background check for a page about to close.
+        if (!WalletService.IsUnlocked) return;
+
+        // Anonymous aggregate count of home-screen views (denominator of SC-005); fire and forget. Not for the locked pass above,
+        // which nobody sees.
+        _ = UsageCounter.RecordAsync("home_view");
 
         // Load wallet list for switcher
         try { allWallets = await WalletService.GetAllWalletsAsync(); } catch { }
+        if (_disposed) return; // left while loading: subscribing now would outlive the page
         activeCardIndex = allWallets.FindIndex(w => w.Id == WalletService.ActiveWallet?.Id);
         if (activeCardIndex < 0) activeCardIndex = 0;
 
         _refreshLoop = new AutoRefreshLoop(JS);
         FirstReceive.Changed += OnFirstReceiveChanged;
         WalletService.AddressSearchFinished += OnAddressSearchFinished;
+        WalletService.AddressSearchProgressed += OnAddressSearchProgressed;
 
         // Fire all I/O in parallel — UI renders immediately with skeleton states
         var contactsTask = ContactService.GetAllWithWalletsAsync(WalletService);
@@ -706,7 +721,7 @@
 
         // Start the always-on background refresh poller so incoming funds and new
         // transactions appear within ~15s without requiring a manual pull-to-refresh.
-        StartAutoRefreshPoller();
+        if (!_disposed) StartAutoRefreshPoller();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -717,8 +732,11 @@
 
     private void OnSeasonChanged() => InvokeAsync(StateHasChanged);
 
+    private bool _disposed;
+
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         Seasons.OnChanged -= OnSeasonChanged;
         _animToken++; // stop any running count-up
         // Stop pending-tx confirmation poller
@@ -730,6 +748,7 @@
         // Stop background auto-refresh poller
         FirstReceive.Changed -= OnFirstReceiveChanged;
         WalletService.AddressSearchFinished -= OnAddressSearchFinished;
+        WalletService.AddressSearchProgressed -= OnAddressSearchProgressed;
         if (_refreshLoop is not null) await _refreshLoop.StopAsync();
         // Restore page scroll when leaving this page
         try { await JS.InvokeVoidAsync("domHelpers.restoreScroll"); }
@@ -757,6 +776,12 @@
         _refreshLoop.Start(() => InvokeAsync(FetchAndCacheAsync), () => _isFetching);
 
     private void OnFirstReceiveChanged() => _ = InvokeAsync(StateHasChanged);
+
+    // Only the searching card shows the count, so there is nothing to redraw once the page has its answer.
+    private void OnAddressSearchProgressed(string walletId) => _ = InvokeAsync(() =>
+    {
+        if (walletId == ActiveWalletId && SearchingAddresses && !_disposed) StateHasChanged();
+    });
 
     /// <summary>
     /// The wallet has finished finding its used addresses. If what is on screen was read before that (or the read failed

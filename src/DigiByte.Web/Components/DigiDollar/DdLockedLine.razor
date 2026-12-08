@@ -1,0 +1,60 @@
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject IDigiDollarMintService Mint
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+
+@* Under the Home balance: the DGB this wallet has locked in DigiDollar vaults (spec 016 FR-019). It is not in the balance above,
+   which is what can be spent; this says where it went after a mint. Shown only when this wallet shows vaults and has DGB
+   locked. The tap target grows past the text to 44 px without moving the card's layout. *@
+@if (!Hidden && lockedSats > 0)
+{
+    <a href="/digidollar/vaults" class="relative mt-0.5 inline-flex items-center gap-1 w-fit text-xs font-medium tabular-nums text-dgb-600 dark:text-dgb-200 no-underline after:absolute after:-inset-x-2 after:-inset-y-3.5 after:content-['']">
+        <DdIcon Name="shield" Class="w-3.5 h-3.5" StrokeWidth="2" />@L.T("home.ddLocked", DdVaultText.DgbTotal(lockedSats, Dd.Culture))<span aria-hidden="true">›</span>
+    </a>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The balance is hidden: hide this too.</summary>
+    [Parameter] public bool Hidden { get; set; }
+
+    /// <summary>The wallet on screen: a switch reloads the figure.</summary>
+    [Parameter] public string? WalletId { get; set; }
+
+    private long lockedSats;
+    private string? loadedFor;
+
+    protected override void OnInitialized() => Mint.Changed += OnChanged;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (loadedFor == WalletId) return;
+        loadedFor = WalletId;
+        lockedSats = 0;
+        await LoadAsync();
+    }
+
+    /// <summary>The saved vault list only: Home never waits on the node for this line.</summary>
+    private async Task LoadAsync()
+    {
+        try
+        {
+            await MintSwitch.RefreshAsync();
+            if (!MintSwitch.ShowVaults) { lockedSats = 0; return; }
+            lockedSats = VaultTracker.Totals((await Mint.GetVaultsAsync()).Vaults).DgbLockedSats;
+        }
+        catch { lockedSats = 0; }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    public void Dispose() => Mint.Changed -= OnChanged;
+}

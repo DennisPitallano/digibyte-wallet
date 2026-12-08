@@ -24,6 +24,22 @@ public class JsCryptoService : ICryptoService
         return Convert.FromBase64String(resultBase64);
     }
 
+    /// <summary>
+    /// The BIP39 seed from SubtleCrypto (crypto.js <c>bip39Seed</c>): native, and not on the page's thread. Computed in .NET
+    /// instead when the script can't do it (a crypto.js cached from before it had the function, no SubtleCrypto), so an unlock
+    /// never fails over where the seed is made.
+    /// </summary>
+    public async Task<byte[]> Bip39SeedAsync(string sentence, string passphrase)
+    {
+        try
+        {
+            var seed = Convert.FromBase64String(await _js.InvokeAsync<string>("dgbCrypto.bip39Seed", sentence, passphrase));
+            if (seed.Length == Bip39.SeedLength) return seed;
+        }
+        catch (JSException) { }
+        return Bip39.Seed(sentence, passphrase);
+    }
+
     public async Task<byte[]?> DecryptAsync(byte[] ciphertext, string pin)
     {
         var ciphertextBase64 = Convert.ToBase64String(ciphertext);

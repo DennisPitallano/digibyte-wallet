@@ -1,0 +1,489 @@
+@page "/digidollar/vaults/{Txid}/{Vout:int}/redeem"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject DigiDollarRedeemViewModel Vm
+@inject IDigiDollarMintService Mint
+@inject DigiDollarMintSwitch MintSwitch
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@* Redeem a vault (spec 016 US10, FR-046): one review, then the door opening, then done. Reachable whenever the wallet shows
+   vaults, whatever the mint switch says. Below 100% health the emergency rule is explained in dollars and as a percentage.
+   A changed requirement brings the review back with the moved figures marked, and needs a new slide. *@
+
+<PageTitle>@L.T("dd.redeem.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.redeem.title")" BackLabel="@L.T("dd.back")" BackHref="@VaultHref" />
+
+        @if (phase == Phase.Opening && vault is { } ov)
+        {
+            <div class="card p-6 flex flex-col items-center gap-4 text-center" role="status">
+                <DdVaultDoor Size="180" Tier="DdVaultText.Tier(ov.PrincipalCents)" State="@(confirmed ? VaultState.Redeemed : VaultState.RedeemPending)" Progress="100" Label="@L.T(OpeningTitle)" />
+                <h3 class="block-title">@L.T(OpeningTitle)</h3>
+                @if (opened)
+                {
+                    @if (!confirmed)
+                    {
+                        @* Skipped ahead with "Don't wait": the page keeps checking and turns this into "Vault redeemed". *@
+                        <p class="dd-countdown-chip"><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.mint.seal.waiting")</p>
+                    }
+                    @if (Done is { } dp)
+                    {
+                    @* The DGB coming back counts up as the door swings open; the sentence below says the same in words. *@
+                    <div class="flex flex-col items-center">
+                        <p class="dd-countup" aria-hidden="true" @ref="countUp">@Vm.Dgb(dp.CollateralReturnSats)</p>
+                        <p class="text-xs font-semibold text-emerald-700 dark:text-emerald-300">@L.T("dd.redeem.done.back")</p>
+                    </div>
+                    <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.redeem.done.body", Vm.Dgb(dp.CollateralReturnSats), Dd.Usd(dp.BurnCents))</p>
+                    }
+                    @ExplorerLink
+                    @* Back to the tab the redeem started from: Vaults says "See your vaults", Overview and Activity say Done. *@
+                    @if (nextReady is { } nv)
+                    {
+                        @* Several ready at once: the next one is a tap away, not back through the list. *@
+                        <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(nv.MintTxid, nv.CollateralVout, From)">@L.T("dd.redeem.next", Dd.Usd(nv.PrincipalCents))</a>
+                        <a class="btn-ghost btn-sm" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
+                    }
+                    else
+                    {
+                        @if (nextShort is long shortBy)
+                        {
+                            @* Another vault is ready but the DigiDollar left won't cover it: say why there's no "Redeem the next one". *@
+                            <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.nextShort", Dd.Usd(shortBy))</p>
+                        }
+                        <a class="btn-primary w-full" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
+                    }
+                }
+                else
+                {
+                    @* Sent once the slide succeeds; the last step ticks when the vault list says it was redeemed. *@
+                    <div class="self-stretch text-left"><DdSealingSteps Redeem="true" Reached="2" /></div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.opening.hint")</p>
+                    @ExplorerLink
+                    <button type="button" class="btn-ghost btn-sm" @onclick="DontWait">@L.T("dd.mint.seal.dontWait")</button>
+                }
+            </div>
+        }
+        else if ((findingVault || Vm.Preparing) && Vm.Prepared is null)
+        {
+            <DdSkeleton Kind="activity" Rows="4" ExplainSlow="true" BackHref="@VaultHref" />
+        }
+        else if (vault is null)
+        {
+            <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-10">@L.T("dd.vault.notFound")</p>
+        }
+        else
+        {
+            @if (dropped)
+            {
+                @* The redeem sent earlier never made it into a block and the vault is ready again: nothing was spent. *@
+                <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="alert">
+                    <p class="text-sm font-semibold text-amber-900 dark:text-amber-100">@L.T("dd.redeem.dropped.title")</p>
+                    <p class="text-xs text-amber-800 dark:text-amber-200 mt-1">@L.T("dd.redeem.dropped.body")</p>
+                </div>
+            }
+            <div class="card p-5 flex items-center gap-4">
+                <DdVaultDoor Size="72" Tier="DdVaultText.Tier(vault.PrincipalCents)" State="vault.State" Progress="100" Label="@DdVaultText.Door(L, vault, Dd.Usd)" />
+                <div class="min-w-0">
+                    <p class="section-label">@L.T("dd.redeem.back")</p>
+                    <p class="text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white @Mark(RedeemChange.Collateral)">
+                        @Vm.Dgb(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats)
+                    </p>
+                    @if (PriceMicroUsd is long worthPrice)
+                    {
+                        <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.redeem.worth", Dd.Usd(DigiDollarFormat.DgbValueCents(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats, worthPrice)))</p>
+                    }
+                    @* Which vault this is, so several alike ("$100 Bronze") can be told apart: its lock and when it was minted. *@
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@VaultLine(vault)</p>
+                </div>
+            </div>
+
+            @if (Vm.Prepared is { } p)
+            {
+                var extra = DigiDollarRedeemViewModel.EmergencyExtra(p, vault.PrincipalCents);
+                <div class="card p-5 flex flex-col gap-3">
+                    <dl class="dd-review-list">
+                        <div class="@Mark(RedeemChange.Burn)"><dt>@L.T("dd.redeem.return")</dt><dd>@Dd.Usd(p.BurnCents)</dd></div>
+                        @if (DigiDollarRedeemViewModel.SmallChangeBurned(p) is long smallBurn)
+                        {
+                            @* Change under the minimum can't be kept, so it is burned with the rest; said before the slide. *@
+                            <div class="dd-review-note">@L.T("dd.redeem.extraBurn", Dd.Usd(smallBurn), Dd.Usd(MinChangeCents))</div>
+                        }
+                        @if (DdAfter(p) is long after)
+                        {
+                            <div class="@Mark(RedeemChange.Burn | RedeemChange.DdChange)"><dt>@L.T("dd.redeem.after")</dt><dd>@Dd.Usd(after)</dd></div>
+                        }
+                        <div class="@Mark(RedeemChange.Fee)">
+                            <dt>
+                                @L.T("dd.mint.review.fee") <span class="dd-fixed-tag">@L.T("dd.mint.review.fixed")</span>
+                                <button type="button" class="dd-info-btn" aria-label="@L.T("dd.mint.review.feeInfo")" aria-expanded="@(why == "fee" ? "true" : "false")" aria-controls="dd-why-fee" @onclick="@(() => ToggleWhy("fee"))">
+                                    <DdIcon Name="info" Class="w-3.5 h-3.5" StrokeWidth="2" />
+                                </button>
+                            </dt>
+                            <dd>@Vm.Dgb(p.FeeSats)</dd>
+                        </div>
+                        <div id="dd-why-fee" class="dd-review-note" hidden="@(why != "fee")">@L.T("dd.mint.review.feeWhy")</div>
+                    </dl>
+
+                    @* The market the redeem was planned at: tap either chip for what it means. *@
+                    <div class="grid @(PriceMicroUsd is null ? "grid-cols-1" : "grid-cols-2") gap-2">
+                        @if (PriceMicroUsd is long chipPrice)
+                        {
+                            <button type="button" class="dd-market" aria-expanded="@(why == "price" ? "true" : "false")" aria-controls="dd-why-market" @onclick="@(() => ToggleWhy("price"))">
+                                <span class="dd-market-label">@L.T("dd.mint.review.price") <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" /></span>
+                                <span class="dd-market-value">@DigiDollarFormat.DgbPrice(chipPrice, Dd.Culture)</span>
+                            </button>
+                        }
+                        <button type="button" class="dd-market" aria-expanded="@(why == "health" ? "true" : "false")" aria-controls="dd-why-market" @onclick="@(() => ToggleWhy("health"))">
+                            <span class="dd-market-label">@L.T("dd.mint.review.health") <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" /></span>
+                            <span class="dd-market-value">
+                                @($"{p.Health}%")
+                                <span class="dd-health-chip @(p.Health >= 100 ? "is-good" : "is-low")">@L.T(p.Health >= 100 ? "dd.mint.review.healthGood" : "dd.mint.review.healthLow")</span>
+                            </span>
+                        </button>
+                    </div>
+                    <p id="dd-why-market" class="dd-review-why" hidden="@(why is not ("price" or "health"))" aria-live="polite">
+                        @(why == "health" ? L.T("dd.mint.review.healthWhy", p.Health) : why == "price" ? L.T("dd.redeem.priceWhy") : "")
+                    </p>
+                </div>
+                @if (p.Emergency || p.Health < 100)
+                {
+                    <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="note">
+                        <p class="text-sm font-semibold text-amber-900 dark:text-amber-100">
+                            @L.T("dd.redeem.emergency.title", Dd.Usd(extra.ExtraCents), extra.Percent.ToString("0.#", Dd.Culture))
+                        </p>
+                        <p class="text-xs text-amber-800 dark:text-amber-200 mt-1">@L.T("dd.redeem.emergency.why", p.Health)</p>
+                    </div>
+                }
+                @if (Vm.Notice is { } n)
+                {
+                    <p class="text-sm text-amber-700 dark:text-amber-300 text-center" role="alert">@L.T(n.Key, n.Args)</p>
+                }
+                <SlideToConfirm @key="p" Label="@L.T("dd.redeem.slide")" BusyLabel="@L.T("dd.redeem.sending")"
+                                ActionDescription="@L.T("dd.redeem.slideDescription", Dd.Usd(p.BurnCents), Vm.Dgb(p.CollateralReturnSats))"
+                                Disabled="@Vm.Sending" OnConfirmed="Confirm" />
+            }
+            else
+            {
+                @if (Vm.ShortfallCents is long shortCents)
+                {
+                    <div class="card p-5 flex flex-col gap-2 text-center" role="alert">
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.redeem.err.insufficientDd", Dd.Usd(shortCents))</p>
+                        @if (Vm.Shortfall is { RequiredCents: long needCents, Health: int health } && needCents > vault.PrincipalCents)
+                        {
+                            @* An emergency redeem needs more than the vault minted: say why here, not only on the review. *@
+                            <p class="text-xs text-amber-800 dark:text-amber-200">@L.T("dd.redeem.shortfall.emergency", Dd.Usd(needCents), Dd.Usd(needCents - vault.PrincipalCents), health)</p>
+                        }
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.shortfall.hint")</p>
+                        <a class="btn-secondary btn-sm self-center" href="@($"/digidollar/receive?from=vaults&back={Uri.EscapeDataString(DdHubRoutes.Redeem(Txid, Vout, From))}")">@L.T("dd.receive")</a>
+                    </div>
+                }
+                else if (Vm.Notice is { } n2)
+                {
+                    <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
+                        <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n2.Key, n2.Args)</p>
+                        @if (n2.Action is DdNextAction.WaitForNode)
+                        {
+                            <p class="text-xs text-amber-800 dark:text-amber-200" aria-live="polite">@L.T(Vm.Rechecking ? "dd.redeem.recheck.now" : "dd.redeem.recheck.auto")</p>
+                            <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Rechecking" @onclick="PrepareAsync">@L.T("dd.retry")</button>
+                        }
+                        else if (n2.Action is DdNextAction.GetMoreDgb)
+                        {
+                            <a class="btn-secondary btn-sm self-start" href="/receive">@L.T("dd.mint.action.getDgb")</a>
+                        }
+                    </div>
+                }
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    /// <summary>The smallest DigiDollar output (100 ¢ on every network): change below it is burned with the redeem.</summary>
+    private static long MinChangeCents => DigiByte.Crypto.DigiDollar.DigiDollarConsensus.Mainnet.MinOutputCents;
+
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public string Txid { get; set; } = "";
+
+    [Parameter] public int Vout { get; set; }
+
+    [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
+
+    /// <summary><c>opening</c> after the slide: a reload shows the vault opening, not a review the node would refuse.</summary>
+    [SupplyParameterFromQuery(Name = "step")] public string? Step { get; set; }
+
+    private VaultKey Key => new(Txid, Vout);
+
+    /// <summary>The redeem this page sent, if the view model still has it (not after a reload, and never another vault's).</summary>
+    private PreparedRedeem? Done => Vm.Prepared is { } p && p.Vault == Key ? p : null;
+
+    /// <summary>The redeem transaction: the one just sent, else the one the vault list knows.</summary>
+    private string? RedeemTxid =>
+        (Vm.Sent is { } s && s.Vault == Key ? s.Txid : null) ?? vault?.RedeemTxid ?? vault?.PendingRedeemTxid;
+
+    private RenderFragment ExplorerLink => __builder =>
+    {
+        if (RedeemTxid is { } tx && Dd.ExplorerTxUrl(tx) is { } url)
+        {
+            <a class="btn-ghost btn-sm inline-flex items-center gap-1.5" href="@url" target="_blank" rel="noopener">
+                <DdIcon Name="external" Class="w-4 h-4" />@L.T("dd.vault.explorer.redeem")
+            </a>
+        }
+    };
+
+    private enum Phase { Review, Opening }
+
+    private Phase phase;
+    /// <summary>Showing the summary: the redeem was seen in a block, or "Don't wait" was tapped.</summary>
+    private bool opened;
+
+    /// <summary>The vault list says the vault was redeemed (in a block).</summary>
+    private bool confirmed;
+
+    private string OpeningTitle => confirmed ? "dd.redeem.done.title" : opened ? "dd.redeem.done.titleSent" : "dd.redeem.opening";
+    private ElementReference countUp;
+    private bool counted;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (counted || !opened || Done is not { } dp) return;
+        counted = true;
+        var culture = string.IsNullOrEmpty(Vm.Culture.Name) ? "en-US" : Vm.Culture.Name;
+        try { await JS.InvokeVoidAsync("domHelpers.countUp", countUp, dp.CollateralReturnSats / 100_000_000.0, 2, culture, " DGB"); }
+        catch (JSException) { /* the final figure is already there */ }
+    }
+    private Vault? vault;
+    private Timer? watch;
+
+    private string VaultHref => DdHubRoutes.VaultPage(Txid, Vout, From);
+
+    protected override async Task OnInitializedAsync()
+    {
+        Vm.Changed += OnChanged;
+        Vm.Culture = Dd.Culture;
+        try { await MintSwitch.RefreshAsync(); } catch { }
+        if (!MintSwitch.ShowVaults)
+        {
+            Nav.NavigateTo("/digidollar", replace: true);
+            return;
+        }
+        if (Step == "opening" && await ResumeOpeningAsync()) return;
+        _ = RefreshBalanceAsync(); // a fresh balance for "DigiDollar after"; the review doesn't wait for it
+        await PrepareAsync();
+        if (Vm.Notice?.Key == "dd.redeem.err.pending")
+        {
+            // A redeem for this vault is already out (the list hadn't caught up): show it opening rather than a dead end.
+            phase = Phase.Opening;
+            StartWatch();
+            return;
+        }
+        recheck = new Timer(_ => InvokeAsync(RecheckAsync), null, RecheckEvery, RecheckEvery);
+    }
+
+    /// <summary>True until the vault list has answered (the page opens reading it): "not in this wallet" waits for the answer.</summary>
+    private bool findingVault = true;
+
+    /// <summary>
+    /// Reopened after the slide (a reload, or Back): when the vault list says the redeem is out or done, show the vault opening
+    /// (or opened) and keep watching. False when the vault is still redeemable, so the review loads as usual.
+    /// </summary>
+    private async Task<bool> ResumeOpeningAsync()
+    {
+        try { vault = await FindVaultAsync(); }
+        finally { findingVault = false; }
+        if (vault?.State is not (VaultState.RedeemPending or VaultState.Redeemed)) return false;
+        phase = Phase.Opening;
+        opened = confirmed = vault.State == VaultState.Redeemed;
+        if (!opened) StartWatch();
+        else await FindNextAsync();
+        return true;
+    }
+
+    private void StartWatch()
+    {
+        watch?.Dispose();
+        watch = new Timer(_ => InvokeAsync(CheckOpenedAsync), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(15));
+    }
+
+    private async Task PrepareAsync()
+    {
+        findingVault = true;
+        try { vault = await FindVaultAsync(); }
+        finally { findingVault = false; }
+        StateHasChanged(); // the vault's card draws now; preparing waits for the gate (a vault refresh may hold it)
+        await Vm.PrepareAsync(new VaultKey(Txid, Vout));
+    }
+
+    /// <summary>
+    /// The vault from the saved list, or, when the saved list doesn't have it, from one fresh read of the node: "not in this
+    /// wallet" is only said once the node agrees, never from a stale or emptied list.
+    /// </summary>
+    private async Task<Vault?> FindVaultAsync()
+    {
+        if (Find((await Mint.GetVaultsAsync()).Vaults) is { } saved) return saved;
+        try { return Find((await Mint.RefreshVaultsAsync()).Vaults); }
+        catch { return null; }
+    }
+
+    private Vault? Find(IEnumerable<Vault> list) =>
+        list.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout && v.State != VaultState.Expired);
+
+    /// <summary>How often the review checks again on its own while the node isn't ready.</summary>
+    private static readonly TimeSpan RecheckEvery = TimeSpan.FromSeconds(20);
+
+    private Timer? recheck;
+
+    /// <summary>While the review waits on the node (nothing sent), check again quietly; the review appears when the node answers.</summary>
+    private async Task RecheckAsync()
+    {
+        if (phase != Phase.Review || !Vm.WaitingForNode) return;
+        try { vault ??= await FindVaultAsync(); } catch { }
+        await Vm.RecheckAsync();
+    }
+
+    /// <summary>
+    /// Spendable DigiDollar left after this redeem, once a balance read on this page has answered. Hidden while the balance is
+    /// older than the redeem plan (it would show less than the plan just spent).
+    /// </summary>
+    private long? DdAfter(PreparedRedeem p) =>
+        balanceFresh && Dd.Dashboard?.Balance is { } b && b.ConfirmedCents - otherBurns >= p.BurnCents
+            ? b.ConfirmedCents - otherBurns - p.BurnCents : null;
+
+    /// <summary>DigiDollar other redeems burn that aren't in a block yet: still counted in the confirmed balance.</summary>
+    private long otherBurns;
+
+    private bool balanceFresh;
+    private readonly DateTimeOffset openedAt = DateTimeOffset.UtcNow;
+
+    /// <summary>Wait for a balance read that started after this page opened (a refresh already running may be older).</summary>
+    private async Task RefreshBalanceAsync()
+    {
+        try { balanceFresh = await Dd.RefreshSinceAsync(openedAt) && Dd.Dashboard?.Balance is not null; }
+        catch { /* "DigiDollar after" stays hidden */ }
+        // Read after the balance, so the two are as close in time as they can be.
+        try { otherBurns = await Mint.GetPendingRedeemBurnCentsAsync(); }
+        catch { otherBurns = 0; }
+        await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>"1 hour lock · minted 12/8/2026 7:53 AM"; the date from the wallet's history when it has the mint.</summary>
+    private string VaultLine(Vault v)
+    {
+        var lockText = DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(v.Tier) is { } t
+            ? DigiDollarMintViewModel.Length(t) is var (count, unit) ? L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count) : ""
+            : "";
+        var minted = Dd.Dashboard?.History?.FirstOrDefault(h => string.Equals(h.Txid, v.MintTxid, StringComparison.OrdinalIgnoreCase));
+        return minted is { } m
+            ? L.T("dd.redeem.vaultLine", lockText, m.Timestamp.ToLocalTime().ToString("g", Dd.Culture))
+            : L.T("dd.redeem.vaultLineNoDate", lockText);
+    }
+
+    /// <summary>Which review explanation is open: fee, price, health, or none.</summary>
+    private string? why;
+
+    private void ToggleWhy(string which) => why = why == which ? null : which;
+
+    /// <summary>The oracle price from the hub's latest health read, when it has one: "worth $X today" and the price chip.</summary>
+    private long? PriceMicroUsd => Dd.Dashboard?.Health is { OraclePriceAvailable: true, OraclePriceMicroUsd: long price } ? price : null;
+
+    private string Mark(RedeemChange which) => (Vm.ChangedFigures & which) != 0 ? "dd-changed" : "";
+
+    private async Task Confirm()
+    {
+        if (!await Vm.ConfirmAsync()) return;
+        phase = Phase.Opening;
+        Nav.NavigateTo(DdHubRoutes.RedeemOpening(Txid, Vout, From), replace: true);
+        StartWatch();
+    }
+
+    /// <summary>Checks in a row that found the vault ready to redeem again while it was opening.</summary>
+    private int readyAgain;
+
+    /// <summary>The redeem sent earlier didn't go through: the review is back, with a note saying so.</summary>
+    private bool dropped;
+
+    /// <summary>Another vault ready to redeem, offered on the done screen.</summary>
+    private Vault? nextReady;
+
+    /// <summary>When other vaults are ready but the DigiDollar left covers none: how much more the cheapest needs.</summary>
+    private long? nextShort;
+
+    private async Task CheckOpenedAsync()
+    {
+        if (phase != Phase.Opening || confirmed) return;
+        try
+        {
+            var list = await Mint.RefreshVaultsAsync();
+            var now = list.Vaults.FirstOrDefault(v => v.MintTxid == Txid && v.CollateralVout == Vout);
+            if (now is { State: VaultState.Redeemed })
+            {
+                vault = now;
+                opened = confirmed = true;
+                watch?.Dispose();
+                await FindNextAsync(list.Vaults);
+            }
+            else if (now is { State: VaultState.Unlockable } && DdHubView.RedeemDropped(++readyAgain))
+            {
+                watch?.Dispose();
+                vault = now;
+                phase = Phase.Review;
+                opened = confirmed = counted = false;
+                dropped = true;
+                readyAgain = 0;
+                Nav.NavigateTo(DdHubRoutes.Redeem(Txid, Vout, From), replace: true);
+                await PrepareAsync();
+                recheck ??= new Timer(_ => InvokeAsync(RecheckAsync), null, RecheckEvery, RecheckEvery);
+            }
+            else if (now is not { State: VaultState.Unlockable }) readyAgain = 0;
+        }
+        catch { }
+        StateHasChanged();
+    }
+
+    private async Task DontWait()
+    {
+        opened = true;
+        await FindNextAsync();
+    }
+
+    private async Task FindNextAsync()
+    {
+        try { await FindNextAsync((await Mint.GetVaultsAsync()).Vaults); } catch { }
+    }
+
+    /// <summary>
+    /// The oldest other vault ready to redeem (soonest unlocked first) that the DigiDollar left covers: the confirmed balance less
+    /// what redeems still waiting for a block burn, this one included. None when the balance isn't known; when none is covered,
+    /// how much more the cheapest one needs.
+    /// </summary>
+    private async Task FindNextAsync(IReadOnlyList<Vault> vaults)
+    {
+        nextReady = null;
+        nextShort = null;
+        if (Dd.Dashboard?.Balance is not { } b) return;
+        long burning;
+        try { burning = await Mint.GetPendingRedeemBurnCentsAsync(); }
+        catch { return; }
+        var left = b.ConfirmedCents - burning;
+        var here = new VaultKey(Txid, Vout);
+        nextReady = DdHubView.NextToRedeem(vaults, here, left);
+        nextShort = nextReady is null ? DdHubView.NextShortCents(vaults, here, left) : null;
+    }
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Vm.Changed -= OnChanged;
+        watch?.Dispose();
+        recheck?.Dispose();
+    }
+}

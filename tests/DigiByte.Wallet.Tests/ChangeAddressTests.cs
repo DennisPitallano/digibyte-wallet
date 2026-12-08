@@ -342,6 +342,22 @@ public class ChangeAddressTests
         Assert.Equal(5 * OneDgb, Assert.Single(utxos).ValueSats);
     }
 
+    /// <summary>
+    /// A lookup that fails is reported, not read as an empty address: parallel node scans used to collide ("Scan already in
+    /// progress") and the redeem review then said there was no DGB for the fee.
+    /// </summary>
+    [Fact]
+    public async Task DigiDollarFeeUtxos_AFailedLookup_IsReportedNotEmpty()
+    {
+        var env = new Env();
+        var service = env.NewService();
+        await service.CreateWalletAsync("Test", env.Words, Pin);
+        env.Chain.Credit(env.ChangeAddress(1), 5 * OneDgb);
+        env.Chain.VerifiedReadsFail = true;
+
+        await Assert.ThrowsAsync<DdBackendUnavailableException>(() => service.GetFeeUtxosAsync(CancellationToken.None));
+    }
+
     // ─── The key map cache must follow the active wallet ───
 
     [Fact]
@@ -543,6 +559,13 @@ public class ChangeAddressTests
 
         public Task<List<UtxoInfo>> GetUtxosAsync(string address) =>
             Task.FromResult(_unspent.Where(o => o.Address == address).Select(ToInfo).ToList());
+
+        /// <summary>While set, the verified read fails for every address, as when no source answers.</summary>
+        public bool VerifiedReadsFail { get; set; }
+
+        public Task<List<UtxoInfo>> GetVerifiedUtxosAsync(string address) => VerifiedReadsFail
+            ? throw new HttpRequestException("test: no source answered")
+            : GetUtxosAsync(address);
 
         public Task<List<UtxoInfo>> GetUtxosAsync(IEnumerable<string> addresses)
         {

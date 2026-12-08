@@ -210,6 +210,22 @@ public class DigiDollarKeyDerivationTests
         Assert.Throws<InvalidOperationException>(() => dd.DeriveOwnerKey(0));
     }
 
+    [Theory]
+    [InlineData("mainnet", DigiDollarChain.Receive, 0)]
+    [InlineData("testnet", DigiDollarChain.Change, 7)]
+    public void PrivateKey_IsTheUntweakedKeyBehindTheAddress_AndTheOwnerKeyForTheSameIndex(string network, DigiDollarChain chain, int index)
+    {
+        // Spec 016: the redeem signer needs the untweaked key of each DigiDollar input; it applies the BIP341 tweak itself.
+        var dd = new DigiDollarKeyDerivation(Words(), network: network);
+        var key = dd.Derive(chain, index);
+
+        Assert.Equal(Hex(key.InternalKey.ToBytes()), Hex(key.PrivateKey.PubKey.TaprootInternalKey.ToBytes()));
+        Assert.Equal(Hex(key.OutputKey.ToBytes()),
+            Hex(key.PrivateKey.PubKey.TaprootInternalKey.GetTaprootFullPubKey().OutputKey.ToBytes()));
+        if (chain == DigiDollarChain.Receive)
+            Assert.Equal(Hex(dd.DeriveOwnerKey(index).OwnerXOnly), Hex(key.PrivateKey.PubKey.TaprootInternalKey.ToBytes()));
+    }
+
     [Fact]
     public void OwnerKey_RefusesANegativeIndex()
     {
@@ -227,5 +243,46 @@ public class DigiDollarKeyDerivationTests
         var main = new DigiDollarKeyDerivation(Words(), network: "mainnet").DeriveOwnerKey(0).OwnerXOnly;
         var test = new DigiDollarKeyDerivation(Words(), network: "testnet").DeriveOwnerKey(0).OwnerXOnly;
         Assert.NotEqual(Hex(main), Hex(test));
+    }
+    // ─── Kept derivations: the same keys as the full path, in any order and from any sibling ───
+
+    [Fact]
+    public void KeptKeys_MatchTheFullPath_ForEveryChainIndexAndCoinType()
+    {
+        var master = Words().DeriveExtKey();
+        var dd = new DigiDollarKeyDerivation(master, network: "mainnet");
+        foreach (var round in new[] { 1, 2 })
+            foreach (var coin in new[] { 20, 0, 20 })
+                foreach (var (chain, index) in new[] { (DigiDollarChain.Change, 5), (DigiDollarChain.Receive, 5), (DigiDollarChain.Receive, 0) })
+                {
+                    var expected = master.Derive(new KeyPath($"m/86'/{coin}'/0'/{(int)chain}/{index}")).PrivateKey;
+                    var key = dd.WithCoinType(coin).Derive(chain, index);
+                    Assert.Equal(Hex(expected.ToBytes()), Hex(key.PrivateKey.ToBytes()));
+                    Assert.Equal($"m/86'/{coin}'/0'/{(int)chain}/{index}", key.Path);
+                    if (chain == DigiDollarChain.Receive)
+                        Assert.Equal(Hex(expected.PubKey.TaprootInternalKey.ToBytes()), Hex(dd.WithCoinType(coin).DeriveOwnerKey(index).OwnerXOnly));
+                }
+    }
+
+    [Fact]
+    public void Siblings_AreKept_AndShareOneFamily()
+    {
+        var dd = new DigiDollarKeyDerivation(Words(), network: "mainnet");
+        var core = dd.WithCoinType(DigiDollarKeyDerivation.CoreMainnetCoinType);
+
+        Assert.Same(core, dd.WithCoinType(DigiDollarKeyDerivation.CoreMainnetCoinType));
+        Assert.Same(dd, core.WithCoinType(20));
+        Assert.Same(dd.Derive(DigiDollarChain.Receive, 3), dd.Derive(DigiDollarChain.Receive, 3));
+    }
+
+    [Fact]
+    public void AccountKey_IsTheSameAfterKeysWereKept()
+    {
+        var master = Words().DeriveExtKey();
+        var dd = new DigiDollarKeyDerivation(master, network: "testnet");
+        _ = dd.Derive(DigiDollarChain.Change, 2);
+
+        Assert.Equal(master.Derive(new KeyPath("m/86'/1'/0'")).Neuter().ToString(NBitcoin.Network.TestNet),
+            dd.GetAccountExtPubKey().ToString(NBitcoin.Network.TestNet));
     }
 }

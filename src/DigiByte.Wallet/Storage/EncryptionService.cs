@@ -56,4 +56,26 @@ public interface ICryptoService
 
     /// <summary>Encrypts into a <c>dgb2$</c> envelope and returns the stored string form.</summary>
     Task<CryptoResult<string>> EncryptAsync(byte[] plaintext, string credential, CredentialKind kind);
+
+    /// <summary>
+    /// The 64-byte BIP39 seed of <paramref name="sentence"/>: PBKDF2-HMAC-SHA512, 2048 rounds, salt "mnemonic" +
+    /// <paramref name="passphrase"/>, both NFKD. Here in .NET; the browser does it with SubtleCrypto, where it does not hold the
+    /// page for the half second the same rounds take in .NET on WebAssembly.
+    /// </summary>
+    Task<byte[]> Bip39SeedAsync(string sentence, string passphrase) => Task.FromResult(Bip39.Seed(sentence, passphrase));
+}
+
+/// <summary>The BIP39 seed computation in .NET (see <see cref="ICryptoService.Bip39SeedAsync"/>).</summary>
+public static class Bip39
+{
+    public const int SeedLength = 64;
+
+    public static byte[] Seed(string sentence, string passphrase)
+    {
+        ArgumentNullException.ThrowIfNull(sentence);
+        var password = System.Text.Encoding.UTF8.GetBytes(sentence.Normalize(System.Text.NormalizationForm.FormKD));
+        var salt = System.Text.Encoding.UTF8.GetBytes(("mnemonic" + (passphrase ?? "")).Normalize(System.Text.NormalizationForm.FormKD));
+        return System.Security.Cryptography.Rfc2898DeriveBytes.Pbkdf2(
+            password, salt, 2048, System.Security.Cryptography.HashAlgorithmName.SHA512, SeedLength);
+    }
 }

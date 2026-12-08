@@ -32,6 +32,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         /// <summary>A failed discovery does not start again before this time.</summary>
         public DateTime AddressDiscoveryRetryAfter { get; set; }
 
+        /// <summary>Addresses the running (or last) discovery has looked up, for "N addresses checked" while it runs.</summary>
+        public int AddressesChecked;
+
         /// <summary>The wider search of receive addresses now running for this wallet, if any: a second caller joins it.</summary>
         public Task<ReceiveSearchResult>? ReceiveSearch { get; set; }
 
@@ -131,18 +134,26 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                 targets.Add((address, key, script));
         }
 
-        var semaphore = new SemaphoreSlim(10);
-        var lookups = targets.Select(async t =>
+        if (targets.Count == 0) return [];
+
+        // One batched, verified read: it throws when no source answers (the plain read would take a failure as no coins), and the
+        // node answers it in one scan per 100 addresses instead of one each.
+        IReadOnlyDictionary<string, List<UtxoInfo>> byAddress;
+        try { byAddress = await _blockchain.GetVerifiedUtxosBatchAsync(targets.Select(t => t.Address).ToList(), ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
         {
-            await semaphore.WaitAsync(ct);
-            try { return (t.Key, Utxos: await _blockchain.GetUtxosAsync(t.Address)); }
-            finally { semaphore.Release(); }
-        });
+            throw new DdBackendUnavailableException("Couldn't read the wallet's DGB coins.", ex);
+        }
 
         var result = new List<DdFeeUtxo>();
-        foreach (var (key, utxos) in await Task.WhenAll(lookups))
+        foreach (var t in targets)
+        {
+            if (!byAddress.TryGetValue(t.Address, out var utxos))
+                throw new DdBackendUnavailableException("Couldn't read the wallet's DGB coins.");
             foreach (var u in utxos)
-                result.Add(new DdFeeUtxo(u.TxId, u.OutputIndex, u.AmountSatoshis, u.Confirmations, key.PrivateKey));
+                result.Add(new DdFeeUtxo(u.TxId, u.OutputIndex, u.AmountSatoshis, u.Confirmations, t.Key.PrivateKey));
+        }
         return result;
     }
 
@@ -157,6 +168,24 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     }
 
     public Task MarkDgbChangeUsedAsync() => AdvanceChangeIndexAsync();
+
+    /// <summary>Fresh SegWit change scripts for a DigiDollar mint or redeem; the change index moves past them before this returns.</summary>
+    public async Task<IReadOnlyList<Script>> GetFreshInternalScriptsAsync(int count, CancellationToken ct)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        EnsureUnlocked();
+        var session = ActiveSession;
+        if (session?.Hd is not { IsWatchOnly: false } hd)
+            throw new InvalidOperationException("DigiDollar needs an unlocked seed-based wallet.");
+
+        var start = session.Info.NextChangeIndex;
+        var scripts = new List<Script>(count);
+        for (var i = 0; i < count; i++)
+            scripts.Add(hd.GetAddress(hd.DeriveChangeKey(start + i), ScriptPubKeyType.Segwit).ScriptPubKey);
+        session.Info.NextChangeIndex = start + count;
+        await SaveAddressIndexesAsync(session.Info);
+        return scripts;
+    }
 
     // ─── PSBT signing (IPsbtKeyProvider, specs/007-psbt-signing) ───
 
@@ -378,11 +407,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await _walletStore.SaveWalletInfoAsync(walletId, JsonSerializer.Serialize(wallet));
         await _walletStore.SetActiveWalletIdAsync(walletId);
 
-        var parsedMnemonic = MnemonicGenerator.FromWords(mnemonic);
         var session = new UnlockedWalletSession
         {
             Info = wallet,
-            Hd = new HdKeyDerivation(parsedMnemonic, network: CurrentNetwork),
+            Hd = await HdFromWordsAsync(mnemonic),
         };
         _sessions[walletId] = session;
         _historySync?.ResetSession(walletId);
@@ -511,6 +539,20 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         return id != null;
     }
 
+    /// <summary>
+    /// The HD keys of a recovery phrase. The words are checked here; the 2048-round BIP39 seed comes from
+    /// <see cref="ICryptoService.Bip39SeedAsync"/>, which the browser runs natively: in .NET on WebAssembly the rounds held the page
+    /// for about half a second at every unlock.
+    /// </summary>
+    private async Task<HdKeyDerivation> HdFromWordsAsync(string words)
+    {
+        var mnemonic = MnemonicGenerator.FromWords(words); // throws for words that are not a valid phrase, as before
+        var seed = await _crypto.Bip39SeedAsync(mnemonic.ToString(), "");
+        if (seed is not { Length: Bip39.SeedLength })
+            throw new InvalidOperationException("The recovery phrase's seed has the wrong length.");
+        return new HdKeyDerivation(ExtKey.CreateFromSeed(seed), CurrentNetwork);
+    }
+
     public async Task<bool> UnlockWalletAsync(string walletId, string pin)
     {
         var opened = await OpenSeedAsync(walletId, pin);
@@ -539,8 +581,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         else
         {
             // Standard HD wallet from mnemonic
-            var mnemonic = MnemonicGenerator.FromWords(seedString);
-            session.Hd = new HdKeyDerivation(mnemonic, network: CurrentNetwork);
+            session.Hd = await HdFromWordsAsync(seedString);
         }
 
         _sessions[walletId] = session;
@@ -647,8 +688,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         }
         else
         {
-            var mnemonic = MnemonicGenerator.FromWords(seedString);
-            session.Hd = new HdKeyDerivation(mnemonic, network: CurrentNetwork);
+            session.Hd = await HdFromWordsAsync(seedString);
         }
 
         _sessions[walletId] = session;
@@ -665,7 +705,20 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         _historySync?.ResetAll();
         _cachedAddressKeyMap = null;
         _activeWalletId = null;
+        RaiseSessionsDropped();
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Raised when decrypted sessions are dropped (lock, a wallet deleted, everything wiped), so anything that kept data
+    /// decrypted with them (the DigiDollar store's last state) drops it too. A listener's failure never stops the lock.
+    /// </summary>
+    public event Action? SessionsDropped;
+
+    private void RaiseSessionsDropped()
+    {
+        try { SessionsDropped?.Invoke(); }
+        catch (Exception) { /* the sessions are already gone */ }
     }
 
     /// <summary>
@@ -1571,15 +1624,22 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var session = ActiveSession;
         if (session?.Hd is null) return;
 
-        if (session.AddressDiscovery is null)
+        // Twice at most: a search this read waited on can fail while it waited (one started by an earlier read that stopped
+        // waiting). If its retry time has already come, this read starts the next one instead of going without.
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (DateTime.UtcNow < session.AddressDiscoveryRetryAfter) return;
-            var search = RunAddressDiscoveryAsync(session);
-            session.AddressDiscovery = search;
-            _ = AnnounceAddressSearchAsync(session, search);
-        }
+            if (session.AddressDiscovery is null)
+            {
+                if (DateTime.UtcNow < session.AddressDiscoveryRetryAfter) return;
+                var started = RunAddressDiscoveryAsync(session);
+                session.AddressDiscovery = started;
+                _ = AnnounceAddressSearchAsync(session, started);
+            }
 
-        await Task.WhenAny(session.AddressDiscovery, Task.Delay(limit));
+            var search = session.AddressDiscovery;
+            if (await Task.WhenAny(search, Task.Delay(limit)) != search) return; // still running: later reads pick it up
+            if (session.AddressDiscovery is not null) return;                   // finished
+        }
     }
 
     /// <summary>
@@ -1588,6 +1648,25 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     /// again. Not raised when the search fails.
     /// </summary>
     public event Action<string>? AddressSearchFinished;
+
+    /// <summary>
+    /// Raised with the wallet's id every few addresses the search for used addresses looks up, so a page can show
+    /// <see cref="AddressesChecked"/> while it runs. Not on the page's dispatcher: a listener moves to its own.
+    /// </summary>
+    public event Action<string>? AddressSearchProgressed;
+
+    /// <summary>How many addresses the active wallet's search for used addresses has looked up so far (0 when none ran).</summary>
+    public int AddressesChecked => ActiveSession is { } session ? Volatile.Read(ref session.AddressesChecked) : 0;
+
+    /// <summary>Every this many lookups, <see cref="AddressSearchProgressed"/> is raised.</summary>
+    internal const int AddressSearchProgressStep = 10;
+
+    private void NoteChecked(UnlockedWalletSession session)
+    {
+        if (Interlocked.Increment(ref session.AddressesChecked) % AddressSearchProgressStep != 0) return;
+        try { AddressSearchProgressed?.Invoke(session.Info.Id); }
+        catch (Exception ex) { Console.WriteLine($"[Wallet] A listener for the address search's progress failed: {ex.GetType().Name}"); }
+    }
 
     /// <summary>
     /// Raised after a balance or history read finds transactions it has not reported before, or one that has since
@@ -1664,6 +1743,13 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     {
         // Return to the caller first, so that it has stored this task before a quick failure clears it.
         await Task.Yield();
+
+        // Regtest has no explorer, and the node cannot say whether an address was used: every lookup would fail (or, in a
+        // development build, reach the demo data, which calls every address used and walks the full limit on both chains).
+        // The wallet works from its saved indexes there, as it does when a search is ignored.
+        if (_networkMode == "regtest") return;
+
+        session.AddressesChecked = 0;
         try
         {
             await Task.WhenAll(FindUsedChangeAsync(session), FindUsedReceiveAsync(session));
@@ -1682,7 +1768,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var info = session.Info;
         var next = await FindUsedCountAsync(
             i => hd.DeriveChangeAddress(i, ScriptPubKeyType.Segwit).ToString(),
-            info.NextChangeIndex, ChangeGapLimit, 0, MaxAddressSearch);
+            info.NextChangeIndex, ChangeGapLimit, 0, MaxAddressSearch, countFor: session);
 
         if (next is null)
         {
@@ -1709,7 +1795,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var info = session.Info;
         var used = await FindUsedCountAsync(
             i => hd.DeriveReceivingAddress(i, ScriptPubKeyType.Segwit).ToString(),
-            info.UsedReceivingCount, ReceiveGapLimit, ScanSetOf(info).BaseCount + ReceiveGapLimit, MaxAddressSearch);
+            info.UsedReceivingCount, ReceiveGapLimit, ScanSetOf(info).BaseCount + ReceiveGapLimit, MaxAddressSearch, countFor: session);
 
         if (used is null)
         {
@@ -1744,7 +1830,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var set = ScanSetOf(info);
         string AddressAt(int index) => hd.DeriveReceivingAddress(index, ScriptPubKeyType.Segwit).ToString();
 
-        var paid = await FindUsedAmongAsync(set.UnpaidWatched, AddressAt);
+        var paid = await FindUsedAmongAsync(set.UnpaidWatched, AddressAt, session);
 
         // From the highest paid index held now, not one this pass is about to raise.
         if (set.MaxPaid is { } maxPaid)
@@ -1760,7 +1846,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                     return;
                 }
                 var batch = Enumerable.Range(next, Math.Min(end - next, MaxAddressSearch - lookups)).ToList();
-                var used = await FindUsedAmongAsync(batch, AddressAt);
+                var used = await FindUsedAmongAsync(batch, AddressAt, session);
                 lookups += batch.Count;
                 next += batch.Count;
                 if (used.Count > 0)
@@ -1783,14 +1869,20 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     }
 
     /// <summary>Which of <paramref name="indexes"/> the chain shows as used. For addresses the wallet watches.</summary>
-    private async Task<List<int>> FindUsedAmongAsync(IReadOnlyList<int> indexes, Func<int, string> addressAt)
+    private async Task<List<int>> FindUsedAmongAsync(IReadOnlyList<int> indexes, Func<int, string> addressAt, UnlockedWalletSession? countFor = null)
     {
         if (indexes.Count == 0) return [];
         using var semaphore = new SemaphoreSlim(10);
         var lookups = indexes.Select(async index =>
         {
             await semaphore.WaitAsync();
-            try { return (Index: index, Used: await IsAddressUsedAsync(addressAt(index))); }
+            try
+            {
+                await Task.Yield(); // see FindUsedCountAsync
+                var used = await IsAddressUsedAsync(addressAt(index));
+                if (countFor is not null) NoteChecked(countFor);
+                return (Index: index, Used: used);
+            }
             finally { semaphore.Release(); }
         }).ToList();
         return (await Task.WhenAll(lookups)).Where(r => r.Used).Select(r => r.Index).ToList();
@@ -1812,7 +1904,8 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     /// used. Returns null if that has not happened after <paramref name="maxSearch"/> addresses: the answers can't be believed.
     /// </summary>
     private async Task<int?> FindUsedCountAsync(
-        Func<int, string> addressAt, int from, int gapLimit, int searchAtLeastTo, int maxSearch, IProgress<int>? progress = null)
+        Func<int, string> addressAt, int from, int gapLimit, int searchAtLeastTo, int maxSearch, IProgress<int>? progress = null,
+        UnlockedWalletSession? countFor = null)
     {
         var usedCount = from;
         var searchedTo = from;
@@ -1830,7 +1923,12 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                 await semaphore.WaitAsync();
                 try
                 {
-                    return (Index: index, Used: await IsAddressUsedAsync(addressAt(index)));
+                    // Each address is elliptic-curve math, tens of milliseconds in the browser, and a source that answers at once
+                    // (a cache, a local node) would run the whole batch as one block: the page could not draw or take a tap.
+                    await Task.Yield();
+                    var used = await IsAddressUsedAsync(addressAt(index));
+                    if (countFor is not null) NoteChecked(countFor);
+                    return (Index: index, Used: used);
                 }
                 finally { semaphore.Release(); }
             }).ToList();
@@ -2597,6 +2695,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     public async Task DeleteWalletAsync(string walletId)
     {
         _sessions.Remove(walletId);
+        RaiseSessionsDropped();
         await _walletStore.DeleteWalletAsync(walletId);
         // The gateway sync record goes with the wallet (FR-009a); it is rebuilt by the bootstrap rule if the wallet is restored.
         if (_syncStates is not null)
@@ -2622,6 +2721,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         // How the wallet came to be here and whether its "search further" offer was answered (spec 027).
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.OriginKey(walletId));
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.AnswerKey(walletId));
+        // Its DigiDollar data (specs 001, 016): addresses, mint attempts, pending redeems, vaults and watched Core keys. The store's
+        // decrypted copy went with the sessions above (SessionsDropped).
+        foreach (var key in DigiDollarStore.StorageKeys(walletId))
+            await _walletStore.Storage.RemoveAsync(key);
 
         if (_activeWalletId == walletId)
         {
@@ -2668,6 +2771,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             await _syncStates.DeleteAllAsync();
         _sessions.Clear();
         _activeWalletId = null;
+        RaiseSessionsDropped();
     }
 
     /// <summary>
@@ -2892,26 +2996,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         EnsureUnlocked();
         if (_hd == null || _hd.IsWatchOnly) return [];
 
-        var oldAddresses = _hd.DeriveOldPathAddresses();
-        var results = new List<RecoveryAddressInfo>();
-        int total = oldAddresses.Count;
-        int done = 0;
-        string? lastLabel = null;
-
-        foreach (var (address, privateKey, pathLabel) in oldAddresses)
-        {
-            if (pathLabel != lastLabel) { lastLabel = pathLabel; onLabel?.Invoke(pathLabel); }
-            try
-            {
-                var bal = await _blockchain.GetBalanceAsync(address);
-                if (bal > 0)
-                    results.Add(new RecoveryAddressInfo(address, privateKey, pathLabel, bal));
-            }
-            catch { }
-            done++;
-            progress?.Report(total > 0 ? (int)(done * 100.0 / total) : 0);
-        }
-        return results;
+        const int receiving = 20, change = 10;
+        return await ScanRecoveryAddressesAsync(_hd.EnumerateOldPathAddresses(receiving, change),
+            HdKeyDerivation.MultiPathAddressCount(receiving, change, skipActivePath: true), progress, onLabel);
     }
 
     /// <summary>
@@ -2934,15 +3021,29 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     public async Task<List<RecoveryAddressInfo>> ScanExternalMnemonicAsync(string mnemonicWords, IProgress<int>? progress = null, Action<string>? onLabel = null)
     {
         var mnemonic = MnemonicGenerator.FromWords(mnemonicWords);
-        var network = CurrentNetwork;
-        var allAddresses = HdKeyDerivation.DeriveMultiPathAddresses(mnemonic, network);
+        // The seed from the crypto service, which the browser runs natively (see HdFromWordsAsync).
+        var seed = await _crypto.Bip39SeedAsync(mnemonic.ToString(), "");
+        if (seed is not { Length: Bip39.SeedLength })
+            throw new InvalidOperationException("The recovery phrase's seed has the wrong length.");
+        const int receiving = 20, change = 5;
+        return await ScanRecoveryAddressesAsync(
+            HdKeyDerivation.EnumerateMultiPathAddresses(ExtKey.CreateFromSeed(seed), CurrentNetwork, receiving, change),
+            HdKeyDerivation.MultiPathAddressCount(receiving, change, skipActivePath: false), progress, onLabel);
+    }
 
+    /// <summary>
+    /// Looks up the balance of each recovery address as it is derived. Deriving a key is elliptic-curve math, slow in the
+    /// browser, so the list is never built up front, and the page gets a turn between addresses even when a balance comes
+    /// back at once (cached): the progress moves and the page answers taps from the start.
+    /// </summary>
+    private async Task<List<RecoveryAddressInfo>> ScanRecoveryAddressesAsync(
+        IEnumerable<(string Address, Key PrivateKey, string PathLabel)> addresses, int total, IProgress<int>? progress, Action<string>? onLabel)
+    {
         var results = new List<RecoveryAddressInfo>();
-        int total = allAddresses.Count;
         int done = 0;
         string? lastLabel = null;
 
-        foreach (var (address, privateKey, pathLabel) in allAddresses)
+        foreach (var (address, privateKey, pathLabel) in addresses)
         {
             if (pathLabel != lastLabel) { lastLabel = pathLabel; onLabel?.Invoke(pathLabel); }
             try
@@ -2953,7 +3054,8 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             }
             catch { }
             done++;
-            progress?.Report(total > 0 ? (int)(done * 100.0 / total) : 0);
+            progress?.Report(total > 0 ? (int)(Math.Min(done, total) * 100.0 / total) : 0);
+            await Task.Yield();
         }
         return results;
     }

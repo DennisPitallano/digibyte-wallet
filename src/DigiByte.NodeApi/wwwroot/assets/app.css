@@ -443,6 +443,7 @@ progress.meter.over::-moz-progress-bar { background: var(--warn); }
 .oracle-list .num { text-align: right; font-variant-numeric: tabular-nums; }
 .oracle-list .is-warn { font-weight: 650; }
 .table-note { margin: 10px 0 2px; }
+
 .tag.reporting { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
 .tag.online { color: var(--info); background: var(--info-bg); border-color: transparent; }
 .tag.offline { color: var(--bad); background: var(--bad-bg); border-color: transparent; }

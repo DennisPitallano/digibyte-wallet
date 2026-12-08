@@ -1,0 +1,16 @@
+@inject LocalizationService L
+
+@* No vaults yet (spec 016 polish): an empty silver safe with its door swung open, inviting the first mint. *@
+<a class="dd-rise dd-safe dd-metal tier-silver dd-safe-empty p-4 flex items-center gap-4" href="/digidollar/mint">
+    <span class="dd-safe-bay shrink-0">
+        <DdVaultDoor Size="64" Tier="DdVaultTier.Silver" State="DigiByte.Wallet.Models.VaultState.Redeemed" Progress="100" Label="@L.T("dd.hub.invite.title")" />
+    </span>
+    <span class="dd-safe-plate flex-1 min-w-0 items-start text-left gap-0.5 py-2.5 px-3">
+        <span class="text-sm font-bold text-white">@L.T("dd.hub.invite.title")</span>
+        <span class="text-xs text-slate-300">@L.T("dd.hub.invite.body")</span>
+    </span>
+</a>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+}

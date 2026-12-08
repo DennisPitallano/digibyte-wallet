@@ -448,7 +448,22 @@
         }
     }
 
+    // ---- BIP39 seed ----
+
+    // The 64-byte BIP39 seed of a mnemonic sentence: PBKDF2-HMAC-SHA512, 2048 rounds, salt "mnemonic" + passphrase, both NFKD.
+    // Done here because SubtleCrypto runs it natively and off the page's thread; in .NET on WebAssembly the same 2048 rounds
+    // block the page for about half a second at every unlock. Returns Base64.
+    async function bip39Seed(sentence, passphrase) {
+        const password = textEncoder.encode(String(sentence).normalize("NFKD"));
+        const salt = textEncoder.encode(("mnemonic" + (passphrase || "")).normalize("NFKD"));
+        const key = await crypto.subtle.importKey("raw", password, "PBKDF2", false, ["deriveBits"]);
+        const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: 2048, hash: "SHA-512" }, key, 512);
+        return bytesToBase64(new Uint8Array(bits));
+    }
+
     const api = {
+        bip39Seed,
+
         // New typed surface (contracts/js-crypto-api.md)
         encryptV2,
         decryptV2,

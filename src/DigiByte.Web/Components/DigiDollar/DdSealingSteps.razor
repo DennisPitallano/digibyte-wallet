@@ -1,0 +1,36 @@
+@inject LocalizationService L
+
+@* Signed → sent → waiting for a block → sealed (spec 016 US8), or a redeem's signed → sent → waiting → opened. Each step
+   ticks; the current one pulses, and only ticks under reduced motion (app.css). *@
+<ol class="dd-seal flex flex-col gap-3" aria-label="@L.T(Redeem ? "dd.redeem.steps" : "dd.mint.seal.title")">
+    @for (var i = 0; i < Keys.Length; i++)
+    {
+        var state = i < Reached ? "is-done" : i == Reached ? "is-current" : "";
+        <li class="dd-seal-step @state" aria-current="@(i == Reached ? "step" : null)">
+            <span class="dd-seal-dot" aria-hidden="true">@if (i < Reached){<DdIcon Name="check" Class="w-3.5 h-3.5" StrokeWidth="3" />}</span>
+            <span>@L.T(Keys[i])@if (i < Reached){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}</span>
+            @if (i == Reached && CurrentNote is { Length: > 0 } note)
+            {
+                @* How long this step has run, e.g. "0:23": a wait that moves reads as progress, not a hang. *@
+                <span class="dd-seal-note tabular-nums" aria-hidden="true">@note</span>
+            }
+        </li>
+    }
+</ol>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>How many steps are done: 0–4 (4 = sealed).</summary>
+    [Parameter] public int Reached { get; set; }
+
+    /// <summary>Beside the current step, e.g. the time it has run ("0:23"). Not read out: it changes every second.</summary>
+    [Parameter] public string? CurrentNote { get; set; }
+
+    /// <summary>A redeem's steps: the last one is "Opened" instead of "Sealed".</summary>
+    [Parameter] public bool Redeem { get; set; }
+
+    private static readonly string[] MintKeys = ["dd.mint.seal.signed", "dd.mint.seal.sent", "dd.mint.seal.waiting", "dd.mint.seal.sealed"];
+    private static readonly string[] RedeemKeys = ["dd.redeem.step.signed", "dd.redeem.step.sent", "dd.redeem.step.waiting", "dd.redeem.step.opened"];
+    private string[] Keys => Redeem ? RedeemKeys : MintKeys;
+}

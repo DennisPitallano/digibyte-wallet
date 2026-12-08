@@ -70,6 +70,25 @@ public partial class LocaleFilesTests
         Assert.True(missing.Count == 0, $"Keys missing from en.json: {string.Join(", ", missing)}");
     }
 
+    [GeneratedRegex(@"new\(""[^""]+"", ""(\w+)"", Status\.\w+, (\d+)\)")]
+    private static partial Regex RoadmapMilestone();
+
+    [Fact]
+    public void EveryRoadmapMilestoneHasItsTitleAndItems()
+    {
+        // The Roadmap page builds its keys (roadmap.{id}.title, roadmap.{id}.1 …), so the check above can't see them.
+        var en = Load("en");
+        var page = File.ReadAllText(Path.Combine(Root, "src", "DigiByte.Web", "Pages", "Roadmap.razor"));
+        var milestones = RoadmapMilestone().Matches(page);
+        Assert.NotEmpty(milestones);
+        var missing = milestones
+            .SelectMany(m => new[] { $"roadmap.{m.Groups[1].Value}.title" }
+                .Concat(Enumerable.Range(1, int.Parse(m.Groups[2].Value)).Select(i => $"roadmap.{m.Groups[1].Value}.{i}")))
+            .Where(k => !en.ContainsKey(k))
+            .ToList();
+        Assert.True(missing.Count == 0, $"Roadmap keys missing from en.json: {string.Join(", ", missing)}");
+    }
+
     [Fact]
     public void OnlyEnglishAndSpanishAreOffered()
     {
@@ -96,7 +115,7 @@ public partial class LocaleFilesTests
     [
         "send.batch_info.intro", "send.fee_info.intro", "send.fee_info.footer",
         "settings.install.ios.step1", "settings.install.ios.step2", "settings.install.ios.step3",
-        "settings.install.menu.step2", "settings.multisig.hint",
+        "settings.install.menu.step2", "settings.multisig.hint", "xpub.export.info.no_move",
     ];
 
     private static readonly string[] AllowedTags = ["<strong>", "</strong>", "<b>", "</b>"];
@@ -184,6 +203,10 @@ public partial class LocaleFilesTests
         "Pages/Receive.razor", "Pages/Send.razor", "Components/Shared/AmountAmbiguityChoice.razor",
         "Components/Shared/SendUnavailableNotice.razor", "Components/Shared/QrScannerModal.razor",
         "Components/Shared/SlideToConfirm.razor", "Components/Shared/TxSuccessOverlay.razor",
+        "Components/Shared/BakuMessage.razor", "Components/Shared/BakuWarningDialog.razor", "Components/Shared/FirstReceiveCelebration.razor",
+        "Components/Shared/SponsorsStrip.razor", "Components/Shared/OutOfDateTag.razor", "Components/Shared/NodeSourceIndicator.razor",
+        "Components/Shared/NodeSourceDetail.razor", "Components/PwaUpdateBanner.razor", "Components/PwaInstallBanner.razor",
+        "Components/Shared/CurrencyPickerSheet.razor", "Components/Shared/ComingSoon.razor", "Pages/P2PMarketplace.razor",
         "Pages/Transactions.razor", "Components/Shared/TransactionRow.razor",
         "Components/Shared/TransactionDetailModal.razor", "Components/Shared/ConfirmationBadge.razor",
         "Layout/NavMenu.razor", "Components/Shared/PageHeader.razor", "Components/Shared/OfflineBanner.razor",
@@ -193,7 +216,7 @@ public partial class LocaleFilesTests
         "Components/Shared/RequestPaidOverlay.razor", "Components/Shared/RequestStatusPill.razor", "Components/Shared/RequestKeypad.razor",
         "Pages/Help.razor", "Layout/MainLayout.razor", "Pages/Identity.razor",
         "Components/Shared/DigiIdAddressWarning.razor", "Components/Shared/DigiIdLoginDetailModal.razor",
-        "Components/Shared/DigiIdRecoverFunds.razor", "Pages/DigiDollar.razor", "Pages/DigiDollarReceive.razor",
+        "Components/Shared/DigiIdRecoverFunds.razor", "Pages/DigiDollar.razor", "Pages/DigiDollarCoreVaults.razor", "Components/DigiDollar/DdVaultRow.razor", "Pages/DigiDollarReceive.razor",
         "Pages/DigiDollarSend.razor", "Pages/ExportDigiDollarKey.razor", "Components/DigiDollar/DdIcon.razor",
         "Components/DigiDollar/DigiDollarConfirmDialog.razor", "Components/DigiDollar/DigiDollarHealthBanner.razor",
         "Components/DigiDollar/DigiDollarHomeCard.razor", "Components/DigiDollar/DigiDollarPriceLine.razor",
@@ -220,13 +243,18 @@ public partial class LocaleFilesTests
         "Components/Multisig/SignerList.razor", "Components/Multisig/SignerProgress.razor",
         "Components/Multisig/StatusBadge.razor", "Components/Multisig/StepIndicator.razor",
         "Components/Multisig/StickyAction.razor", "Components/Multisig/UxIcon.razor",
+        // Secondary pages (developer pages such as DevNode, DeploymentInfo and SourceStatusCards stay in English).
+        "Pages/Sponsors.razor", "Components/Shared/SponsorSubmitForm.razor", "Pages/DonationHistory.razor",
+        "Pages/About.razor", "Pages/Roadmap.razor", "Pages/NotFound.razor", "Pages/NetworkStatus.razor",
+        "Pages/PsbtSign.razor", "Pages/ConsolidateUtxos.razor", "Pages/ImportXpub.razor", "Pages/ExportXpub.razor",
+        "Pages/SpendingLimits.razor", "Pages/Remittance.razor", "Pages/Analytics.razor",
     ];
 
     /// <summary>Words that are the same in every language (product and unit names, codes).</summary>
     private static readonly HashSet<string> AllowedWords = new(StringComparer.Ordinal)
     {
         "DigiByte", "DGB", "DigiDollar", "DD", "Digi", "ID", "BIP21", "PSBT", "QR", "PIN", "sat", "vB", "xpub", "USD",
-        "SegWit", "Taproot", "Legacy", "mainnet", "testnet", "Baku", "Byte", "WIF", "dgb", // "Byte": the brand styled as Digi<span>Byte</span>; "dgb1…": an address prefix
+        "SegWit", "Taproot", "Legacy", "mainnet", "testnet", "Baku", "Byte", "WIF", "dgb", "https", // "https": a link field's "https://" placeholder; "Byte": the brand styled as Digi<span>Byte</span>; "dgb1…": an address prefix
     };
 
     [GeneratedRegex(@"@\*.*?\*@", RegexOptions.Singleline)] private static partial Regex RazorComment();

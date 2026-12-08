@@ -31,6 +31,8 @@ public class LocaleReasonKeysTests
         foreach (var r in Enum.GetValues<ReceiveAddressFailure>()) data.Add(LocaleReasonKeys.For(r));
         foreach (var b in Enum.GetValues<NodeBanner>().Where(b => b != NodeBanner.None)) data.Add(LocaleReasonKeys.For(b)!);
         foreach (var u in Enum.GetValues<UpdateCheckResult>()) data.Add(LocaleReasonKeys.For(u));
+        foreach (var p in Enum.GetValues<NodeDetailPart>()) data.Add(LocaleReasonKeys.For(p));
+        foreach (var region in DigiByte.Wallet.Models.FiatCurrencies.Regions) data.Add(LocaleReasonKeys.ForRegion(region));
         return data;
     }
 
@@ -83,5 +85,46 @@ public class LocaleReasonKeysTests
         Assert.Equal("Update found. Still downloading; it will be offered when ready.", en[LocaleReasonKeys.For(UpdateCheckResult.Downloading)]);
         Assert.Equal("Could not check. Try again.", en[LocaleReasonKeys.For(UpdateCheckResult.Failed)]);
         Assert.Equal("Already up to date ✓", en[LocaleReasonKeys.For(UpdateCheckResult.UpToDate)]);
+    }
+
+    // ─── The data-source panel ───
+
+    /// <summary>Every combination the panel can be computed from: node state and reason, with and without the gateway.</summary>
+    public static IEnumerable<NodeSourceStatusView> AllPanels()
+    {
+        foreach (var state in Enum.GetValues<NodeSourceState>())
+        foreach (var reason in Enum.GetValues<NodeNotReadyReason>())
+        foreach (var wasActive in new[] { false, true })
+        foreach (var allFailed in new[] { false, true })
+        {
+            var view = NodeSourceStatus.Compute(state, reason, wasActive, allFailed);
+            yield return view;
+            foreach (var gState in Enum.GetValues<NodeSourceState>())
+            foreach (var gReason in new[] { NodeNotReadyReason.Syncing, NodeNotReadyReason.HeightDrift })
+            foreach (var answering in new[] { false, true })
+                yield return NodeSourceStatus.WithGateway(view, gState, gReason, answering);
+        }
+    }
+
+    [Fact]
+    public void PanelDetail_InEnglish_IsTheWordingTheStatusUses()
+    {
+        var en = English;
+        foreach (var view in AllPanels())
+        {
+            Assert.NotEmpty(view.Parts);
+            Assert.Equal(view.Detail, string.Join(" ", view.Parts.Select(p => en[LocaleReasonKeys.For(p)])));
+        }
+    }
+
+    [Fact]
+    public void PanelPrivacy_InEnglish_IsTheWordingTheStatusUses() =>
+        Assert.Equal(NodeSourceStatus.PrivacyLine, English["source.privacy"]);
+
+    [Fact]
+    public void EachDetailPart_HasItsOwnKey()
+    {
+        var keys = Enum.GetValues<NodeDetailPart>().Select(LocaleReasonKeys.For).ToList();
+        Assert.Equal(keys.Count, keys.Distinct().Count());
     }
 }

@@ -221,6 +221,115 @@ Colours and shadows still change, instantly. The loading spinner rests as a stat
 
 New animations should use these tokens instead of new hard-coded durations.
 
+## DigiDollar vault door and mint screens
+
+Vaults come in four metals, set by the amount held (`DdVaultText.Tier`), one per mint quick pick:
+
+| Metal | Amount |
+|---|---|
+| Bronze | under $500 (includes the $100 trial) |
+| Silver | from $500 (the plain steel) |
+| Gold | from $1,000 |
+| Obsidian | from $2,500 |
+
+The metal is always written too (a "Gold vault" chip or nameplate), never shown by colour alone.
+
+On the hub, `DdVaultCard` draws each vault as a small safe in its metal:
+- a riveted body with two hinges;
+- the door in a recessed bay;
+- a dark engraved nameplate with the metal, the amount and the state.
+
+Long amounts step the nameplate figure down, so $1,000,000.00 stays on one line, and the state pill may wrap. The vault page opens on the same safe, larger (`dd-safe is-hero`, the 200 px door). The sealing screen after a mint uses the metal of the amount being minted.
+
+`DdVaultStatus` shows a vault's state as a pill: the words with an icon and a colour per state (`DdVaultText.StatusKind`). It's used on the hub card, the vault list and the vault page, with `OnDark` for the nameplate.
+
+| Kind | Colour and icon | Motion |
+|---|---|---|
+| Confirming | blue, clock | pulses |
+| Locked | slate, padlock | none |
+| Ready | green, open padlock | glows |
+| Opening | amber, arrows | spin |
+| Redeemed | violet, check | none |
+| Didn't go through | red, warning | none |
+
+All motion stops under reduced motion.
+
+The vault page shows stat tiles, then the time lock (time left in words, a striped bar that turns green once the vault opens, the current and unlock blocks), then explorer rows with short transaction ids.
+
+`DdVaultDoor` draws a vault as a bank-vault door inside a progress ring:
+- the frame: a riveted steel frame with hinges;
+- the door: eight chrome locking bolts, milled rings, a dial plate, and a spoked handle with ball ends round the DigiDollar logo.
+
+It scales from 44 px rows to the 230 px hero, and below 80 px the rivets, grooves and ticks are dropped. One class per state: `is-confirming`,
+`is-locked`, `is-ready`, `is-opening`, `is-redeemed`, `is-expired`, plus `is-closing` for the
+sealing screen.
+
+The bolts are out while locked and pull in once the vault can be opened. Opening plays: bolts in, handle turns, door swings on its hinges.
+
+Interaction:
+- Hover or focus on the door's link: the handle gives a little and a glint sweeps the face.
+- Pressing a locked vault: the handle rattles against the bolts.
+- Pressing a ready vault: the handle spins free.
+- `Interactive` (the vault page's hero): the door tilts toward a mouse or pen, and a tap tries the handle (`domHelpers.vaultDoor`).
+- All of it is decoration only, and it stops under reduced motion. Each door has a text label ("Vault, $1,000, unlocks in 137 days") and the state is
+always written next to it, never shown by colour alone.
+
+Its keyframes (`dd-spin`, `dd-close`, `dd-turn`, `dd-open`, `dd-wiggle`) and the mint pieces
+(`DdStepBar`, `DdQuoteRing`, `DdSealingSteps`, `DdCoinBurst`) follow the motion tokens above. Under
+`prefers-reduced-motion: reduce` each one shows its end state at once. No animation holds up an
+action: the next control is usable while it plays. A figure that moved since the last review gets
+`dd-changed` (a tint and a dot), and a notice above the slide says in words that the figures changed.
+
+### DigiDollar hub
+
+- **Actions** (`DdActionRow`): Receive, Send, Scan and Mint are drawn like the DGB buttons on Home:
+  - a 48 px tile with an 11 px label under it, in a centred row;
+  - Mint is a blue tile.
+- **Tabs** (`DdHubTabs`):
+  - a segmented control whose pill slides to the chosen tab (`--i` of `--n`);
+  - an icon on each tab, and the chosen label in brand blue (white in dark theme);
+  - the arrow keys, Home and End move between tabs.
+- **Oracle panel** (`OracleStatusPanel Collapsible`):
+  - folded by default to one row: the title, the price, and the status words;
+  - opening it is kept on this device (`dd.oracle.folded` in local storage);
+  - folded, it shows the warning instead of the price whenever the oracle is not live;
+  - the header is one button with `aria-expanded`, and the status is still announced;
+  - only the hub folds it; Analytics shows it open.
+- **Loading and errors:**
+  - placeholders keep the hub's shape, with the vault cards drawn as safes (`.dd-skel-safe`);
+  - when the first load fails and nothing is saved, a card says so with Try again (`DigiDollarViewModel.LoadFailed`);
+  - on mint, redeem and the vault page a long wait is explained (`DdSkeleton ExplainSlow`): after 4 s "Checking your wallet with the network…", after 25 s "The network is slow to answer…" with a Back link;
+  - the redeem page shows placeholders until the vault list has answered, never "This vault isn't in this wallet" while it is still loading.
+- **No vaults yet** (`DdEmptySafe`): an empty silver safe with its door open, linking to mint.
+- **Card nameplate:** the 150 px hub card gives the metal alone ("Gold", "OBSIDIANA"), on one line; the vault page's large safe gives the full name ("Gold vault"). "Bóveda de obsidiana" did not fit the small card.
+- **Mint shortfall:** said once, by the notice under the card (with Receive DGB); the line under the amount only reports an amount out of range.
+- **Ready vaults:** the hub card glows green and carries its own Redeem button, beside the card's link (never inside it). The Home reminder uses the same state pill.
+- **Vaults tab:**
+  - filter chips, All, Locked, Ready and Redeemed, each with its count (`aria-pressed`);
+  - under All, redeemed vaults fold under "History (n)";
+  - "Still locked, by metal" lists a swatch, a count and the total for each metal.
+- **Activity tab:**
+  - filter chips, All, Received, Sent and Vaults (Vaults only where the wallet shows vaults);
+  - rows grouped under Today, Yesterday or the date;
+  - a redeem burns DigiDollar, so it shows as money out by the amount burned (−$100.00), not as a move between own addresses; the rows add up to the balance;
+  - an icon and colour for each type: received green, sent blue, mint amber, redeem violet, failed red. A mint or redeem is recognised from the wallet's vaults (`DdHubView.Kind`);
+  - a redeem that burned more than its vault minted carries an amber "Emergency" tag (`DdHubView.IsEmergencyRedeem`).
+- **Mint:**
+  - the amount is drawn as a field, with a border, a focus ring and a pencil, so it is plain that any amount can be typed;
+  - "Type any amount, or pick one:" heads four metal tiles ($100 bronze, $500 silver, $1,000 gold, $2,500 obsidian), each with a coin, the amount and the metal;
+  - the chosen tile fills with its metal, and a typed amount leaves no tile chosen;
+  - from the latest quote the wallet estimates the most the DGB covers (collateral grows with the amount, the fee doesn't; 2% under, whole dollars). Tiles above it are dashed and say "Needs more DGB". Under a shortfall a button offers "Mint the most you can: $717";
+  - a badge beside the label shows the vault's metal as the amount changes.
+- **Vault page:**
+  - an open vault's time-lock card counts down ("29 d 16 h"), refreshed every 30 seconds from the estimated unlock time. Time left is said once, there;
+  - "Add to calendar", in the same card, saves an `.ics` event at that time. The event names no txid, amount or address, since calendars sync to other services.
+- **Redeem waiting on the node:** an unreachable, syncing or catching-up node is worded for a redeem ("The redeem waits until it's back"). The review checks again quietly every 20 seconds and appears once the node answers; Try again stays. Only before anything is sent: a redeem that was being sent is never retried on its own.
+- **Redeem done:** the DGB coming back counts up from 0 (1.4 s). The sentence below gives the same figure, and the counter is hidden from screen readers.
+- **Touch and high contrast:**
+  - pressing the vault page's door buzzes once when the vault is locked and twice when it is ready, where the device can vibrate;
+  - under forced colours the door, safes, swatches and chips use system colours, and the ready glow becomes a Highlight outline.
+- **Not done: a two-column hub on wide screens.** The whole app is drawn in a 480 px column at every size (`MainLayout`), so two columns would mean widening the shell for every page.
+
 ## Chosen look
 
 Three looks were compared for the primary button and the card: soft shadow, flat, and gradient

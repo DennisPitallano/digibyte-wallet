@@ -29,8 +29,8 @@
           role="main" @onclick="AppState.ResetLockTimer" @ontouchstart="AppState.ResetLockTimer">
         <OfflineBanner />
         <NodeDegradedBanner />
-        @* Keyed on the path so the fade replays on every navigation, not only on first load. *@
-        <div class="page-enter" @key="CurrentPath">
+        @* Keyed on the routed page so the fade replays on every navigation, not only on first load. *@
+        <div class="page-enter" @key="PageKey">
             @Body
         </div>
     </main>
@@ -218,6 +218,9 @@
     }
 
     private string CurrentPath => new Uri(Nav.Uri).AbsolutePath;
+
+    /// <summary>The routed page's key (App.razor, from the router's RouteData; see DdHubRoutes.PageKey).</summary>
+    [CascadingParameter(Name = "PageKey")] public string? PageKey { get; set; }
 
     // Inside a shared wallet the menu carries a name tab on top, so the page needs a little more room under it.
     private bool InSharedWallet => ShellContext.Resolve(Nav.ToBaseRelativePath(Nav.Uri)).IsShared;

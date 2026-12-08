@@ -34,9 +34,51 @@ public class DigiByteRpcClient
     }
 
     /// <summary>
-    /// Call any RPC method and deserialize the result.
+    /// Core runs one <c>scantxoutset</c> at a time and answers a second with "Scan already in progress". Every address read
+    /// (balances, UTXOs, descriptors) starts one, so parallel callers would fail: starts wait their turn here, one per process.
+    /// Abort and status are never held back, so an abort can still reach a running scan.
+    /// </summary>
+    private static readonly SemaphoreSlim ScanGate = new(1, 1);
+
+    /// <summary>When a scan started outside this process (another API instance, the CLI) is still running: wait and try again.</summary>
+    internal static TimeSpan ScanBusyRetryDelay { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    internal const int ScanBusyRetries = 20;
+
+    /// <summary>
+    /// Call any RPC method and deserialize the result. A <c>scantxoutset start</c> waits for any other in this process, and
+    /// retries for a few seconds if the node is busy with one started elsewhere.
     /// </summary>
     public async Task<T> CallAsync<T>(string method, params object?[] args)
+    {
+        if (!IsScanStart(method, args)) return await SendAsync<T>(method, args);
+
+        await ScanGate.WaitAsync();
+        try
+        {
+            for (var attempt = 0; ; attempt++)
+            {
+                try { return await SendAsync<T>(method, args); }
+                catch (RpcException ex) when (attempt < ScanBusyRetries && IsScanBusy(ex))
+                {
+                    _logger.LogDebug("scantxoutset busy with a scan started elsewhere; retrying ({Attempt})", attempt + 1);
+                    await Task.Delay(ScanBusyRetryDelay);
+                }
+            }
+        }
+        finally
+        {
+            ScanGate.Release();
+        }
+    }
+
+    internal static bool IsScanStart(string method, object?[] args) =>
+        method == "scantxoutset" && args.Length > 0 && args[0] is string action && action == "start";
+
+    internal static bool IsScanBusy(RpcException ex) =>
+        ex.Message.Contains("Scan already in progress", StringComparison.OrdinalIgnoreCase);
+
+    private async Task<T> SendAsync<T>(string method, object?[] args)
     {
         var request = new RpcRequest
         {

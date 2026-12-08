@@ -1,9 +1,10 @@
 namespace DigiByte.NodeApi.Middleware;
 
 /// <summary>
-/// Security headers for the status page and test console (specs/038, research R8): everything from this address
+/// Security headers for the status page, the vaults page and the test console (specs/038, research R8): everything from this address
 /// only, no framing, no referrer. API responses keep their own headers (FR-020), so this only touches the page
-/// paths: <c>/</c>, <c>/index.html</c>, <c>/console</c>, <c>/console.html</c> and <c>/assets/*</c>.
+/// paths: <c>/</c>, <c>/index.html</c>, <c>/console</c>, <c>/console.html</c>, <c>/vaults</c>,
+/// <c>/vaults.html</c> and <c>/assets/*</c>.
 /// </summary>
 public class PageSecurityHeaders
 {
@@ -19,6 +20,7 @@ public class PageSecurityHeaders
     {
         var p = path.Value ?? "";
         return p is "/" or "/index.html" or "/console" or "/console/" or "/console.html"
+            or "/vaults" or "/vaults/" or "/vaults.html"
             || p.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase);
     }
 

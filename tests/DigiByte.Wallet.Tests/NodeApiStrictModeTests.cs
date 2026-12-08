@@ -180,6 +180,63 @@ public class NodeApiStrictModeTests
         Assert.Empty(await node.GetAddressTransactionsAsync("DAbc"));
     }
 
+    // ---------- the batched verified read (one scan per 100 addresses) ----------
+
+    private static string Utxo(string txid, string address, long sats) =>
+        $$"""{"txid":"{{txid}}","vout":0,"amountSatoshis":{{sats}},"confirmations":3,"scriptPubKey":"0014","desc":"addr({{address}})#abcd1234"}""";
+
+    [Fact]
+    public async Task Batch_TiesEachOutputToItsAddress_AndListsEmptyAddresses()
+    {
+        var node = Node(_ => Json(HttpStatusCode.OK, $$"""{"utxos":[{{Utxo("aa", "dgb1qone", 5)}},{{Utxo("bb", "DGB1QTWO", 7)}},{{Utxo("cc", "dgb1qone", 9)}}]}"""), strict: false);
+
+        var read = await node.GetVerifiedUtxosBatchAsync(["dgb1qone", "dgb1qtwo", "dgb1qempty"]);
+
+        Assert.Equal(["aa", "cc"], read["dgb1qone"].Select(u => u.TxId));
+        Assert.Equal(7, Assert.Single(read["dgb1qtwo"]).AmountSatoshis); // bech32 echoed in another case still matches
+        Assert.Empty(read["dgb1qempty"]);
+    }
+
+    [Fact]
+    public async Task Batch_AsksAHundredAddressesPerScan()
+    {
+        var sizes = new List<int>();
+        var node = Node(r =>
+        {
+            sizes.Add(System.Text.Json.JsonDocument.Parse(r.Content!.ReadAsStringAsync().Result).RootElement.GetArrayLength());
+            return Json(HttpStatusCode.OK, """{"utxos":[]}""");
+        }, strict: true);
+
+        var read = await node.GetVerifiedUtxosBatchAsync(Enumerable.Range(0, 250).Select(i => $"dgb1q{i}").ToList());
+
+        Assert.Equal([100, 100, 50], sizes);
+        Assert.Equal(250, read.Count);
+    }
+
+    [Fact]
+    public async Task Batch_AnOutputNotTiedToAnAddressAsked_IsUnreadable()
+    {
+        var node = Node(_ => Json(HttpStatusCode.OK, $$"""{"utxos":[{{Utxo("aa", "dgb1qsomeoneelse", 5)}}]}"""), strict: false);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => node.GetVerifiedUtxosBatchAsync(["dgb1qone"]));
+    }
+
+    [Theory, MemberData(nameof(FailureModes))]
+    public async Task Batch_FailedRead_Throws_EvenWhenLenient(string mode, Func<HttpRequestMessage, HttpResponseMessage> respond)
+    {
+        await Assert.ThrowsAnyAsync<Exception>(() => Node(respond, strict: false).GetVerifiedUtxosBatchAsync(["dgb1qone"]));
+        _ = mode;
+    }
+
+    [Theory]
+    [InlineData("addr(dgb1qabc)#chk", "dgb1qabc")]
+    [InlineData("addr(DAbc)", "DAbc")]
+    [InlineData("wpkh(02ab)#chk", null)]
+    [InlineData("addr()", null)]
+    [InlineData(null, null)]
+    public void AddressOf_ReadsTheAddressDescriptor(string? desc, string? address) =>
+        Assert.Equal(address, NodeApiBlockchainService.AddressOf(desc));
+
     [Fact]
     public async Task Lenient_ExplicitFalse_BehavesTheSameAsTheDefault()
     {

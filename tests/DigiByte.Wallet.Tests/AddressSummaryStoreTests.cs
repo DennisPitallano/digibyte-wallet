@@ -1,5 +1,6 @@
 using DigiByte.Wallet.Models;
 using DigiByte.Wallet.Services;
+using DigiByte.Wallet.Storage;
 
 namespace DigiByte.Wallet.Tests;
 
@@ -106,7 +107,7 @@ public class AddressSummaryStoreTests
         foreach (var id in new[] { gone, kept })
         {
             await env.Storage.SetAsync(TransactionTracker.StorageKey(id), "[]");
-            foreach (var key in WalletService.WalletSnapshotKeys(id))
+            foreach (var key in WalletService.WalletSnapshotKeys(id).Concat(DigiDollarStore.StorageKeys(id)))
                 await env.Storage.SetAsync(key, "x");
         }
         await env.Storage.SetAsync("cache:dgbPrice", "0.01");
@@ -119,6 +120,8 @@ public class AddressSummaryStoreTests
             Assert.NotEmpty(await env.Storage.GetKeysWithPrefixAsync(prefix + kept));
         }
         Assert.Equal("0.01", await env.Storage.GetAsync("cache:dgbPrice"));
+        foreach (var key in DigiDollarStore.StorageKeys(gone)) Assert.Null(await env.Storage.GetAsync(key));
+        foreach (var key in DigiDollarStore.StorageKeys(kept)) Assert.Equal("x", await env.Storage.GetAsync(key));
     }
 
     [Fact]

@@ -66,6 +66,15 @@ internal sealed class FakeSessionProvider : IDdSessionProvider
     public static FakeSessionProvider Seed(string walletId = "w1", string network = "testnet", string passphrase = "") =>
         new() { Session = new DdWalletSession(walletId, DdWalletKind.Seed, network, Derivation(network, passphrase)) };
 
+    /// <summary>A seed session from a mnemonic generated at run time, so no test key or seed is written in source (spec 016 T018).</summary>
+    public static FakeSessionProvider Fresh(string walletId = "w1", string network = "testnet")
+    {
+        var mnemonic = new Mnemonic(Wordlist.English, WordCount.Twelve);
+        // Regtest uses the testnet derivation (coin type 1).
+        var derivation = new DigiDollarKeyDerivation(mnemonic, "", network == "mainnet" ? "mainnet" : "testnet");
+        return new() { Session = new DdWalletSession(walletId, DdWalletKind.Seed, network, derivation) };
+    }
+
     public static FakeSessionProvider Kind(DdWalletKind kind, string walletId = "w1", string network = "testnet") =>
         new() { Session = new DdWalletSession(walletId, kind, network, null) };
 }
@@ -84,8 +93,12 @@ internal sealed class FakeDdFeeSource : IDdFeeSource
         return u;
     }
 
-    public Task<IReadOnlyList<DdFeeUtxo>> GetFeeUtxosAsync(CancellationToken ct) =>
-        Task.FromResult<IReadOnlyList<DdFeeUtxo>>(Utxos.ToList());
+    /// <summary>While set, reading the DGB coins fails as an unreachable source does.</summary>
+    public bool ReadFails { get; set; }
+
+    public Task<IReadOnlyList<DdFeeUtxo>> GetFeeUtxosAsync(CancellationToken ct) => ReadFails
+        ? throw new DdBackendUnavailableException("test: DGB coins unreadable")
+        : Task.FromResult<IReadOnlyList<DdFeeUtxo>>(Utxos.ToList());
 
     public Task<Script> GetDgbChangeScriptAsync(CancellationToken ct) => Task.FromResult(ChangeScript);
 
@@ -95,6 +108,26 @@ internal sealed class FakeDdFeeSource : IDdFeeSource
     {
         ChangeMarkedUsed++;
         return Task.CompletedTask;
+    }
+
+    /// <summary>Add an unconfirmed output (never chosen for a mint, FR-007).</summary>
+    public DdFeeUtxo AddUnconfirmed(int n, long sats) => Add(n, sats, confirmations: 0);
+
+    private int _nextInternal;
+
+    /// <summary>Every internal script handed out, in order.</summary>
+    public List<Script> FreshScripts { get; } = [];
+
+    public Task<IReadOnlyList<Script>> GetFreshInternalScriptsAsync(int count, CancellationToken ct)
+    {
+        var list = new List<Script>();
+        for (var i = 0; i < count; i++)
+        {
+            var key = new Key(SHA256.HashData(Encoding.UTF8.GetBytes("internal-" + _nextInternal++)));
+            list.Add(key.PubKey.WitHash.ScriptPubKey);
+        }
+        FreshScripts.AddRange(list);
+        return Task.FromResult<IReadOnlyList<Script>>(list);
     }
 }
 
@@ -162,11 +195,92 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
         return Task.FromResult(Statuses.TryGetValue(txid, out var s) ? s : new DdTxStatusResult(DdTxState.Unknown, 0));
     }
 
+    /// <summary>Runs as a broadcast arrives, before any failure: stands in for the chain moving between confirm and block.</summary>
+    public Action? OnBroadcast { get; set; }
+
     public Task<string> BroadcastAsync(string rawTxHex, CancellationToken ct)
     {
+        OnBroadcast?.Invoke();
         if (Down || BroadcastDown) throw new DdBackendUnavailableException("down");
         if (BroadcastError is not null) throw new DdApiException(BroadcastError, 400);
         Broadcasts.Add(rawTxHex);
         return Task.FromResult("broadcast-" + Broadcasts.Count);
+    }
+
+    // ---------- mint and redeem reads (spec 016) ----------
+
+    /// <summary>The chain tip the reads report (the health's node height).</summary>
+    public int Height
+    {
+        get => Health.NodeHeight;
+        set => Health = Health with { NodeHeight = value, NetworkHeight = value };
+    }
+
+    /// <summary>When set, every mint read answers with this cause.</summary>
+    public MintUnavailable? ReadsDown { get; set; }
+
+    /// <summary>The estimate answer; by default a consistent estimate for the asked amount and tier at <see cref="Height"/>.</summary>
+    public Func<long, int, DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>>? EstimateFor { get; set; }
+
+    public List<(long Cents, int Tier)> EstimateCalls { get; } = [];
+
+    public Dictionary<string, List<NodeVault>> VaultsByKey { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public List<IReadOnlyList<string>> VaultCalls { get; } = [];
+
+    /// <summary>Every owner key asked for, in order.</summary>
+    public IEnumerable<string> OwnerKeysAsked => VaultCalls.SelectMany(c => c);
+
+    public Dictionary<(string Txid, int Vout), DdRead<RedeemNeeds>> Needs { get; } = new();
+
+    public List<(string Txid, int Vout)> NeedsCalls { get; } = [];
+
+    public int MintReadCalls => EstimateCalls.Count + VaultCalls.Count + NeedsCalls.Count;
+
+    public Task<DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct)
+    {
+        EstimateCalls.Add((amountCents, tier));
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Down(down));
+        return Task.FromResult(EstimateFor?.Invoke(amountCents, tier)
+            ?? DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>.Of(MintFixtures.Estimate(amountCents, tier, Height)));
+    }
+
+    public Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct)
+    {
+        VaultCalls.Add(ownerKeys.ToList());
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<VaultsByOwner>.Down(down));
+        var map = ownerKeys.ToDictionary(k => k, k => (IReadOnlyList<NodeVault>)(VaultsByKey.TryGetValue(k, out var l) ? l.ToList() : []),
+            StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(DdRead<VaultsByOwner>.Of(new VaultsByOwner(Height, map)));
+    }
+
+    public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct)
+    {
+        NeedsCalls.Add((txid, vout));
+        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<RedeemNeeds>.Down(down));
+        return Task.FromResult(Needs.TryGetValue((txid, vout), out var n) ? n : DdRead<RedeemNeeds>.Fail("vault_not_found"));
+    }
+}
+
+/// <summary>Consistent node answers for the mint tests (spec 016).</summary>
+internal static class MintFixtures
+{
+    /// <summary>The mock oracle's base price on regtest: $0.007 per DGB.</summary>
+    public const long PriceMicroUsd = 7_000;
+
+    /// <summary>
+    /// An estimate that passes <c>CollateralCalculator.CheckQuote</c>: at 100% health the factor is 1.0, the minimum is
+    /// principal × ratio / price, and the wallet figure is that plus Core's 1% margin.
+    /// </summary>
+    public static DigiByte.Crypto.DigiDollar.Models.CollateralEstimate Estimate(long cents, int tier, int height, int health = 300)
+    {
+        var lockTier = DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(tier)
+                       ?? DigiByte.Crypto.DigiDollar.DigiDollarConsensus.AllTiers[0];
+        var required = DigiByte.Crypto.DigiDollar.CollateralCalculator.RequiredSats(cents, lockTier, health, PriceMicroUsd);
+        var wallet = DigiByte.Crypto.DigiDollar.CollateralCalculator.WithWalletMargin(required);
+        return new DigiByte.Crypto.DigiDollar.Models.CollateralEstimate(
+            cents, tier, PriceMicroUsd, health,
+            DigiByte.Crypto.DigiDollar.CollateralCalculator.FactorBps(health),
+            DigiByte.Crypto.DigiDollar.CollateralCalculator.EffectiveRatio(lockTier, health), required, wallet, false, null, height);
     }
 }

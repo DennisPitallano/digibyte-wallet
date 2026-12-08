@@ -1,8 +1,9 @@
 @page "/network"
 @inject NodeSourceOptions Options
 @inject NavigationManager Nav
+@inject LocalizationService L
 
-<PageTitle>Network status — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("network.page_title")</PageTitle>
 
 @* A read-only page anyone can open: where the wallet's own data sources stand, in plain words. It shows states and heights only;
    addresses, versions, settings and the compare tool stay on the developer page. A deployment can hide it with OwnNode:PublicStatus=false. *@

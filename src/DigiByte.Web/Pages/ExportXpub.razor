@@ -3,35 +3,36 @@
 @inject ClipboardService Clipboard
 @inject IJSRuntime JS
 @inject NavigationManager Nav
+@inject LocalizationService L
 
 <CalmScreen />
 
-<PageTitle>Share xpub — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("xpub.export.page_title")</PageTitle>
 
 <AuthGuard>
 <div class="flex flex-col gap-5">
     <div class="slide-up">
         <button type="button" class="back-btn mb-2" @onclick='() => Nav.NavigateTo("/settings")'>
             <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2.25" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-            <span>Settings</span>
+            <span>@L.T("settings.title")</span>
         </button>
-        <h2 class="page-title">Share Account xpub</h2>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Watch-only extended public key for this wallet. Paste it into DigiPay or any compatible service.</p>
+        <h2 class="page-title">@L.T("xpub.export.title")</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">@L.T("xpub.export.intro")</p>
     </div>
 
     <div class="slide-up-delay-1 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800/40 rounded-2xl p-4 text-xs text-blue-700 dark:text-blue-300 leading-relaxed">
-        <p class="font-semibold mb-1">What an xpub does — and doesn't — expose</p>
+        <p class="font-semibold mb-1">@L.T("xpub.export.info.title")</p>
         <ul class="flex flex-col gap-1 list-disc list-inside">
-            <li>Whoever has it can see every address + balance this wallet derives.</li>
-            <li>They <strong>cannot</strong> move funds. Your seed stays on this device.</li>
-            <li>For DigiPay, pasting this lets the gateway hand out a fresh address per invoice (proper privacy) while payments still settle directly into your wallet.</li>
+            <li>@L.T("xpub.export.info.sees")</li>
+            <li>@((MarkupString)L.T("xpub.export.info.no_move"))</li>
+            <li>@L.T("xpub.export.info.digipay")</li>
         </ul>
     </div>
 
     @if (isWif)
     {
         <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/30 rounded-2xl p-4 text-sm text-amber-700 dark:text-amber-300">
-            This wallet was imported from a single private key (WIF) so it has no xpub. Use the receive address directly — DigiPay's single-address mode handles this.
+            @L.T("xpub.export.wif")
         </div>
     }
     else if (xpub != null)
@@ -39,7 +40,7 @@
         <div class="card slide-up-delay-2 p-5 flex flex-col items-center gap-4">
             @* DigiByte mark centred — ECCLevel.H compensates for the punched-out centre. *@
             <div class="qr-frame">
-                <img src="@qrDataUrl" alt="Account xpub QR" class="w-56 h-56 rounded-lg" />
+                <img src="@qrDataUrl" alt="@L.T("xpub.export.qr_alt")" class="w-56 h-56 rounded-lg" />
                 <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div class="bg-white rounded-full p-1.5 shadow-md">
                         <DigiLogo Size="32" />
@@ -47,20 +48,20 @@
                 </div>
             </div>
             <div class="w-full">
-                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">Account xpub</p>
+                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 mb-1.5">@L.T("xpub.export.label")</p>
                 <p class="font-mono text-xs text-slate-700 dark:text-slate-300 break-all bg-slate-50 dark:bg-dgb-950 rounded-xl p-3 border border-slate-100 dark:border-dgb-800 select-all">
                     @xpub
                 </p>
             </div>
             <button class="btn-primary w-full"
                     @onclick="CopyAsync">
-                @(copied ? "Copied ✓" : "Copy xpub")
+                @(copied ? L.T("xpub.export.copied") : L.T("xpub.export.copy"))
             </button>
         </div>
     }
     else
     {
-        <p class="text-sm text-slate-500 dark:text-slate-400">Loading…</p>
+        <p class="text-sm text-slate-500 dark:text-slate-400">@L.T("xpub.export.loading")</p>
     }
 </div>
 </AuthGuard>

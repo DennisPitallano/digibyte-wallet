@@ -1,11 +1,12 @@
 @page "/roadmap"
 @inject IJSRuntime JS
+@inject LocalizationService L
 
-<PageTitle>Roadmap — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("roadmap.page_title")</PageTitle>
 
 <div class="flex flex-col gap-4">
-    <PageHeader Title="Roadmap"
-                Subtitle="What's built, what's in progress, and what's planned." />
+    <PageHeader Title="@L.T("roadmap.title")"
+                Subtitle="@L.T("roadmap.subtitle")" />
 
     @* Timeline *@
     <div class="relative ml-3">
@@ -48,17 +49,17 @@
                 @* Card *@
                 <div class="flex-1 rounded-xl border @cardBorder @cardBg px-3 py-2.5">
                     <div class="flex items-center gap-2 mb-1">
-                        <span class="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md @dateBadge">@milestone.Date</span>
+                        <span class="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md @dateBadge">@DateLabel(milestone)</span>
                         @if (milestone.Status == Status.InProgress)
                         {
-                            <span class="text-[11px] font-bold text-dgb-500 uppercase tracking-widest">In Progress</span>
+                            <span class="text-[11px] font-bold text-dgb-500 uppercase tracking-widest">@L.T("roadmap.in_progress")</span>
                         }
                     </div>
-                    <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-relaxed">@milestone.Title</p>
-                    @if (milestone.Items.Length > 0)
+                    <p class="text-xs font-semibold text-slate-800 dark:text-slate-200 leading-relaxed">@Title(milestone)</p>
+                    @if (milestone.Items > 0)
                     {
                         <ul class="mt-1.5 flex flex-col gap-0.5">
-                            @foreach (var item in milestone.Items)
+                            @foreach (var item in ItemsOf(milestone))
                             {
                                 <li class="flex items-start gap-1.5">
                                     @if (milestone.Status == Status.Done)
@@ -89,269 +90,68 @@
 
     private enum Status { Done, InProgress, Planned }
 
-    private record Milestone(string Date, string Title, Status Status, string[] Items);
+    // Each milestone's title and items are in the translation files as roadmap.{Id}.title and roadmap.{Id}.1 … roadmap.{Id}.{Items}.
+    private record Milestone(string Date, string Id, Status Status, int Items);
+
+    private string Title(Milestone m) => L.T($"roadmap.{m.Id}.title");
+
+    private IEnumerable<string> ItemsOf(Milestone m) => Enumerable.Range(1, m.Items).Select(i => L.T($"roadmap.{m.Id}.{i}"));
+
+    /// <summary>"Jan 2026" in the wallet's language; "Ongoing", "Next" and "Later" from the translation files.</summary>
+    private string DateLabel(Milestone m) => m.Date switch
+    {
+        "Ongoing" => L.T("roadmap.when.ongoing"),
+        "Next" => L.T("roadmap.when.next"),
+        "Later" => L.T("roadmap.when.later"),
+        _ => DateTime.TryParseExact(m.Date, "MMM yyyy", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d)
+            ? d.ToString("MMM yyyy", L.CurrentCulture)
+            : m.Date,
+    };
 
     private Milestone[] milestones = [
-        new("Jan 2026", "Core Wallet Foundation", Status.Done, [
-            "HD Wallet (BIP39/BIP84) + WIF Private Key Import",
-            "AES-256-GCM encryption with PIN (PBKDF2 key derivation)",
-            "IndexedDB secure storage (browser)",
-        ]),
-        new("Feb 2026", "Send & Receive", Status.Done, [
-            "Send/Receive with QR codes + real transaction signing",
-            "Payment requests (BIP21 URIs)",
-            "Fiat/DGB amount toggle on Send",
-            "Address format selector (Legacy/SegWit)",
-        ]),
-        new("Feb 2026", "Contacts & Identity", Status.Done, [
-            "Contact book with format badges + QR scan",
-            "Digi-ID passwordless authentication",
-            "OTP PIN input + forgot PIN recovery",
-        ]),
-        new("Mar 2026", "Node API & DevOps", Status.Done, [
-            "Node API (87 RPC methods + Scalar docs)",
-            "Docker (regtest + testnet + mainnet pruned)",
-            "Transaction detail modal + explorer link",
-        ]),
-        new("Mar 2026", "UI Polish", Status.Done, [
-            "Light/Dark theme with DigiByte branding",
-            "Loading skeletons + send success animation",
-            "Pull-to-refresh + onboarding walkthrough",
-        ]),
-        new("Apr 2026", "Performance & Security", Status.Done, [
-            "Self-hosted Tailwind CSS (purged ~37KB), Inter font, jsQR",
-            "Polly resilience (retry, circuit breaker, timeout)",
-            "Two-tier caching (memory + IndexedDB)",
-            "PIN lockout (exponential backoff after 3 attempts)",
-            "Global error boundary with crash recovery",
-            "Content Security Policy compliance",
-        ]),
-        new("Apr 2026", "Alpha Release Prep", Status.Done, [
-            "Configurable fee rates (Low/Normal/Fast sat/vB)",
-            "Multi-currency fiat (USD, EUR, GBP, PHP, JPY)",
-            "Currency change cache invalidation + re-fetch",
-            "CoinGecko price fix (proper fallback chain)",
-            "Send page loading states + amount warnings",
-            "DigiByte favicon/icons + version branding",
-            "Documentation + changelog update",
-        ]),
-        new("Apr 2026", "Watch-Only & Testing", Status.Done, [
-            "Watch-only wallets (xpub import, address derivation, balance viewing)",
-            "Unit test suite (xUnit — HdKeyDerivation + WalletService, 37 tests)",
-        ]),
-        new("Apr 2026", "Deployment & Fixes", Status.Done, [
-            "Railway deployment (API + Blazor WASM + Nginx)",
-            "CoinGecko price proxy (server-side, avoids CORS/429)",
-            "Fix bad-witness-nonstandard (correct scriptPubKey per UTXO)",
-            "Send page immediate spinners (Review + Send buttons)",
-            "PWA install banner (native beforeinstallprompt)",
-            "Config-driven network defaults (mainnet prod, testnet dev)",
-        ]),
-        new("Apr 2026", "Multisig Wallets", Status.Done, [
-            "M-of-N multisig wallet creation (configurable thresholds)",
-            "PSBT signing workflow (create, sign, combine, finalize, broadcast)",
-            "Import multisig wallet via redeem script",
-            "52 unit tests (MultisigService, MultisigWalletService, MultisigModels)",
-        ]),
-        new("Apr 2026", "Help Center & Guides", Status.Done, [
-            "Help Center with 12 searchable tutorial sections",
-            "Multisig Guide — visual flows, scenarios, walkthroughs, technical details",
-            "Help links on Welcome, Unlock, CreateWallet, Settings, About",
-            "Report issue / suggest feature via GitHub Issues",
-        ]),
-        new("Apr 2026", "Real-Time Multisig Rooms", Status.Done, [
-            "SignalR-based collaborative multisig creation (invite codes, ready system)",
-            "Create/Join rooms with 6-character invite codes",
-            "Real-time participant list with ready state tracking",
-            "Auto-expiry (15 min), deep link support (?code= query param)",
-        ]),
-        new("Apr 2026", "UI Enhancements", Status.Done, [
-            "Reusable VersionBadge component with tappable version info modal",
-            "Version info modal — version, channel, platform, What's New, roadmap link",
-            "Consistent version display across Welcome, Unlock, Settings, About, CreateWallet",
-        ]),
-        new("Apr 2026", "Batch Send", Status.Done, [
-            "Multi-recipient transactions (up to 20 addresses in one tx)",
-            "Dynamic recipient list with contact picker per row",
-            "Batch summary card (total, fee, grand total, remaining balance)",
-            "Validation: duplicate detection, per-recipient minimums, balance check",
-            "15 new unit tests (MultiOutputTransaction + BatchSend)",
-        ]),
-        new("Apr 2026", "UTXO Consolidation", Status.Done, [
-            "Consolidate all UTXOs into a single output with one tap",
-            "Detailed fee breakdown (inputs, tx size, fee rate, total fee, net received)",
-            "Future send savings estimate (before vs after consolidation)",
-            "Fee rate selector (Low 100 / Normal 200 / Fast 500 sat/vB)",
-            "Dust UTXO detection and highlighting (<0.001 DGB)",
-            "Biometric confirmation support for consolidation",
-        ]),
-        new("Apr 2026", "Open Source & Analytics", Status.Done, [
-            "Real-time DigiByte analytics page (DGB price, market cap, supply, block height, hashrate)",
-            "About page with auto-fetched contributors (GitHub API)",
-        ]),
-        new("Apr 2026", "Product Branding & UX Polish", Status.Done, [
-            "Distinct dgbwallet + DigiPay product logos (SVG + PNG 192/512/1024)",
-            "Favicon + PWA manifest + og:image wired to the new wallet mark",
-            "Merchant Dashboard cards (/payments, /settings) use the DigiPay sibling mark",
-            "DigiByte-marked QR codes everywhere (Receive, Payments, ExportXpub, Home, Donate, Signin, Checkout) at ECC level H so the centre logo can't corrupt the code",
-        ]),
-        new("Apr 2026", "DigiPay SDKs shipped", Status.Done, [
-            "@dgbwallet/digipay on npm — Node 18+, ESM + CJS, zero deps",
-            "digipay on PyPI — Python 3.10+, py.typed, trusted-publisher releases",
-            "DigiPay on NuGet — net8.0 + net9.0 (forward-compatible with net10), SourceLink-enabled",
-            "Identical surface across all three: DigiPay client, verify_webhook helper, DigiPayError with HTTP status preserved",
-            "Tag-triggered publishing workflows (sdk-{lang}-v*) — version/tag guards, npm provenance attestations",
-            "Public SDKs landing at pay.dgbwallet.app/sdks with install cards, feature matrix, and per-language quickstarts",
-        ]),
-        new("Apr 2026", "Recovery Tools", Status.Done, [
-            "Recovery page — sweep funds from old derivation paths, external seed, or WIF key",
-            "Current wallet old-path scan (BIP44 + BIP49) with one-tap sweep",
-            "External mnemonic scan (BIP44/49/84) + external WIF scan (all address types)",
-            "Multi-address-type scanning per key (Legacy, SegWit-P2SH, SegWit)",
-            "Live progress bar with current path label during scans",
-        ]),
-        new("Apr 2026", "Digi-ID Enhancements", Status.Done, [
-            "Fix message signing (compact recoverable signature + correct magic prefix)",
-            "Server-side CORS proxy for third-party Digi-ID callback servers",
-            "Enhanced signing flow \u2014 confirmation panel, 3-step progress animation, retry",
-            "Meaningful error messages (401/403/404/5xx with actionable guidance)",
-            "Success card with address used + timestamp, Blockchair PDF receipt credit",
-        ]),
-        new("Apr 2026", "DGB-Specific UX", Status.Done, [
-            "Live confirmation countdown — 15s poller, 6-step progress badge, compact + expanded modes",
-            "Persistent Digi-ID login history — IndexedDB, relative timestamps, clear all",
-            "31 new unit tests (ConfirmationPollerTests + DigiIdServiceTests)",
-        ]),
-        new("Apr 2026", "Multi-Wallet Support", Status.Done, [
-            "Up to 10 wallets (HD, WIF, Watch-Only) with per-wallet PIN unlock",
-            "Wallet switcher pill + bottom sheet picker with swipe-to-dismiss",
-            "Stacked card carousel on Home \u2014 swipe left/right to switch wallets",
-            "Per-wallet color theming (10-color palette, color picker in management)",
-            "Wallet management page (rename, change color, delete, backup)",
-            "Per-wallet scoped cache (balance, transactions, timestamps)",
-            "19 new unit tests (MultiWalletTests)",
-        ]),
-        new("Apr 2026", "Donation Pages & Recovery UX", Status.Done, [
-            "Donation page USD conversion (CoinGecko via IBlockchainService)",
-            "Cached donation data (5-min TTL) with refresh buttons",
-            "Copy donation address to clipboard with feedback",
-            "Donation history page with per-transaction USD values",
-            "Recovery phrase masked input (show/hide toggle)",
-            "Word-by-word input mode with 3-column numbered grid",
-            "BIP39 auto-suggest (prefix match, keyboard navigation, privacy mode)",
-            "Multi-separator paste support (space, comma, newline, tab)",
-            "12/24 word count toggle with auto-expand on paste",
-        ]),
-        new("Apr 2026", "Biometric & Batch Send", Status.Done, [
-            "Biometric unlock (WebAuthn PRF fingerprint/face)",
-            "Biometric send confirmation (WebAuthn assertion)",
-            "Batch send UI (up to 20 recipients per transaction)",
-            "Transaction search/filter (date, amount, direction)",
-        ]),
-        new("Apr 2026", "Self-Custody Release (v0.1.4)", Status.Done, [
-            "Promoted out of beta: SECURITY.md and SELF_CUSTODY.md published",
-            "WalletScrutiny prep: strict CSP with publish-time hashes, deterministic builds, pinned dependencies",
-            "Per-release hash manifest so builds can be verified independently",
-        ]),
-        new("Apr 2026", "DigiPay POS & Merchant Tools", Status.Done, [
-            "POS mode, refunds, analytics and audit log",
-            "Automatic webhook retries with exponential backoff, CSV export",
-            "WooCommerce plugin v0.1.0 with returnUrl round-trip",
-        ]),
-        new("Apr 2026", "Security Enhancements", Status.Done, [
-            "Spending limits + alerts",
-        ]),
-        new("May 2026", "Home & Send Reliability", Status.Done, [
-            "Home balance auto-refreshes every ~15s, pausing when the tab is hidden",
-            "Stale balance refreshed on review; fee included in the send check",
-            "Friendly messages for broadcast 503 and network errors",
-        ]),
-        new("Oct 2026", "Regional Currencies", Status.Done, [
-            "More than 50 display currencies, grouped by region, with broad Asia and Africa coverage (INR, IDR, KES, GHS, EGP and more)",
-            "Currencies CoinGecko does not quote are converted from the USD price with a cached exchange rate",
-            "Amounts use the right number of decimals per currency (none for yen, rupiah, shillings)",
-        ]),
-        new("Oct 2026", "DigiDollar Wallet (Hold, Receive, Send)", Status.Done, [
-            "Non-custodial: keys derived on your device from your recovery phrase (BIP86 Taproot), never sent to a server",
-            "Hold and receive DigiDollar with QR scan, share and download; send with automatic network fee",
-            "Live oracle price and status on the DigiDollar page and on Analytics",
-            "Encrypted local history, pending-send tracking, cached view when the network is unreachable",
-            "English and Spanish; mainnet and testnet26",
-            "Built and tested; ships behind a feature switch",
-        ]),
-        new("Nov 2026", "Español & Desktop (v0.10.0)", Status.Done, [
-            "Spanish across the wallet, switching without a reload; numbers and dates follow the wallet's language",
-            "Paste / Scan on a computer: paste codes or screenshots, drop pictures, read a QR code from another tab",
-            "Payment links that open Send for wallet users and a payment page for anyone else",
-            "CSV export of DGB and DigiDollar history with daily fiat values",
-            "Deep address search (up to 5,000 addresses) for payments beyond the usual range",
-        ]),
-        new("Nov 2026", "DigiPay Refresh", Status.Done, [
-            "DigiPay built on the wallet's shared styles, with Light, Dark or Match my device",
-            "Clearer checkout and receipt, a redesigned POS and every wallet currency",
-            "Bookmarkable merchant dashboard with sales charts and a default currency per store",
-            "Pay or sign in with the DigiByte Wallet in the browser, then return to the site",
-        ]),
-        new("Dec 2026", "Seasons & Paid Requests (v0.11.0)", Status.Done, [
-            "Seasonal themes: Winter Holidays, New Year, DigiByte's birthday, Lunar New Year, Valentine's, Easter, Halloween, Diwali and Thanksgiving",
-            "Baku and the DigiByte logo in costume, holiday moments, and a switch in Settings",
-            "Requests on a keypad, in DGB or your own currency, that turn Paid! when the payment arrives",
-            "Your requests with Open, Paid and Expired filters; cancel or remove any of them",
-            "Auto-lock clears the wallet's keys from memory",
-        ]),
-        new("Dec 2026", "DigiDollar on DigiPay", Status.Done, [
-            "DigiDollar paid straight to the merchant's own wallet (beta)",
-            "DD at checkout, on the POS till, in payment links and on donation buttons",
-        ]),
-        new("Ongoing", "Internationalization", Status.InProgress, [
-            "Multi-language support — targeting 10 locales (2 shipped so far: en, es)",
-        ]),
-        new("Nov 2026", "Multisig Batch Send", Status.Done, [
-            "One shared-wallet proposal pays 2 to 20 recipients, signed once by each co-signer",
-            "Every co-signer sees each recipient and amount, read from the payment itself",
-            "Warnings for unusual lines in proposals made elsewhere; QR, file, copy and signing room all work",
-        ]),
-        new("Nov 2026", "Real-Time Multisig Signing Rooms", Status.Done, [
-            "Sign a pending multisig payment together online with a 6-character code or link",
-            "Co-signer key proof to join; every signature verified on each device",
-            "Live signer checklist, one broadcast per payment, automatic reconnect",
-            "Room length 15 min to 2 h (default 30); offline Share/Import unchanged",
-        ]),
-        new("Oct 2026", "DigiDollar Rollout", Status.InProgress, [
-            "Verify against testnet26 with real transactions (address vectors, acceptance of a built transfer)",
-            "Beta behind the view switch, then enable Send",
-            "Mainnet availability follows DigiDollar activation (Thaw Day, block 24,490,000, around 1 Nov 2026)",
-        ]),
-        new("Next", "P2P Exchange", Status.Planned, [
-            "Order book + trade matching",
-            "Multisig escrow",
-            "Real-time trade chat (SignalR)",
-        ]),
-        new("Next", "Push Notifications", Status.Planned, [
-            "Block-based transaction watcher (IHostedService)",
-            "Web Push API + VAPID (browser notifications when app is closed)",
-            "Client-side notifications (Notification API when app is open)",
-            "Notification preferences (toggle, minimum amount, do not disturb)",
-            "Push subscription management (register/unregister addresses)",
-        ]),
-        new("Next", "DigiDollar Mint & Redeem", Status.Planned, [
-            "Create DigiDollar by locking DGB, and redeem it back, signed on your device",
-            "Position management with health and redemption timing",
-            "Specified separately from hold, receive and send",
-        ]),
-        new("Later", "Advanced Features", Status.Planned, [
-            "DigiAssets (custom tokens)",
-            "Hardware wallet support (Ledger/Trezor)",
-        ]),
-        new("Later", "Telegram Mini App", Status.Planned, [
-            "Wallet runs inside Telegram via telegram-web-app.js — shareable t.me link for distribution",
-            "BackButton / MainButton / haptics integration for native feel",
-            "Telegram CloudStorage bridge for secure seed backup across devices",
-            "Share payment requests directly to Telegram chats (native share sheet)",
-        ]),
-        new("Later", "CI/CD & Testing", Status.Planned, [
-            "E2E test suite (Playwright)",
-            "CI already runs the wallet, API and DigiPay tests on every pull request and builds releases from tags",
-        ]),
+        new("Jan 2026", "core_wallet_foundation", Status.Done, 3),
+        new("Feb 2026", "send_receive", Status.Done, 4),
+        new("Feb 2026", "contacts_identity", Status.Done, 3),
+        new("Mar 2026", "node_api_devops", Status.Done, 3),
+        new("Mar 2026", "ui_polish", Status.Done, 3),
+        new("Apr 2026", "performance_security", Status.Done, 6),
+        new("Apr 2026", "alpha_release_prep", Status.Done, 7),
+        new("Apr 2026", "watch_only_testing", Status.Done, 2),
+        new("Apr 2026", "deployment_fixes", Status.Done, 6),
+        new("Apr 2026", "multisig_wallets", Status.Done, 4),
+        new("Apr 2026", "help_center_guides", Status.Done, 4),
+        new("Apr 2026", "real_time_multisig_rooms", Status.Done, 4),
+        new("Apr 2026", "ui_enhancements", Status.Done, 3),
+        new("Apr 2026", "batch_send", Status.Done, 5),
+        new("Apr 2026", "utxo_consolidation", Status.Done, 6),
+        new("Apr 2026", "open_source_analytics", Status.Done, 2),
+        new("Apr 2026", "product_branding_ux_polish", Status.Done, 4),
+        new("Apr 2026", "digipay_sdks_shipped", Status.Done, 6),
+        new("Apr 2026", "recovery_tools", Status.Done, 5),
+        new("Apr 2026", "digi_id_enhancements", Status.Done, 5),
+        new("Apr 2026", "dgb_specific_ux", Status.Done, 3),
+        new("Apr 2026", "multi_wallet_support", Status.Done, 7),
+        new("Apr 2026", "donation_pages_recovery_ux", Status.Done, 9),
+        new("Apr 2026", "biometric_batch_send", Status.Done, 4),
+        new("Apr 2026", "self_custody_release_v0_1_4", Status.Done, 3),
+        new("Apr 2026", "digipay_pos_merchant_tools", Status.Done, 3),
+        new("Apr 2026", "security_enhancements", Status.Done, 1),
+        new("May 2026", "home_send_reliability", Status.Done, 3),
+        new("Oct 2026", "regional_currencies", Status.Done, 3),
+        new("Oct 2026", "digidollar_wallet_hold_receive_send", Status.Done, 6),
+        new("Nov 2026", "espanol_desktop_v0_10_0", Status.Done, 5),
+        new("Nov 2026", "digipay_refresh", Status.Done, 4),
+        new("Dec 2026", "seasons_paid_requests_v0_11_0", Status.Done, 5),
+        new("Dec 2026", "digidollar_on_digipay", Status.Done, 2),
+        new("Ongoing", "internationalization", Status.InProgress, 1),
+        new("Nov 2026", "multisig_batch_send", Status.Done, 3),
+        new("Nov 2026", "real_time_multisig_signing_rooms", Status.Done, 4),
+        new("Oct 2026", "digidollar_rollout", Status.InProgress, 3),
+        new("Next", "p2p_exchange", Status.Planned, 3),
+        new("Next", "push_notifications", Status.Planned, 5),
+        new("Next", "digidollar_mint_redeem", Status.Planned, 3),
+        new("Later", "advanced_features", Status.Planned, 2),
+        new("Later", "telegram_mini_app", Status.Planned, 4),
+        new("Later", "ci_cd_testing", Status.Planned, 2),
     ];
 }

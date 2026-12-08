@@ -18,6 +18,14 @@ if (!builder.HostEnvironment.IsDevelopment())
     builder.Logging.AddFilter("Polly", LogLevel.Warning);
 }
 
+// Retries and an open circuit are expected when an explorer is down or blocks the browser, and the pages say so themselves. Polly
+// reported each at Error with the full exception, thousands of console lines a session (writing them costs the one browser
+// thread); as Information they fall under the Warning filter (appsettings.json "Polly": "Warning").
+builder.Services.Configure<Polly.Telemetry.TelemetryOptions>(o =>
+    o.SeverityProvider = args => args.Event.Severity is Polly.Telemetry.ResilienceEventSeverity.Error or Polly.Telemetry.ResilienceEventSeverity.Warning
+        ? Polly.Telemetry.ResilienceEventSeverity.Information
+        : args.Event.Severity);
+
 // ── Deployment settings written when the web container starts (config.json) ──
 // Only the OwnNode section is accepted, so the own-node switch, node address and thresholds change without a rebuild. A missing or
 // invalid file means "no overrides" (node use stays off). See specs/005-wallet-own-node-source/contracts/runtime-config.md.
@@ -294,7 +302,8 @@ builder.Services.AddScoped(sp => new NodeSourceStatusService(
 var ddView = builder.Configuration.GetValue<bool>("DigiDollar:ViewEnabled");
 var ddSend = builder.Configuration.GetValue<bool>("DigiDollar:SendEnabled");
 var ddOracle = builder.Configuration.GetValue<bool?>("DigiDollar:OracleEnabled") ?? true;
-builder.Services.AddSingleton(new DigiDollarFeatureFlag(ddView, ddSend, ddOracle));
+var ddMint = builder.Configuration.GetValue<bool>("DigiDollar:MintEnabled"); // spec 016: minting and redeeming, off by default
+builder.Services.AddSingleton(new DigiDollarFeatureFlag(ddView, ddSend, ddOracle, ddMint));
 // Read-only NodeApi client (public chain data; never calls a wallet-scoped endpoint) and the encrypted local store.
 // Backend: "nodeapi" (our own DigiDollar NodeApi: full oracle data, address-private) or "esplora" (a public explorer:
 // balances, history and broadcast only, no oracle price or status, addresses are sent to the explorer).
@@ -332,11 +341,25 @@ builder.Services.AddScoped<IDdFeeSource>(sp => sp.GetRequiredService<WalletServi
 // PSBT signing reaches keys only through this narrow provider, which WalletService implements.
 builder.Services.AddScoped<IPsbtKeyProvider>(sp => sp.GetRequiredService<WalletService>());
 builder.Services.AddScoped<PsbtSigningService>();
-builder.Services.AddScoped<IDigiDollarService, DigiDollarService>();
+// Mint and redeem (spec 016). Shares the DigiDollar store, and its gate, with the send service, which refreshes the vaults
+// after its own refresh and restore scan.
+builder.Services.AddScoped<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(sp =>
+    new DigiByte.Wallet.Services.DigiDollarMint.DigiDollarMintService(
+        sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
+        sp.GetRequiredService<DigiDollarStore>(), sp.GetRequiredService<IDdFeeSource>()));
+builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
+    sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(), sp.GetRequiredService<DigiDollarStore>(),
+    sp.GetRequiredService<IDdFeeSource>(), vaults: sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>()));
 // Anonymous aggregate counts (SC-005): an empty POST naming an event, no identifiers. Only while the view switch is on.
 // Only with our own NodeApi: the counter endpoint lives there, so the explorer backend sends nothing.
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));
 builder.Services.AddScoped<DigiDollarViewModel>();
+builder.Services.AddScoped<DigiDollarMintSwitch>();
+builder.Services.AddScoped<DdReminders>();
+builder.Services.AddScoped<DigiDollarRedeemViewModel>();
+builder.Services.AddScoped(sp => new DigiDollarMintViewModel(
+    sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
+    async () => (await sp.GetRequiredService<WalletService>().GetBalanceAsync()).ConfirmedSatoshis));
 
 // ── App state, theme & UI services ──
 // Locking the app locks the wallet: the decrypted sessions and keys are dropped (resolved lazily, so AppState and WalletService
@@ -367,6 +390,10 @@ var host = builder.Build();
 // Initialize app state from localStorage (persisted preferences)
 var appState = host.Services.GetRequiredService<AppState>();
 await appState.InitializeAsync();
+// The DigiDollar store keeps the last state it decrypted (pages read it several times as they open): it goes whenever the
+// wallet's decrypted sessions do (lock, a wallet deleted, a wipe), before the lock is announced to any page.
+var ddStore = host.Services.GetRequiredService<DigiDollarStore>();
+host.Services.GetRequiredService<WalletService>().SessionsDropped += ddStore.ForgetLoaded;
 
 // Baku mascot preferences (presence mode, dismissed tips) from localStorage
 await host.Services.GetRequiredService<BakuService>().InitializeAsync();

@@ -34,6 +34,8 @@ services:
       - DigiByteNode__IsTestnet=true
       - DigiByteNode__FaucetEnabled=true
       - DigiByteNode__FaucetMaxAmount=10000
+      # Spec 016: the DigiDollar index and reads (estimate, vaults/by-owner, redeem-needs) for the wallet's regtest suite.
+      - DIGIDOLLAR_ENABLED=true
     depends_on:
       digibyted:
         condition: service_healthy

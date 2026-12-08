@@ -1,0 +1,157 @@
+@using System.Globalization
+@using DigiByte.Wallet.Models
+@inject IJSRuntime JS
+
+@* A vault drawn as a bank-vault door in a progress ring (spec 016 FR-045, research R10). Two SVGs, viewBox 0–100: the
+   frame (riveted steel ring, recessed lip, hinges and the dark vault behind) and the door that swings on those hinges
+   (chrome locking bolts, raised face with milled rings, a combination-dial plate, a spoked handle with ball ends round the
+   DigiDollar logo). Bolts are out while locked and pull back once the vault can be opened. One class per vault state;
+   is-closing plays the sealing animation. Scales from 44 px to 230 px (fine detail is dropped below 80 px), and every
+   movement stops under reduced motion (app.css). The caller's Label says the vault and its state in words, so nothing
+   depends on colour. Gradient ids are per instance: several doors share a page. *@
+<div @ref="_el" class="dd-door @DdVaultText.TierClass(Tier) @StateClass @(Size < 80 ? "is-small" : "") @(Interactive ? "is-interactive" : "")" style="--door: @(Size)px" role="img" aria-label="@Label">
+    <svg class="dd-door-ring" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="dd-door-track" cx="50" cy="50" r="46" />
+        <circle class="dd-door-arc" cx="50" cy="50" r="46" pathLength="100"
+                style="stroke-dasharray: @Dash 100" />
+    </svg>
+    <div class="dd-door-frame" aria-hidden="true">
+        <svg viewBox="0 0 100 100" class="dd-door-svg">
+            <defs>
+                <linearGradient id="@Id("steel")" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" class="s-hi" /><stop offset=".55" class="s-mid" /><stop offset="1" class="s-lo" />
+                </linearGradient>
+                <linearGradient id="@Id("recess")" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" class="s-lo" /><stop offset=".5" class="s-mid" /><stop offset="1" class="s-hi" />
+                </linearGradient>
+                <radialGradient id="@Id("cavity")" cx=".5" cy=".45" r=".6">
+                    <stop offset="0" class="s-cavity-1" /><stop offset="1" class="s-cavity-2" />
+                </radialGradient>
+                <radialGradient id="@Id("rivet")" cx=".35" cy=".35" r=".7">
+                    <stop offset="0" stop-color="#fff" /><stop offset=".5" class="s-mid" /><stop offset="1" class="s-lo" />
+                </radialGradient>
+            </defs>
+            <circle cx="50" cy="50" r="49.5" fill="@Url("steel")" class="dd-door-edge" />
+            <circle cx="50" cy="50" r="44.5" fill="@Url("recess")" />
+            <circle cx="50" cy="50" r="40.6" fill="@Url("cavity")" />
+            @for (var i = 0; i < 16; i++)
+            {
+                var a = i * Math.PI / 8 + Math.PI / 16;
+                <circle cx="@N(50 + 47 * Math.Cos(a))" cy="@N(50 + 47 * Math.Sin(a))" r="1.4" fill="@Url("rivet")" class="dd-door-edge dd-door-fine" />
+            }
+            <rect x="0.5" y="27" width="9" height="11" rx="2" fill="@Url("steel")" class="dd-door-edge" />
+            <rect x="0.5" y="62" width="9" height="11" rx="2" fill="@Url("steel")" class="dd-door-edge" />
+        </svg>
+        <div class="dd-door-panel">
+            <svg viewBox="0 0 100 100" class="dd-door-svg">
+                <defs>
+                    <radialGradient id="@Id("face")" cx=".35" cy=".3" r=".8">
+                        <stop offset="0" class="s-hi" /><stop offset=".6" class="s-mid" /><stop offset="1" class="s-lo" />
+                    </radialGradient>
+                    <linearGradient id="@Id("plate")" x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0" class="s-mid" /><stop offset="1" class="s-hi" />
+                    </linearGradient>
+                    <linearGradient id="@Id("chrome")" x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0" class="s-lo" /><stop offset=".35" stop-color="#fff" /><stop offset=".7" class="s-mid" /><stop offset="1" class="s-lo" />
+                    </linearGradient>
+                    <radialGradient id="@Id("knob")" cx=".35" cy=".3" r=".75">
+                        <stop offset="0" stop-color="#fff" /><stop offset=".45" class="s-hi" /><stop offset="1" class="s-lo" />
+                    </radialGradient>
+                    <filter id="@Id("shadow")" x="-20%" y="-20%" width="140%" height="140%">
+                        <feDropShadow dx=".6" dy="1.2" stdDeviation=".9" flood-color="#0f172a" flood-opacity=".35" />
+                    </filter>
+                    <clipPath id="@Id("logo")"><circle cx="50" cy="50" r="7.6" /></clipPath>
+                </defs>
+                <g class="dd-door-bolts">
+                    @for (var i = 0; i < 8; i++)
+                    {
+                        <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="@Url("chrome")" class="dd-door-edge"
+                              transform="rotate(@(i * 45) 50 50)" />
+                    }
+                </g>
+                <circle cx="50" cy="50" r="40" fill="@Url("face")" class="dd-door-edge" filter="@Url("shadow")" />
+                <circle cx="50" cy="50" r="38.2" fill="none" class="dd-door-shine" stroke-width="1" />
+                <circle cx="50" cy="50" r="33.5" fill="none" class="dd-door-groove dd-door-fine" stroke-width=".7" />
+                <circle cx="50" cy="50" r="29" fill="none" class="dd-door-groove dd-door-fine" stroke-width=".5" />
+                <circle cx="50" cy="50" r="24.5" fill="@Url("plate")" class="dd-door-edge" stroke-width=".6" />
+                @for (var i = 0; i < 48; i++)
+                {
+                    var a = i * Math.PI / 24;
+                    var inner = i % 4 == 0 ? 20.2 : 21.8;
+                    <line class="dd-door-tick dd-door-fine" stroke-width="@(i % 4 == 0 ? ".7" : ".4")"
+                          x1="@N(50 + inner * Math.Cos(a))" y1="@N(50 + inner * Math.Sin(a))"
+                          x2="@N(50 + 23.4 * Math.Cos(a))" y2="@N(50 + 23.4 * Math.Sin(a))" />
+                }
+                <g class="dd-door-wheel" filter="@Url("shadow")">
+                    @for (var i = 0; i < 3; i++)
+                    {
+                        <g transform="rotate(@(i * 60 + 30) 50 50)">
+                            <rect x="48.4" y="18.5" width="3.2" height="63" rx="1.6" fill="@Url("chrome")" />
+                            <circle cx="50" cy="18.5" r="3.6" fill="@Url("knob")" class="dd-door-edge" stroke-width=".4" />
+                            <circle cx="50" cy="81.5" r="3.6" fill="@Url("knob")" class="dd-door-edge" stroke-width=".4" />
+                        </g>
+                    }
+                    <circle cx="50" cy="50" r="11" fill="@Url("knob")" class="dd-door-edge" stroke-width=".6" />
+                </g>
+                <circle cx="50" cy="50" r="8.4" fill="#fff" />
+                <image href="/images/digidollar-logo-64.png" x="42.4" y="42.4" width="15.2" height="15.2" clip-path="@Url("logo")" />
+            </svg>
+        </div>
+    </div>
+</div>
+
+@code {
+    private static int _next;
+    private readonly string _uid = "ddd" + Interlocked.Increment(ref _next).ToString(CultureInfo.InvariantCulture);
+
+    /// <summary>Outer size in pixels (44 for the reminder, 64 for cards, up to 230 for the detail hero).</summary>
+    [Parameter] public int Size { get; set; } = 64;
+
+    [Parameter] public VaultState State { get; set; }
+
+    /// <summary>The metal, by the amount held (DdVaultText.Tier). Silver is the plain steel door.</summary>
+    [Parameter] public DdVaultTier Tier { get; set; } = DdVaultTier.Silver;
+
+    /// <summary>Lock elapsed, 0–100.</summary>
+    [Parameter] public int Progress { get; set; }
+
+    /// <summary>Play the closing animation (sealing screen).</summary>
+    [Parameter] public bool Closing { get; set; }
+
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+
+    /// <summary>The vault page's hero: tilts toward the pointer and a tap tries the handle (domHelpers.vaultDoor).</summary>
+    [Parameter] public bool Interactive { get; set; }
+
+    private ElementReference _el;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Interactive) return;
+        try { await JS.InvokeVoidAsync("domHelpers.vaultDoor", _el); } catch { /* decoration only */ }
+    }
+
+    private string StateClass => Closing ? "is-closing" : State switch
+    {
+        VaultState.Pending => "is-confirming",
+        VaultState.Open => "is-locked",
+        VaultState.Unlockable => "is-ready",
+        VaultState.RedeemPending => "is-opening",
+        VaultState.Redeemed => "is-redeemed",
+        _ => "is-expired",
+    };
+
+    private string Dash => (State switch
+    {
+        VaultState.Pending => 25,
+        VaultState.Unlockable or VaultState.RedeemPending or VaultState.Redeemed => 100,
+        VaultState.Expired => 0,
+        _ => Math.Clamp(Progress, 0, 100),
+    }).ToString(CultureInfo.InvariantCulture);
+
+    private string Id(string name) => $"{_uid}-{name}";
+
+    private string Url(string name) => $"url(#{_uid}-{name})";
+
+    private static string N(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+}

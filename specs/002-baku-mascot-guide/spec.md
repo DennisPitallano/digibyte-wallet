@@ -95,7 +95,7 @@ In Settings the user can choose how much of Baku they see: Full (guide, tips, an
 - Screen-reader users: guidance messages are announced as text; mascot imagery is decorative or has a meaningful description.
 - Users who prefer reduced motion: any animation is disabled or minimized.
 - Multiple warnings at once: only one Baku message is shown at a time, prioritizing the most severe.
-- Localization: Baku messages are English only in this release, even if the rest of the app is shown in another language; messages are kept separate from layout so translations can be added later.
+- Localization: Baku messages are English only in this release, even if the rest of the app is shown in another language; messages are kept separate from layout so translations can be added later. *(Superseded 2026-12-08: the messages and the confirmation dialog's buttons now follow the wallet language; see research.md §9.)*
 - Baku must never appear to speak for an operator or imitate a support agent requesting secrets.
 
 ## Requirements *(mandatory)*
@@ -143,7 +143,7 @@ In Settings the user can choose how much of Baku they see: Full (guide, tips, an
 ## Assumptions
 
 - The supplied artwork is three green-background pose sheets; individual transparent images per pose will be prepared as part of this feature.
-- Baku messages are English only at launch.
+- Baku messages are English only at launch. *(Translated since 2026-12-08.)*
 - Baku is a mostly static character (images with only a subtle entrance transition and a short celebration effect); no voice, chat, or AI-generated responses in this release.
 - All Baku text is predefined by the project, not generated or sent to any external service.
 - Preferences and dismissed tips are stored locally on the user's device only, consistent with the project's self-custody principles.

@@ -1,0 +1,40 @@
+@using DigiByte.Wallet.Models
+@using DigiByte.Web.Services
+@inject LocalizationService L
+@inject DigiDollarViewModel Dd
+
+@* One vault in the hub's card row, drawn as a small safe in its metal (bronze, silver, gold, obsidian by the amount held):
+   riveted body with hinges, the door in its bay, and an engraved nameplate with the metal, the amount and the state in words. *@
+@{
+    var tier = DdVaultText.Tier(Vault.PrincipalCents);
+    var ready = Vault.State == VaultState.Unlockable;
+}
+@* A vault that can be redeemed glows and carries its own Redeem button, beside (not inside) the card's link. *@
+<div class="dd-rise dd-safe dd-metal @DdVaultText.TierClass(tier) @(ready ? "is-ready" : "") shrink-0 w-[150px] p-3 flex flex-col items-center gap-2.5">
+    <a class="dd-safe-link flex flex-col items-center gap-2.5 w-full" href="@DdHubRoutes.Vault(Vault, "overview")">
+        <span class="dd-safe-bay">
+            <DdVaultDoor Size="76" Tier="tier" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
+        </span>
+        <span class="dd-safe-plate">
+            <span class="dd-safe-tier">@DdVaultText.MetalName(L, tier)</span>
+            <span class="dd-safe-amount @AmountSize">@Dd.Usd(Vault.PrincipalCents)</span>
+            <DdVaultStatus Vault="Vault" OnDark="true" Compact="true" Class="mt-1" />
+        </span>
+    </a>
+    @if (ready)
+    {
+        <a class="dd-safe-redeem" href="@DdHubRoutes.Redeem(Vault.MintTxid, Vault.CollateralVout, "overview")"
+           aria-label="@($"{L.T("dd.vault.redeem")} · {DdVaultText.TierName(L, tier)} {Dd.Usd(Vault.PrincipalCents)}")">
+            <DdIcon Name="unlock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.redeem")
+        </a>
+    }
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public Vault Vault { get; set; } = null!;
+
+    /// <summary>Long amounts ($100,000.00 and up) step the nameplate figure down so it stays on one line.</summary>
+    private string AmountSize => Dd.Usd(Vault.PrincipalCents).Length switch { > 12 => "is-xl", > 10 => "is-lg", _ => "" };
+}

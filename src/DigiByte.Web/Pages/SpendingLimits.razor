@@ -7,18 +7,18 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
-<PageTitle>Spending Limits — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("limits.page_title")</PageTitle>
 
 <div class="flex flex-col gap-4">
     <button type="button" class="back-btn" @onclick="GoBack">
         <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2.25" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-        <span>Back</span>
+        <span>@L.T("nav.back")</span>
     </button>
 
     <div class="slide-up">
-        <h2 class="page-title">Spending Limits</h2>
+        <h2 class="page-title">@L.T("limits.title")</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Set daily, weekly, and monthly limits for
+            @L.T("limits.intro")
             @if (WalletService.ActiveWallet is { } w)
             {
                 <span class="inline-flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
@@ -28,8 +28,8 @@
             }
             else
             {
-                <span>your wallet</span>
-            }.
+                <span>@L.T("limits.your_wallet")</span>
+            }@L.T("limits.intro_end")
         </p>
     </div>
 
@@ -46,7 +46,7 @@
             <CredentialInput Kind="credKind" @ref="pinInput" ValueChanged="(v) => pin = v" OnSubmit="VerifyPin" Error="@pinError" />
             <button class="btn-primary w-full max-w-[260px]"
                     @onclick="VerifyPin" disabled="@(!Ready(pin) || isVerifying)">
-                @(isVerifying ? "Verifying..." : "Unlock")
+                @(isVerifying ? L.T("limits.verifying") : L.T("limits.unlock"))
             </button>
         </div>
     }
@@ -61,8 +61,8 @@
                     </svg>
                 </div>
                 <div>
-                    <p class="text-sm font-semibold text-slate-900 dark:text-white">Spending Limits</p>
-                    <p class="text-xs text-slate-500 dark:text-slate-400">@(settings.Enabled ? "Active" : "Disabled")</p>
+                    <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("limits.title")</p>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@(settings.Enabled ? L.T("limits.active") : L.T("limits.disabled"))</p>
                 </div>
             </div>
             <button class="relative w-12 h-7 rounded-full transition-colors duration-200 @(settings.Enabled ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")"
@@ -75,7 +75,7 @@
         {
             @* Limit inputs *@
             <div class="slide-up-delay-1 flex flex-col gap-3">
-                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">Limits (DGB)</p>
+                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">@L.T("limits.limits_dgb")</p>
 
                 @* Daily *@
                 <div class="card flex items-center justify-between p-4">
@@ -83,7 +83,7 @@
                         <div class="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-900/20 flex items-center justify-center">
                             <span class="text-xs font-bold text-blue-500">24h</span>
                         </div>
-                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Daily</p>
+                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">@L.T("limits.daily")</p>
                     </div>
                     <input type="text" inputmode="decimal" autocomplete="off" value="@LimitText(settings.DailyLimitDgb)"
                            @onchange="(e) => OnLimitChanged(e, nameof(settings.DailyLimitDgb))"
@@ -97,7 +97,7 @@
                         <div class="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center">
                             <span class="text-xs font-bold text-indigo-500">7d</span>
                         </div>
-                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Weekly</p>
+                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">@L.T("limits.weekly")</p>
                     </div>
                     <input type="text" inputmode="decimal" autocomplete="off" value="@LimitText(settings.WeeklyLimitDgb)"
                            @onchange="(e) => OnLimitChanged(e, nameof(settings.WeeklyLimitDgb))"
@@ -111,7 +111,7 @@
                         <div class="w-8 h-8 rounded-lg bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center">
                             <span class="text-xs font-bold text-purple-500">30d</span>
                         </div>
-                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">Monthly</p>
+                        <p class="text-sm font-medium text-slate-800 dark:text-slate-200">@L.T("limits.monthly")</p>
                     </div>
                     <input type="text" inputmode="decimal" autocomplete="off" value="@LimitText(settings.MonthlyLimitDgb)"
                            @onchange="(e) => OnLimitChanged(e, nameof(settings.MonthlyLimitDgb))"
@@ -122,14 +122,14 @@
                 {
                     <p class="text-xs text-red-500 px-1" role="alert">@limitError</p>
                 }
-                <p class="text-[11px] text-slate-400 dark:text-slate-500 px-1">Set to 0 to disable a specific period. All periods use rolling time windows.</p>
+                <p class="text-[11px] text-slate-400 dark:text-slate-500 px-1">@L.T("limits.zero_hint")</p>
             </div>
 
             @* Alert threshold *@
             <div class="slide-up-delay-2 flex flex-col gap-2">
-                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">Alert Threshold</p>
+                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">@L.T("limits.threshold")</p>
                 <div class="card flex items-center justify-between p-4">
-                    <p class="text-sm text-slate-700 dark:text-slate-300">Warn at</p>
+                    <p class="text-sm text-slate-700 dark:text-slate-300">@L.T("limits.warn_at")</p>
                     <div class="flex gap-1.5">
                         @foreach (var pct in new[] { 60, 70, 80, 90 })
                         {
@@ -150,8 +150,8 @@
                         </svg>
                     </div>
                     <div>
-                        <p class="text-sm font-semibold text-slate-900 dark:text-white">Block Sends</p>
-                        <p class="text-xs text-slate-500 dark:text-slate-400">@(settings.HardBlock ? "Sends over limit are blocked" : "Warn only — sends still allowed")</p>
+                        <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("limits.block")</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@(settings.HardBlock ? L.T("limits.block_on") : L.T("limits.block_off"))</p>
                     </div>
                 </div>
                 <button class="relative w-12 h-7 rounded-full transition-colors duration-200 @(settings.HardBlock ? "bg-red-500" : "bg-slate-300 dark:bg-dgb-700")"
@@ -162,7 +162,7 @@
 
             @* Current spending summary *@
             <div class="slide-up-delay-3 flex flex-col gap-2">
-                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">Current Spending</p>
+                <p class="text-[11px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 px-1">@L.T("limits.current")</p>
                 @if (isLoadingSpent)
                 {
                     <div class="card p-4">
@@ -179,19 +179,19 @@
                     <div class="card p-4 flex flex-col gap-3">
                         @if (settings.DailyLimitDgb > 0)
                         {
-                            @SpendingBar("Today (24h)", spentDaily, settings.DailyLimitDgb, settings.AlertThresholdPercent)
+                            @SpendingBar(L.T("limits.today"), spentDaily, settings.DailyLimitDgb, settings.AlertThresholdPercent)
                         }
                         @if (settings.WeeklyLimitDgb > 0)
                         {
-                            @SpendingBar("This Week (7d)", spentWeekly, settings.WeeklyLimitDgb, settings.AlertThresholdPercent)
+                            @SpendingBar(L.T("limits.this_week"), spentWeekly, settings.WeeklyLimitDgb, settings.AlertThresholdPercent)
                         }
                         @if (settings.MonthlyLimitDgb > 0)
                         {
-                            @SpendingBar("This Month (30d)", spentMonthly, settings.MonthlyLimitDgb, settings.AlertThresholdPercent)
+                            @SpendingBar(L.T("limits.this_month"), spentMonthly, settings.MonthlyLimitDgb, settings.AlertThresholdPercent)
                         }
                         @if (settings.DailyLimitDgb == 0 && settings.WeeklyLimitDgb == 0 && settings.MonthlyLimitDgb == 0)
                         {
-                            <p class="text-xs text-slate-400 dark:text-slate-500 text-center py-2">No limits configured. Set at least one limit above.</p>
+                            <p class="text-xs text-slate-400 dark:text-slate-500 text-center py-2">@L.T("limits.none")</p>
                         }
                     </div>
                 }
@@ -205,7 +205,7 @@
                 <svg class="w-4 h-4 text-green-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" />
                 </svg>
-                <p class="text-xs text-green-700 dark:text-green-400 font-medium">Settings saved.</p>
+                <p class="text-xs text-green-700 dark:text-green-400 font-medium">@L.T("limits.saved")</p>
             </div>
         }
     }
@@ -246,7 +246,7 @@
         try
         {
             walletId = await WalletService.GetActiveWalletIdAsync();
-            if (walletId == null) { pinError = "No active wallet."; return; }
+            if (walletId == null) { pinError = L.T("limits.no_wallet"); return; }
 
             var success = await WalletService.UnlockWalletAsync(walletId, pin);
             if (!success)
@@ -261,7 +261,7 @@
             settings = await SpendingLimit.GetSettingsAsync(walletId);
             await LoadSpentAmounts();
         }
-        catch { pinError = "Verification failed."; }
+        catch { pinError = L.T("limits.verify_failed"); }
         finally { isVerifying = false; StateHasChanged(); }
     }
 

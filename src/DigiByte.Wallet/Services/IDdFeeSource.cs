@@ -11,7 +11,11 @@ public sealed record DdFeeUtxo(string Txid, uint Vout, long ValueSats, int Confi
 /// </summary>
 public interface IDdFeeSource
 {
-    /// <summary>Spendable P2WPKH DGB outputs of the active seed-based wallet, with their keys.</summary>
+    /// <summary>
+    /// Spendable P2WPKH DGB outputs of the active seed-based wallet, with their keys. Throws
+    /// <see cref="DdBackendUnavailableException"/> when any address can't be read: an address that couldn't be checked is never
+    /// read as empty, so a fee, a quote or a double-spent verdict is never decided on missing coins.
+    /// </summary>
     Task<IReadOnlyList<DdFeeUtxo>> GetFeeUtxosAsync(CancellationToken ct);
 
     /// <summary>The script that receives the leftover DGB after the fee.</summary>
@@ -22,4 +26,10 @@ public interface IDdFeeSource
     /// Called after the broadcast, when the send can no longer be undone: it must not fail the send.
     /// </summary>
     Task MarkDgbChangeUsedAsync();
+
+    /// <summary>
+    /// <paramref name="count"/> new P2WPKH scripts on the internal (change) chain, saved as handed out before this returns, so a
+    /// script is never given twice even if the transaction that pays it is never sent (spec 016: mint change, returned collateral).
+    /// </summary>
+    Task<IReadOnlyList<Script>> GetFreshInternalScriptsAsync(int count, CancellationToken ct);
 }

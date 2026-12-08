@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using DigiByte.Crypto.DigiDollar.Models;
 using DigiByte.Wallet.Models;
 
 namespace DigiByte.Wallet.Services;
@@ -155,6 +156,224 @@ public sealed class DigiDollarNodeApiClient : IDigiDollarNodeApi
         return doc.RootElement.GetProperty("txid").GetString()
                ?? throw new DdBackendUnavailableException("Broadcast returned no txid.");
     }
+
+    // ------------------------------------------------------------------ mint and redeem reads (spec 016, contracts/node-api-client.md)
+
+    /// <summary>The most owner keys one by-owner call carries (the server refuses more with 413).</summary>
+    public const int MaxOwnerKeysPerRequest = 200;
+
+    public async Task<DdRead<CollateralEstimate>> GetCollateralEstimateAsync(long amountCents, int tier, CancellationToken ct)
+    {
+        var read = await ReadAsync(() => _http.GetAsync(Url(
+            $"/api/digidollar/collateral/estimate?amountCents={amountCents.ToString(System.Globalization.CultureInfo.InvariantCulture)}&tier={tier.ToString(System.Globalization.CultureInfo.InvariantCulture)}"), ct), ct);
+        if (read.Unavailable is not null) return DdRead<CollateralEstimate>.Down(read.Unavailable);
+        if (read.Body is null) return DdRead<CollateralEstimate>.Fail("missing_field");
+        return CollateralEstimateParser.TryParse(read.Body, out var estimate, out var failure)
+            ? DdRead<CollateralEstimate>.Of(estimate!)
+            : DdRead<CollateralEstimate>.Fail(failure!.Reason);
+    }
+
+    public async Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct)
+    {
+        var merged = new Dictionary<string, IReadOnlyList<NodeVault>>(StringComparer.OrdinalIgnoreCase);
+        var height = 0;
+        for (var i = 0; i < ownerKeys.Count; i += MaxOwnerKeysPerRequest)
+        {
+            var batch = ownerKeys.Skip(i).Take(MaxOwnerKeysPerRequest).ToArray();
+            // Owner keys travel only in the POST body, never in a URL (the HTTP client logs URLs, not bodies).
+            var read = await ReadAsync(() => _http.PostAsJsonAsync(Url("/api/digidollar/vaults/by-owner"), new { ownerKeys = batch }, ct), ct);
+            if (read.Unavailable is not null) return DdRead<VaultsByOwner>.Down(read.Unavailable);
+            if (!TryParseVaults(read.Body, out var h, out var vaults)) return DdRead<VaultsByOwner>.Down(MintUnavailable.Unreachable);
+            height = Math.Max(height, h);
+            foreach (var (k, v) in vaults) merged[k] = v;
+        }
+        return DdRead<VaultsByOwner>.Of(new VaultsByOwner(height, merged));
+    }
+
+    public async Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct)
+    {
+        var read = await ReadAsync(() => _http.GetAsync(Url(
+            $"/api/digidollar/vaults/{Uri.EscapeDataString(txid)}/{vout.ToString(System.Globalization.CultureInfo.InvariantCulture)}/redeem-needs"), ct), ct,
+            notFoundCode: "vault_not_found");
+        if (read.Unavailable is not null) return DdRead<RedeemNeeds>.Down(read.Unavailable);
+        if (read.NotFound) return DdRead<RedeemNeeds>.Fail("vault_not_found");
+        return TryParseNeeds(read.Body, out var needs)
+            ? DdRead<RedeemNeeds>.Of(needs!)
+            : DdRead<RedeemNeeds>.Down(MintUnavailable.Unreachable);
+    }
+
+    private readonly record struct RawRead(string? Body, MintUnavailable? Unavailable, bool NotFound = false);
+
+    /// <summary>
+    /// Run one read and map the failure table: <c>503</c> codes to their cause, any other 5xx, network failure, timeout or
+    /// broken circuit to <see cref="MintUnavailable.Unreachable"/>, the named 404 to <see cref="RawRead.NotFound"/>, and any
+    /// other 4xx (400, 413) to <see cref="DdApiException"/> because it is a client bug. Caller cancellation passes through.
+    /// </summary>
+    private static async Task<RawRead> ReadAsync(Func<Task<HttpResponseMessage>> send, CancellationToken ct, string? notFoundCode = null)
+    {
+        HttpResponseMessage resp;
+        try
+        {
+            resp = await send();
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // HttpRequestException, a timeout, or the resilience pipeline's broken-circuit / timeout-rejected exceptions.
+            return new RawRead(null, MintUnavailable.Unreachable);
+        }
+
+        using (resp)
+        {
+            string text;
+            try { text = await resp.Content.ReadAsStringAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception) { return new RawRead(null, MintUnavailable.Unreachable); }
+
+            var status = (int)resp.StatusCode;
+            if (resp.IsSuccessStatusCode) return new RawRead(text, null);
+
+            var (code, detail) = ReadError(text);
+            if (status == 503)
+            {
+                return code switch
+                {
+                    "indexer_behind" => new RawRead(null, MintUnavailable.IndexBehind(LagOf(detail))),
+                    "node_not_synced" => new RawRead(null, MintUnavailable.NodeSyncing),
+                    "digidollar_disabled" or "digidollar_not_enabled" => new RawRead(null, MintUnavailable.DigiDollarDisabled),
+                    _ => new RawRead(null, MintUnavailable.Unreachable),
+                };
+            }
+            if (status >= 500) return new RawRead(null, MintUnavailable.Unreachable);
+            if (status == 404 && notFoundCode is not null && code == notFoundCode) return new RawRead(null, null, NotFound: true);
+            throw new DdApiException(code ?? $"http_{status}", status, detail?.ToString());
+        }
+    }
+
+    private static (string? Code, JsonElement? Detail) ReadError(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
+            var code = doc.RootElement.TryGetProperty("error", out var e) && e.ValueKind == JsonValueKind.String ? e.GetString() : null;
+            JsonElement? detail = doc.RootElement.TryGetProperty("detail", out var d) ? d.Clone() : null;
+            return (code, detail);
+        }
+        catch (JsonException)
+        {
+            return (null, null);
+        }
+    }
+
+    private static int? LagOf(JsonElement? detail) =>
+        detail is { ValueKind: JsonValueKind.Object } d && d.TryGetProperty("lagBlocks", out var l)
+        && l.ValueKind == JsonValueKind.Number && l.TryGetInt32(out var lag) ? lag : null;
+
+    private static bool TryParseVaults(string? body, out int height, out Dictionary<string, IReadOnlyList<NodeVault>> vaults)
+    {
+        height = 0;
+        vaults = new Dictionary<string, IReadOnlyList<NodeVault>>(StringComparer.OrdinalIgnoreCase);
+        if (body is null) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return false;
+            if (!TryInt(root, "height", out height)) return false;
+            if (!root.TryGetProperty("vaults", out var map) || map.ValueKind != JsonValueKind.Object) return false;
+            foreach (var key in map.EnumerateObject())
+            {
+                if (key.Value.ValueKind != JsonValueKind.Array) return false;
+                var list = new List<NodeVault>();
+                foreach (var v in key.Value.EnumerateArray())
+                {
+                    if (v.ValueKind != JsonValueKind.Object
+                        || !TryString(v, "mintTxid", out var txid) || !TryInt(v, "collateralVout", out var vout)
+                        || !TryLongReq(v, "collateralSats", out var sats) || !TryLongReq(v, "principalCents", out var cents)
+                        || !TryInt(v, "tier", out var tier) || !TryInt(v, "unlockHeight", out var unlock)
+                        || !TryString(v, "state", out var state) || !TryInt(v, "blocksToUnlock", out var blocks))
+                        return false;
+                    if (state is not ("pending" or "open" or "unlockable" or "expired" or "redeemed")) return false;
+                    list.Add(new NodeVault(txid, vout, sats, cents, tier, unlock, OptInt(v, "mintHeight"), state, blocks,
+                        OptString(v, "redeemTxid"), OptInt(v, "redeemHeight"), OptString(v, "pendingRedeemTxid")));
+                }
+                vaults[key.Name] = list;
+            }
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryParseNeeds(string? body, out RedeemNeeds? needs)
+    {
+        needs = null;
+        if (body is null) return false;
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            var r = doc.RootElement;
+            if (r.ValueKind != JsonValueKind.Object
+                || !TryInt(r, "height", out var height) || !TryString(r, "mintTxid", out var txid)
+                || !TryInt(r, "collateralVout", out var vout) || !TryLongReq(r, "principalCents", out var cents)
+                || !TryInt(r, "unlockHeight", out var unlock) || !TryInt(r, "blocksToUnlock", out var blocks)
+                || !TryBool(r, "canRedeem", out var canRedeem) || !TryBool(r, "errActive", out var errActive))
+                return false;
+            var reason = OptString(r, "reason");
+            var health = OptInt(r, "health");
+            var burn = ReadLong(r, "requiredBurnCents");
+            // A redeemable vault must say what it needs; a default is never guessed.
+            if (canRedeem && (health is null || burn is null)) return false;
+            if (!canRedeem && reason is null) return false;
+            needs = new RedeemNeeds(height, txid, vout, cents, unlock, blocks, canRedeem, reason, health, errActive,
+                OptInt(r, "errRatioBps"), burn, ReadLong(r, "requiredBurnPer10000"));
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryInt(JsonElement o, string name, out int value)
+    {
+        value = 0;
+        return o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out value);
+    }
+
+    private static bool TryLongReq(JsonElement o, string name, out long value)
+    {
+        value = 0;
+        return o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out value);
+    }
+
+    private static bool TryString(JsonElement o, string name, out string value)
+    {
+        value = "";
+        if (!o.TryGetProperty(name, out var p) || p.ValueKind != JsonValueKind.String) return false;
+        value = p.GetString()!;
+        return value.Length > 0;
+    }
+
+    private static bool TryBool(JsonElement o, string name, out bool value)
+    {
+        value = false;
+        if (!o.TryGetProperty(name, out var p) || p.ValueKind is not (JsonValueKind.True or JsonValueKind.False)) return false;
+        value = p.GetBoolean();
+        return true;
+    }
+
+    private static int? OptInt(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt32(out var v) ? v : null;
+
+    private static string? OptString(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
 
     // ------------------------------------------------------------------ plumbing
 

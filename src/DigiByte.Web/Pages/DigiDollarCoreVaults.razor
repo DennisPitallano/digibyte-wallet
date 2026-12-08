@@ -1,0 +1,281 @@
+@page "/digidollar/core-vaults"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject IDigiDollarMintService Mint
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+@inject ClipboardService Clipboard
+
+@* Vaults minted in DigiByte Core, watched by the public keys Core's listdescriptors prints. They are shown, never redeemed
+   here: the owner key lives in Core. Text holding a private key is refused whole, cleared from the box, and never kept. *@
+
+<PageTitle>@L.T("dd.core.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.core.title")" BackLabel="@L.T("dd.back")" BackHref="/digidollar/vaults" />
+
+        <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.core.intro")</p>
+
+        @if (watches.Count == 0)
+        {
+            <div class="card p-4 flex flex-col gap-3">
+                @AddForm
+            </div>
+        }
+        else
+        {
+            @* Once a key is watched, the steps fold away so the keys and vaults come first. *@
+            <details class="card dd-history-fold">
+                <summary class="section-label flex items-center gap-1.5 cursor-pointer select-none min-h-11 px-4">
+                    <DdIcon Name="chevron" Class="dd-fold-chevron w-4 h-4" StrokeWidth="2" />@L.T("dd.core.addAnother")
+                </summary>
+                <div class="flex flex-col gap-3 px-4 pb-4">
+                    @AddForm
+                </div>
+            </details>
+        }
+
+        @if (message is { } m)
+        {
+            @* Outside the fold, so what the last action did is seen even when the steps are folded. *@
+            <p class="text-sm @(m.Error ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300")" role="@(m.Error ? "alert" : "status")">@m.Text</p>
+        }
+
+        @if (watches.Count > 0)
+        {
+            <h3 class="section-label">@L.T("dd.core.keys")</h3>
+            <ul class="flex flex-col gap-2">
+                @foreach (var w in watches)
+                {
+                    var id = w.Id;
+                    <li class="card p-3.5 flex flex-col gap-3">
+                        <span class="flex items-center gap-3">
+                            <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                                <span class="text-sm font-bold text-slate-900 dark:text-white">@L.T("dd.core.key", id)</span>
+                                <span class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.core.key.added", w.AddedAt.ToLocalTime().ToString("d", Dd.Culture))</span>
+                            </span>
+                            @if (confirming != id)
+                            {
+                                <button type="button" class="btn-ghost btn-sm" disabled="@busy" aria-label="@L.T("dd.core.remove.label", id)" @onclick="() => confirming = id">
+                                    @L.T("dd.core.remove")
+                                </button>
+                            }
+                        </span>
+                        @if (confirming == id)
+                        {
+                            @* Stopping drops the key's vaults from this list; getting them back takes Core's output again, so ask first. *@
+                            <span class="flex flex-col gap-2" role="group" aria-label="@L.T("dd.core.remove.label", id)">
+                                <span class="text-xs text-slate-700 dark:text-slate-200">@L.T("dd.core.remove.confirm", id)</span>
+                                <span class="flex gap-2 justify-end">
+                                    <button type="button" class="btn-ghost btn-sm" disabled="@busy" @onclick="() => confirming = null">@L.T("common.cancel")</button>
+                                    <button type="button" class="btn-danger btn-sm" disabled="@busy" @onclick="() => RemoveAsync(id)">@L.T("dd.core.remove")</button>
+                                </span>
+                            </span>
+                        }
+                    </li>
+                }
+            </ul>
+            <p class="text-xs text-slate-500 dark:text-slate-400 -mt-2">@L.T("dd.core.keys.deviceOnly")</p>
+
+            <h3 class="section-label">@L.T("dd.core.vaults")</h3>
+            @if (list.CoreStale)
+            {
+                <DdStaleNote Text="@L.T("dd.core.stale", StaleCause(list.CoreStaleCause))" OnRetry="RetryAsync" />
+            }
+            @if (list.CoreVaults.Count == 0)
+            {
+                <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-4">@L.T("dd.core.vaults.empty")</p>
+            }
+            else
+            {
+                var lastConfirmed = list.CoreStale ? list.CoreLastConfirmedAt : null;
+                var open = list.CoreVaults.Where(v => v.State != VaultState.Redeemed).ToList();
+                var redeemed = list.CoreVaults.Where(v => v.State == VaultState.Redeemed).ToList();
+                @foreach (var v in open)
+                {
+                    <DdVaultRow Vault="v" Height="list.Height" LastConfirmed="lastConfirmed" />
+                }
+                @if (redeemed.Count > 0)
+                {
+                    @* Redeemed vaults are done: folded under History, as on the Vaults tab. *@
+                    <details class="dd-history-fold">
+                        <summary class="section-label flex items-center gap-1.5 cursor-pointer select-none min-h-11">
+                            <DdIcon Name="chevron" Class="dd-fold-chevron w-4 h-4" StrokeWidth="2" />@L.T("dd.hub.history", redeemed.Count)
+                        </summary>
+                        <div class="flex flex-col gap-2.5 pt-1">
+                            @foreach (var v in redeemed)
+                            {
+                                <DdVaultRow Vault="v" Height="list.Height" LastConfirmed="lastConfirmed" />
+                            }
+                        </div>
+                    </details>
+                }
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>Core's console command: the public descriptors only (with "true" it would print private keys).</summary>
+    private const string Command = "listdescriptors";
+
+    private sealed record Message(string Text, bool Error);
+
+    private string text = "";
+    private bool busy;
+    private bool copied;
+    private Message? message;
+    private string? confirming;
+    private IReadOnlyList<CoreWatch> watches = [];
+    private VaultList list = VaultList.Empty;
+
+    /// <summary>The steps, the paste box and the Watch button: open on a first visit, folded once a key is watched.</summary>
+    private RenderFragment AddForm => @<text>
+        <h3 class="section-label">@L.T("dd.core.how")</h3>
+        <ol class="list-decimal pl-5 text-sm text-slate-700 dark:text-slate-200 flex flex-col gap-1.5">
+            <li>@L.T("dd.core.step1")</li>
+            <li>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span>@L.T("dd.core.step2")</span>
+                    <code class="font-mono text-[13px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dgb-800 text-slate-900 dark:text-white">@Command</code>
+                    <button type="button" class="btn-ghost btn-sm" aria-label="@L.T("dd.core.copy.label")" @onclick="CopyCommandAsync">
+                        <span aria-live="polite">@L.T(copied ? "common.copied" : "common.copy")</span>
+                    </button>
+                </span>
+            </li>
+            <li>@L.T("dd.core.step3")</li>
+        </ol>
+        <p class="text-xs font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/25 rounded-lg px-3 py-2">@L.T("dd.core.noTrue")</p>
+
+        <span class="flex items-center justify-between gap-2">
+            <label for="core-descriptors" class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T("dd.core.paste.label")</label>
+            <button type="button" class="btn-ghost btn-sm" disabled="@busy" @onclick="PasteAsync">@L.T("dd.core.paste")</button>
+        </span>
+        <textarea id="core-descriptors" rows="5" class="input font-mono text-xs resize-y" spellcheck="false" autocomplete="off"
+                  placeholder="@L.T("dd.core.paste.placeholder")" @bind="text" @bind:event="oninput" @bind:after="ClearMessage"></textarea>
+
+        <button type="button" class="btn-primary w-full" disabled="@(busy || string.IsNullOrWhiteSpace(text))" @onclick="WatchAsync">
+            @L.T(busy ? "dd.core.watching" : "dd.core.watch")
+        </button>
+    </text>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Mint.Changed += OnChanged;
+        try
+        {
+            watches = await Mint.GetCoreWatchesAsync();
+            list = await Mint.GetVaultsAsync();
+        }
+        catch { /* the page still takes a paste */ }
+        if (watches.Count == 0) return;
+        try { list = await Mint.RefreshVaultsAsync(); }
+        catch { /* keep the saved list */ }
+    }
+
+    private async Task WatchAsync()
+    {
+        if (busy || string.IsNullOrWhiteSpace(text)) return;
+        busy = true;
+        message = null;
+        try
+        {
+            var result = await Mint.AddCoreWatchAsync(text);
+            if (result.Problem is { } problem)
+            {
+                // A private key never stays on screen or in memory longer than it must.
+                if (problem == CoreDescriptorProblem.PrivateKey) text = "";
+                message = new(L.T(problem switch
+                {
+                    CoreDescriptorProblem.PrivateKey => "dd.core.err.private",
+                    CoreDescriptorProblem.NoTaproot => "dd.core.err.noTaproot",
+                    CoreDescriptorProblem.WrongNetwork => "dd.core.err.wrongNetwork",
+                    CoreDescriptorProblem.LegacyWallet => "dd.core.err.legacy",
+                    _ => "dd.core.err.none",
+                }), true);
+                return;
+            }
+            text = "";
+            list = result.List;
+            watches = await Mint.GetCoreWatchesAsync();
+            var said = result.Unavailable is { } down
+                ? L.T("dd.core.added.offline", StaleCause(down))
+                : L.T("dd.core.added", list.CoreVaults.Count);
+            // A mixed paste keeps this network's keys; say the others were left out, or the count looks short.
+            if (result.SkippedOtherNetwork > 0) said += " " + L.T("dd.core.skipped", result.SkippedOtherNetwork);
+            message = new(said, false);
+        }
+        catch
+        {
+            // Nothing says the keys were saved: never claim they were.
+            message = new(L.T("dd.core.err.failed"), true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>Editing the paste clears what the last try said.</summary>
+    private void ClearMessage() => message = null;
+
+    private async Task CopyCommandAsync()
+    {
+        try { await Clipboard.CopyAsync(Command, toast: false); }
+        catch { message = new(L.T("common.copy_failed"), true); return; }
+        copied = true;
+        StateHasChanged();
+        await Task.Delay(2000);
+        copied = false;
+    }
+
+    private async Task PasteAsync()
+    {
+        var pasted = await Clipboard.ReadAsync();
+        if (pasted is null) { message = new(L.T("dd.core.paste.blocked"), true); return; }
+        if (string.IsNullOrWhiteSpace(pasted)) { message = new(L.T("dd.core.paste.empty"), true); return; }
+        text = pasted;
+        message = null;
+    }
+
+    private async Task RemoveAsync(string id)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            list = await Mint.RemoveCoreWatchAsync(id);
+            watches = await Mint.GetCoreWatchesAsync();
+            confirming = null;
+            message = null;
+        }
+        catch
+        {
+            message = new(L.T("dd.core.err.remove"), true);
+        }
+        finally { busy = false; }
+    }
+
+    /// <summary>Try again on the stale note: read the vaults now.</summary>
+    private async Task RetryAsync() => list = await Mint.RefreshVaultsAsync();
+
+    private string StaleCause(MintUnavailable? cause)
+    {
+        var n = DdMintNotices.StaleCause(cause);
+        return L.T(n.Key, n.Args);
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        try { list = await Mint.GetVaultsAsync(); } catch { }
+        StateHasChanged();
+    });
+
+    public void Dispose() => Mint.Changed -= OnChanged;
+}

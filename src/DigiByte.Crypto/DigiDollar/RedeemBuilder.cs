@@ -44,11 +44,15 @@ public static class RedeemBuilder
         if (request.RequiredBurnCents != expectedBurn)
             return Refuse(RefusalReasons.BurnMismatch, $"At health {request.Health}% the burn is {expectedBurn} cents.");
 
+        if (request.ExtraBurnCents < 0 || request.ExtraBurnCents >= n.MinOutputCents)
+            return Refuse(RefusalReasons.BurnMismatch, $"An extra burn must be below {n.MinOutputCents} cents.");
+        var burn = request.RequiredBurnCents + request.ExtraBurnCents;
+
         var dd = request.DdInputs ?? [];
         var ddIn = dd.Sum(d => d.AmountCents);
-        if (dd.Count == 0 || dd.Any(d => d.AmountCents <= 0) || ddIn < request.RequiredBurnCents)
+        if (dd.Count == 0 || dd.Any(d => d.AmountCents <= 0) || ddIn < burn)
             return Refuse(RefusalReasons.DdInputsShort, "The DigiDollar inputs don't cover the burn.");
-        var ddChange = ddIn - request.RequiredBurnCents;
+        var ddChange = ddIn - burn;
         if (ddChange > 0 && ddChange < n.MinOutputCents)
             return Refuse(RefusalReasons.DdChangeBelowMinimum, $"DigiDollar change must be 0 or at least {n.MinOutputCents} cents.");
 

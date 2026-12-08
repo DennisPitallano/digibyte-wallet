@@ -43,6 +43,9 @@ public sealed class DigiDollarService : IDigiDollarService
     public static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(10);
 
     private const int MaxAddressesPerRequest = 200;
+
+    /// <summary>While a scan round derives its addresses, the page gets a turn after this many.</summary>
+    private const int DeriveYieldEvery = 8;
     private const int HistoryPageSize = 50;
     private const int MaxScanHistoryPages = 100;
 
@@ -50,19 +53,21 @@ public sealed class DigiDollarService : IDigiDollarService
     private readonly IDigiDollarNodeApi _api;
     private readonly DigiDollarStore _store;
     private readonly IDdFeeSource? _fees;
+    private readonly DigiDollarMint.IDdVaultRefresher? _vaults;
     private readonly Func<DateTimeOffset> _now;
     private readonly DdSendRateLimiter _limiter = new();
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private SemaphoreSlim _gate => _store.Gate; // shared with the mint service (spec 016)
     private string? _limiterWallet;
 
     public DigiDollarService(
         IDdSessionProvider sessions, IDigiDollarNodeApi api, DigiDollarStore store,
-        IDdFeeSource? feeSource = null, Func<DateTimeOffset>? clock = null)
+        IDdFeeSource? feeSource = null, Func<DateTimeOffset>? clock = null, DigiDollarMint.IDdVaultRefresher? vaults = null)
     {
         _sessions = sessions;
         _api = api;
         _store = store;
         _fees = feeSource;
+        _vaults = vaults;
         _now = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -117,26 +122,51 @@ public sealed class DigiDollarService : IDigiDollarService
 
     public async Task<DdDashboard> RefreshAsync(CancellationToken ct = default, IProgress<DdScanProgress>? progress = null)
     {
+        var (dashboard, restoreScanRan) = await RefreshDigiDollarAsync(ct, progress);
+        // Spec 016: the vaults refresh after the DigiDollar data, outside the gate (the mint service takes it itself). A vault
+        // failure never changes the DigiDollar result (FR-031).
+        if (_vaults is not null && dashboard.State is not DdViewState.NotSupported)
+            await RunVaultsAsync(restoreScanRan, ct);
+        return dashboard;
+    }
+
+    private async Task RunVaultsAsync(bool restore, CancellationToken ct)
+    {
+        try
+        {
+            if (restore) await _vaults!.RestoreVaultsAsync(null, ct);
+            else await _vaults!.RefreshVaultsAsync(ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception) { /* the vault list shows its own stale state; DigiDollar is unaffected */ }
+    }
+
+    private async Task<(DdDashboard Dashboard, bool RestoreScanRan)> RefreshDigiDollarAsync(CancellationToken ct, IProgress<DdScanProgress>? progress)
+    {
         ct.ThrowIfCancellationRequested();
+        var restoreScanRan = false;
         await _gate.WaitAsync(ct);
         try
         {
             var c = Resolve();
             if (c is null)
-                return new DdDashboard(DdViewState.NotSupported, NoHealth, null, [], [], 0, false, null, false, []);
+                return (new DdDashboard(DdViewState.NotSupported, NoHealth, null, [], [], 0, false, null, false, []), false);
 
             TrackLimiterWallet(c.Session.WalletId);
             var state = await LoadStateAsync(c);
 
             var health = await _api.GetHealthAsync(ct);
-            if (!health.Available) return Fallback(state, health);
+            if (!health.Available) return (Fallback(state, health), false);
             if (!health.DeploymentActive)
-                return new DdDashboard(DdViewState.NotActive, health, null, [], ReceiveOf(state), 0, false, null, state.Account.ScanComplete, []);
+                return (new DdDashboard(DdViewState.NotActive, health, null, [], ReceiveOf(state), 0, false, null, state.Account.ScanComplete, []), false);
 
             try
             {
                 if (!state.Account.ScanComplete)
+                {
                     state = await ScanAsync(c, state, progress, ct);
+                    restoreScanRan = true;
+                }
                 else if (RescanDue(state.Account))
                 {
                     // Quietly look again: DD may have arrived on addresses this device has not recorded, e.g. the seed was
@@ -150,11 +180,11 @@ public sealed class DigiDollarService : IDigiDollarService
 
                 var live = await BuildAsync(state, health, newlyFailed, ct);
                 await SaveAsync(c, live.State);
-                return live.Dashboard;
+                return (live.Dashboard, restoreScanRan);
             }
             catch (DdBackendUnavailableException)
             {
-                return Fallback(state, health);
+                return (Fallback(state, health), restoreScanRan);
             }
         }
         finally
@@ -167,7 +197,8 @@ public sealed class DigiDollarService : IDigiDollarService
         account.LastScanAt is not { } last || _now() - last >= RescanInterval;
 
     private static IReadOnlyList<DigiDollarAddress> ReceiveOf(DigiDollarState state) =>
-        state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive).OrderBy(a => a.Index).ToList();
+        state.Addresses.Where(a => a.CoinType is null && a.Chain == DigiDollarChain.Receive && a.Role == DigiDollarAddressRole.Receive)
+            .OrderBy(a => a.Index).ToList();
 
     /// <summary>The derivation for an address record: the wallet's own path, or the Core path the restore scan found it on.</summary>
     private static DigiDollarKeyDerivation HdFor(Ctx c, DigiDollarAddress record) =>
@@ -192,6 +223,7 @@ public sealed class DigiDollarService : IDigiDollarService
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(receiveGapLimit, 1);
         ct.ThrowIfCancellationRequested();
+        DdScanResult result;
         await _gate.WaitAsync(ct);
         try
         {
@@ -204,7 +236,7 @@ public sealed class DigiDollarService : IDigiDollarService
             {
                 var (scanned, active) = await ScanChainsAsync(c, state, progress, receiveGapLimit, ct);
                 await SaveAsync(c, scanned);
-                return new DdScanResult(DdScanOutcome.Finished, active.Count(a => !known.Contains(a)));
+                result = new DdScanResult(DdScanOutcome.Finished, active.Count(a => !known.Contains(a)));
             }
             catch (DdBackendUnavailableException)
             {
@@ -215,6 +247,10 @@ public sealed class DigiDollarService : IDigiDollarService
         {
             _gate.Release();
         }
+
+        // Spec 016: a restore scan also searches for vaults (FR-017), after the gate is released.
+        if (_vaults is not null) await RunVaultsAsync(restore: true, ct);
+        return result;
     }
 
     /// <summary>One chain's progress: it is done once <see cref="Gap"/> addresses past the last used one were checked.</summary>
@@ -320,11 +356,21 @@ public sealed class DigiDollarService : IDigiDollarService
 
             var batch = new Dictionary<string, (DigiDollarChain Chain, int Index)>(StringComparer.Ordinal);
             var batchEnd = new Dictionary<DigiDollarChain, int>();
+            var derived = 0;
             foreach (var (chain, scan) in chains.Where(kv => !kv.Value.Done))
             {
                 var end = Math.Min(scan.Scanned + scan.Step, scan.End);
                 for (var i = scan.Scanned; i < end; i++)
+                {
                     batch[hd.GetAddress(hd.Derive(chain, i))] = (chain, i);
+                    // A deep search derives up to 220 keys a round, each elliptic-curve math that is slow in the browser: give
+                    // the page a turn every few so it keeps drawing, and stop here if the search was cancelled.
+                    if (++derived % DeriveYieldEvery == 0)
+                    {
+                        await Task.Yield();
+                        ct.ThrowIfCancellationRequested();
+                    }
+                }
                 batchEnd[chain] = end;
             }
 
@@ -558,9 +604,12 @@ public sealed class DigiDollarService : IDigiDollarService
         return utxos.Where(u => u.IsSpendable && !reserved.Contains(new DdOutpoint(u.Txid, u.Vout)));
     }
 
-    /// <summary>Inputs held by sends that are still pending (a Failed send releases its inputs).</summary>
+    /// <summary>Inputs held by sends that are still pending (a Failed send releases its inputs), and the coins held by pending
+    /// mint attempts and pending redeems (spec 016 FR-007).</summary>
     private static HashSet<DdOutpoint> ReservedOutpoints(DigiDollarState state) =>
-        state.PendingSends.Where(p => p.Status != DdTxStatus.Failed).SelectMany(p => p.SpentOutpoints).ToHashSet();
+        state.PendingSends.Where(p => p.Status != DdTxStatus.Failed).SelectMany(p => p.SpentOutpoints)
+            .Concat(state.MintReservedOutpoints())
+            .ToHashSet();
 
     private static DigiDollarBalance ComputeBalance(IReadOnlyList<DigiDollarUtxo> utxos, HashSet<string> own, int nodeHeight)
     {
@@ -619,6 +668,9 @@ public sealed class DigiDollarService : IDigiDollarService
         }
 
         var toOthers = e.DdOutputs.Where(o => !own.Contains(o.Address)).ToList();
+        // DigiDollar that left the wallet and went to no one was burned (a vault redeem): it is money out, not a move.
+        if (toOthers.Count == 0 && ownIn > ownOut)
+            return new DigiDollarTransaction(e.Txid, DdDirection.Sent, null, ownIn - ownOut, e.FeeSats, e.Confirmations, timestamp, status);
         if (toOthers.Count == 0)
             return new DigiDollarTransaction(e.Txid, DdDirection.SelfTransfer, null, ownOut, e.FeeSats, e.Confirmations, timestamp, status);
 
@@ -856,9 +908,17 @@ public sealed class DigiDollarService : IDigiDollarService
         // 6. DGB fee (FR-013)
         if (_fees is null) return Fail(DdSendIssue.InsufficientDgbFee, available, own, degraded);
         var reserved = ReservedOutpoints(state);
-        var feeUtxos = (await _fees.GetFeeUtxosAsync(ct))
-            .Where(f => !reserved.Contains(new DdOutpoint(f.Txid, (int)f.Vout)))
-            .ToList();
+        List<DdFeeUtxo> feeUtxos;
+        try
+        {
+            feeUtxos = (await _fees.GetFeeUtxosAsync(ct))
+                .Where(f => !reserved.Contains(new DdOutpoint(f.Txid, (int)f.Vout)))
+                .ToList();
+        }
+        catch (DdBackendUnavailableException)
+        {
+            return Fail(DdSendIssue.Offline, available, own, degraded); // the DGB couldn't be checked: never "not enough"
+        }
         // Prefer confirmed DGB; fall back to unconfirmed only when confirmed cannot pay.
         var confirmedFees = feeUtxos.Where(f => f.Confirmations > 0).ToList();
         var feeInputs = (confirmedFees.Sum(f => f.ValueSats) >= DigiDollarTransferBuilder.MinFeeSats ? confirmedFees : feeUtxos)

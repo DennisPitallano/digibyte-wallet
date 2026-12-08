@@ -1,0 +1,381 @@
+using System.Globalization;
+using DigiByte.Crypto.DigiDollar;
+using DigiByte.Wallet.Models;
+using DigiByte.Wallet.Services;
+using DigiByte.Wallet.Services.DigiDollarMint;
+
+namespace DigiByte.Web.Services;
+
+public enum MintStep { Amount, Lock, Review, Sealing, Done }
+
+/// <summary>
+/// The three-step mint (spec 016 US8): amount, tier, quote, confirm, and the plain-language answer for anything that stops it.
+/// Holds no keys: signing happens inside <see cref="IDigiDollarMintService"/>. Leaving before confirm sends nothing.
+/// </summary>
+public sealed class DigiDollarMintViewModel : IDisposable
+{
+    public const long MinCents = 10_000;
+    public const long MaxCents = 10_000_000;
+
+    /// <summary>How long a quote is shown as fresh (research R5).</summary>
+    public static readonly TimeSpan QuoteLife = TimeSpan.FromSeconds(60);
+
+    /// <summary>How often Review checks the tip against the quote's usable-until height.</summary>
+    public static readonly TimeSpan TipCheck = TimeSpan.FromSeconds(15);
+
+    public static readonly long[] QuickPicksCents = [10_000, 50_000, 100_000, 250_000];
+
+    private readonly IDigiDollarMintService _mint;
+    private readonly IDigiDollarNodeApi _api;
+    private readonly Func<Task<long>> _available;
+    private readonly Func<DateTimeOffset> _now;
+    private CancellationTokenSource? _tipLoop;
+    private int _quoteSeq;
+
+    /// <param name="availableSats">Confirmed DGB on this wallet (the wallet's balance read).</param>
+    public DigiDollarMintViewModel(IDigiDollarMintService mint, IDigiDollarNodeApi api, Func<Task<long>> availableSats,
+        Func<DateTimeOffset>? now = null)
+    {
+        _mint = mint;
+        _api = api;
+        _available = availableSats;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+    }
+
+    public event Action? Changed;
+
+    public long AmountCents { get; private set; }
+
+    /// <summary>1–9 normally; 0 for the one-hour trial vault (FR-041).</summary>
+    public int Tier { get; private set; } = 1;
+
+    public bool Trial { get; private set; }
+
+    public MintQuote? Quote { get; private set; }
+
+    public DateTimeOffset? QuotedAt { get; private set; }
+
+    /// <summary>The last tip Review saw.</summary>
+    public int? Tip { get; private set; }
+
+    public bool Quoting { get; private set; }
+
+    public bool Sending { get; private set; }
+
+    public DdNotice? Notice { get; private set; }
+
+    public MintAttempt? Minted { get; private set; }
+
+    /// <summary>When <see cref="Minted"/> was sent: the sealing clock, also after leaving the page and coming back.</summary>
+    public DateTimeOffset? MintedAt { get; private set; }
+
+    /// <summary>
+    /// Confirmed DGB free to mint with, for the Amount step: the wallet's balance until the first quote, then the quote's figure,
+    /// which leaves out DGB held by mints, redeems or sends still waiting for a block.
+    /// </summary>
+    public long? AvailableSats { get; private set; }
+
+    /// <summary>Confirmed DGB held by mints, redeems or sends still waiting for a block (from the last quote).</summary>
+    public long HeldSats { get; private set; }
+
+    private bool _availableFromQuote;
+
+    /// <summary>True once <see cref="AvailableSats"/> comes from a quote (DGB held by pending work left out).</summary>
+    public bool AvailableFromQuote => _availableFromQuote;
+
+    public static IReadOnlyList<LockTier> Tiers => DigiDollarConsensus.AllTiers;
+
+    public LockTier CurrentTier => DigiDollarConsensus.TierByIndex(Tier)!;
+
+    public bool AmountInRange => AmountCents is >= MinCents and <= MaxCents;
+
+    /// <summary>Expired by time (60 s from arrival) or by height (tip past usable-until).</summary>
+    public bool QuoteExpired => Quote is { } q
+        && ((QuotedAt is { } at && _now() - at >= QuoteLife) || (Tip is int tip && tip > q.UsableUntilHeight));
+
+    public TimeSpan QuoteLeft => Quote is null || QuotedAt is not { } at ? TimeSpan.Zero
+        : QuoteExpired ? TimeSpan.Zero
+        : (QuoteLife - (_now() - at)) is var left && left > TimeSpan.Zero ? left : TimeSpan.Zero;
+
+    /// <summary>Start a fresh mint (or the trial: tier 0, fixed).</summary>
+    public void Start(bool trial)
+    {
+        StopTipWatch();
+        Trial = trial;
+        Tier = trial ? 0 : 1;
+        if (trial && AmountCents == 0) AmountCents = MinCents;
+        Quote = null;
+        QuotedAt = null;
+        Notice = null;
+        Minted = null;
+        MintedAt = null;
+        HeldSats = 0;
+        _availableFromQuote = false; // re-read: DGB held by the last mint may be free by now
+        _probe = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>Pick up a mint sent earlier (the page was reloaded mid-seal): its amount, tier and sealing clock.</summary>
+    public void Resume(MintAttempt attempt)
+    {
+        StopTipWatch();
+        Trial = attempt.Tier == 0;
+        Tier = attempt.Tier;
+        AmountCents = attempt.AmountCents;
+        Quote = null;
+        QuotedAt = null;
+        Notice = null;
+        Minted = attempt;
+        MintedAt = attempt.CreatedAt;
+        Changed?.Invoke();
+    }
+
+    /// <summary>When the minted vault unlocks, estimated at 15 seconds a block from when it was sent.</summary>
+    public DateTimeOffset? MintedUnlockEstimate => Minted is { } m && MintedAt is { } at
+        ? at.AddSeconds((m.UnlockHeight - m.BuildHeight) * 15.0)
+        : null;
+
+    public async Task LoadAvailableAsync()
+    {
+        long? balance;
+        try { balance = await _available(); }
+        catch { balance = null; }
+        if (!_availableFromQuote) AvailableSats = balance; // a quote's figure is the better one
+        Changed?.Invoke();
+    }
+
+    public void SetAmount(long cents)
+    {
+        if (cents == AmountCents) return;
+        AmountCents = Math.Max(0, cents);
+        Quote = null;
+        Notice = null;
+        Changed?.Invoke();
+    }
+
+    public void SetTier(int tier)
+    {
+        if (Trial || tier is < 1 or > 9 || tier == Tier) return;
+        Tier = tier;
+        Quote = null;
+        Notice = null;
+        _probe = null;
+        Changed?.Invoke();
+    }
+
+    /// <summary>A quote for the smallest mint at this lock period, asked before an amount is picked. Never shown or minted.</summary>
+    private MintQuote? _probe;
+
+    /// <summary>True while <see cref="ProbeAsync"/> waits for the node.</summary>
+    public bool Probing { get; private set; }
+
+    /// <summary>
+    /// Before an amount is picked: quote the smallest mint, so the amount tiles can say which ones the DGB covers and the DGB
+    /// available is the quote's figure (held DGB left out) from the start. A real quote, once there, wins.
+    /// </summary>
+    public async Task ProbeAsync(CancellationToken ct = default)
+    {
+        if (Trial || Quote is not null || _probe is not null || Probing) return;
+        Probing = true;
+        Changed?.Invoke();
+        try
+        {
+            if (await _mint.GetQuoteAsync(MinCents, Tier, ct) is QuoteResult.Quoted q && Quote is null)
+            {
+                _probe = q.Quote;
+                if (!_availableFromQuote)
+                {
+                    AvailableSats = q.Quote.AvailableSats;
+                    HeldSats = q.Quote.HeldSats;
+                    _availableFromQuote = true;
+                }
+            }
+        }
+        catch { /* the amount's own quote says what went wrong */ }
+        finally
+        {
+            Probing = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Ask for a quote for the current amount and tier. Later calls win over earlier ones still in flight.</summary>
+    public async Task<bool> QuoteAsync(CancellationToken ct = default)
+    {
+        if (!AmountInRange) return false;
+        var seq = ++_quoteSeq;
+        Quoting = true;
+        Notice = null;
+        Changed?.Invoke();
+        try
+        {
+            var result = await _mint.GetQuoteAsync(AmountCents, Tier, ct);
+            if (seq != _quoteSeq) return false;
+            if (result is QuoteResult.Quoted q)
+            {
+                Quote = q.Quote;
+                AvailableSats = q.Quote.AvailableSats;
+                HeldSats = q.Quote.HeldSats;
+                _availableFromQuote = true;
+                if (DigiDollarConsensus.TierByIndex(q.Quote.Tier) is { } quotedTier)
+                    _base = (q.Quote.AmountCents, q.Quote.CollateralSats, quotedTier.RatioPercent, q.Quote.FeeSats);
+                QuotedAt = _now();
+                Tip = q.Quote.Height;
+                Notice = q.Quote.FundsCover ? null
+                    // Enough once a mint, redeem or send still waiting for a block is in one: say wait, not "receive DGB".
+                    : q.Quote.HeldSats >= q.Quote.ShortfallSats
+                        ? new DdNotice("dd.mint.err.heldDgb", [Dgb(q.Quote.HeldSats)], DdNextAction.WaitForNode)
+                        : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
+                return true;
+            }
+            Quote = null;
+            Notice = DdMintNotices.For(result, Dgb, Usd);
+            return false;
+        }
+        finally
+        {
+            if (seq == _quoteSeq)
+            {
+                Quoting = false;
+                Changed?.Invoke();
+            }
+        }
+    }
+
+    /// <summary>Check the tip every 15 seconds while Review is open, so an old quote is swapped for "Get a fresh price".</summary>
+    public void StartTipWatch()
+    {
+        StopTipWatch();
+        var cts = _tipLoop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(TipCheck);
+            try
+            {
+                while (await timer.WaitForNextTickAsync(cts.Token))
+                    await CheckTipAsync(cts.Token);
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public void StopTipWatch()
+    {
+        _tipLoop?.Cancel();
+        _tipLoop?.Dispose();
+        _tipLoop = null;
+    }
+
+    public async Task CheckTipAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            var health = await _api.GetHealthAsync(ct);
+            if (health.Available && health.NodeHeight > 0) Tip = health.NodeHeight;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch { /* the ring still counts down */ }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Sign and send the quoted mint. True when it went out.</summary>
+    public async Task<bool> ConfirmAsync(CancellationToken ct = default)
+    {
+        if (Quote is not { } quote || Sending) return false;
+        if (QuoteExpired)
+        {
+            Notice = new DdNotice("dd.mint.err.quoteExpired", DdNextAction.FreshPrice);
+            Changed?.Invoke();
+            return false;
+        }
+        StopTipWatch();
+        Sending = true;
+        Notice = null;
+        Changed?.Invoke();
+        try
+        {
+            var result = await _mint.MintAsync(quote, ct);
+            if (result is MintResult.Minted m)
+            {
+                Minted = m.Attempt;
+                MintedAt = _now();
+                return true;
+            }
+            Notice = DdMintNotices.For(result, Dgb, Usd);
+            if (result is MintResult.QuoteExpired or MintResult.Rejected) Quote = null;
+            return false;
+        }
+        finally
+        {
+            Sending = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>The unlock-day reminder (on by default on the done screen).</summary>
+    public Task SetReminderAsync(bool enabled) =>
+        Minted is { } m ? _mint.SetReminderAsync(new VaultKey(m.Txid, MintAttempt.CollateralVout), enabled) : Task.CompletedTask;
+
+    /// <summary>A tier's lock length in words-ready parts: (count, unit) with unit one of hour, day, year.</summary>
+    /// <summary>
+    /// The most DigiDollar the available DGB covers, estimated from a quote: collateral grows in step with the amount and the fee
+    /// does not. Kept 2% under, for price moves before the next quote, and rounded down to whole dollars; capped at
+    /// <see cref="MaxCents"/>. Null when the quote can't say (no collateral); below <see cref="MinCents"/> when even the
+    /// smallest mint is out of reach.
+    /// </summary>
+    public static long? MostAffordableCents(long quotedCents, long collateralSats, long feeSats, long availableSats)
+    {
+        if (quotedCents <= 0 || collateralSats <= 0) return null;
+        var spendable = Math.Max(0, availableSats - feeSats);
+        var cents = (decimal)spendable * quotedCents / collateralSats * 0.98m;
+        var dollars = Math.Floor(cents / 100m);
+        return (long)Math.Min(dollars * 100m, MaxCents);
+    }
+
+    /// <summary><see cref="MostAffordableCents(long, long, long, long)"/> from the current quote (or, before one, the smallest mint's) and the DGB available.</summary>
+    public long? MostAffordableCents() => (Quote ?? _probe) is { } q && AvailableSats is long avail
+        ? MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, avail)
+        : null;
+
+    /// <summary>The last quote for this amount, kept across tier changes: what the lock-period tiles estimate from.</summary>
+    private (long AmountCents, long CollateralSats, int RatioPercent, long FeeSats)? _base;
+
+    /// <summary>
+    /// The DGB a tier would lock for the current amount, estimated from the last quote (collateral scales with the tier's
+    /// ratio at one price). Null until there is a quote for this amount. The tier's own quote gives the exact figure.
+    /// </summary>
+    public long? EstimateCollateralSats(LockTier tier) =>
+        _base is { } b && b.AmountCents == AmountCents ? EstimateCollateralSats(b.CollateralSats, b.RatioPercent, tier.RatioPercent) : null;
+
+    public static long EstimateCollateralSats(long quotedSats, int quotedRatioPercent, int ratioPercent) =>
+        quotedRatioPercent <= 0 ? 0 : (long)Math.Round((decimal)quotedSats * ratioPercent / quotedRatioPercent);
+
+    /// <summary>True when the estimate for a tier, plus the fee, is more than the DGB available. False when either is unknown.</summary>
+    public bool EstimateShort(LockTier tier) =>
+        EstimateCollateralSats(tier) is long sats && AvailableSats is long avail && _base is { } b && sats + b.FeeSats > avail;
+
+    /// <summary>DGB for a small tile: whole coins, or millions to one decimal ("72.1M") from a million up.</summary>
+    public static string CompactDgb(long sats, CultureInfo culture)
+    {
+        var whole = Math.Round(sats / 100_000_000m, MidpointRounding.AwayFromZero);
+        return whole >= 1_000_000m
+            ? (Math.Floor(whole / 100_000m) / 10m).ToString("0.#", culture) + "M"
+            : whole.ToString("#,##0", culture);
+    }
+
+    public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch
+    {
+        <= 240 => (1, "hour"),
+        < 2_102_400 => ((int)Math.Round(tier.LockBlocks * 15.0 / 86_400), "day"),
+        _ => ((int)Math.Round(tier.LockBlocks * 15.0 / 31_536_000), "year"),
+    };
+
+    /// <summary>The culture amounts in messages are written in (the page sets the app's).</summary>
+    public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
+
+    public string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Culture) + " DGB";
+
+    public string Usd(long cents) => "$" + (cents / 100m).ToString("#,##0.00", Culture);
+
+    public void Dispose() => StopTipWatch();
+}

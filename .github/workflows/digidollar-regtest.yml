@@ -1,4 +1,4 @@
-# Spec 015 (FR-013a, SC-004/005/006): DigiDollar mint/redeem builders, the vault index and the collateral quote, checked
+# Spec 015 (FR-013a, SC-004/005/006) and spec 016 (the wallet's mint and redeem service, SC-001/002/004/005/008): DigiDollar mint/redeem builders, the vault index and the collateral quote, checked
 # against a real DigiByte Core regtest node. Runs on EVERY pull request to main (no workflow-level path filter, so the
 # required check always reports); a path gate inside the job ends it at once when nothing DigiDollar changed.
 # No repository secrets: the regtest node's credentials are the throwaway ones in docker-compose.yml.
@@ -24,7 +24,7 @@ jobs:
         id: gate
         run: |
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
-          if echo "$changed" | grep -Eq '^(src/DigiByte\.Crypto/|src/DigiByte\.NodeApi/DigiDollar/|src/DigiByte\.NodeApi/Endpoints/DigiDollarEndpoints\.cs|tests/DigiByte\.Crypto\.Tests/DigiDollar/|tests/DigiByte\.NodeApi\.Tests/Dd|tests/Shared/|docker/digibyted/|\.github/workflows/digidollar-regtest\.yml)'; then
+          if echo "$changed" | grep -Eq '^(src/DigiByte\.Crypto/|src/DigiByte\.NodeApi/DigiDollar/|src/DigiByte\.NodeApi/Endpoints/DigiDollarEndpoints\.cs|tests/DigiByte\.Crypto\.Tests/DigiDollar/|tests/DigiByte\.NodeApi\.Tests/Dd|tests/Shared/|docker/digibyted/|docker/node-api/|docker-compose\.yml|src/DigiByte\.Wallet/Services/DigiDollarMint/|src/DigiByte\.Wallet/Services/DigiDollarNodeApiClient\.cs|tests/DigiByte\.Wallet\.Tests/DigiDollarMint/|\.github/workflows/digidollar-regtest\.yml)'; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "no DigiDollar changes"
@@ -38,7 +38,8 @@ jobs:
 
       - name: Start the regtest node
         if: steps.gate.outputs.run == 'true'
-        run: docker compose up -d --build digibyted
+        # Spec 016: the wallet's mint suite also needs the node API container (DigiDollar index on, see docker-compose.yml).
+        run: docker compose up -d --build digibyted node-api
 
       - name: Wait for the node
         if: steps.gate.outputs.run == 'true'
@@ -52,6 +53,17 @@ jobs:
           docker compose logs digibyted | tail -50
           exit 1
 
+      - name: Wait for the node API
+        if: steps.gate.outputs.run == 'true'
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS http://localhost:5260/api/health > /dev/null 2>&1; then echo "node API up"; exit 0; fi
+            sleep 5
+          done
+          echo "node API did not answer within 3 minutes"
+          docker compose logs node-api | tail -50
+          exit 1
+
       - name: Crypto regtest suites
         if: steps.gate.outputs.run == 'true'
         env:
@@ -63,6 +75,13 @@ jobs:
         env:
           DD_REGTEST: "1"
         run: dotnet test tests/DigiByte.NodeApi.Tests --filter "Category=DdRegtest" --logger "console;verbosity=detailed"
+
+      - name: Wallet mint regtest suite
+        if: steps.gate.outputs.run == 'true'
+        env:
+          DD_REGTEST: "1"
+          DD_NODEAPI_URL: http://localhost:5260
+        run: dotnet test tests/DigiByte.Wallet.Tests --filter "Category=DdRegtest&FullyQualifiedName~MintRedeemRegtest" --logger "console;verbosity=detailed"
 
       - name: Stop the regtest node
         if: always() && steps.gate.outputs.run == 'true'

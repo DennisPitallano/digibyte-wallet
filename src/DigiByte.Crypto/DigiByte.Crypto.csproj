@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="DigiByte.Crypto.Tests" />
+    <!-- Spec 016: the wallet's mint service signs redeems with the owner key and DD input keys, which stay internal. -->
+    <InternalsVisibleTo Include="DigiByte.Wallet" />
   </ItemGroup>
 
 </Project>

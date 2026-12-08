@@ -1,0 +1,24 @@
+@using DigiByte.Web.Services
+@inject LocalizationService L
+
+@* The node's state, in colour and words (never colour alone). The syncing dot pulses; the pulse stops under reduced motion (app.css). *@
+@if (State != DdNodeState.Unknown)
+{
+    <span class="dd-node-chip dd-node-@State.ToString().ToLowerInvariant()" role="status">
+        <span class="dd-node-dot" aria-hidden="true"></span>
+        @Label
+    </span>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public DdNodeState State { get; set; }
+
+    private string Label => State switch
+    {
+        DdNodeState.Online => L.T("dd.hub.node.online"),
+        DdNodeState.Syncing => L.T("dd.hub.node.syncing"),
+        _ => L.T("dd.hub.node.offline"),
+    };
+}

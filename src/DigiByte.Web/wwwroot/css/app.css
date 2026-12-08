@@ -1596,3 +1596,816 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     @keyframes waiting-pulse { 0% { transform: scale(1); opacity: 0.6; } 100% { transform: scale(2.6); opacity: 0; } }
 }
 
+
+/* ── The DigiDollar hub (spec 016, US7) ────────────────────────────────────────────────────────────────────────────
+   Action tiles, the Overview / Vaults / Activity tabs with a sliding underline, the node chip, loading shimmer and a
+   short entrance fade. Everything that moves stops when the device asks for reduced motion. */
+/* Hub actions, drawn like the DGB wallet's buttons on Home: a 48 px tile, the label under it. */
+.dd-actions { display: flex; justify-content: center; gap: 1.25rem; }
+.dd-action {
+    display: flex; flex-direction: column; align-items: center; gap: 0.25rem; min-width: 3.5rem;
+    background: none; border: 0; padding: 0; -webkit-tap-highlight-color: transparent;
+}
+.dd-action-tile {
+    width: 3rem; height: 3rem; border-radius: 1rem; display: flex; align-items: center; justify-content: center;
+    background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+    transition: transform 80ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
+}
+.dd-action-label { font-size: 11px; font-weight: 600; color: #475569; }
+.dd-action:hover .dd-action-tile { background: #f8fafc; border-color: #cbd5e1; }
+.dd-action:active .dd-action-tile { transform: scale(0.9); }
+.dd-action:focus-visible { outline: none; }
+.dd-action:focus-visible .dd-action-tile { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-action-tile { background: #001a33; border-color: #00264d; }
+.dark .dd-action:hover .dd-action-tile { background: #00264d; }
+.dark .dd-action-label { color: #94a3b8; }
+.dd-action-mint .dd-action-tile { color: #ffffff; background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; box-shadow: 0 4px 10px -4px rgb(0 102 255 / 0.6); }
+.dd-action-mint:hover .dd-action-tile, .dark .dd-action-mint .dd-action-tile, .dark .dd-action-mint:hover .dd-action-tile { background: linear-gradient(180deg, #2b7fff, #0066ff); border-color: transparent; }
+.dd-action-mint .dd-action-label { color: #0052cc; }
+.dark .dd-action-mint .dd-action-label { color: #66a3ff; }
+.dd-action-mint[aria-disabled="true"] { opacity: 0.55; }
+.dd-action-mint[aria-disabled="true"] .dd-action-tile { box-shadow: none; }
+.dd-action-teaser .dd-action-tile { color: #64748b; }
+.dark .dd-action-teaser .dd-action-tile { color: #94a3b8; }
+
+/* Hub tabs: a segmented control whose pill slides to the chosen tab (--i of --n), with an icon over each label. */
+.dd-tabs {
+    position: relative; display: grid; gap: 4px; padding: 4px; border-radius: 1.1rem;
+    background: linear-gradient(180deg, #e8eef6, #eef2f7); border: 1px solid #e2e8f0;
+    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.06);
+}
+.dark .dd-tabs { background: linear-gradient(180deg, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.2)); border-color: rgb(255 255 255 / 0.07); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4); }
+.dd-tabs-thumb {
+    position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 0.85rem; pointer-events: none;
+    width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n));
+    transform: translateX(calc(var(--i) * (100% + 4px)));
+    background: linear-gradient(180deg, #ffffff, #f8fafc);
+    box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(0 102 255 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.9);
+    transition: transform 320ms cubic-bezier(.3, 1.25, .5, 1);
+}
+.dark .dd-tabs-thumb {
+    background: linear-gradient(180deg, rgb(43 127 255 / 0.28), rgb(0 102 255 / 0.16));
+    box-shadow: inset 0 0 0 1px rgb(96 165 250 / 0.35), 0 4px 14px -6px rgb(0 102 255 / 0.6);
+}
+.dd-tab {
+    position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+    min-height: 2.75rem; padding: 0.5rem 0.5rem; border-radius: 0.85rem;
+    font-size: 0.85rem; font-weight: 600; color: #475569;
+    transition: color 160ms ease-out;
+}
+.dd-tab-icon { width: 1rem; height: 1rem; flex-shrink: 0; opacity: 0.8; transition: transform 200ms ease-out, opacity 160ms ease-out; }
+.dd-tab:hover { color: #0f172a; }
+.dd-tab:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+.dd-tab.is-selected { color: #0052cc; }
+.dd-tab.is-selected .dd-tab-icon { opacity: 1; transform: scale(1.08); }
+.dark .dd-tab { color: #94a3b8; }
+.dark .dd-tab:hover { color: #f8fafc; }
+.dark .dd-tab.is-selected { color: #ffffff; }
+.dark .dd-tab.is-selected .dd-tab-icon { color: #93c5fd; }
+
+/* The oracle panel's fold on the hub: the details open and close by height; the chevron turns. */
+.dd-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 260ms ease-out; }
+.dd-fold-inner { min-height: 0; overflow: hidden; }
+.dd-oracle.is-folded .dd-fold { grid-template-rows: 0fr; }
+.dd-oracle.is-folded .dd-fold-inner { padding-top: 0; }
+.dd-fold-chevron { transition: transform 220ms ease-out, background-color 140ms ease-out; }
+.dd-oracle.is-folded .dd-fold-chevron { transform: rotate(-90deg); }
+.dd-fold-head:hover .dd-fold-chevron { background: #f1f5f9; color: #475569; }
+.dark .dd-fold-head:hover .dd-fold-chevron { background: rgb(255 255 255 / 0.08); color: #cbd5e1; }
+.dd-fold-head:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+
+.dd-node-chip {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.65rem; border-radius: 9999px;
+    font-size: 0.7rem; font-weight: 700; white-space: nowrap;
+    color: #475569; background: #f1f5f9;
+}
+.dd-node-dot { position: relative; width: 7px; height: 7px; border-radius: 9999px; background: currentColor; flex-shrink: 0; }
+.dd-node-online { color: #047857; background: #ecfdf5; }
+.dd-node-syncing { color: #b45309; background: #fffbeb; }
+.dd-node-offline { color: #b91c1c; background: #fef2f2; }
+.dark .dd-node-chip { color: #cbd5e1; background: rgb(255 255 255 / 0.06); }
+.dark .dd-node-online { color: #6ee7b7; background: rgb(16 185 129 / 0.15); }
+.dark .dd-node-syncing { color: #fcd34d; background: rgb(245 158 11 / 0.15); }
+.dark .dd-node-offline { color: #fca5a5; background: rgb(239 68 68 / 0.15); }
+
+.dd-skel { background: #e2e8f0; }
+.dark .dd-skel { background: rgb(255 255 255 / 0.1); }
+
+.dd-scroll { scroll-snap-type: x mandatory; scroll-padding-inline: 1rem; scrollbar-width: none; } /* snaps inside the px-4 gutter, so an edge card keeps its ring */
+.dd-scroll::-webkit-scrollbar { display: none; }
+.dd-scroll > * { scroll-snap-align: start; }
+
+/* An activity row that opens its vault: the label's link covers the row; the badge and explorer icon sit above it. */
+.dd-row-linked { position: relative; transition: background-color 150ms; }
+.dd-row-linked:hover { background: rgb(148 163 184 / 0.08); }
+.dd-row-link::after { content: ""; position: absolute; inset: 0; }
+.dd-row-link:focus-visible { outline: none; }
+.dd-row-linked:has(.dd-row-link:focus-visible) { box-shadow: inset 0 0 0 2px #3b82f6; }
+.dd-row-over { position: relative; z-index: 1; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dd-rise { animation: dd-rise 320ms cubic-bezier(.2,.8,.2,1) both; }
+    @keyframes dd-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+    .dd-skel { background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%); background-size: 200% 100%;
+        animation: dd-shimmer 1.4s linear infinite; }
+    .dark .dd-skel { background: linear-gradient(90deg, rgb(255 255 255 / 0.09) 25%, rgb(255 255 255 / 0.18) 50%, rgb(255 255 255 / 0.09) 75%);
+        background-size: 200% 100%; }
+    @keyframes dd-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+
+    .dd-node-syncing .dd-node-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor;
+        animation: waiting-pulse 1.6s ease-out infinite; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-action-tile, .dd-tab, .dd-tab-icon, .dd-tabs-thumb, .dd-fold, .dd-fold-chevron { transition: none; }
+    .dd-action:active .dd-action-tile { transform: none; }
+    .dd-rise, .dd-skel, .dd-node-dot::after { animation: none; }
+}
+
+/* ── The mint screens (spec 016, US8): step bar, amount field, review list, quote ring, sealing steps, coin burst. ── */
+.dd-step { display: flex; flex-direction: column; gap: 0.35rem; }
+.dd-step-bar { height: 4px; border-radius: 9999px; background: #e2e8f0; transition: background-color 200ms ease-out; }
+.dd-step-label { font-size: 0.7rem; font-weight: 600; color: #64748b; }
+.dd-step.is-done .dd-step-bar, .dd-step.is-current .dd-step-bar { background: #0066ff; }
+.dd-step.is-current .dd-step-label { color: #0f172a; }
+.dd-step.is-done .dd-step-label { color: #475569; }
+.dark .dd-step-bar { background: rgb(255 255 255 / 0.1); }
+.dark .dd-step.is-done .dd-step-bar, .dark .dd-step.is-current .dd-step-bar { background: #60a5fa; }
+.dark .dd-step-label { color: #94a3b8; }
+.dark .dd-step.is-current .dd-step-label { color: #f8fafc; }
+.dark .dd-step.is-done .dd-step-label { color: #cbd5e1; }
+
+.dd-amount-input {
+    width: 100%; min-width: 0; background: transparent; border: 0; outline: none; padding: 0;
+    font-size: 2.75rem; line-height: 1.1; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; color: inherit;
+}
+.dd-amount-input::placeholder { color: #64748b; }
+.dark .dd-amount-input::placeholder { color: #94a3b8; }
+.dd-amount-input:focus-visible { box-shadow: none; }
+
+/* The mint amount as a field: it can be typed, and looks like it. */
+.dd-amount-field {
+    display: flex; align-items: baseline; gap: 0.25rem; padding: 0.35rem 0.75rem 0.45rem; border-radius: 1rem; cursor: text;
+    color: #0f172a; background: #f8fafc; border: 1.5px solid #e2e8f0; transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.dd-amount-field:hover { border-color: #cbd5e1; }
+.dd-amount-field:focus-within { border-color: #0066ff; box-shadow: 0 0 0 3px rgb(0 102 255 / 0.18); background: #ffffff; }
+.dark .dd-amount-field { color: #ffffff; background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); }
+.dark .dd-amount-field:focus-within { border-color: #3b82f6; background: rgb(255 255 255 / 0.06); }
+.dd-amount-edit { align-self: center; flex-shrink: 0; color: #64748b; }
+.dark .dd-amount-edit { color: #94a3b8; }
+.dd-amount-field:focus-within .dd-amount-edit { color: #0066ff; }
+
+/* Quick picks as metal tiles: a coin of the vault's metal, the amount, the metal's name. */
+.dd-picks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.dd-pick {
+    display: flex; flex-direction: column; align-items: center; gap: 0.2rem; min-height: 4.75rem; padding: 0.55rem 0.25rem 0.5rem;
+    border-radius: 0.9rem; background: #ffffff; border: 1.5px solid #e2e8f0; color: #0f172a;
+    transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.dd-pick:hover { border-color: var(--steel-mid); }
+.dd-pick:active { transform: scale(0.97); }
+.dd-pick:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-pick-coin {
+    width: 1.6rem; height: 1.6rem; border-radius: 9999px;
+    background: radial-gradient(circle at 35% 30%, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    box-shadow: inset 0 0 0 1.5px var(--steel-edge), inset 0 -2px 3px rgb(0 0 0 / 0.25), 0 1px 2px rgb(15 23 42 / 0.25);
+}
+.dd-pick-amount { font-size: 0.85rem; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-pick-metal { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: #64748b; }
+.dd-pick[aria-pressed="true"] {
+    color: var(--metal-ink); border-color: var(--steel-edge);
+    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo));
+    box-shadow: 0 0 0 2px #0066ff, 0 6px 14px -8px rgb(15 23 42 / 0.6);
+}
+.dd-pick[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); opacity: 0.85; }
+.dark .dd-pick { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); color: #ffffff; }
+.dark .dd-pick-metal { color: #94a3b8; }
+/* A tile the DGB available won't cover (estimated from the latest quote): still pickable, but marked. */
+.dd-pick.is-short:not([aria-pressed="true"]) { opacity: 0.6; border-style: dashed; }
+.dd-pick.is-short .dd-pick-metal { color: #b45309; text-transform: none; letter-spacing: 0; }
+.dark .dd-pick.is-short .dd-pick-metal { color: #fbbf24; }
+.dd-pick.is-short[aria-pressed="true"] .dd-pick-metal { color: var(--metal-ink); }
+/* Lock period tiles: the length, the DGB it locks (estimated, "≈", on all but the chosen one), and a bar against the
+   30-day lock with the ratio. The chosen tile is tinted with a ring and a check, so its figures stay readable. */
+.dd-term-hint { display: flex; align-items: center; gap: 0.375rem; font-size: 12px; color: #64748b; margin-top: -0.25rem; }
+.dark .dd-term-hint { color: #94a3b8; }
+.dd-terms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.dd-term {
+    position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; min-height: 4.6rem;
+    padding: 0.55rem 0.65rem 0.55rem; border-radius: 0.9rem; text-align: left;
+    background: #ffffff; border: 1.5px solid #e2e8f0; color: #0f172a;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease, transform 150ms ease;
+}
+@media (hover: hover) { .dd-term:hover { border-color: #93c5fd; } }
+.dd-term:active { transform: scale(0.97); }
+.dd-term:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-term-len { font-size: 0.85rem; font-weight: 800; line-height: 1.2; white-space: nowrap; }
+.dd-term-dgb { font-size: 11px; font-weight: 600; color: #475569; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.dd-term-wait { opacity: 0.6; }
+.dd-term-foot { display: flex; align-items: center; gap: 0.35rem; width: 100%; margin-top: auto; padding-top: 0.2rem; }
+.dd-term-meter { flex: 1; height: 4px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; }
+.dd-term-meter > span { display: block; height: 100%; border-radius: inherit; background: #94a3b8; transition: width 200ms ease; }
+.dd-term-ratio { font-size: 10px; font-weight: 700; color: #64748b; font-variant-numeric: tabular-nums; }
+.dd-term-check {
+    position: absolute; top: 0.4rem; right: 0.4rem; display: grid; place-items: center; width: 1.1rem; height: 1.1rem;
+    border-radius: 9999px; background: #0066ff; color: #ffffff; opacity: 0; transform: scale(0.6);
+    transition: opacity 150ms ease, transform 150ms ease;
+}
+.dd-term[aria-pressed="true"] { background: #eff6ff; border-color: #0066ff; box-shadow: 0 0 0 1px #0066ff, 0 6px 14px -10px rgb(0 82 204 / 0.7); }
+.dd-term[aria-pressed="true"] .dd-term-check { opacity: 1; transform: none; }
+.dd-term[aria-pressed="true"] .dd-term-dgb { color: #0052cc; }
+.dd-term[aria-pressed="true"] .dd-term-meter > span { background: #0066ff; }
+.dark .dd-term { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); color: #ffffff; }
+.dark .dd-term-dgb { color: #cbd5e1; }
+.dark .dd-term-meter { background: rgb(255 255 255 / 0.12); }
+.dark .dd-term-meter > span { background: #64748b; }
+.dark .dd-term-ratio { color: #94a3b8; }
+.dark .dd-term[aria-pressed="true"] { background: rgb(59 130 246 / 0.16); border-color: #3b82f6; box-shadow: 0 0 0 1px #3b82f6; }
+.dark .dd-term[aria-pressed="true"] .dd-term-dgb { color: #bfdbfe; }
+.dark .dd-term[aria-pressed="true"] .dd-term-meter > span { background: #60a5fa; }
+/* A lock the DGB available won't cover (estimated): still pickable, but marked. */
+.dd-term.is-short:not([aria-pressed="true"]) { border-style: dashed; opacity: 0.7; }
+.dd-term.is-short .dd-term-dgb { color: #b45309; }
+.dark .dd-term.is-short .dd-term-dgb { color: #fbbf24; }
+.dd-trial-chip {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.8rem;
+    border-radius: 9999px; font-size: 12px; font-weight: 700; color: #0052cc; border: 1px dashed #93c5fd; background: transparent;
+}
+.dd-trial-chip:hover { background: #eff6ff; }
+.dd-trial-chip:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-trial-chip { color: #bfdbfe; border-color: rgb(96 165 250 / 0.45); }
+.dark .dd-trial-chip:hover { background: rgb(59 130 246 / 0.12); }
+@media (prefers-reduced-motion: reduce) { .dd-term, .dd-term-check, .dd-term-meter > span { transition: none; } .dd-term:active { transform: none; } }
+@media (forced-colors: active) {
+    .dd-term { border: 1px solid ButtonText; }
+    .dd-term[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; }
+    .dd-term[aria-pressed="true"] :is(.dd-term-dgb, .dd-term-ratio) { color: HighlightText; }
+    .dd-term-check { forced-color-adjust: none; background: HighlightText; color: Highlight; }
+    .dd-term-meter { border: 1px solid CanvasText; }
+    .dd-term-meter > span { forced-color-adjust: none; background: CanvasText; }
+    .dd-term[aria-pressed="true"] .dd-term-meter > span { background: HighlightText; }
+    .dd-trial-chip { border: 1px dashed LinkText; }
+}
+/* "Mint the most you can: $X" under a shortfall. */
+.dd-mint-max {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.5rem; padding: 0 0.9rem;
+    border-radius: 9999px; font-size: 13px; font-weight: 700; color: #0052cc; background: #eff6ff; border: 1px solid #bfdbfe;
+}
+.dd-mint-max:hover { background: #dbeafe; }
+.dd-mint-max:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dark .dd-mint-max { color: #bfdbfe; background: rgb(59 130 246 / 0.16); border-color: rgb(96 165 250 / 0.35); }
+@media (forced-colors: active) {
+    .dd-amount-field { border: 1px solid CanvasText; }
+    .dd-pick { border: 1px solid ButtonText; }
+    .dd-pick[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; box-shadow: none; }
+    .dd-pick[aria-pressed="true"] .dd-pick-metal { color: HighlightText; }
+    .dd-pick-coin { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+}
+
+.dd-review-list { display: flex; flex-direction: column; gap: 0.55rem; margin: 0; }
+.dd-review-list > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
+.dd-review-list dt { color: #64748b; display: inline-flex; align-items: center; gap: 0.4rem; }
+.dd-review-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: #0f172a; text-align: right; }
+.dd-review-list .dd-review-note { display: block; margin-top: -0.35rem; font-size: 0.7rem; color: #64748b; }
+.dd-review-list .dd-review-total { padding-top: 0.55rem; border-top: 1px solid #e2e8f0; }
+.dd-review-list .dd-review-total dt, .dd-review-list .dd-review-total dd { font-weight: 800; color: #0f172a; }
+.dark .dd-review-list dt, .dark .dd-review-list .dd-review-note { color: #94a3b8; }
+.dark .dd-review-list dd, .dark .dd-review-list .dd-review-total dt, .dark .dd-review-list .dd-review-total dd { color: #f8fafc; }
+.dark .dd-review-list .dd-review-total { border-top-color: rgb(255 255 255 / 0.08); }
+/* Review, second pass: a value with a muted line under it, small "Change" buttons, info buttons, DGB left after, and the
+   market chips that open an explanation. */
+.dd-review-list .dd-review-row { align-items: flex-start; }
+.dd-review-list .dd-review-row dd { display: flex; flex-direction: column; align-items: flex-end; gap: 0.1rem; }
+.dd-review-list [hidden], .dd-review-why[hidden] { display: none; }
+.dd-review-sub { font-size: 11px; font-weight: 500; color: #64748b; }
+.dark .dd-review-sub { color: #94a3b8; }
+.dd-review-change {
+    display: inline-flex; align-items: center; min-height: 1.75rem; padding: 0 0.55rem; margin: 0.15rem -0.55rem 0; border-radius: 9999px;
+    font-size: 12px; font-weight: 700; color: #0052cc; position: relative;
+}
+.dd-review-change::after { content: ""; position: absolute; inset: -8px -2px; }
+.dd-review-change:hover { background: #eff6ff; }
+.dd-review-change:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+.dd-review-list .dd-review-row .dd-review-change { margin: 0 -0.3rem 0 0; min-height: 1.5rem; padding: 0 0.45rem; font-size: 11px; }
+.dark .dd-review-change { color: #93c5fd; }
+.dark .dd-review-change:hover { background: rgb(59 130 246 / 0.14); }
+.dd-info-btn { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; margin: -0.25rem -0.25rem -0.25rem -0.1rem; border-radius: 9999px; color: #64748b; position: relative; }
+.dark .dd-info-btn { color: #94a3b8; }
+/* 24 px drawn, 44 px to tap: the hit area reaches 10 px past each edge without moving the layout. */
+.dd-info-btn::after { content: ""; position: absolute; inset: -10px; }
+.dd-info-btn:hover, .dd-info-btn[aria-expanded="true"] { color: #0066ff; }
+.dd-info-btn:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
+.dark .dd-info-btn:hover, .dark .dd-info-btn[aria-expanded="true"] { color: #93c5fd; }
+.dd-review-list .dd-review-after dt, .dd-review-list .dd-review-after dd { font-size: 0.78rem; color: #64748b; font-weight: 500; }
+.dark .dd-review-list .dd-review-after dt, .dark .dd-review-list .dd-review-after dd { color: #94a3b8; }
+.dd-market {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 0.15rem; padding: 0.55rem 0.7rem; border-radius: 0.8rem; text-align: left;
+    background: #f8fafc; border: 1px solid #e2e8f0; transition: border-color 150ms ease, background-color 150ms ease;
+}
+.dd-market:hover { border-color: #93c5fd; }
+.dd-market[aria-expanded="true"] { border-color: #0066ff; background: #eff6ff; }
+.dd-market:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-market-label { display: inline-flex; align-items: center; gap: 0.25rem; font-size: 11px; font-weight: 600; color: #64748b; }
+.dd-market-value { display: inline-flex; align-items: center; gap: 0.4rem; font-size: 0.95rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
+.dark .dd-market { background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.1); }
+.dark .dd-market[aria-expanded="true"] { border-color: #3b82f6; background: rgb(59 130 246 / 0.14); }
+.dark .dd-market-label { color: #94a3b8; }
+.dark .dd-market-value { color: #f8fafc; }
+.dd-health-chip { font-size: 10px; font-weight: 700; padding: 0.1rem 0.4rem; border-radius: 9999px; }
+.dd-health-chip.is-good { color: #047857; background: #d1fae5; }
+.dd-health-chip.is-low { color: #b45309; background: #fef3c7; }
+.dark .dd-health-chip.is-good { color: #6ee7b7; background: rgb(16 185 129 / 0.16); }
+.dark .dd-health-chip.is-low { color: #fcd34d; background: rgb(245 158 11 / 0.16); }
+.dd-review-why { font-size: 12px; line-height: 1.45; color: #475569; padding: 0.6rem 0.75rem; border-radius: 0.75rem; background: #f1f5f9; }
+.dark .dd-review-why { color: #cbd5e1; background: rgb(255 255 255 / 0.05); }
+/* The sealing clock beside the waiting step. */
+.dd-seal-note { margin-left: auto; font-size: 12px; font-weight: 600; color: #64748b; }
+.dark .dd-seal-note { color: #94a3b8; }
+@media (forced-colors: active) {
+    .dd-market { border: 1px solid ButtonText; }
+    .dd-market[aria-expanded="true"] { outline: 2px solid Highlight; }
+    .dd-health-chip { border: 1px solid CanvasText; }
+    .dd-review-why { border: 1px solid CanvasText; }
+}
+.dd-fixed-tag { font-size: 0.6rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; padding: 0.1rem 0.4rem; border-radius: 9999px; color: #475569; background: #f1f5f9; }
+.dark .dd-fixed-tag { color: #cbd5e1; background: rgb(255 255 255 / 0.08); }
+/* The Emergency badge in Activity: a small button that shows why under the row. The padding keeps a usable tap area. */
+.dd-why-badge { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 11px; font-weight: 600; line-height: 1.2; padding: 0.15rem 0.45rem; border-radius: 9999px; color: #92400e; background: #fffbeb; position: relative; }
+.dd-why-badge::after { content: ""; position: absolute; inset: -10px -4px; }
+.dd-why-badge:focus-visible { outline: 2px solid #f59e0b; outline-offset: 2px; }
+.dark .dd-why-badge { color: #fde68a; background: rgb(120 53 15 / 0.25); }
+
+.dd-ring { position: relative; width: 3.25rem; height: 3.25rem; flex-shrink: 0; color: #0066ff; }
+.dd-ring.is-amber { color: #d97706; }
+.dd-ring.is-red { color: #dc2626; }
+.dd-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.dd-ring circle { fill: none; stroke-width: 3.5; }
+.dd-ring-track { stroke: rgb(148 163 184 / 0.25); }
+.dd-ring-arc { stroke: currentColor; stroke-linecap: round; stroke-dasharray: 106.81; transition: stroke-dashoffset 250ms linear, color 200ms; }
+.dd-ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 800; }
+.dark .dd-ring { color: #60a5fa; }
+.dark .dd-ring.is-amber { color: #fbbf24; }
+.dark .dd-ring.is-red { color: #f87171; }
+
+.dd-seal-step { display: flex; align-items: center; gap: 0.7rem; font-size: 0.875rem; color: #64748b; }
+.dark .dd-seal-step { color: #94a3b8; }
+.dd-seal-dot { position: relative; width: 1.5rem; height: 1.5rem; border-radius: 9999px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    border: 2px solid currentColor; color: #cbd5e1; }
+.dd-seal-step.is-done { color: #0f172a; }
+.dd-seal-step.is-done .dd-seal-dot { color: #fff; background: #10b981; border-color: #10b981; }
+.dd-seal-step.is-current { color: #0f172a; font-weight: 600; }
+.dd-seal-step.is-current .dd-seal-dot { color: #0066ff; }
+.dark .dd-seal-step.is-done, .dark .dd-seal-step.is-current { color: #f8fafc; }
+.dark .dd-seal-dot { color: #334155; }
+.dark .dd-seal-step.is-current .dd-seal-dot { color: #60a5fa; }
+
+.dd-burst { position: absolute; inset: 50% auto auto 50%; width: 0; height: 0; pointer-events: none; }
+.dd-burst-coin { position: absolute; width: 10px; height: 10px; margin: -5px; border-radius: 9999px; opacity: 0;
+    background: radial-gradient(circle at 35% 35%, #fde68a, #f59e0b); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dd-seal-step.is-current .dd-seal-dot::after { content: ""; position: absolute; inset: -2px; border-radius: inherit; border: 2px solid currentColor;
+        animation: waiting-pulse 1.6s ease-out infinite; }
+    .dd-burst-coin { animation: dd-burst 900ms cubic-bezier(.2,.8,.2,1) var(--d) both; }
+    @keyframes dd-burst {
+        0% { opacity: 0; transform: rotate(var(--a)) translateY(0) scale(0.4); }
+        20% { opacity: 1; }
+        100% { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scale(1); }
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-step-bar, .dd-ring-arc { transition: none; }
+    .dd-burst { display: none; }
+}
+
+/* ── The vault door (spec 016 US9, research R10). Sized by --door; themed by the steel variables below. ─────────────── */
+.dd-door {
+    --door-ring: #0066ff; --door-track: rgb(148 163 184 / 0.25);
+    --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
+    --cavity-1: #1e293b; --cavity-2: #020617; --tick: #475569; --groove: rgb(15 23 42 / 0.18); --shine: rgb(255 255 255 / 0.8);
+    --wheel: 0deg; --tilt-x: 0deg; --tilt-y: 0deg;
+    position: relative; width: var(--door); height: var(--door); flex-shrink: 0; perspective: calc(var(--door) * 5);
+}
+.dark .dd-door {
+    --door-track: rgb(255 255 255 / 0.1);
+    --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a;
+    --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.35); --shine: rgb(255 255 255 / 0.35);
+}
+.dd-door.is-confirming { --door-ring: #3b82f6; }
+.dd-door.is-ready { --door-ring: #10b981; }
+.dd-door.is-opening { --door-ring: #f59e0b; }
+.dd-door.is-redeemed { --door-ring: #94a3b8; }
+.dd-door.is-expired { --door-ring: #ef4444; }
+.dd-door-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.dd-door-ring circle { fill: none; stroke-width: 5; }
+.dd-door-track { stroke: var(--door-track); }
+.dd-door-arc { stroke: var(--door-ring); stroke-linecap: round; transition: stroke-dasharray 400ms ease-out; }
+
+/* Frame and door: two SVGs, viewBox 0–100. The frame tilts toward the pointer on the vault page (domHelpers.vaultDoor). */
+.dd-door-frame {
+    position: absolute; inset: 11%; transform-style: preserve-3d;
+    transform: rotateX(var(--tilt-y)) rotateY(var(--tilt-x));
+    filter: drop-shadow(0 2px 3px rgb(15 23 42 / 0.3));
+    transition: transform 250ms ease-out;
+}
+.dd-door-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dd-door-panel { position: absolute; inset: 0; transform-origin: 10% 50%; transition: transform 300ms ease-out; }
+/* The glint that sweeps the door face on hover. */
+.dd-door-panel::after {
+    content: ""; position: absolute; inset: 10%; border-radius: 9999px; pointer-events: none;
+    background: linear-gradient(115deg, transparent 38%, rgb(255 255 255 / 0.55) 50%, transparent 62%) no-repeat;
+    background-size: 250% 100%; background-position: 160% 0; opacity: 0;
+}
+.dd-door .s-hi { stop-color: var(--steel-hi); }
+.dd-door .s-mid { stop-color: var(--steel-mid); }
+.dd-door .s-lo { stop-color: var(--steel-lo); }
+.dd-door .s-cavity-1 { stop-color: var(--cavity-1); }
+.dd-door .s-cavity-2 { stop-color: var(--cavity-2); }
+.dd-door-edge { stroke: var(--steel-edge); stroke-width: 0.5; }
+.dd-door-shine { stroke: var(--shine); }
+.dd-door-groove { stroke: var(--groove); }
+.dd-door-tick { stroke: var(--tick); stroke-linecap: round; }
+.dd-door.is-small .dd-door-fine { display: none; }
+
+/* Handle and locking bolts. The bolts are out while locked and pulled in once the vault can be opened. */
+.dd-door-wheel, .dd-door-bolts { transform-box: view-box; transform-origin: 50% 50%; }
+.dd-door-wheel { transform: rotate(var(--wheel)); transition: transform 500ms cubic-bezier(.3, 1.5, .5, 1); }
+.dd-door-bolts { transition: transform 400ms ease-in-out; }
+.dd-door:is(.is-ready, .is-opening, .is-redeemed) .dd-door-bolts { transform: scale(0.86); }
+.dd-door.is-redeemed .dd-door-panel, .dd-door.is-expired .dd-door-panel { filter: grayscale(1); opacity: 0.75; }
+.dd-door.is-redeemed .dd-door-panel { transform: rotateY(-70deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .dd-door.is-confirming .dd-door-ring { animation: dd-spin 1.4s linear infinite; }
+    .dd-door.is-closing .dd-door-panel { animation: dd-close 700ms cubic-bezier(.3,.7,.3,1) both; }
+    .dd-door.is-closing .dd-door-wheel { animation: dd-turn 900ms 600ms ease-in-out both; }
+    .dd-door.is-closing .dd-door-bolts { animation: dd-bolts-in 350ms 1450ms ease-out both; }
+    .dd-door.is-ready .dd-door-wheel { animation: dd-wiggle 2.4s ease-in-out infinite; }
+    .dd-door.is-opening .dd-door-bolts { animation: dd-bolts-out 400ms ease-in both; }
+    .dd-door.is-opening .dd-door-wheel { animation: dd-turn 900ms 250ms ease-in-out reverse both; }
+    .dd-door.is-opening .dd-door-panel { animation: dd-open 900ms 1100ms cubic-bezier(.3,.7,.3,1) both; }
+
+    /* Hover or focus (the door's card link, or the vault page's door): it lifts, catches the light, the handle gives. */
+    :is(a, button):is(:hover, :focus-visible) .dd-door, .dd-door.is-interactive:hover { --wheel: 25deg; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door.is-ready, .dd-door.is-interactive.is-ready:hover { --wheel: 90deg; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door.is-ready .dd-door-wheel, .dd-door.is-interactive.is-ready:hover .dd-door-wheel { animation: none; }
+    :is(a, button):is(:hover, :focus-visible) .dd-door .dd-door-frame, .dd-door.is-interactive:hover .dd-door-frame { filter: drop-shadow(0 5px 6px rgb(15 23 42 / 0.3)); }
+    :is(a, button):is(:hover, :focus-visible) .dd-door .dd-door-panel::after, .dd-door.is-interactive:hover .dd-door-panel::after { animation: dd-glint 900ms ease-out both; }
+
+    /* Press (or a tap on the vault page's door): a locked handle rattles against the bolts; a ready one spins free. */
+    :is(a, button):active .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-wheel,
+    .dd-door.is-try:is(.is-locked, .is-confirming, .is-expired) .dd-door-wheel { animation: dd-rattle 450ms ease-in-out; }
+    :is(a, button):active .dd-door:is(.is-locked, .is-confirming, .is-expired) .dd-door-bolts,
+    .dd-door.is-try:is(.is-locked, .is-confirming, .is-expired) .dd-door-bolts { animation: dd-bolt-knock 450ms ease-in-out; }
+    :is(a, button):active .dd-door.is-ready .dd-door-wheel, .dd-door.is-try.is-ready .dd-door-wheel { animation: dd-spin-free 900ms cubic-bezier(.2,.8,.3,1); }
+
+    @keyframes dd-spin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+    @keyframes dd-close { from { transform: rotateY(-80deg); } to { transform: rotateY(0); } }
+    @keyframes dd-open { from { transform: rotateY(0); } to { transform: rotateY(-70deg); } }
+    @keyframes dd-turn { from { transform: rotate(0); } to { transform: rotate(240deg); } }
+    @keyframes dd-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 92% { transform: rotate(10deg); } }
+    @keyframes dd-bolts-in { from { transform: scale(0.86); } to { transform: scale(1); } }
+    @keyframes dd-bolts-out { from { transform: scale(1); } to { transform: scale(0.86); } }
+    @keyframes dd-rattle { 0%, 100% { transform: rotate(var(--wheel)); } 30% { transform: rotate(18deg); } 45% { transform: rotate(13deg); } 60% { transform: rotate(18deg); } }
+    @keyframes dd-bolt-knock { 0%, 100% { transform: scale(1); } 30%, 60% { transform: scale(0.97); } }
+    @keyframes dd-spin-free { from { transform: rotate(var(--wheel)); } to { transform: rotate(calc(var(--wheel) + 360deg)); } }
+    @keyframes dd-glint { from { opacity: 1; background-position: 160% 0; } to { opacity: 1; background-position: -60% 0; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .dd-door-arc, .dd-door-frame, .dd-door-panel, .dd-door-wheel, .dd-door-bolts { transition: none; }
+    .dd-door * { animation: none !important; }
+    .dd-door-frame { transform: none; }
+    .dd-door.is-opening .dd-door-panel { transform: rotateY(-70deg); }
+}
+
+/* ── Vault metals (DdVaultText.Tier): bronze under $500, silver $500, gold $1,000, obsidian $2,500 and up. Silver is the
+   plain steel of the door and the .dd-metal defaults; the others set the same steel variables, so the door, the safe card
+   and the chip all follow. The tier is always written as words too. ──────────────────────────────────────────────── */
+.dd-metal {
+    --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
+    --metal-ink: #1e293b; --metal-accent: #e2e8f0;
+    /* The small labels (the vault chip, the mint's metal badge) use a shorter gradient than the door: the ink stays at 6.7:1 or
+       more against both of its ends, where the door's full range dropped to 2:1 at the dark end (spec 016 SC-012). */
+    --chip-from: #f8fafc; --chip-to: #cbd5e1;
+}
+.dark .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; --chip-from: #475569; --chip-to: #1e293b; }
+:is(.dd-door, .dd-metal).tier-bronze {
+    --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
+    --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --metal-accent: #f5b98a;
+    --chip-from: #f6d2b0; --chip-to: #d9a273;
+}
+:is(.dd-door, .dd-metal).tier-gold {
+    --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
+    --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --metal-accent: #fcd34d;
+    --chip-from: #fff1c2; --chip-to: #e8bd52;
+}
+:is(.dd-door, .dd-metal).tier-obsidian {
+    --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
+    --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9; --metal-accent: #a5b4fc;
+    --chip-from: #334155; --chip-to: #0b1220;
+}
+
+/* The hub card as a small safe: brushed body, four rivets, two hinges, the door in a recessed bay, an engraved nameplate. */
+.dd-safe {
+    position: relative; border-radius: 1.1rem; color: var(--metal-ink);
+    background:
+        radial-gradient(circle at 10px 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at calc(100% - 10px) 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at 10px calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+        repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+        linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    border: 1px solid var(--steel-edge);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 10px 20px -12px rgb(15 23 42 / 0.6);
+    transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.dd-safe::before, .dd-safe::after {
+    content: ""; position: absolute; left: -3px; width: 5px; height: 16px; border-radius: 2px;
+    background: linear-gradient(90deg, var(--steel-lo), var(--steel-hi) 55%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+}
+.dd-safe::before { top: 24px; }
+.dd-safe::after { top: 66px; }
+.dd-safe:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 14px 24px -12px rgb(15 23 42 / 0.65); }
+.dd-safe:focus-visible { outline: 2px solid #0066ff; outline-offset: 3px; }
+.dd-safe-bay {
+    display: flex; padding: 5px; border-radius: 9999px;
+    background: radial-gradient(circle, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.06) 72%);
+    box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-plate {
+    align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 0.4rem 0.5rem 0.45rem;
+    border-radius: 0.65rem; text-align: center;
+    background: linear-gradient(180deg, #111827, #1f2937);
+    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-tier { font-size: 9px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--metal-accent); }
+/* On the 150 px card the plate gives the metal alone ("OBSIDIANA"), on one line. */
+.dd-safe:not(.is-hero) .dd-safe-tier { letter-spacing: 0.04em; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dd-safe-amount { font-size: 1.05rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; }
+.dd-safe-amount.is-lg { font-size: 0.9rem; }
+.dd-safe-amount.is-xl { font-size: 0.78rem; }
+.dd-safe-amount { white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+
+/* The metal named in words, as a small chip in the metal itself. */
+.dd-tier-chip {
+    display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border-radius: 9999px;
+    font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--metal-ink);
+    background: linear-gradient(155deg, var(--chip-from), var(--chip-to));
+    border: 1px solid var(--steel-edge); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+/* Vault page figures: tiles with an icon over each label. */
+.dd-stat { border-radius: 1rem; padding: 0.75rem 0.85rem; background: #ffffff; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgb(15 23 42 / 0.04); }
+.dd-stat dt { display: flex; align-items: center; gap: 0.35rem; font-size: 11px; font-weight: 600; color: #64748b; }
+.dd-stat dt svg { color: #0066ff; }
+.dd-stat dd { margin-top: 0.3rem; font-size: 0.95rem; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.dark .dd-stat { background: #001a33; border-color: #00264d; box-shadow: none; }
+.dark .dd-stat dt { color: #94a3b8; }
+.dark .dd-stat dt svg { color: #60a5fa; }
+.dark .dd-stat dd { color: #f8fafc; }
+
+/* Explorer rows. */
+.dd-chain-row { display: flex; align-items: center; gap: 0.75rem; min-height: 3.5rem; padding: 0.6rem 1rem; border-top: 1px solid #f1f5f9; }
+.dd-chain-row:first-of-type { border-top: 0; }
+.dd-chain-row:hover { background: #f8fafc; }
+.dd-chain-row:focus-visible { outline: 2px solid #0066ff; outline-offset: -2px; }
+.dd-chain-icon { width: 2.25rem; height: 2.25rem; border-radius: 0.75rem; display: flex; align-items: center; justify-content: center; flex-shrink: 0; color: #0066ff; background: #eff6ff; }
+.dark .dd-chain-row { border-color: rgb(255 255 255 / 0.06); }
+.dark .dd-chain-row:hover { background: rgb(255 255 255 / 0.04); }
+.dark .dd-chain-icon { color: #93c5fd; background: rgb(0 102 255 / 0.18); }
+
+/* The large safe on the vault page: hinges placed by height, a bigger nameplate figure. */
+.dd-safe.is-hero { border-radius: 1.5rem; }
+.dd-safe.is-hero::before, .dd-safe.is-hero::after { left: -4px; width: 7px; height: 38px; border-radius: 3px; }
+.dd-safe.is-hero::before { top: 22%; }
+.dd-safe.is-hero::after { top: auto; bottom: 30%; }
+.dd-safe.is-hero:hover { transform: none; }
+.dd-safe-amount.is-hero { font-size: 1.9rem; line-height: 1.15; }
+.dd-safe.is-hero .dd-safe-tier { font-size: 10px; }
+
+/* Vault state pills (DdVaultStatus): words first, with an icon and a colour per state. */
+.dd-status {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem 0.2rem 0.35rem; border-radius: 9999px;
+    font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+    color: var(--st-ink); background: var(--st-bg); box-shadow: inset 0 0 0 1px var(--st-ring);
+}
+/* On the small safe the plate is narrow: the pill may wrap, centred, a little smaller. */
+.dd-safe:not(.is-hero) .dd-safe-plate .dd-status { white-space: normal; max-width: 100%; font-size: 10px; text-align: left; padding-right: 0.5rem; }
+.dd-safe:not(.is-hero) .dd-safe-plate .dd-status-icon { flex-shrink: 0; }
+.dd-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 9999px; background: var(--st-dot); color: #ffffff; }
+.dd-status-icon svg { width: 0.7rem; height: 0.7rem; }
+.dd-status.is-pending   { --st-ink: #1d4ed8; --st-bg: #eff6ff; --st-ring: #bfdbfe; --st-dot: #3b82f6; }
+.dd-status.is-locked    { --st-ink: #334155; --st-bg: #f1f5f9; --st-ring: #e2e8f0; --st-dot: #475569; }
+.dd-status.is-ready     { --st-ink: #047857; --st-bg: #ecfdf5; --st-ring: #a7f3d0; --st-dot: #10b981; }
+.dd-status.is-redeeming { --st-ink: #b45309; --st-bg: #fffbeb; --st-ring: #fde68a; --st-dot: #f59e0b; }
+.dd-status.is-redeemed  { --st-ink: #6d28d9; --st-bg: #f5f3ff; --st-ring: #ddd6fe; --st-dot: #8b5cf6; }
+.dd-status.is-expired   { --st-ink: #b91c1c; --st-bg: #fef2f2; --st-ring: #fecaca; --st-dot: #ef4444; }
+:is(.dark .dd-status, .dd-status.on-dark).is-pending   { --st-ink: #bfdbfe; --st-bg: rgb(59 130 246 / 0.18); --st-ring: rgb(96 165 250 / 0.35); }
+:is(.dark .dd-status, .dd-status.on-dark).is-locked    { --st-ink: #e2e8f0; --st-bg: rgb(148 163 184 / 0.16); --st-ring: rgb(148 163 184 / 0.3); --st-dot: #64748b; }
+:is(.dark .dd-status, .dd-status.on-dark).is-ready     { --st-ink: #a7f3d0; --st-bg: rgb(16 185 129 / 0.18); --st-ring: rgb(52 211 153 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-redeeming { --st-ink: #fde68a; --st-bg: rgb(245 158 11 / 0.18); --st-ring: rgb(251 191 36 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-redeemed  { --st-ink: #ddd6fe; --st-bg: rgb(139 92 246 / 0.2); --st-ring: rgb(167 139 250 / 0.4); }
+:is(.dark .dd-status, .dd-status.on-dark).is-expired   { --st-ink: #fecaca; --st-bg: rgb(239 68 68 / 0.18); --st-ring: rgb(248 113 113 / 0.4); }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-status.is-ready .dd-status-icon { animation: dd-status-glow 2s ease-in-out infinite; }
+    .dd-status.is-redeeming .dd-status-icon svg { animation: dd-status-spin 1.2s linear infinite; }
+    .dd-status.is-pending .dd-status-icon { animation: dd-status-pulse 1.6s ease-in-out infinite; }
+    @keyframes dd-status-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5); } 50% { box-shadow: 0 0 0 4px rgb(16 185 129 / 0); } }
+    @keyframes dd-status-spin { to { transform: rotate(360deg); } }
+    @keyframes dd-status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+}
+
+/* Mint amount picks: full 44 px touch targets (the shared pill is 36 px). */
+
+.dd-timelock { display: flex; flex-direction: column; gap: 0.75rem; }
+.dd-timelock-pct { font-size: 1.5rem; font-weight: 800; line-height: 1; color: #0066ff; }
+.dd-timelock.is-ready .dd-timelock-pct { color: #047857; }
+.dd-timelock-track { position: relative; height: 10px; border-radius: 9999px; background: #e2e8f0; overflow: hidden; box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.12); }
+.dd-timelock-fill {
+    position: absolute; inset: 0 auto 0 0; border-radius: inherit;
+    background: repeating-linear-gradient(-45deg, rgb(255 255 255 / 0.22) 0 6px, transparent 6px 12px), linear-gradient(90deg, #2b7fff, #0066ff);
+    background-size: 17px 17px, auto;
+}
+.dd-timelock.is-ready .dd-timelock-fill { background: linear-gradient(90deg, #34d399, #059669); }
+.dd-timelock-block { border-radius: 0.75rem; padding: 0.5rem 0.65rem; background: #f8fafc; border: 1px solid #f1f5f9; }
+.dd-timelock-block dt { font-size: 11px; color: #64748b; }
+.dd-timelock-block dd { font-size: 0.85rem; font-weight: 700; color: #0f172a; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.dark .dd-timelock-pct { color: #60a5fa; }
+.dark .dd-timelock.is-ready .dd-timelock-pct { color: #6ee7b7; }
+.dark .dd-timelock-track { background: rgb(255 255 255 / 0.1); }
+.dark .dd-timelock-block { background: rgb(0 0 0 / 0.2); border-color: rgb(255 255 255 / 0.06); }
+.dark .dd-timelock-block dt { color: #94a3b8; }
+.dark .dd-timelock-block dd { color: #f8fafc; }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-timelock:not(.is-ready) .dd-timelock-fill { animation: dd-stripes 1.2s linear infinite; }
+    @keyframes dd-stripes { from { background-position: 0 0, 0 0; } to { background-position: 17px 0, 0 0; } }
+}
+@media (prefers-reduced-motion: reduce) {
+    .dd-safe { transition: none; }
+    .dd-safe:hover { transform: none; }
+}
+
+/* A redeem figure that moved since the user last saw it (spec 016 FR-046): marked in colour and with a dot. */
+.dd-changed { position: relative; border-radius: 0.5rem; background: rgb(245 158 11 / 0.12); box-shadow: 0 0 0 4px rgb(245 158 11 / 0.12); }
+.dd-review-list .dd-changed dt::before { content: "●"; color: #d97706; font-size: 0.6rem; margin-right: 0.25rem; }
+
+/* ---- DigiDollar hub, second polish pass ---------------------------------------------------------------------------------- */
+
+/* Loading: vault cards drawn as safes (body, round door, nameplate). */
+.dd-skel-safe {
+    width: 150px; height: 186px; padding: 12px; border-radius: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: 10px;
+    border: 1px solid #e2e8f0; background: #f8fafc;
+}
+.dark .dd-skel-safe { border-color: rgb(255 255 255 / 0.08); background: rgb(255 255 255 / 0.03); }
+.dd-skel-door { width: 86px; height: 86px; border-radius: 9999px; }
+.dd-skel-plate { align-self: stretch; flex: 1; border-radius: 0.65rem; }
+
+/* No vaults yet: an empty safe, its door open. */
+.dd-safe-empty .dd-safe-plate { align-items: flex-start; text-align: left; }
+
+/* A vault ready to redeem glows, and carries its own Redeem button. */
+.dd-safe.is-ready { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+.dd-safe-link { border-radius: 0.8rem; }
+.dd-safe-link:focus-visible, .dd-safe-redeem:focus-visible { outline: 2px solid #0066ff; outline-offset: 3px; }
+.dd-safe-redeem {
+    align-self: stretch; display: inline-flex; align-items: center; justify-content: center; gap: 0.35rem; min-height: 2.25rem;
+    border-radius: 0.65rem; font-size: 12px; font-weight: 700; color: #ffffff;
+    background: linear-gradient(180deg, #10b981, #047857); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.3), 0 2px 6px -2px rgb(4 120 87 / 0.6);
+}
+.dd-safe-redeem:active { transform: translateY(1px); }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-safe.is-ready { animation: dd-ready-glow 2.4s ease-in-out infinite; }
+    @keyframes dd-ready-glow {
+        0%, 100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+        50% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 3px #34d399, 0 12px 30px -6px rgb(16 185 129 / 0.8); }
+    }
+}
+
+/* A ready vault in the Vaults list: a green ring that breathes, like the overview's ready safes. */
+.dd-vault-row.is-ready { box-shadow: 0 0 0 2px #10b981, 0 8px 20px -10px rgb(16 185 129 / 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-vault-row.is-ready { animation: dd-row-ready 2.4s ease-in-out infinite; }
+    @keyframes dd-row-ready {
+        0%, 100% { box-shadow: 0 0 0 2px #10b981, 0 8px 20px -10px rgb(16 185 129 / 0.6); }
+        50% { box-shadow: 0 0 0 3px #34d399, 0 10px 26px -8px rgb(16 185 129 / 0.85); }
+    }
+}
+
+/* The mint done screen's countdown for a vault that opens within a day. */
+.dd-countdown-chip {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.3rem 0.75rem; border-radius: 999px;
+    font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; color: #0052cc; background: #eff6ff; border: 1px solid #bfdbfe;
+}
+.dd-ready-pill { background: rgb(16 185 129 / 0.28); color: #d1fae5; box-shadow: inset 0 0 0 1px rgb(52 211 153 / 0.45); }
+.dd-ready-pill:hover { background: rgb(16 185 129 / 0.4); }
+.dd-ready-pill:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }
+.dark .dd-countdown-chip { color: #bfdbfe; background: rgb(59 130 246 / 0.16); border-color: rgb(96 165 250 / 0.35); }
+
+/* Filter chips (Vaults and Activity). */
+/* A scroller clips both ways: 4px of padding (taken back by the margins) keeps the chips' focus ring whole. */
+.dd-chips { display: flex; gap: 0.4rem; overflow-x: auto; scrollbar-width: none; margin: -4px -1rem -4px; padding: 4px 1rem 6px; }
+.dd-chips::-webkit-scrollbar { display: none; }
+.dd-chip {
+    flex-shrink: 0; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.85rem; border-radius: 9999px;
+    font-size: 13px; font-weight: 600; color: #334155; background: #ffffff; border: 1px solid #e2e8f0;
+    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+.dd-chip:hover { border-color: #cbd5e1; }
+.dd-chip:focus-visible { outline: 2px solid #0066ff; outline-offset: 2px; }
+.dd-chip[aria-pressed="true"] { color: #ffffff; background: #0052cc; border-color: #0052cc; }
+.dd-chip-count { min-width: 1.25rem; padding: 0 0.3rem; border-radius: 9999px; font-size: 11px; font-weight: 700; text-align: center; background: #f1f5f9; color: #475569; }
+.dd-chip[aria-pressed="true"] .dd-chip-count { background: rgb(255 255 255 / 0.22); color: #ffffff; }
+.dark .dd-chip { color: #e2e8f0; background: rgb(255 255 255 / 0.04); border-color: rgb(255 255 255 / 0.12); }
+.dark .dd-chip[aria-pressed="true"] { color: #ffffff; background: #0066ff; border-color: #0066ff; }
+.dark .dd-chip-count { background: rgb(255 255 255 / 0.1); color: #cbd5e1; }
+
+/* Metal swatches: a small disc of the metal, on the mint quick picks and the totals by metal. */
+.dd-swatch {
+    display: inline-block; flex-shrink: 0; width: 0.8rem; height: 0.8rem; border-radius: 9999px; vertical-align: -0.1em;
+    background: radial-gradient(circle at 35% 30%, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+    box-shadow: inset 0 0 0 1px var(--steel-edge);
+}
+.dd-metal-total {
+    display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.2rem 0.6rem 0.2rem 0.4rem; border-radius: 9999px;
+    font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: #334155; background: #f1f5f9;
+}
+.dark .dd-metal-total { color: #e2e8f0; background: rgb(255 255 255 / 0.06); }
+
+/* The mint amount's metal, shown as it changes. */
+.dd-metal-badge {
+    display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem 0.2rem 0.25rem; border-radius: 9999px;
+    font-size: 11px; font-weight: 700; color: var(--metal-ink);
+    background: linear-gradient(155deg, var(--chip-from), var(--chip-to)); border: 1px solid var(--steel-edge);
+    transition: background 250ms ease, color 250ms ease;
+}
+/* One line at any width: the long name gives way to the metal alone on the narrowest phones. */
+.dd-metal-badge { white-space: nowrap; flex-shrink: 0; }
+.dd-badge-short { display: none; }
+@media (max-width: 359px) {
+    .dd-badge-full { display: none; }
+    .dd-badge-short { display: inline; }
+}
+
+/* Redeemed vaults folded under History. */
+.dd-history-fold > summary { list-style: none; }
+.dd-history-fold > summary::-webkit-details-marker { display: none; }
+.dd-history-fold > summary .dd-fold-chevron { transition: transform 200ms ease; }
+.dd-history-fold:not([open]) > summary .dd-fold-chevron { transform: rotate(-90deg); }
+
+/* Activity: lists per day, a type icon per row. */
+.dd-list { display: flex; flex-direction: column; background: #ffffff; border: 1px solid rgb(226 232 240 / 0.8); border-radius: 1rem; }
+.dd-list > li + li { border-top: 1px solid #f1f5f9; }
+.dark .dd-list { background: #002352; border-color: rgb(255 255 255 / 0.08); }
+.dark .dd-list > li + li { border-top-color: rgb(255 255 255 / 0.06); }
+.dd-day { padding: 0 0.25rem; font-size: 12px; font-weight: 700; color: #64748b; }
+.dark .dd-day { color: #94a3b8; }
+.dd-kind { width: 2.25rem; height: 2.25rem; border-radius: 9999px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.dd-kind.is-received { background: #ecfdf5; color: #059669; }
+.dd-kind.is-sent, .dd-kind.is-self { background: #eff6ff; color: #0052cc; }
+.dd-kind.is-mint { background: #fffbeb; color: #b45309; }
+.dd-kind.is-redeem { background: #f5f3ff; color: #6d28d9; }
+.dd-kind.is-failed { background: #fef2f2; color: #dc2626; }
+.dark .dd-kind.is-received { background: rgb(16 185 129 / 0.16); color: #6ee7b7; }
+.dark .dd-kind.is-sent, .dark .dd-kind.is-self { background: rgb(59 130 246 / 0.16); color: #93c5fd; }
+.dark .dd-kind.is-mint { background: rgb(245 158 11 / 0.16); color: #fcd34d; }
+.dark .dd-kind.is-redeem { background: rgb(139 92 246 / 0.18); color: #c4b5fd; }
+.dark .dd-kind.is-failed { background: rgb(239 68 68 / 0.16); color: #fca5a5; }
+
+
+/* Redeem done: the DGB back, counted up. */
+.dd-countup { font-size: 2rem; line-height: 1.15; font-weight: 800; font-variant-numeric: tabular-nums; color: #047857; }
+.dark .dd-countup { color: #6ee7b7; }
+
+/* High contrast (Windows forced colours): the door and safes drop their metal for system colours, keeping every line. */
+@media (forced-colors: active) {
+    .dd-door svg :is(circle, rect, path, line, ellipse) { fill: Canvas; stroke: CanvasText; }
+    .dd-door .dd-door-wheel :is(circle, rect, path, line) { stroke: CanvasText; }
+    .dd-door.is-ready .dd-door-arc, .dd-door.is-redeemed .dd-door-arc { stroke: Highlight; }
+    .dd-door-ring circle { fill: none; }
+    .dd-door-ring .dd-door-arc { stroke: Highlight; }
+    .dd-door image { opacity: 0.6; }
+    .dd-safe, .dd-safe-plate, .dd-metal-badge, .dd-skel-safe { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; animation: none; }
+    .dd-safe.is-ready { outline: 3px solid Highlight; }
+    .dd-safe-tier, .dd-safe-amount { color: CanvasText; }
+    .dd-safe::before, .dd-safe::after { background: CanvasText; border-color: CanvasText; }
+    .dd-safe-redeem { forced-color-adjust: none; background: ButtonFace; color: ButtonText; border: 1px solid ButtonText; box-shadow: none; }
+    .dd-swatch { forced-color-adjust: none; background: CanvasText; box-shadow: none; }
+    .dd-chip[aria-pressed="true"] { forced-color-adjust: none; background: Highlight; color: HighlightText; border-color: Highlight; }
+    .dd-status { border: 1px solid CanvasText; }
+    .dd-timelock-fill { forced-color-adjust: none; background: Highlight; }
+    .dd-timelock-track { border: 1px solid CanvasText; }
+    /* The chosen hub tab is marked only by the sliding pill, so the pill keeps a system colour. */
+    .dd-tabs { border: 1px solid CanvasText; }
+    .dd-tabs-thumb { forced-color-adjust: none; background: Highlight; box-shadow: none; }
+    .dd-tab.is-selected, .dd-tab.is-selected .dd-tab-icon { forced-color-adjust: none; color: HighlightText; }
+    /* Loading placeholders are grey blocks; forced colours flatten them into the page, so they keep an outline. */
+    .dd-skel { border: 1px solid CanvasText; }
+    .dd-vault-row.is-ready { outline: 3px solid Highlight; }
+    .dd-countdown-chip { border: 1px solid CanvasText; }
+    .dd-ready-pill { border: 1px solid LinkText; }
+    .dd-why-badge { border: 1px solid ButtonText; }
+}

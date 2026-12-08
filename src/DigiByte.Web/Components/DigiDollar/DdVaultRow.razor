@@ -1,0 +1,62 @@
+@using DigiByte.Wallet.Models
+@using DigiByte.Web.Services
+@inject LocalizationService L
+@inject DigiDollarViewModel Dd
+
+@* One vault in the Vaults tab: door, amount, DGB locked, state, and when the list is stale, when it was last confirmed. *@
+@* A Core vault is only watched here: no detail page and no redeem, so the row is not a link. *@
+@if (Vault.WatchOnly)
+{
+    <div class="card dd-vault-row flex items-center gap-3 p-3.5">
+        @Body
+    </div>
+}
+else
+{
+    <a class="card dd-vault-row flex items-center gap-3 p-3.5 @(Vault.State == VaultState.Unlockable ? "is-ready" : "")" href="@DdHubRoutes.Vault(Vault, "vaults")">
+        @Body
+        <span aria-hidden="true" class="text-slate-400">›</span>
+    </a>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public Vault Vault { get; set; } = null!;
+
+    /// <summary>The chain height the list was read at; dates for vaults already open are counted back from it.</summary>
+    [Parameter] public int Height { get; set; }
+
+    /// <summary>Set when the list is stale (US9-3).</summary>
+    [Parameter] public DateTimeOffset? LastConfirmed { get; set; }
+
+    private RenderFragment Body => @<text>
+    <DdVaultDoor Size="56" Tier="DdVaultText.Tier(Vault.PrincipalCents)" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
+    <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+        <span class="flex items-center gap-2 flex-wrap"><span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span><span class="dd-tier-chip dd-metal @DdVaultText.TierClass(DdVaultText.Tier(Vault.PrincipalCents))">@DdVaultText.TierName(L, DdVaultText.Tier(Vault.PrincipalCents))</span></span>
+        <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.hub.vault.locked", Dgb)</span>
+        @if (DdVaultText.RowWhen(Vault, Height, DateTimeOffset.Now) is { } when)
+        {
+            @* Rows of the same amount and metal are told apart by when they open (or opened, or were redeemed). *@
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">@L.T(when.Key, DdVaultText.UnlockText(when.At, DateTimeOffset.Now, Dd.Culture))</span>
+        }
+        <DdVaultStatus Vault="Vault" Class="self-start mt-0.5" />
+        @if (Vault.WatchOnly)
+        {
+            <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">@L.T(Vault.State == VaultState.Unlockable ? "dd.core.row.redeemInCore" : "dd.core.row.watchOnly")</span>
+            @if (Dd.ExplorerTxUrl(Vault.MintTxid) is { } mintUrl)
+            {
+                @* The row is not a link (no detail page for a Core vault), so its mint is one tap away here; the hit area grows to 44 px. *@
+                <a class="relative self-start text-[11px] font-semibold text-dgb-600 dark:text-dgb-300 underline underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+                   href="@mintUrl" target="_blank" rel="noopener noreferrer">@L.T("dd.vault.explorer.mint")</a>
+            }
+        }
+        @if (LastConfirmed is { } at)
+        {
+            <span class="text-[11px] text-amber-700 dark:text-amber-300">@L.T("dd.vault.lastConfirmed", at.ToLocalTime().ToString("g", Dd.Culture))</span>
+        }
+    </span>
+    </text>;
+
+    private string Dgb => (Vault.CollateralSats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
+}

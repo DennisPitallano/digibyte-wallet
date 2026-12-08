@@ -46,6 +46,12 @@ public sealed class DigiDollarKey
     public TaprootPubKey OutputKey { get; }
 
     /// <summary>
+    /// The untweaked private key, for <c>DigiDollarSigner.SignRedeem</c>, which spends this key's DigiDollar outputs and tweaks
+    /// it itself (spec 016). Internal: visible only to the wallet layer, never to the web layer, and never stored or logged.
+    /// </summary>
+    internal Key PrivateKey => _privateKey;
+
+    /// <summary>
     /// Schnorr key-path signature over a BIP341 sighash, made with the tweaked private key.
     /// </summary>
     public TaprootSignature SignKeySpend(uint256 sighash, TaprootSigHash sigHash = TaprootSigHash.Default)
@@ -76,6 +82,15 @@ public sealed class DigiDollarKeyDerivation
     private readonly string _network;
     private readonly int _coinType;
 
+    // Derivations kept, since each is elliptic-curve math that is slow in the browser and the vault list, mints and redeems ask for
+    // the same keys again and again. From the master a key took five steps, three of them hardened; from the kept chain key it is
+    // one. Nothing here is more secret than the master key this instance already holds, and none of it is stored.
+    private readonly object _lock = new();
+    private readonly Dictionary<int, DigiDollarKeyDerivation> _siblings;
+    private readonly Dictionary<DigiDollarChain, ExtKey> _chainKeys = new();
+    private readonly Dictionary<(DigiDollarChain Chain, int Index), DigiDollarKey> _keys = new();
+    private ExtKey? _account;
+
     public DigiDollarKeyDerivation(Mnemonic mnemonic, string passphrase = "", string network = "mainnet", int? coinType = null)
         : this(RequireMnemonic(mnemonic).DeriveExtKey(passphrase), network, coinType)
     {
@@ -92,6 +107,16 @@ public sealed class DigiDollarKeyDerivation
         };
         _coinType = coinType ?? (_network == "mainnet" ? MainnetCoinType : TestnetCoinType);
         _master = master;
+        _siblings = new() { [_coinType] = this };
+    }
+
+    // A sibling on another coin type, sharing this family's list so each coin type's keys are derived once.
+    private DigiDollarKeyDerivation(ExtKey master, string network, int coinType, Dictionary<int, DigiDollarKeyDerivation> siblings)
+    {
+        _master = master;
+        _network = network;
+        _coinType = coinType;
+        _siblings = siblings;
     }
 
     private static Mnemonic RequireMnemonic(Mnemonic mnemonic)
@@ -119,8 +144,37 @@ public sealed class DigiDollarKeyDerivation
     public int CoinType => _coinType;
 
     /// <summary>The same seed and network on another coin type (for example <see cref="CoreMainnetCoinType"/>).</summary>
-    public DigiDollarKeyDerivation WithCoinType(int coinType) =>
-        coinType == _coinType ? this : new DigiDollarKeyDerivation(_master, _network, coinType);
+    public DigiDollarKeyDerivation WithCoinType(int coinType)
+    {
+        if (coinType == _coinType) return this;
+        ArgumentOutOfRangeException.ThrowIfNegative(coinType);
+        lock (_siblings)
+        {
+            if (!_siblings.TryGetValue(coinType, out var sibling))
+                _siblings[coinType] = sibling = new DigiDollarKeyDerivation(_master, _network, coinType, _siblings);
+            return sibling;
+        }
+    }
+
+    /// <summary>The account key at <c>m/86'/{coin}'/0'</c>, derived once.</summary>
+    private ExtKey Account()
+    {
+        lock (_lock)
+            if (_account is not null) return _account;
+        var derived = _master.Derive(new KeyPath($"m/{Purpose}'/{_coinType}'/0'"));
+        lock (_lock) _account = derived;
+        return derived;
+    }
+
+    /// <summary>The chain key at <c>m/86'/{coin}'/0'/{chain}</c>, derived once.</summary>
+    private ExtKey ChainKey(DigiDollarChain chain)
+    {
+        lock (_lock)
+            if (_chainKeys.TryGetValue(chain, out var known)) return known;
+        var derived = Account().Derive((uint)chain);
+        lock (_lock) _chainKeys[chain] = derived;
+        return derived;
+    }
 
     /// <summary>Derive the key at <c>m/86'/{coin}'/0'/{chain}/{index}</c>.</summary>
     public DigiDollarKey Derive(DigiDollarChain chain, int index)
@@ -130,9 +184,12 @@ public sealed class DigiDollarKeyDerivation
         if (index < 0)
             throw new ArgumentOutOfRangeException(nameof(index), "Index must be non-negative.");
 
+        lock (_lock)
+            if (_keys.TryGetValue((chain, index), out var known)) return known;
         var path = $"m/{Purpose}'/{_coinType}'/0'/{(int)chain}/{index}";
-        var extKey = _master.Derive(new KeyPath(path));
-        return new DigiDollarKey(path, chain, index, extKey.PrivateKey);
+        var key = new DigiDollarKey(path, chain, index, ChainKey(chain).Derive((uint)index).PrivateKey);
+        lock (_lock) _keys[(chain, index)] = key;
+        return key;
     }
 
     /// <summary>
@@ -150,8 +207,7 @@ public sealed class DigiDollarKeyDerivation
         if (!allowed)
             throw new InvalidOperationException($"Coin type {_coinType} is not a DigiDollar coin type on {_network}.");
 
-        var extKey = _master.Derive(new KeyPath($"m/{Purpose}'/{_coinType}'/0'/{(int)DigiDollarChain.Receive}/{index}"));
-        var key = extKey.PrivateKey;
+        var key = ChainKey(DigiDollarChain.Receive).Derive((uint)index).PrivateKey;
         return (key, key.PubKey.TaprootInternalKey.ToBytes());
     }
 
@@ -159,7 +215,7 @@ public sealed class DigiDollarKeyDerivation
     /// The DigiDollar account public key at <c>m/86'/{coin}'/0'</c> (specs/035). A merchant gives this to DigiPay, which
     /// derives the same receive addresses as <see cref="Derive"/> from it with <see cref="DigiDollarAccountKey"/>. It can't spend.
     /// </summary>
-    public ExtPubKey GetAccountExtPubKey() => _master.Derive(new KeyPath($"m/{Purpose}'/{_coinType}'/0'")).Neuter();
+    public ExtPubKey GetAccountExtPubKey() => Account().Neuter();
 
     /// <summary>The DD address (Base58Check of the tweaked output key) for a derived key on this network.</summary>
     public string GetAddress(DigiDollarKey key)

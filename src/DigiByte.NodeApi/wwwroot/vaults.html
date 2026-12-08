@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="description" content="Every DigiDollar vault on chain, as the DigiByte Wallet's Node API sees it.">
+  <title>DigiDollar vaults · DigiByte Node API</title>
+  <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/vaults.css">
+  <script type="module" src="/assets/vaults.js"></script>
+  <script type="module" src="/assets/theme.js"></script>
+</head>
+<body>
+  <a class="skip" href="#vault-list">Skip to the vaults</a>
+
+  <header class="topbar">
+    <div class="wrap">
+      <a class="brand" href="/" aria-label="DigiByte Node API status">
+        <span class="logo" aria-hidden="true">D</span>
+        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">vaults</span></span>
+      </a>
+      <div class="top-actions">
+        <nav class="tabs" aria-label="Pages">
+          <a href="/">Status</a>
+          <a href="/vaults" aria-current="page">Vaults</a>
+          <a href="/console">Test console</a>
+        </nav>
+        <button type="button" id="theme" class="theme-switch"><span class="icon" aria-hidden="true"></span><span>System</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap">
+    <div class="page-head">
+      <div>
+        <h1>DigiDollar vaults</h1>
+        <p class="muted">
+          Every vault on chain, newest first: the DigiDollar each one issued, the DGB locked behind it and when it opens.
+          Owners aren't shown.
+        </p>
+      </div>
+      <div class="controls">
+        <span class="small muted" id="vaults-height" aria-live="off"></span>
+        <button type="button" id="vaults-refresh" title="Check now (R)">Refresh</button>
+      </div>
+    </div>
+
+    <div class="grid vault-totals">
+      <div class="card figure" id="f-open">
+        <div class="label">Locked</div>
+        <div class="value" id="t-open">–</div>
+        <div class="note" id="t-open-note">vaults still counting down</div>
+      </div>
+      <div class="card figure" id="f-unlockable">
+        <div class="label">Ready</div>
+        <div class="value" id="t-unlockable">–</div>
+        <div class="note" id="t-unlockable-note">unlocked, not redeemed yet</div>
+      </div>
+      <div class="card figure" id="f-redeemed">
+        <div class="label">Redeemed</div>
+        <div class="value" id="t-redeemed">–</div>
+        <div class="note" id="t-redeemed-note">closed, DGB released</div>
+      </div>
+    </div>
+
+    <section class="card panel vault-panel" aria-labelledby="vault-list-title">
+      <div class="panel-head">
+        <h2 id="vault-list-title" class="panel-h">Vaults</h2>
+        <span class="small muted" id="vaults-count" aria-live="polite"></span>
+      </div>
+      <div class="segmented vault-filter" role="group" aria-label="Show vaults in this state">
+        <button type="button" data-state="" aria-pressed="true">All <span class="count" id="c-all"></span></button>
+        <button type="button" data-state="open" aria-pressed="false">Locked <span class="count" id="c-open"></span></button>
+        <button type="button" data-state="unlockable" aria-pressed="false">Ready <span class="count" id="c-unlockable"></span></button>
+        <button type="button" data-state="redeemed" aria-pressed="false">Redeemed <span class="count" id="c-redeemed"></span></button>
+      </div>
+
+      <aside class="notice info vault-levels" aria-labelledby="vault-levels-title">
+        <p><strong id="vault-levels-title">About vault levels.</strong>
+          Bronze, Silver, Gold and Obsidian are labels this page and the DigiByte Wallet give a vault by the DigiDollar it
+          issued: under $500, from $500, from $1,000 and from $2,500. They aren't part of DigiDollar, and they don't change a
+          vault's collateral, lock period or redemption. A higher level doesn't mean a safer or better vault.</p>
+      </aside>
+      <p class="notice locked hidden" id="vaults-error" role="status"></p>
+      <ol class="vault-list" id="vault-list" tabindex="-1" aria-labelledby="vault-list-title"></ol>
+      <p class="small muted hidden vault-empty" id="vaults-empty">No vaults in this state.</p>
+
+      <div class="vault-pager" id="vault-pager">
+        <button type="button" class="small" id="vaults-prev" aria-controls="vault-list">‹ Newer</button>
+        <span class="small muted" id="vaults-page" aria-live="polite"></span>
+        <button type="button" class="small" id="vaults-next" aria-controls="vault-list">Older ›</button>
+      </div>
+      <p class="small muted table-note">Dates are estimates at one block every 15 s.</p>
+    </section>
+
+    <!-- One vault, as the wallet draws it: the door in its progress ring, amount and metal, DGB locked, when, state. -->
+    <template id="vault-template">
+      <li class="card dd-vault-row">
+        <div class="dd-door dd-metal is-small" role="img">
+          <svg class="dd-door-ring" viewBox="0 0 100 100" aria-hidden="true">
+            <circle class="dd-door-track" cx="50" cy="50" r="46"></circle>
+            <circle class="dd-door-arc" cx="50" cy="50" r="46" pathLength="100"></circle>
+          </svg>
+          <div class="dd-door-frame" aria-hidden="true">
+            <svg viewBox="0 0 100 100" class="dd-door-svg">
+              <defs>
+                <linearGradient id="steel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="s-hi"></stop><stop offset=".55" class="s-mid"></stop><stop offset="1" class="s-lo"></stop></linearGradient>
+                <linearGradient id="recess" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="s-lo"></stop><stop offset=".5" class="s-mid"></stop><stop offset="1" class="s-hi"></stop></linearGradient>
+                <radialGradient id="cavity" cx=".5" cy=".45" r=".6"><stop offset="0" class="s-cavity-1"></stop><stop offset="1" class="s-cavity-2"></stop></radialGradient>
+              </defs>
+              <circle cx="50" cy="50" r="49.5" fill="url(#steel)" class="dd-door-edge"></circle>
+              <circle cx="50" cy="50" r="44.5" fill="url(#recess)"></circle>
+              <circle cx="50" cy="50" r="40.6" fill="url(#cavity)"></circle>
+              <rect x="0.5" y="27" width="9" height="11" rx="2" fill="url(#steel)" class="dd-door-edge"></rect>
+              <rect x="0.5" y="62" width="9" height="11" rx="2" fill="url(#steel)" class="dd-door-edge"></rect>
+            </svg>
+            <div class="dd-door-panel">
+              <svg viewBox="0 0 100 100" class="dd-door-svg">
+                <defs>
+                  <radialGradient id="face" cx=".35" cy=".3" r=".8"><stop offset="0" class="s-hi"></stop><stop offset=".6" class="s-mid"></stop><stop offset="1" class="s-lo"></stop></radialGradient>
+                  <linearGradient id="plate" x1="0" y1="0" x2="1" y2="1"><stop offset="0" class="s-mid"></stop><stop offset="1" class="s-hi"></stop></linearGradient>
+                  <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" class="s-lo"></stop><stop offset=".35" stop-color="#fff"></stop><stop offset=".7" class="s-mid"></stop><stop offset="1" class="s-lo"></stop></linearGradient>
+                  <radialGradient id="knob" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff"></stop><stop offset=".45" class="s-hi"></stop><stop offset="1" class="s-lo"></stop></radialGradient>
+                  <clipPath id="logo"><circle cx="50" cy="50" r="7.6"></circle></clipPath>
+                </defs>
+                <g class="dd-door-bolts">
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(45 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(90 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(135 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(180 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(225 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(270 50 50)"></rect>
+                  <rect x="47.8" y="5.2" width="4.4" height="16" rx="1.6" fill="url(#chrome)" class="dd-door-edge" transform="rotate(315 50 50)"></rect>
+                </g>
+                <circle cx="50" cy="50" r="40" fill="url(#face)" class="dd-door-edge"></circle>
+                <circle cx="50" cy="50" r="38.2" fill="none" class="dd-door-shine" stroke-width="1"></circle>
+                <circle cx="50" cy="50" r="24.5" fill="url(#plate)" class="dd-door-edge" stroke-width=".6"></circle>
+                <g class="dd-door-wheel">
+                  <g transform="rotate(30 50 50)">
+                    <rect x="48.4" y="18.5" width="3.2" height="63" rx="1.6" fill="url(#chrome)"></rect>
+                    <circle cx="50" cy="18.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                    <circle cx="50" cy="81.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                  </g>
+                  <g transform="rotate(90 50 50)">
+                    <rect x="48.4" y="18.5" width="3.2" height="63" rx="1.6" fill="url(#chrome)"></rect>
+                    <circle cx="50" cy="18.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                    <circle cx="50" cy="81.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                  </g>
+                  <g transform="rotate(150 50 50)">
+                    <rect x="48.4" y="18.5" width="3.2" height="63" rx="1.6" fill="url(#chrome)"></rect>
+                    <circle cx="50" cy="18.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                    <circle cx="50" cy="81.5" r="3.6" fill="url(#knob)" class="dd-door-edge" stroke-width=".4"></circle>
+                  </g>
+                  <circle cx="50" cy="50" r="11" fill="url(#knob)" class="dd-door-edge" stroke-width=".6"></circle>
+                </g>
+                <circle cx="50" cy="50" r="8.4" fill="#fff"></circle>
+                <image href="/assets/digidollar-logo-64.png" x="42.4" y="42.4" width="15.2" height="15.2" clip-path="url(#logo)"></image>
+              </svg>
+            </div>
+          </div>
+        </div>
+        <div class="v-main">
+          <span class="v-head"><span class="v-amount"></span><span class="dd-tier-chip dd-metal"></span></span>
+          <span class="v-dgb"></span>
+          <span class="v-when"></span>
+          <span class="dd-status">
+            <span class="dd-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path></path></svg></span>
+            <span class="dd-status-text"></span>
+          </span>
+        </div>
+        <dl class="v-facts">
+          <div><dt>Lock</dt><dd class="v-lock"></dd></div>
+          <div><dt>Unlock block</dt><dd class="v-unlock"></dd></div>
+          <div class="v-tx-row"><dt>Mint</dt><dd><span class="mono v-tx"></span></dd></div>
+        </dl>
+      </li>
+    </template>
+  </main>
+
+  <footer class="wrap">
+    <div class="foot muted small">
+      <span>From the Node API's DigiDollar index · checks every 30 s · <kbd>R</kbd> refresh</span>
+      <nav aria-label="More">
+        <a href="/">Status</a>
+        <a href="/console">Test console</a>
+        <a href="/api/digidollar/vaults">Raw list</a>
+      </nav>
+    </div>
+  </footer>
+</body>
+</html>

@@ -80,6 +80,12 @@ public sealed record DigiDollarAddress
     /// </summary>
     public int? CoinType { get; init; }
 
+    /// <summary>
+    /// <see cref="DigiDollarAddressRole.Owner"/> for an external-chain index given to a mint as its vault owner key (spec 016
+    /// FR-012): it shares the receive index sequence, so it is never handed out to receive, and it is hidden from the Receive list.
+    /// </summary>
+    public DigiDollarAddressRole Role { get; init; } = DigiDollarAddressRole.Receive;
+
     /// <summary>Optional, at most 64 characters.</summary>
     public string? Label
     {
@@ -129,7 +135,7 @@ public sealed record DigiDollarBalance(
 public sealed record DigiDollarTransaction(
     string Txid,
     DdDirection Direction,
-    /// <summary>First non-own DD output for Sent; the first sender DD input address for Received when known.</summary>
+    /// <summary>First non-own DD output for Sent (null when the DD was burned, as by a redeem); the first sender DD input address for Received when known.</summary>
     string? CounterpartyAddress,
     /// <summary>Net DD to or from the user, in cents.</summary>
     long AmountCents,
@@ -196,9 +202,22 @@ public sealed record PendingDdSend
     public DdTxStatus Status { get; init; } = DdTxStatus.Pending;
 }
 
+/// <summary>What an address record is for.</summary>
+public enum DigiDollarAddressRole
+{
+    /// <summary>A receive or change address.</summary>
+    Receive,
+
+    /// <summary>A vault owner key handed to a mint (spec 016).</summary>
+    Owner,
+}
+
 /// <summary>Everything the wallet persists about DigiDollar for one wallet, stored as one encrypted blob.</summary>
 public sealed record DigiDollarState
 {
+    /// <summary>The most mint attempts kept; past it the oldest expired ones are dropped first (spec 016 data-model.md).</summary>
+    public const int MaxMintAttempts = 200;
+
     public required DigiDollarAccount Account { get; init; }
 
     public IReadOnlyList<DigiDollarAddress> Addresses { get; init; } = [];
@@ -206,6 +225,33 @@ public sealed record DigiDollarState
     public DigiDollarCache? Cache { get; init; }
 
     public IReadOnlyList<PendingDdSend> PendingSends { get; init; } = [];
+
+    // Spec 016: mint and redeem. Absent in a state saved before it, so each defaults to empty.
+
+    public IReadOnlyList<MintAttempt> MintAttempts { get; init; } = [];
+
+    public IReadOnlyList<PendingRedeem> PendingRedeems { get; init; } = [];
+
+    public VaultCache? VaultCache { get; init; }
+
+    public IReadOnlyList<UnlockReminder> Reminders { get; init; } = [];
+
+    /// <summary>DigiByte Core accounts watched for vaults (public keys only), and the last list read for them.</summary>
+    public IReadOnlyList<Services.DigiDollarMint.CoreWatch> CoreWatches { get; init; } = [];
+
+    public VaultCache? CoreVaultCache { get; init; }
+
+    /// <summary>The labs switch for minting on this wallet (FR-041); off unless the user turned it on.</summary>
+    public bool LabsMintEnabled { get; init; }
+
+    /// <summary>
+    /// DGB and DigiDollar outputs held by mint attempts still pending and by redeems still pending (FR-007, FR-033): no other
+    /// send may spend them until the attempt is mined or expires, or the redeem is redeemed or rejected.
+    /// </summary>
+    public IReadOnlySet<DdOutpoint> MintReservedOutpoints() =>
+        MintAttempts.Where(a => a.State == MintAttemptState.Pending).SelectMany(a => a.SpentCoins)
+            .Concat(PendingRedeems.SelectMany(r => r.ReservedDdInputs.Concat(r.ReservedFeeInputs)))
+            .ToHashSet();
 }
 
 /// <summary>

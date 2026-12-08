@@ -1,0 +1,8 @@
+@* A short burst of coins around the done screen's tick (spec 016 US8). Decorative: hidden from screen readers and not shown
+   at all under reduced motion (app.css). *@
+<div class="dd-burst" aria-hidden="true">
+    @for (var i = 0; i < 10; i++)
+    {
+        <span class="dd-burst-coin" style="--a: @(i * 36)deg; --d: @(i % 3 * 40)ms"></span>
+    }
+</div>

@@ -192,10 +192,11 @@ public class OracleEnrichedDigiDollarApiTests
         var feed = new OracleDataServiceClient(new HttpClient(stub), OracleDataServiceClientTests.Url, clock);
         var wrapper = Wrapper(new FakeDdNodeApi { Health = Plain() }, feed);
 
-        await wrapper.GetHealthAsync(default);
-        var done = new TaskCompletionSource();
+        // Listen before the first read starts the fetch, and allow a slow runner time: the wait ends as soon as the fetch answers.
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         feed.Changed += () => done.TrySetResult();
-        await Task.WhenAny(done.Task, Task.Delay(500));
+        await wrapper.GetHealthAsync(default);
+        await Task.WhenAny(done.Task, Task.Delay(TimeSpan.FromSeconds(5)));
         var h = await wrapper.GetHealthAsync(default);
 
         Assert.True(h.Available);

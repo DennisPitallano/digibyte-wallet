@@ -9,7 +9,7 @@ namespace DigiByte.Web.Services;
 /// backend has no oracle data (the explorer backend). View can be on with Send off.
 /// Effective visibility (network, wallet type, reachability) is computed by <see cref="DigiDollarVisibility"/>.
 /// </summary>
-public record DigiDollarFeatureFlag(bool ViewEnabled, bool SendEnabled, bool OracleEnabled = true)
+public record DigiDollarFeatureFlag(bool ViewEnabled, bool SendEnabled, bool OracleEnabled = true, bool MintEnabled = false)
 {
     public DigiDollarFlags Flags => new(ViewEnabled, SendEnabled);
 }

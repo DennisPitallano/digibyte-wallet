@@ -17,6 +17,19 @@ public class HdKeyDerivation
     private readonly ExtPubKey? _accountPubKey;
     private readonly Network _network;
 
+    // Public derivations, kept: each one is elliptic-curve math, slow in the browser (tens of milliseconds an address), and the
+    // wallet asks for the same addresses again on every balance read and address search. Public keys only, nothing to sign with.
+    private readonly object _pubLock = new();
+    private readonly Dictionary<int, ExtPubKey> _accountPubKeys = new();
+    private readonly Dictionary<(uint Chain, int Index), PubKey> _addressPubKeys = new();
+    private ExtPubKey? _receiveChain;
+    private ExtPubKey? _changeChain;
+
+    // The private keys at m/84'/20'/account'/chain, kept for the same reason: from the master, every key took five steps, three of
+    // them hardened; from here it is one. They are no more secret than the master key this instance already holds.
+    private readonly Dictionary<(int Account, uint Chain), ExtKey> _chainKeys = new();
+    private readonly Dictionary<string, DigiDollarKeyDerivation> _digiDollar = new(StringComparer.Ordinal);
+
     /// <summary>
     /// Whether this instance is watch-only (xpub, no private keys).
     /// </summary>
@@ -52,7 +65,12 @@ public class HdKeyDerivation
     {
         if (_masterKey == null)
             throw new InvalidOperationException("Cannot derive private keys from a watch-only wallet.");
-        return new DigiDollarKeyDerivation(_masterKey, network, coinType);
+        // One per network: the wallet asks for it on every DigiDollar read, and it keeps the keys it has derived.
+        DigiDollarKeyDerivation dd;
+        lock (_pubLock)
+            if (!_digiDollar.TryGetValue(network, out dd!))
+                _digiDollar[network] = dd = new DigiDollarKeyDerivation(_masterKey, network);
+        return coinType is int coin ? dd.WithCoinType(coin) : dd;
     }
 
     /// <summary>
@@ -71,10 +89,8 @@ public class HdKeyDerivation
     /// </summary>
     public ExtKey DeriveReceivingKey(int index, int account = 0)
     {
-        if (_masterKey == null)
-            throw new InvalidOperationException("Cannot derive private keys from a watch-only wallet.");
-        var path = new KeyPath($"m/{Purpose}'/{CoinType}'/{account}'/0/{index}");
-        return _masterKey.Derive(path);
+        ArgumentOutOfRangeException.ThrowIfNegative(index); // a negative index cast to uint would name a hardened key
+        return ChainKey(account, 0).Derive((uint)index);
     }
 
     /// <summary>
@@ -82,10 +98,21 @@ public class HdKeyDerivation
     /// </summary>
     public ExtKey DeriveChangeKey(int index, int account = 0)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(index); // a negative index cast to uint would name a hardened key
+        return ChainKey(account, 1).Derive((uint)index);
+    }
+
+    /// <summary>The private key at m/84'/20'/<paramref name="account"/>'/<paramref name="chain"/>, derived once.</summary>
+    private ExtKey ChainKey(int account, uint chain)
+    {
         if (_masterKey == null)
             throw new InvalidOperationException("Cannot derive private keys from a watch-only wallet.");
-        var path = new KeyPath($"m/{Purpose}'/{CoinType}'/{account}'/1/{index}");
-        return _masterKey.Derive(path);
+        ArgumentOutOfRangeException.ThrowIfNegative(account);
+        lock (_pubLock)
+            if (_chainKeys.TryGetValue((account, chain), out var known)) return known;
+        var derived = _masterKey.Derive(new KeyPath($"m/{Purpose}'/{CoinType}'/{account}'/{chain}"));
+        lock (_pubLock) _chainKeys[(account, chain)] = derived;
+        return derived;
     }
 
     /// <summary>
@@ -108,20 +135,43 @@ public class HdKeyDerivation
     /// Derives a receiving address from the account public key (watch-only compatible).
     /// Path relative to account: 0/index
     /// </summary>
-    public BitcoinAddress DeriveReceivingAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit)
-    {
-        var pubKey = GetAccountPubKey().Derive(0).Derive((uint)index).PubKey;
-        return pubKey.GetAddress(type, _network);
-    }
+    public BitcoinAddress DeriveReceivingAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit) =>
+        AddressPubKey(0, index).GetAddress(type, _network);
 
     /// <summary>
     /// Derives a change address from the account public key (watch-only compatible).
     /// Path relative to account: 1/index
     /// </summary>
-    public BitcoinAddress DeriveChangeAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit)
+    public BitcoinAddress DeriveChangeAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit) =>
+        AddressPubKey(1, index).GetAddress(type, _network);
+
+    /// <summary>The public key at account 0, <paramref name="chain"/>/<paramref name="index"/>, derived once.</summary>
+    private PubKey AddressPubKey(uint chain, int index)
     {
-        var pubKey = GetAccountPubKey().Derive(1).Derive((uint)index).PubKey;
-        return pubKey.GetAddress(type, _network);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        lock (_pubLock)
+            if (_addressPubKeys.TryGetValue((chain, index), out var known)) return known;
+
+        var chainKey = ChainPubKey(chain);
+        var pubKey = chainKey.Derive((uint)index).PubKey;
+        lock (_pubLock) _addressPubKeys[(chain, index)] = pubKey;
+        return pubKey;
+    }
+
+    private ExtPubKey ChainPubKey(uint chain)
+    {
+        lock (_pubLock)
+        {
+            var known = chain == 0 ? _receiveChain : _changeChain;
+            if (known is not null) return known;
+        }
+        var derived = GetAccountPubKey().Derive(chain);
+        lock (_pubLock)
+        {
+            if (chain == 0) _receiveChain = derived;
+            else _changeChain = derived;
+        }
+        return derived;
     }
 
     /// <summary>
@@ -131,7 +181,11 @@ public class HdKeyDerivation
     {
         if (_accountPubKey != null)
             return _accountPubKey;
-        return DeriveAccount(account).Neuter();
+        lock (_pubLock)
+            if (_accountPubKeys.TryGetValue(account, out var known)) return known;
+        var derived = DeriveAccount(account).Neuter();
+        lock (_pubLock) _accountPubKeys[account] = derived;
+        return derived;
     }
 
     /// <summary>
@@ -249,10 +303,40 @@ public class HdKeyDerivation
             skipPurpose: Purpose); // skip BIP84 — it's the current active path
     }
 
-    private static List<(string Address, Key PrivateKey, string PathLabel)> DeriveMultiPathAddressesFromKey(
-        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose = null)
+    /// <summary>
+    /// <see cref="DeriveOldPathAddresses"/> one key at a time, for a caller that looks each address up as it goes: the keys are
+    /// elliptic-curve math, slow in the browser, so deriving them all up front held the page for seconds.
+    /// </summary>
+    public IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateOldPathAddresses(
+        int receivingCount = 20, int changeCount = 10)
     {
-        var results = new List<(string Address, Key PrivateKey, string PathLabel)>();
+        if (_masterKey == null)
+            throw new InvalidOperationException("Cannot derive private keys from a watch-only wallet.");
+        return EnumerateMultiPathAddresses(_masterKey, _network, receivingCount, changeCount, skipPurpose: Purpose);
+    }
+
+    /// <summary>
+    /// <see cref="DeriveMultiPathAddresses"/> from a master key, one key at a time (see <see cref="EnumerateOldPathAddresses"/>).
+    /// Each path's chain key is derived once, so a key is one step from it instead of five from the master.
+    /// </summary>
+    public static IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateMultiPathAddresses(
+        ExtKey masterKey, Network network, int receivingCount = 20, int changeCount = 5, int? skipPurpose = null)
+    {
+        ArgumentNullException.ThrowIfNull(masterKey);
+        return EnumerateMultiPathAddressesFromKey(masterKey, network, receivingCount, changeCount, skipPurpose);
+    }
+
+    /// <summary>How many addresses <see cref="EnumerateMultiPathAddresses"/> gives for these counts (three encodings a key).</summary>
+    public static int MultiPathAddressCount(int receivingCount, int changeCount, bool skipActivePath) =>
+        (skipActivePath ? 2 : 3) * (receivingCount + changeCount) * 3;
+
+    private static List<(string Address, Key PrivateKey, string PathLabel)> DeriveMultiPathAddressesFromKey(
+        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose = null) =>
+        EnumerateMultiPathAddressesFromKey(masterKey, network, receivingCount, changeCount, skipPurpose).ToList();
+
+    private static IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateMultiPathAddressesFromKey(
+        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose)
+    {
         var seen = new HashSet<string>();
 
         var purposes = new[]
@@ -278,22 +362,21 @@ public class HdKeyDerivation
             for (int change = 0; change <= 1; change++)
             {
                 int count = change == 0 ? receivingCount : changeCount;
+                if (count <= 0) continue;
+                var chainKey = masterKey.Derive(new KeyPath($"m/{purpose}'/{CoinType}'/0'/{change}"));
                 for (int i = 0; i < count; i++)
                 {
-                    var path = new KeyPath($"m/{purpose}'/{CoinType}'/{0}'/{change}/{i}");
-                    var key = masterKey.Derive(path);
+                    var key = chainKey.Derive((uint)i);
 
                     foreach (var (scriptType, suffix) in addressTypes)
                     {
                         var address = key.PrivateKey.PubKey.GetAddress(scriptType, network).ToString();
                         if (seen.Add(address))
-                            results.Add((address, key.PrivateKey, $"{label} {suffix}"));
+                            yield return (address, key.PrivateKey, $"{label} {suffix}");
                     }
                 }
             }
         }
-
-        return results;
     }
 
     /// <summary>

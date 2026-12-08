@@ -1,0 +1,34 @@
+@using DigiByte.Wallet.Models
+@inject LocalizationService L
+
+@* A vault's state as a pill: the words (DdVaultText.State) with an icon and a colour per state (DdVaultText.StatusKind).
+   The words always carry the meaning; colour and icon only back them up. OnDark is for the safe's dark nameplate. *@
+@{ var kind = DdVaultText.StatusKind(Vault); }
+<span class="dd-status is-@kind @(OnDark ? "on-dark" : "") @Class">
+    <span class="dd-status-icon" aria-hidden="true"><DdIcon Name="@Icon(kind)" Class="w-3.5 h-3.5" StrokeWidth="2.2" /></span>
+    <span>@(Compact && kind == "ready" ? L.T("dd.vault.state.readyShort") : DdVaultText.State(L, Vault))</span>
+</span>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public Vault Vault { get; set; } = null!;
+
+    /// <summary>Drawn on the safe's dark nameplate.</summary>
+    [Parameter] public bool OnDark { get; set; }
+
+    [Parameter] public string Class { get; set; } = "";
+
+    /// <summary>The small safes: "Ready" alone, since their Redeem button says the rest.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private static string Icon(string kind) => kind switch
+    {
+        "pending" => "clock",
+        "ready" => "unlock",
+        "redeeming" => "refresh",
+        "redeemed" => "check",
+        "expired" => "warning",
+        _ => "lock",
+    };
+}

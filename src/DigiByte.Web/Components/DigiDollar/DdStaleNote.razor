@@ -1,0 +1,30 @@
+@inject LocalizationService L
+
+@* An out-of-date vault list (FR-018): why, and Try again, so the user isn't left waiting for the next block or a reopen. *@
+<div class="flex flex-col items-center gap-1.5 text-center" role="status">
+    <p class="text-xs text-amber-700 dark:text-amber-300">@Text</p>
+    <button type="button" class="btn-ghost btn-sm" disabled="@busy" @onclick="RetryAsync">
+        <DdIcon Name="refresh" Class="@($"w-4 h-4 {(busy ? "motion-safe:animate-spin" : "")}")" StrokeWidth="2" />@L.T(busy ? "dd.stale.checking" : "dd.retry")
+    </button>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The whole note: the cause and what it means for this list.</summary>
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+
+    /// <summary>Reads the list again; the page shows what it gives.</summary>
+    [Parameter, EditorRequired] public Func<Task> OnRetry { get; set; } = null!;
+
+    private bool busy;
+
+    private async Task RetryAsync()
+    {
+        if (busy) return;
+        busy = true;
+        try { await OnRetry(); }
+        catch { /* the note stays: the list is still out of date */ }
+        finally { busy = false; }
+    }
+}

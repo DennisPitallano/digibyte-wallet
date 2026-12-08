@@ -47,8 +47,8 @@ function downloadDataUrl(dataUrl, filename) {
     qrImg.src = dataUrl;
 }
 
-function downloadTextFile(content, filename) {
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+function downloadTextFile(content, filename, type) {
+    const blob = new Blob([content], { type: type || 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;

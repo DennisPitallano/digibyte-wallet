@@ -31,6 +31,7 @@ public sealed class DigiDollarViewModel : IDisposable
     private string? _loadedFor;
     private CancellationTokenSource? _pollCts;
     private bool _refreshing;
+    private readonly FreshRead _reads = new(() => DateTimeOffset.UtcNow);
     private bool _used;
     private string? _usedFor;
     private int _pollOwners;
@@ -80,9 +81,11 @@ public sealed class DigiDollarViewModel : IDisposable
         var id = _sessions.GetDigiDollarSession()?.WalletId;
         if (id == _loadedFor) return;
         Dashboard = null;
+        LoadFailed = false;
         Scan = null;
         _used = false;
         _usedFor = null;
+        _reads.Reset();
         _service.ResetSession();
         _loadedFor = id;
     }
@@ -93,6 +96,9 @@ public sealed class DigiDollarViewModel : IDisposable
     public DdDashboard? Dashboard { get; private set; }
 
     public bool IsRefreshing => _refreshing;
+
+    /// <summary>The last refresh failed and there is no dashboard to show: the hub offers Try again instead of waiting forever.</summary>
+    public bool LoadFailed { get; private set; }
 
     /// <summary>Restore-scan progress while one is running (FR-007), otherwise null.</summary>
     public DdScanProgress? Scan { get; private set; }
@@ -148,10 +154,28 @@ public sealed class DigiDollarViewModel : IDisposable
         else Changed?.Invoke();
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default)
+    /// <summary>Refresh the dashboard, or join the refresh already running.</summary>
+    public Task RefreshAsync(CancellationToken ct = default)
     {
         SyncSession();
-        if (_refreshing || !Visibility.Visible) return;
+        if (!_reads.IsRunning && !Visibility.Visible) return Task.CompletedTask;
+        return _reads.RunAsync(() => RefreshCoreAsync(ct));
+    }
+
+    /// <summary>
+    /// Make sure the dashboard comes from a refresh that started at or after <paramref name="since"/> (a page opening), joining
+    /// or starting one as needed. False when no such refresh succeeded; the last dashboard stays.
+    /// </summary>
+    public Task<bool> RefreshSinceAsync(DateTimeOffset since, CancellationToken ct = default)
+    {
+        SyncSession();
+        if (!_reads.IsRunning && !Visibility.Visible) return Task.FromResult(false);
+        return _reads.SinceAsync(since, () => RefreshCoreAsync(ct));
+    }
+
+    private async Task<bool> RefreshCoreAsync(CancellationToken ct)
+    {
+        var ok = false;
         _refreshing = true;
         Changed?.Invoke();
         try
@@ -167,12 +191,15 @@ public sealed class DigiDollarViewModel : IDisposable
                 Dashboard = fresh with { Health = OracleEnrichedDigiDollarApi.Merge(fresh.Health, _oracle, _app.NetworkMode == "mainnet") };
             _used = true;
             _usedFor = _sessions.GetDigiDollarSession()?.WalletId;
+            ok = Dashboard is not null;
+            LoadFailed = false;
             await AnnounceFailedSendsAsync(Dashboard);
         }
         catch (OperationCanceledException) { /* page left */ }
         catch
         {
             // A DigiDollar failure must never break the page or DGB flows: keep the last dashboard.
+            LoadFailed = Dashboard is null;
         }
         finally
         {
@@ -180,6 +207,7 @@ public sealed class DigiDollarViewModel : IDisposable
             _refreshing = false;
             Changed?.Invoke();
         }
+        return ok;
     }
 
     /// <summary>Tell the user once about each send that did not go through (FR-017), then drop it from local state.</summary>
@@ -201,7 +229,9 @@ public sealed class DigiDollarViewModel : IDisposable
         StopPollingCore();
         _service.ResetSession();
         _loadedFor = null;
+        _reads.Reset();
         Dashboard = null;
+        LoadFailed = false;
         Scan = null;
         _used = false;
         _usedFor = null;

@@ -65,6 +65,14 @@ public class OracleDataServiceClientTests
             Feed = new OracleDataServiceClient(new HttpClient(Upstream), url, Clock);
         }
 
+        /// <summary>Waits (up to 5 s of real time) until the stub has seen this many requests; the fetch runs on the thread pool.</summary>
+        public async Task WaitForCountAsync(int count)
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (Upstream.Count < count && DateTime.UtcNow < deadline)
+                await Task.Delay(10);
+        }
+
         /// <summary>Asks for a refresh and waits for the fetch to finish (the feed raises Changed when it does), but never forever.</summary>
         public async Task<bool> RefreshAsync()
         {
@@ -241,7 +249,7 @@ public class OracleDataServiceClientTests
 
         rig.Clock.Advance(TimeSpan.FromSeconds(15)); // 35 s after the failed attempt
         rig.Feed.RequestRefresh();
-        await Task.Delay(50);
+        await rig.WaitForCountAsync(2);
         Assert.Equal(2, rig.Upstream.Count);
     }
 
@@ -252,6 +260,7 @@ public class OracleDataServiceClientTests
         rig.Upstream.Answer = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); return Json("{}"); };
 
         rig.Feed.RequestRefresh();
+        await rig.WaitForCountAsync(1); // a busy runner can take longer than a few ms to start the first fetch
         rig.Clock.Advance(TimeSpan.FromSeconds(4)); // inside the 5 s limit, past nothing else
         rig.Feed.RequestRefresh();
         rig.Feed.RequestRefresh();

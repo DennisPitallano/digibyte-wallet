@@ -1,25 +1,26 @@
 @page "/sponsors"
 @inject SponsorsService SponsorSource
 @inject IJSRuntime JS
+@inject LocalizationService L
 
-<PageTitle>Sponsors — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("sponsors.page_title")</PageTitle>
 
 <div class="flex flex-col gap-4">
     <button type="button" class="back-btn" @onclick="GoBack">
         <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2.25" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
-        <span>Back</span>
+        <span>@L.T("nav.back")</span>
     </button>
 
     <div class="slide-up">
         <div class="flex items-center justify-between gap-3">
-            <h2 class="page-title">Sponsors</h2>
-            <button class="flex items-center gap-1.5 text-xs font-semibold text-dgb-600 dark:text-dgb-400 hover:underline disabled:opacity-50" @onclick="RefreshAsync" disabled="@loading" aria-label="Refresh the sponsors list">
+            <h2 class="page-title">@L.T("sponsors.title")</h2>
+            <button class="flex items-center gap-1.5 text-xs font-semibold text-dgb-600 dark:text-dgb-400 hover:underline disabled:opacity-50" @onclick="RefreshAsync" disabled="@loading" aria-label="@L.T("sponsors.refresh_aria")">
                 <svg class="w-4 h-4 @(loading ? "animate-spin" : "")" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992V4.356M2.985 19.644v-4.992h4.992m-4.993 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182" /></svg>
-                Refresh
+                @L.T("sponsors.refresh")
             </button>
         </div>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            People who keep this wallet running. Sponsorships pay for hosting, the DigiByte node, maintenance and development.
+            @L.T("sponsors.intro")
         </p>
     </div>
 
@@ -28,23 +29,23 @@
     @if (loading)
     {
         <div class="card p-6 text-center">
-            <p class="text-sm text-slate-500 dark:text-slate-400">Loading sponsors…</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400">@L.T("sponsors.loading")</p>
         </div>
     }
     else if (result is { State: SponsorLoadState.Unavailable })
     {
         <div class="bg-amber-50 dark:bg-amber-900/10 rounded-2xl border border-amber-200 dark:border-amber-900/30 p-5 text-center" role="alert">
-            <p class="text-sm text-amber-800 dark:text-amber-300">Couldn't load sponsors right now. Check your connection and try again.</p>
+            <p class="text-sm text-amber-800 dark:text-amber-300">@L.T("sponsors.unavailable")</p>
             <button class="btn-primary btn-sm mt-3" @onclick="LoadAsync">
-                Try again
+                @L.T("sponsors.try_again")
             </button>
         </div>
     }
     else if (result is { State: SponsorLoadState.FreshEmpty })
     {
         <div class="card p-6 text-center">
-            <p class="text-base font-semibold text-slate-900 dark:text-white">Be the first to sponsor</p>
-            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">No sponsors are listed yet. Yours could be the first name here.</p>
+            <p class="text-base font-semibold text-slate-900 dark:text-white">@L.T("sponsors.empty.title")</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">@L.T("sponsors.empty.body")</p>
         </div>
     }
     else if (result?.List is { } list)
@@ -53,15 +54,15 @@
         {
             <div class="bg-amber-50 dark:bg-amber-900/10 rounded-xl border border-amber-200 dark:border-amber-900/30 px-4 py-2.5 flex items-center justify-between gap-3" role="status">
                 <p class="text-xs text-amber-800 dark:text-amber-300">
-                    Showing the list saved on @list.FetchedAt.ToLocalTime().ToString("g"). It may be out of date.
+                    @L.T("sponsors.stale", list.FetchedAt.ToLocalTime().ToString("g"))
                 </p>
-                <button class="text-xs font-semibold text-dgb-600 dark:text-dgb-400 hover:underline shrink-0" @onclick="LoadAsync">Refresh</button>
+                <button class="text-xs font-semibold text-dgb-600 dark:text-dgb-400 hover:underline shrink-0" @onclick="LoadAsync">@L.T("sponsors.refresh")</button>
             </div>
         }
 
         @* Spotlight: the newest few sponsors, larger. Everyone, including these, is in the grid below. *@
         <div class="rounded-2xl border border-rose-200/80 dark:border-rose-900/40 bg-gradient-to-br from-rose-50 to-dgb-50 dark:from-rose-900/10 dark:to-dgb-900/40 p-4">
-            <p class="text-xs font-semibold uppercase tracking-wider text-rose-500 mb-3"><span aria-hidden="true">♥</span> Newest supporters</p>
+            <p class="text-xs font-semibold uppercase tracking-wider text-rose-500 mb-3"><span aria-hidden="true">♥</span> @L.T("sponsors.newest")</p>
             <div class="flex flex-wrap justify-center gap-4">
                 @foreach (var star in list.Entries.Take(SpotlightCount))
                 {
@@ -85,7 +86,7 @@
             </div>
         </div>
 
-        <h3 class="section-label -mb-1">All sponsors</h3>
+        <h3 class="section-label -mb-1">@L.T("sponsors.all")</h3>
         <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
             @foreach (var sponsor in list.Entries.Take(visibleCount))
             {
@@ -96,7 +97,7 @@
                         <SponsorAvatar Name="@sponsor.Name" ImageUrl="@sponsor.ImageUrl" />
                         <p class="text-sm font-semibold text-slate-900 dark:text-white text-center w-full truncate" title="@sponsor.Name">@sponsor.Name</p>
                         @DonationBadge(sponsor)
-                        <p class="text-[11px] text-dgb-500">Visit ↗</p>
+                        <p class="text-[11px] text-dgb-500">@L.T("sponsors.visit")</p>
                     </a>
                 }
                 else
@@ -114,38 +115,38 @@
         {
             <button class="btn-secondary btn-sm self-center"
                     @onclick="() => visibleCount += PageSize">
-                Show more
+                @L.T("sponsors.show_more")
             </button>
         }
     }
 
     @* Where donations go: plain words, no amounts or percentages *@
     <div class="card p-5 flex flex-col gap-3">
-        <h3 class="block-title block-title-sm">Where your donations go</h3>
+        <h3 class="block-title block-title-sm">@L.T("sponsors.where.title")</h3>
         <ul class="flex flex-col gap-2.5 text-xs text-slate-600 dark:text-slate-300">
-            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">Hosting.</strong> The wallet app and its API run on cloud hosting that has to be paid for every month.</span></li>
-            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">Our own DigiByte node.</strong> Running a full node of our own, so the wallet depends less on public services.</span></li>
-            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">Maintenance and security.</strong> Fixing bugs, keeping dependencies up to date and answering security reports.</span></li>
-            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">New features.</strong> Building and improving the wallet and its tools, such as DigiDollar, multisig and DigiPay.</span></li>
+            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">@L.T("sponsors.where.hosting.head")</strong> @L.T("sponsors.where.hosting.body")</span></li>
+            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">@L.T("sponsors.where.node.head")</strong> @L.T("sponsors.where.node.body")</span></li>
+            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">@L.T("sponsors.where.maintenance.head")</strong> @L.T("sponsors.where.maintenance.body")</span></li>
+            <li class="flex gap-2.5"><span class="text-dgb-500" aria-hidden="true">●</span><span><strong class="text-slate-900 dark:text-white">@L.T("sponsors.where.features.head")</strong> @L.T("sponsors.where.features.body")</span></li>
         </ul>
         <p class="text-[11px] text-slate-500 dark:text-slate-400">
-            Donations go to one public address, so anyone can see what has been received on the
-            <a href="/donations" class="text-dgb-600 dark:text-dgb-400 hover:underline">Donation page</a>.
+            @L.T("sponsors.where.public_before")
+            <a href="/donations" class="text-dgb-600 dark:text-dgb-400 hover:underline">@L.T("sponsors.where.public_link")</a>@L.T("sponsors.where.public_after")
         </p>
     </div>
 
     @* Join section: ways to give and how to get listed *@
     <div class="card p-5 flex flex-col gap-3">
-        <h3 class="block-title block-title-sm">Support the project</h3>
+        <h3 class="block-title block-title-sm">@L.T("sponsors.join.title")</h3>
         <button class="btn-primary btn-sm w-full"
                 @onclick="() => showForm = !showForm" aria-expanded="@showForm">
-            @(showForm ? "Hide the form" : "Add me to the list")
+            @(showForm ? L.T("sponsors.join.hide_form") : L.T("sponsors.join.add_me"))
         </button>
         <p class="text-xs text-slate-500 dark:text-slate-400">
-            Donate DGB and add your name to this list: the button shows the donation address and QR code first. Donated another way? You can
-            <a href="https://dennispitallano.github.io" target="_blank" rel="noopener noreferrer" class="text-dgb-600 dark:text-dgb-400 hover:underline">contact the maintainer</a>
-            or open an issue on the
-            <a href="https://github.com/DennisPitallano/digibyte-wallet/issues" target="_blank" rel="noopener noreferrer" class="text-dgb-600 dark:text-dgb-400 hover:underline">project's issues page</a>.
+            @L.T("sponsors.join.body")
+            <a href="https://dennispitallano.github.io" target="_blank" rel="noopener noreferrer" class="text-dgb-600 dark:text-dgb-400 hover:underline">@L.T("sponsors.join.contact")</a>
+            @L.T("sponsors.join.or_issue")
+            <a href="https://github.com/DennisPitallano/digibyte-wallet/issues" target="_blank" rel="noopener noreferrer" class="text-dgb-600 dark:text-dgb-400 hover:underline">@L.T("sponsors.join.issues")</a>@L.T("sponsors.join.end")
         </p>
     </div>
 
@@ -155,7 +156,7 @@
     }
 
     <p class="text-[11px] text-slate-400 text-center">
-        This page loads the list from GitHub when you open it. No wallet data is read or sent.
+        @L.T("sponsors.privacy")
     </p>
 </div>
 
@@ -170,12 +171,12 @@
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
-    private static RenderFragment DonationBadge(SponsorEntry entry) => builder =>
+    private RenderFragment DonationBadge(SponsorEntry entry) => builder =>
     {
         if (entry.Donations < 2) return;
         builder.OpenElement(0, "span");
         builder.AddAttribute(1, "class", "text-[11px] font-semibold text-rose-500");
-        builder.AddContent(2, $"♥ Donated {entry.Donations} times");
+        builder.AddContent(2, L.T("sponsors.donated_times", entry.Donations));
         builder.CloseElement();
     };
 

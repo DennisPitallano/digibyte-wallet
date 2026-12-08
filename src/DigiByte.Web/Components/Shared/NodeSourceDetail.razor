@@ -1,5 +1,6 @@
 @using DigiByte.Wallet.Services
 @inject NodeSourceOptions Options
+@inject LocalizationService L
 
 @* Detail panel for the data-source indicator: names the active source in plain language. Opened on demand only
    (specs/005-wallet-own-node-source/contracts/status-ui.md). *@
@@ -7,7 +8,7 @@
 {
     <div class="modal-overlay" role="dialog" aria-modal="true" @onclick="Close">
         <div class="modal-card flex flex-col gap-4 max-h-[85vh] overflow-y-auto" tabindex="-1" role="dialog" aria-modal="true"
-             aria-label="Data source" @ref="card" @onclick:stopPropagation="true" @onkeydown="OnKeyDown">
+             aria-label="@L.T("source.title")" @ref="card" @onclick:stopPropagation="true" @onkeydown="OnKeyDown">
             @* Header: state icon, title, live status chip, close. *@
             <div class="flex items-start gap-3">
                 <div class="w-11 h-11 rounded-2xl flex items-center justify-center flex-shrink-0 @IconTileClass" aria-hidden="true">
@@ -16,7 +17,7 @@
                     </svg>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <h3 class="block-title block-title-lg leading-tight">Data source</h3>
+                    <h3 class="block-title block-title-lg leading-tight">@L.T("source.title")</h3>
                     <span class="mt-1 inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full @ChipClass" role="status">
                         <span class="relative flex w-1.5 h-1.5" aria-hidden="true">
                             <span class="absolute inset-0 rounded-full @DotClass animate-ping opacity-60 motion-reduce:hidden"></span>
@@ -25,7 +26,7 @@
                         @Headline
                     </span>
                 </div>
-                <button type="button" aria-label="Close"
+                <button type="button" aria-label="@L.T("source.close")"
                         class="icon-btn icon-btn-sm -mt-1 -mr-1"
                         @onclick="Close">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18" /></svg>
@@ -43,13 +44,13 @@
                 }
             </ul>
 
-            @if (View.PrivacyLine is { } privacy)
+            @if (View.PrivacyLine is not null)
             {
                 <div class="flex gap-2.5 items-start rounded-xl p-3 bg-slate-50 dark:bg-dgb-950 border border-slate-200/70 dark:border-white/5">
                     <svg class="w-4 h-4 mt-0.5 flex-shrink-0 text-dgb-600 dark:text-dgb-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z" />
                     </svg>
-                    <p class="text-xs leading-relaxed text-slate-500 dark:text-slate-400">@privacy</p>
+                    <p class="text-xs leading-relaxed text-slate-500 dark:text-slate-400">@L.T("source.privacy")</p>
                 </div>
             }
 
@@ -57,18 +58,18 @@
             {
                 <a href="network" @onclick="Close"
                    class="flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-dgb-600 dark:text-dgb-300 bg-dgb-500/10 hover:bg-dgb-500/20 transition-colors">
-                    <span>View network status</span>
+                    <span>@L.T("source.view_network")</span>
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 6l6 6-6 6" /></svg>
                 </a>
             }
 
             @if (Options.DevView)
             {
-                <a href="dev/node" class="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:underline text-center" @onclick="Close">Developer view</a>
+                <a href="dev/node" class="text-xs font-semibold text-slate-500 dark:text-slate-400 hover:underline text-center" @onclick="Close">@L.T("source.dev_view")</a>
             }
 
             <button class="btn-secondary w-full"
-                    @onclick="Close">Done</button>
+                    @onclick="Close">@L.T("source.done")</button>
         </div>
     </div>
 }
@@ -94,10 +95,10 @@
     // Neutral (public explorers answering) is the healthy default, so it reads green like the indicator dot.
     private string Headline => View.Dot switch
     {
-        NodeSourceDot.Green => "Own node in use",
-        NodeSourceDot.Amber => "Own node unavailable",
-        NodeSourceDot.Red => "No source reachable",
-        _ => "Public explorers · all working",
+        NodeSourceDot.Green => L.T("source.headline.green"),
+        NodeSourceDot.Amber => L.T("source.headline.amber"),
+        NodeSourceDot.Red => L.T("source.headline.red"),
+        _ => L.T("source.headline.neutral"),
     };
 
     private string ChipClass => View.Dot switch
@@ -116,9 +117,10 @@
         _ => "bg-dgb-500/15 text-dgb-600 dark:text-dgb-300",
     };
 
-    // Split the controlled, period-terminated copy into one row per sentence.
-    private IEnumerable<string> Sentences => System.Text.RegularExpressions.Regex
-        .Split(View.Detail.Trim(), @"(?<=\.)\s+")
+    // The detail in the wallet language, one row per sentence. A view with no parts (none is made today) shows its English.
+    private IEnumerable<string> Sentences =>
+        (View.Parts.Count > 0 ? View.Parts.Select(p => L.T(LocaleReasonKeys.For(p))) : [View.Detail])
+        .SelectMany(text => System.Text.RegularExpressions.Regex.Split(text.Trim(), @"(?<=\.)\s+"))
         .Where(s => s.Length > 0);
 
     protected override void OnParametersSet()

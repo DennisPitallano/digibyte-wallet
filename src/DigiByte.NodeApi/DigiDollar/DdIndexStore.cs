@@ -37,6 +37,15 @@ public sealed record DdOutputRow(
     int? SpentHeight);
 
 /// <summary>A DD transaction row as stored in the index.</summary>
+/// <summary>
+/// A vault's state as the index sees it at a tip (spec 015, research R14). <see cref="DdIndexStore.VaultState"/> and
+/// <see cref="DdIndexStore.VaultStateSql"/> are the one definition; every vault read uses them.
+/// </summary>
+public enum DdVaultState { Open, Unlockable, Redeemed }
+
+/// <summary>How many vaults are in one state, with their principal and collateral.</summary>
+public sealed record DdVaultStateTotal(DdVaultState State, int Count, long PrincipalCents, long CollateralSats);
+
 public sealed record DdTxRow(string Txid, int BlockHeight, long BlockTime, int TxType, long? FeeSats, int Seq);
 
 public sealed record DdIndexerState(int? LastHeight, string? LastHash);
@@ -95,6 +104,7 @@ public sealed class DdIndexStore : IDisposable
               redeem_txid TEXT NULL, redeem_height INTEGER NULL, dd_burned_cents INTEGER NULL, dd_change_cents INTEGER NULL,
               PRIMARY KEY (mint_txid, collateral_vout));
             CREATE INDEX IF NOT EXISTS ix_dd_vault_owner ON dd_vault(owner_key);
+            CREATE INDEX IF NOT EXISTS ix_dd_vault_mint ON dd_vault(mint_height);
             """);
         ResetIfOlderVersion();
     }
@@ -318,6 +328,47 @@ public sealed class DdIndexStore : IDisposable
         foreach (var key in ownerKeys)
             rows.AddRange(QueryVaults($"SELECT {VaultColumns} FROM dd_vault WHERE owner_key = $k ORDER BY mint_height, mint_txid", ("$k", key)));
         return rows;
+    }
+
+    /// <summary>Redeemed once a redeem is mined; otherwise unlockable from the unlock height on, open before it.</summary>
+    public static DdVaultState VaultState(DdVaultRow row, int tip) =>
+        row.RedeemTxid is not null ? DdVaultState.Redeemed : tip >= row.UnlockHeight ? DdVaultState.Unlockable : DdVaultState.Open;
+
+    /// <summary><see cref="VaultState"/> in SQL, as the enum's number, for a tip bound to <c>$tip</c>.</summary>
+    internal static readonly string VaultStateSql =
+        $"(CASE WHEN redeem_txid IS NOT NULL THEN {(int)DdVaultState.Redeemed} " +
+        $"WHEN unlock_height <= $tip THEN {(int)DdVaultState.Unlockable} ELSE {(int)DdVaultState.Open} END)";
+
+    /// <summary>One page of every vault, newest mint first, optionally only those in one state at <paramref name="tip"/>.</summary>
+    public IReadOnlyList<DdVaultRow> GetVaultsPage(int tip, DdVaultState? state, int offset, int limit) =>
+        QueryVaults($"""
+            SELECT {VaultColumns} FROM dd_vault
+            WHERE $state IS NULL OR {VaultStateSql} = $state
+            ORDER BY mint_height DESC, mint_txid DESC, collateral_vout DESC
+            LIMIT $limit OFFSET $offset
+            """,
+            ("$tip", tip), ("$state", state is { } st ? (int)st : DBNull.Value), ("$limit", limit), ("$offset", offset));
+
+    /// <summary>Count, principal and collateral of every vault per state at <paramref name="tip"/>; every state is listed.</summary>
+    public IReadOnlyList<DdVaultStateTotal> GetVaultTotals(int tip)
+    {
+        var found = new Dictionary<DdVaultState, DdVaultStateTotal>();
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT {VaultStateSql} AS st, COUNT(*), COALESCE(SUM(principal_cents), 0), COALESCE(SUM(collateral_sats), 0)
+                FROM dd_vault GROUP BY st
+                """;
+            cmd.Parameters.AddWithValue("$tip", tip);
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                var st = (DdVaultState)r.GetInt32(0);
+                found[st] = new DdVaultStateTotal(st, r.GetInt32(1), r.GetInt64(2), r.GetInt64(3));
+            }
+        }
+        return Enum.GetValues<DdVaultState>().Select(st => found.GetValueOrDefault(st) ?? new DdVaultStateTotal(st, 0, 0, 0)).ToList();
     }
 
     public DdVaultRow? GetVault(string mintTxid, int collateralVout) =>
