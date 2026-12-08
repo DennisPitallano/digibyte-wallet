@@ -15,6 +15,12 @@ public class PagesTests
     [InlineData("/", "text/html")]
     [InlineData("/console", "text/html")]
     [InlineData("/console.html", "text/html")]
+    [InlineData("/vaults", "text/html")]
+    [InlineData("/vaults/", "text/html")]
+    [InlineData("/vaults.html", "text/html")]
+    [InlineData("/assets/vaults.css", "text/css")]
+    [InlineData("/assets/vaults.js", "javascript")]
+    [InlineData("/assets/digidollar-logo-64.png", "image/png")]
     [InlineData("/assets/app.css", "text/css")]
     [InlineData("/assets/status.js", "javascript")]
     [InlineData("/assets/console.js", "javascript")]
@@ -40,6 +46,7 @@ public class PagesTests
 
         Assert.Contains("/assets/status.js", await h.Http.GetStringAsync("/"));
         Assert.Contains("/assets/console.js", await h.Http.GetStringAsync("/console"));
+        Assert.Contains("/assets/vaults.js", await h.Http.GetStringAsync("/vaults"));
     }
 
     [Fact]
@@ -105,16 +112,32 @@ public class PagesTests
         Assert.DoesNotContain("sessionStorage", js);
         Assert.DoesNotContain("document.cookie", js);
         Assert.DoesNotContain("indexedDB", js);
-        foreach (var page in new[] { "index.html", "console.html" })
+        foreach (var page in new[] { "index.html", "console.html", "vaults.html" })
             Assert.Contains("/assets/theme.js", File.ReadAllText(Path.Combine(WwwRoot, page)));
     }
 
-    [Fact]
-    public void StatusScript_WritesTextOnly()
+    [Theory]
+    [InlineData("status.js")]
+    [InlineData("vaults.js")]
+    public void PageScripts_WriteTextOnly_AndStoreNothing(string script)
     {
-        var js = File.ReadAllText(Path.Combine(WwwRoot, "assets", "status.js"));
+        var js = File.ReadAllText(Path.Combine(WwwRoot, "assets", script));
 
         Assert.DoesNotContain("innerHTML", js);
+        Assert.DoesNotContain("insertAdjacentHTML", js);
         Assert.DoesNotContain("localStorage", js);
+        Assert.DoesNotContain("sessionStorage", js);
+        Assert.DoesNotContain("document.cookie", js);
+    }
+
+    [Fact]
+    public void EveryPage_LinksToEveryTab()
+    {
+        foreach (var page in new[] { "index.html", "console.html", "vaults.html" })
+        {
+            var html = File.ReadAllText(Path.Combine(WwwRoot, page));
+            foreach (var tab in new[] { "href=\"/\"", "href=\"/vaults\"", "href=\"/console\"" })
+                Assert.Contains(tab, html);
+        }
     }
 }

@@ -277,6 +277,167 @@ public class DdVaultReadHandlersTests : IDisposable
         Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"took {sw.ElapsedMilliseconds} ms");
     }
 
+    // ---------- vault list (every vault on chain) ----------
+
+    private Task<(int Status, JsonElement Body)> List(string? state = null, int? page = null, int? pageSize = null) =>
+        Exec(DdVaultReadHandlers.List(state, page, pageSize, _config, _store, _mempool, _status));
+
+    private static string[] Txids(JsonElement body) =>
+        body.GetProperty("vaults").EnumerateArray().Select(v => v.GetProperty("mintTxid").GetString()!).ToArray();
+
+    /// <summary>Three open, two unlockable and one redeemed vault, minted at heights 901..906.</summary>
+    private VaultFacts[] SixVaults()
+    {
+        var v = new[]
+        {
+            Vault(1, 1100, 1), Vault(2, 1000, 2, cents: 20_000), Vault(1, 1200, 3, tier: 1),
+            Vault(3, 990, 4), Vault(4, 1500, 5), Vault(2, 950, 6, cents: 30_000),
+        };
+        for (var i = 0; i < v.Length; i++) Mined(901 + i, v[i]);
+        RedeemMined(907, RedeemOf(v[5], 6));
+        return v;
+    }
+
+    [Fact]
+    public async Task List_NewestMintFirst_PagedWithTotalsPerState()
+    {
+        var v = SixVaults();
+
+        var (status, body) = await List(pageSize: 4);
+        Assert.Equal(200, status);
+        Assert.Equal(Tip, body.GetProperty("height").GetInt32());
+        Assert.Equal(6, body.GetProperty("total").GetInt32());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("state").ValueKind);
+        Assert.Equal([v[5], v[4], v[3], v[2]], Txids(body).Select(t => v.Single(x => x.MintTxid.ToString() == t)));
+
+        var totals = body.GetProperty("totals");
+        Assert.Equal(3, totals.GetProperty("open").GetProperty("count").GetInt32());
+        Assert.Equal(2, totals.GetProperty("unlockable").GetProperty("count").GetInt32());
+        Assert.Equal(1, totals.GetProperty("redeemed").GetProperty("count").GetInt32());
+        Assert.Equal(30_000, totals.GetProperty("redeemed").GetProperty("principalCents").GetInt64());
+        Assert.Equal(3 * 2_000_000_000L, totals.GetProperty("open").GetProperty("collateralSats").GetInt64());
+
+        (_, body) = await List(page: 2, pageSize: 4);
+        Assert.Equal([v[1].MintTxid.ToString(), v[0].MintTxid.ToString()], Txids(body));
+        Assert.Equal(2, body.GetProperty("page").GetInt32());
+
+        (status, body) = await List(page: 3, pageSize: 4);
+        Assert.Equal(200, status);
+        Assert.Empty(Txids(body));
+    }
+
+    [Fact]
+    public async Task List_FiltersByState_AndKnowsTheStatusPageWords()
+    {
+        var v = SixVaults();
+
+        var (_, open) = await List("open");
+        Assert.Equal(new[] { v[4], v[2], v[0] }.Select(x => x.MintTxid.ToString()), Txids(open));
+        Assert.Equal(3, open.GetProperty("total").GetInt32());
+        Assert.All(open.GetProperty("vaults").EnumerateArray(), e => Assert.Equal("open", State(e)));
+        Assert.Equal(Txids(open), Txids((await List("locked")).Body));
+
+        var (_, ready) = await List("ready");
+        Assert.Equal("unlockable", ready.GetProperty("state").GetString());
+        Assert.Equal(new[] { v[3], v[1] }.Select(x => x.MintTxid.ToString()), Txids(ready));
+        Assert.All(ready.GetProperty("vaults").EnumerateArray(), e => Assert.Equal(0, e.GetProperty("blocksToUnlock").GetInt32()));
+
+        var (_, redeemed) = await List("REDEEMED");
+        var only = Assert.Single(redeemed.GetProperty("vaults").EnumerateArray());
+        Assert.Equal("redeemed", State(only));
+        Assert.Equal(RedeemOf(v[5], 6).RedeemTxid.ToString(), only.GetProperty("redeemTxid").GetString());
+        Assert.Equal(907, only.GetProperty("redeemHeight").GetInt32());
+    }
+
+    [Fact]
+    public async Task List_ReadsLikeByOwner_ForTheSameVault()
+    {
+        SixVaults();
+        var (_, mine) = await ByOwner(OwnerHex(2));
+        var (_, all) = await List();
+        foreach (var e in mine.GetProperty("vaults").GetProperty(OwnerHex(2)).EnumerateArray())
+        {
+            var listed = all.GetProperty("vaults").EnumerateArray()
+                .Single(x => x.GetProperty("mintTxid").GetString() == e.GetProperty("mintTxid").GetString());
+            foreach (var name in new[] { "state", "principalCents", "collateralSats", "tier", "unlockHeight", "mintHeight", "blocksToUnlock" })
+                Assert.Equal(e.GetProperty(name).ToString(), listed.GetProperty(name).ToString());
+        }
+        Assert.Equal(2, mine.GetProperty("vaults").GetProperty(OwnerHex(2)).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task List_GivesLockPeriod_AndPendingRedeems()
+    {
+        var v = SixVaults();
+        _mempool.SetVaults([], [RedeemOf(v[3], 4)]);
+
+        var (_, body) = await List();
+        var byTxid = body.GetProperty("vaults").EnumerateArray().ToDictionary(e => e.GetProperty("mintTxid").GetString()!);
+        Assert.Equal(240, byTxid[v[0].MintTxid.ToString()].GetProperty("lockBlocks").GetInt32());
+        Assert.Equal(172_800, byTxid[v[2].MintTxid.ToString()].GetProperty("lockBlocks").GetInt32());
+        Assert.Equal(RedeemOf(v[3], 4).RedeemTxid.ToString(), byTxid[v[3].MintTxid.ToString()].GetProperty("pendingRedeemTxid").GetString());
+        Assert.Equal(JsonValueKind.Null, byTxid[v[0].MintTxid.ToString()].GetProperty("pendingRedeemTxid").ValueKind);
+    }
+
+    [Fact]
+    public async Task List_NeverCarriesAnOwnerKey()
+    {
+        SixVaults();
+        _mempool.SetVaults([Vault(9, 1300, 9)], []);
+        var (_, body) = await List(pageSize: 100);
+        var json = body.GetRawText();
+
+        foreach (var seed in new[] { 1, 2, 3, 4, 9 })
+        {
+            Assert.DoesNotContain(OwnerHex(seed), json, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(Convert.ToBase64String(Convert.FromHexString(OwnerHex(seed))), json);
+        }
+        Assert.DoesNotContain("owner", json, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(6, body.GetProperty("vaults").GetArrayLength()); // mined vaults only: the mempool mint isn't listed
+    }
+
+    [Fact]
+    public async Task List_CapsThePageSize_AndRejectsBadPagesAndStates()
+    {
+        for (var i = 0; i < 120; i++) Mined(800 + i, Vault(1, 1100, 200 + i));
+
+        var (status, body) = await List(pageSize: 500);
+        Assert.Equal(200, status);
+        Assert.Equal(DdVaultReadHandlers.MaxListPageSize, body.GetProperty("pageSize").GetInt32());
+        Assert.Equal(100, body.GetProperty("vaults").GetArrayLength());
+        Assert.Equal(DdVaultReadHandlers.DefaultListPageSize, (await List()).Body.GetProperty("vaults").GetArrayLength());
+
+        Assert.Equal("invalid_request", (await List(page: 0)).Body.GetProperty("error").GetString());
+        Assert.Equal(400, (await List(pageSize: 0)).Status);
+        (status, body) = await List("expired");
+        Assert.Equal(400, status);
+        Assert.Equal("invalid_state", body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task List_Answers503_LikeTheOtherVaultReads()
+    {
+        _status.Update(Tip, Tip, Tip - 7);
+        var (status, body) = await List();
+        Assert.Equal(503, status);
+        Assert.Equal("indexer_behind", body.GetProperty("error").GetString());
+
+        _status.Update(Tip, Tip + 7, Tip);
+        (status, body) = await List();
+        Assert.Equal(503, status);
+        Assert.Equal("node_not_synced", body.GetProperty("error").GetString());
+
+        (status, body) = await Exec(DdVaultReadHandlers.List(null, null, null, _config, _store, _mempool, new DdIndexStatus()));
+        Assert.Equal(503, status);
+        Assert.Equal("indexer_behind", body.GetProperty("error").GetString());
+
+        _status.Update(Tip, Tip, Tip);
+        _config = new DigiDollarConfig { Enabled = false };
+        (status, body) = await List();
+        Assert.Equal(503, status);
+        Assert.Equal("digidollar_disabled", body.GetProperty("error").GetString());
+    }
+
     // ---------- redeem needs ----------
 
     [Fact]

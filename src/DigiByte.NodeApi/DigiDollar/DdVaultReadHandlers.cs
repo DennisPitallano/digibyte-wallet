@@ -17,6 +17,10 @@ public static partial class DdVaultReadHandlers
 {
     public const int MaxOwnerKeys = 200;
 
+    /// <summary>The vault list's page size when none is asked for, and the most it gives in one page.</summary>
+    public const int DefaultListPageSize = 25;
+    public const int MaxListPageSize = 100;
+
     /// <summary>Headers more than this many blocks ahead of the tip count as "node not synced".</summary>
     public const int MaxHeaderLagBlocks = 6;
 
@@ -74,9 +78,8 @@ public static partial class DdVaultReadHandlers
             var list = new List<object>();
             foreach (var r in rowsByOwner.GetValueOrDefault(hex) ?? [])
             {
-                var redeemed = r.RedeemTxid is not null;
-                var state = redeemed ? "redeemed" : tip >= r.UnlockHeight ? "unlockable" : "open";
-                var pendingRedeem = redeemed ? null : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout));
+                var state = StateWord(DdIndexStore.VaultState(r, tip));
+                var pendingRedeem = r.RedeemTxid is not null ? null : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout));
                 list.Add(View(r.MintTxid, r.CollateralVout, r.CollateralSats, r.PrincipalCents, r.Tier, r.UnlockHeight, r.MintHeight,
                     state, tip, r.RedeemTxid, r.RedeemHeight, pendingRedeem));
             }
@@ -99,6 +102,87 @@ public static partial class DdVaultReadHandlers
             body[asSent] = list.ToArray();
         }
         return Results.Json(new { height = tip, vaults = body });
+    }
+
+    /// <summary>A state as the vault reads write it.</summary>
+    public static string StateWord(DdVaultState state) => state switch
+    {
+        DdVaultState.Open => "open",
+        DdVaultState.Unlockable => "unlockable",
+        _ => "redeemed",
+    };
+
+    /// <summary>The <c>state</c> filter of the vault list; "locked" and "ready" are the status page's words for open and unlockable.</summary>
+    private static bool TryParseState(string? text, out DdVaultState? state)
+    {
+        (var ok, state) = text?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "all" => (true, (DdVaultState?)null),
+            "open" or "locked" => (true, DdVaultState.Open),
+            "unlockable" or "ready" => (true, DdVaultState.Unlockable),
+            "redeemed" => (true, DdVaultState.Redeemed),
+            _ => (false, null),
+        };
+        return ok;
+    }
+
+    /// <summary>
+    /// Every vault on chain, newest mint first, a page at a time: public outpoints and amounts only, never owner keys (the
+    /// list must not let anyone group vaults by owner). Only mined vaults: unmined mints stay with by-owner.
+    /// </summary>
+    public static IResult List(
+        string? state, int? page, int? pageSize, DigiDollarConfig config, [FromServices] DdIndexStore store,
+        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status)
+    {
+        if (!config.Enabled) return Disabled();
+        if (!TryParseState(state, out var filter)) return Error(400, "invalid_state", "state is one of open, unlockable, redeemed");
+        var p = page ?? 1;
+        var size = Math.Min(pageSize ?? DefaultListPageSize, MaxListPageSize);
+        if (p < 1 || size < 1) return Error(400, "invalid_request", "page and pageSize start at 1");
+        if (NotReady(status) is { } notReady) return notReady;
+
+        var tip = status.TipHeight!.Value;
+        var totals = store.GetVaultTotals(tip);
+        var total = filter is { } f ? totals.Single(t => t.State == f).Count : totals.Sum(t => t.Count);
+        var offset = (long)(p - 1) * size;
+        var rows = offset >= total ? [] : store.GetVaultsPage(tip, filter, (int)offset, size);
+        var pendingRedeems = mempool.PendingRedeems;
+
+        return Results.Json(new
+        {
+            height = tip,
+            state = filter is { } sf ? StateWord(sf) : null,
+            page = p,
+            pageSize = size,
+            total,
+            totals = totals.ToDictionary(t => StateWord(t.State), t => new
+            {
+                count = t.Count,
+                principalCents = t.PrincipalCents,
+                collateralSats = t.CollateralSats,
+            }),
+            vaults = rows.Select(r =>
+            {
+                var st = DdIndexStore.VaultState(r, tip);
+                return new
+                {
+                    mintTxid = r.MintTxid,
+                    collateralVout = r.CollateralVout,
+                    principalCents = r.PrincipalCents,
+                    collateralSats = r.CollateralSats,
+                    tier = r.Tier,
+                    lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
+                    mintHeight = r.MintHeight,
+                    unlockHeight = r.UnlockHeight,
+                    blocksToUnlock = Math.Max(0, r.UnlockHeight - tip),
+                    state = StateWord(st),
+                    redeemTxid = r.RedeemTxid,
+                    redeemHeight = r.RedeemHeight,
+                    pendingRedeemTxid = st == DdVaultState.Redeemed ? null
+                        : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
+                };
+            }),
+        });
     }
 
     private static object View(string mintTxid, int vout, long collateralSats, long principalCents, int tier, int unlockHeight,

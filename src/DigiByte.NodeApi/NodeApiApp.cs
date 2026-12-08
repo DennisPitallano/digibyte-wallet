@@ -153,9 +153,11 @@ public static class NodeApiApp
             });
         }
 
-        // Status page (/) and test console (/console): self-hosted static files with a strict CSP (specs/038, R1, R8).
+        // Status page (/), vaults (/vaults) and test console (/console): self-hosted static files with a strict CSP (specs/038, R1, R8).
         app.UseMiddleware<PageSecurityHeaders>();
-        app.UseRewriter(new RewriteOptions().AddRewrite("^console/?$", "console.html", skipRemainingRules: true));
+        app.UseRewriter(new RewriteOptions()
+            .AddRewrite("^console/?$", "console.html", skipRemainingRules: true)
+            .AddRewrite("^vaults/?$", "vaults.html", skipRemainingRules: true));
         app.UseDefaultFiles();
         app.UseStaticFiles();
 
