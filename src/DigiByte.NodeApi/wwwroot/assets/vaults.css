@@ -114,19 +114,19 @@
 /* ── Metals by amount (wallet DdVaultText.Tier): bronze under $500, silver $500, gold $1,000, obsidian $2,500 and up. ─ */
 .dd-metal {
   --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
-  --metal-ink: #1e293b; --chip-from: #f8fafc; --chip-to: #cbd5e1;
+  --metal-ink: #1e293b; --metal-accent: #e2e8f0; --chip-from: #f8fafc; --chip-to: #cbd5e1;
 }
 :is(.dd-door, .dd-metal).tier-bronze {
   --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
-  --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --chip-from: #f6d2b0; --chip-to: #d9a273;
+  --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --metal-accent: #f5b98a; --chip-from: #f6d2b0; --chip-to: #d9a273;
 }
 :is(.dd-door, .dd-metal).tier-gold {
   --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
-  --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --chip-from: #fff1c2; --chip-to: #e8bd52;
+  --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --metal-accent: #fcd34d; --chip-from: #fff1c2; --chip-to: #e8bd52;
 }
 :is(.dd-door, .dd-metal).tier-obsidian {
   --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
-  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9;
+  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9; --metal-accent: #a5b4fc;
   --chip-from: #334155; --chip-to: #0b1220;
 }
 
@@ -317,3 +317,76 @@ a.v-tx[href]:hover { text-decoration: underline; }
   .detail-head { align-items: center; }
 }
 @media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
+
+/* ── List or grid. The grid draws each vault as the wallet's small safe (DdVaultCard): brushed metal body with four
+   rivets and two hinges, the door in a recessed bay, an engraved nameplate. Metal by amount, state in words. ── */
+.vault-view { margin: 0; flex: 0 0 auto; }
+.vault-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; justify-content: center; padding: 4px 12px; }
+.vault-view svg { width: 16px; height: 16px; }
+@media (max-width: 600px) { .vault-view span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+
+.vault-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 16px 14px; padding: 4px 4px 6px; }
+.safe-cell { display: flex; }
+.dd-safe {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 12px 12px;
+  border-radius: 1.1rem; color: var(--metal-ink); text-decoration: none;
+  background:
+    radial-gradient(circle at 10px 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at calc(100% - 10px) 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at 10px calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+  border: 1px solid var(--steel-edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 10px 20px -12px rgb(15 23 42 / 0.6);
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.dd-safe::before, .dd-safe::after {
+  content: ""; position: absolute; left: -4px; width: 6px; height: 22px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--steel-lo), var(--steel-hi) 55%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+}
+.dd-safe::before { top: 30px; }
+.dd-safe::after { top: 96px; }
+.dd-safe:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 16px 26px -12px rgb(15 23 42 / 0.7); }
+.dd-safe:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dd-safe-bay {
+  display: flex; padding: 6px; border-radius: 9999px;
+  background: radial-gradient(circle, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.06) 72%);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-door.is-safe { --door: 104px; }
+.dd-safe-plate {
+  align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 8px 9px;
+  border-radius: 0.7rem; text-align: center; min-width: 0;
+  background: linear-gradient(180deg, #111827, #1f2937);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-tier { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--metal-accent); }
+.dd-safe-amount { font-size: 1.15rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dd-safe-amount.is-lg { font-size: 1rem; }
+.dd-safe-amount.is-xl { font-size: 0.86rem; }
+.dd-safe-dgb { font-size: 0.72rem; color: #cbd5e1; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.dd-safe-plate .dd-status.on-plate { white-space: normal; max-width: 100%; font-size: 10px; text-align: left; }
+.dd-safe-plate .dd-status-icon { flex-shrink: 0; }
+.dd-safe:hover .dd-door { --wheel: 25deg; }
+.dd-safe:hover .dd-door.is-ready { --wheel: 90deg; }
+.dd-safe.is-ready { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+@media (prefers-reduced-motion: no-preference) {
+  .dd-safe.is-ready { animation: dd-ready-glow 2.4s ease-in-out infinite; }
+  @keyframes dd-ready-glow {
+    0%, 100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+    50% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 3px #34d399, 0 12px 30px -6px rgb(16 185 129 / 0.8); }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .dd-safe { transition: none; animation: none; } .dd-safe:hover { transform: none; } }
+@media (max-width: 420px) {
+  .vault-list.is-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .dd-door.is-safe { --door: 84px; }
+  .dd-safe { padding: 14px 8px 10px; }
+  .dd-safe::after { top: 80px; }
+}
+@media (forced-colors: active) {
+  .dd-safe, .dd-safe-plate { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; animation: none; }
+  .dd-safe.is-ready { outline: 3px solid Highlight; }
+  .dd-safe-tier, .dd-safe-amount, .dd-safe-dgb { color: CanvasText; }
+}

@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const isNum = (v) => typeof v === "number" && isFinite(v);
 
 const DETAIL = /^\/vaults\/([0-9a-fA-F]{64})\/(\d+)\/?$/.exec(location.pathname);
-const view = { state: "", page: 1, sort: "newest", q: "" };
+const view = { state: "", page: 1, sort: "newest", q: "", look: "list" }; // look: list rows or a grid of safes
 const ctx = { price: null, supplyCents: null, network: null }; // USD per DGB, from the node
 let inFlight = false;
 let timer = null;
@@ -261,6 +261,55 @@ function vaultRow(v, height) {
   return li;
 }
 
+/** One vault as the wallet's small safe (DdVaultCard): a riveted body in its metal with hinges, the door in its bay,
+ *  and an engraved nameplate with the metal, the amount, the DGB and the state in words. The whole safe opens the vault. */
+function vaultSafe(v, height) {
+  const tpl = $("vault-template").content;
+  const tier = tierOf(v.principalCents);
+  const st = statusOf(v);
+  const amount = fmtUsd(v.principalCents);
+
+  const li = document.createElement("li");
+  li.className = "safe-cell";
+  const safe = document.createElement("a");
+  safe.className = `dd-safe dd-metal tier-${tier}${st.kind === "ready" ? " is-ready" : ""}`;
+  safe.href = vaultPath(v);
+  safe.setAttribute("aria-label", `${amount} ${TIER_NAMES[tier].toLowerCase()}, ${fmtDgb(v.collateralSats)} DGB, ${st.text}: open this vault`);
+  safe.title = whenOf(v, height);
+
+  const bay = document.createElement("span");
+  bay.className = "dd-safe-bay";
+  const door = tpl.querySelector(".dd-door").cloneNode(true);
+  uniqueIds(door);
+  door.classList.remove("is-small");
+  door.classList.add("is-safe");
+  setDoor(door, v, height, `Vault, ${amount}, ${st.text}`);
+  door.setAttribute("aria-hidden", "true");
+  door.removeAttribute("role");
+  bay.append(door);
+
+  const plate = document.createElement("span");
+  plate.className = "dd-safe-plate";
+  const metal = document.createElement("span");
+  metal.className = "dd-safe-tier";
+  metal.textContent = LEVEL_NAMES[tier];
+  const amt = document.createElement("span");
+  const len = amount.length;
+  amt.className = `dd-safe-amount${len > 12 ? " is-xl" : len > 10 ? " is-lg" : ""}`;
+  amt.textContent = amount;
+  const dgb = document.createElement("span");
+  dgb.className = "dd-safe-dgb";
+  dgb.textContent = `${fmtDgb(v.collateralSats)} DGB`;
+  const pill = tpl.querySelector(".dd-status").cloneNode(true);
+  setPill(pill, v);
+  pill.classList.add("on-plate");
+  plate.append(metal, amt, dgb, pill);
+
+  safe.append(bay, plate);
+  li.append(safe);
+  return li;
+}
+
 // ---------------------------------------------------------------- the whole picture
 
 function setTotal(key, t) {
@@ -284,7 +333,9 @@ function renderList(body) {
   $("vaults-height").textContent = `at block ${fmtInt(body.height)}`;
 
   const vaults = Array.isArray(body.vaults) ? body.vaults : [];
-  $("vault-list").replaceChildren(...vaults.map((v) => vaultRow(v, body.height)));
+  const grid = view.look === "grid";
+  $("vault-list").classList.toggle("is-grid", grid);
+  $("vault-list").replaceChildren(...vaults.map((v) => (grid ? vaultSafe(v, body.height) : vaultRow(v, body.height))));
   const empty = $("vaults-empty");
   empty.textContent = view.q ? "No vault matches that transaction ID." : "No vaults in this state.";
   empty.classList.toggle("hidden", vaults.length !== 0);
@@ -426,6 +477,8 @@ function readUrl() {
   const sort = p.get("sort") || "newest";
   view.sort = ["newest", "largest", "unlocking"].includes(sort) ? sort : "newest";
   view.q = (p.get("q") || "").trim().toLowerCase();
+  view.look = p.get("view") === "grid" ? "grid" : "list";
+  document.querySelectorAll(".vault-view button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view.look)));
   const page = parseInt(p.get("page") || "1", 10);
   view.page = Number.isFinite(page) && page > 0 ? page : 1;
   document.querySelectorAll(".vault-filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === view.state)));
@@ -440,6 +493,7 @@ function writeUrl(push) {
   if (view.sort !== "newest") p.set("sort", view.sort);
   if (view.q) p.set("q", view.q);
   if (view.page > 1) p.set("page", String(view.page));
+  if (view.look === "grid") p.set("view", "grid");
   const url = `/vaults${p.toString() ? `?${p}` : ""}`;
   if (url !== location.pathname + location.search) history[push ? "pushState" : "replaceState"](null, "", url);
 }
@@ -470,6 +524,9 @@ function startOverview() {
   $("vaults-prev").addEventListener("click", () => show({ page: Math.max(1, view.page - 1) }, true));
   $("vaults-next").addEventListener("click", () => show({ page: view.page + 1 }, true));
   $("vaults-refresh").addEventListener("click", refreshOverview);
+  document.querySelectorAll(".vault-view button").forEach((b) => b.addEventListener("click", () => {
+    if (b.dataset.view !== view.look) show({ look: b.dataset.view }, false);
+  }));
   $("vault-sort").addEventListener("change", (ev) => show({ sort: ev.target.value, page: 1 }, false));
 
   const input = $("vault-q");
