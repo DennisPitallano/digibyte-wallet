@@ -2083,19 +2083,25 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-metal {
     --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
     --metal-ink: #1e293b; --metal-accent: #e2e8f0;
+    /* The small labels (the vault chip, the mint's metal badge) use a shorter gradient than the door: the ink stays at 6.7:1 or
+       more against both of its ends, where the door's full range dropped to 2:1 at the dark end (spec 016 SC-012). */
+    --chip-from: #f8fafc; --chip-to: #cbd5e1;
 }
-.dark .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; }
+.dark .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; --chip-from: #475569; --chip-to: #1e293b; }
 :is(.dd-door, .dd-metal).tier-bronze {
     --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
     --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --metal-accent: #f5b98a;
+    --chip-from: #f6d2b0; --chip-to: #d9a273;
 }
 :is(.dd-door, .dd-metal).tier-gold {
     --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
     --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --metal-accent: #fcd34d;
+    --chip-from: #fff1c2; --chip-to: #e8bd52;
 }
 :is(.dd-door, .dd-metal).tier-obsidian {
     --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
     --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9; --metal-accent: #a5b4fc;
+    --chip-from: #334155; --chip-to: #0b1220;
 }
 
 /* The hub card as a small safe: brushed body, four rivets, two hinges, the door in a recessed bay, an engraved nameplate. */
@@ -2143,7 +2149,7 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-tier-chip {
     display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border-radius: 9999px;
     font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--metal-ink);
-    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo));
+    background: linear-gradient(155deg, var(--chip-from), var(--chip-to));
     border: 1px solid var(--steel-edge); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
 }
 
@@ -2328,7 +2334,7 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-metal-badge {
     display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.2rem 0.65rem 0.2rem 0.25rem; border-radius: 9999px;
     font-size: 11px; font-weight: 700; color: var(--metal-ink);
-    background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+    background: linear-gradient(155deg, var(--chip-from), var(--chip-to)); border: 1px solid var(--steel-edge);
     transition: background 250ms ease, color 250ms ease;
 }
 /* One line at any width: the long name gives way to the metal alone on the narrowest phones. */
