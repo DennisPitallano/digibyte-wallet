@@ -326,6 +326,7 @@
 - [x] T103 A stale vault list is read again on the next block even when no vault is due (`DdHubView.VaultsDueForRefresh`, FR-018); stale notes have Try again (`DdStaleNote`); a ready vault on a stale list says why Redeem waits; "Didn't go through" cards show when each mint was tried and its copyable txid, newest first, older ones folded
 - [x] T104 The vault page has the unlock-day reminder switch for confirming and locked vaults, so one turned off after the mint can be turned back on (`IsReminderOnAsync`, FR-047); Home shows the DGB locked in vaults under the balance, linking to the Vaults tab (`DdLockedLine`, FR-019)
 - [x] T105 The redeem review says when DigiDollar change under the minimum is burned with the redeem (`DigiDollarRedeemViewModel.SmallChangeBurned`, edge case "DigiDollar spread over many outputs"); the review note text meets 4.5:1 in the light theme (SC-012)
+- [x] T106 SC-012 sweep of the DigiDollar styles: upcoming mint step labels, upcoming sealing steps, the info and amount-edit icons and the amount placeholder meet 4.5:1 in light and dark; info buttons are 44 px to tap (`app.css`)
 
 ---
 
