@@ -1624,15 +1624,22 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var session = ActiveSession;
         if (session?.Hd is null) return;
 
-        if (session.AddressDiscovery is null)
+        // Twice at most: a search this read waited on can fail while it waited (one started by an earlier read that stopped
+        // waiting). If its retry time has already come, this read starts the next one instead of going without.
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            if (DateTime.UtcNow < session.AddressDiscoveryRetryAfter) return;
-            var search = RunAddressDiscoveryAsync(session);
-            session.AddressDiscovery = search;
-            _ = AnnounceAddressSearchAsync(session, search);
-        }
+            if (session.AddressDiscovery is null)
+            {
+                if (DateTime.UtcNow < session.AddressDiscoveryRetryAfter) return;
+                var started = RunAddressDiscoveryAsync(session);
+                session.AddressDiscovery = started;
+                _ = AnnounceAddressSearchAsync(session, started);
+            }
 
-        await Task.WhenAny(session.AddressDiscovery, Task.Delay(limit));
+            var search = session.AddressDiscovery;
+            if (await Task.WhenAny(search, Task.Delay(limit)) != search) return; // still running: later reads pick it up
+            if (session.AddressDiscovery is not null) return;                   // finished
+        }
     }
 
     /// <summary>
