@@ -315,5 +315,45 @@ public class HdKeyDerivationTests
         for (var n = 0; n < got.Length; n++) Assert.Equal(expected[n % 12], got[n]);
     }
 
+    [Fact]
+    public void KeptPrivateKeys_MatchTheFullPath_ForEitherChainAndAccount()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        var master = ParseMnemonic().DeriveExtKey();
+
+        foreach (var round in new[] { 1, 2 })
+            foreach (var (account, index) in new[] { (1, 9), (0, 9), (0, 0), (1, 0) })
+            {
+                Assert.Equal(master.Derive(new KeyPath($"m/84'/20'/{account}'/0/{index}")).PrivateKey,
+                    hd.DeriveReceivingKey(index, account).PrivateKey);
+                Assert.Equal(master.Derive(new KeyPath($"m/84'/20'/{account}'/1/{index}")).PrivateKey,
+                    hd.DeriveChangeKey(index, account).PrivateKey);
+            }
+    }
+
+    [Fact]
+    public void NegativeIndexes_AreRefused_NotTakenForHardenedOnes()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => hd.DeriveReceivingKey(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => hd.DeriveChangeKey(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => hd.DeriveReceivingAddress(-1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => hd.DeriveChangeAddress(-1));
+    }
+
+    [Fact]
+    public void DigiDollarDerivation_IsKeptPerNetwork()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+
+        var main = hd.CreateDigiDollarDerivation("mainnet");
+        Assert.Same(main, hd.CreateDigiDollarDerivation("mainnet"));
+        Assert.NotSame(main, hd.CreateDigiDollarDerivation("testnet"));
+        Assert.Equal(1, hd.CreateDigiDollarDerivation("testnet").CoinType);
+        Assert.Same(main.WithCoinType(0), hd.CreateDigiDollarDerivation("mainnet", coinType: 0));
+        Assert.Equal(0, hd.CreateDigiDollarDerivation("mainnet", coinType: 0).CoinType);
+    }
+
     #endregion
 }

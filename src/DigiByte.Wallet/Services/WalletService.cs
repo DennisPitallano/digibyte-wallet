@@ -32,6 +32,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         /// <summary>A failed discovery does not start again before this time.</summary>
         public DateTime AddressDiscoveryRetryAfter { get; set; }
 
+        /// <summary>Addresses the running (or last) discovery has looked up, for "N addresses checked" while it runs.</summary>
+        public int AddressesChecked;
+
         /// <summary>The wider search of receive addresses now running for this wallet, if any: a second caller joins it.</summary>
         public Task<ReceiveSearchResult>? ReceiveSearch { get; set; }
 
@@ -404,11 +407,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await _walletStore.SaveWalletInfoAsync(walletId, JsonSerializer.Serialize(wallet));
         await _walletStore.SetActiveWalletIdAsync(walletId);
 
-        var parsedMnemonic = MnemonicGenerator.FromWords(mnemonic);
         var session = new UnlockedWalletSession
         {
             Info = wallet,
-            Hd = new HdKeyDerivation(parsedMnemonic, network: CurrentNetwork),
+            Hd = await HdFromWordsAsync(mnemonic),
         };
         _sessions[walletId] = session;
         _historySync?.ResetSession(walletId);
@@ -537,6 +539,20 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         return id != null;
     }
 
+    /// <summary>
+    /// The HD keys of a recovery phrase. The words are checked here; the 2048-round BIP39 seed comes from
+    /// <see cref="ICryptoService.Bip39SeedAsync"/>, which the browser runs natively: in .NET on WebAssembly the rounds held the page
+    /// for about half a second at every unlock.
+    /// </summary>
+    private async Task<HdKeyDerivation> HdFromWordsAsync(string words)
+    {
+        var mnemonic = MnemonicGenerator.FromWords(words); // throws for words that are not a valid phrase, as before
+        var seed = await _crypto.Bip39SeedAsync(mnemonic.ToString(), "");
+        if (seed is not { Length: Bip39.SeedLength })
+            throw new InvalidOperationException("The recovery phrase's seed has the wrong length.");
+        return new HdKeyDerivation(ExtKey.CreateFromSeed(seed), CurrentNetwork);
+    }
+
     public async Task<bool> UnlockWalletAsync(string walletId, string pin)
     {
         var opened = await OpenSeedAsync(walletId, pin);
@@ -565,8 +581,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         else
         {
             // Standard HD wallet from mnemonic
-            var mnemonic = MnemonicGenerator.FromWords(seedString);
-            session.Hd = new HdKeyDerivation(mnemonic, network: CurrentNetwork);
+            session.Hd = await HdFromWordsAsync(seedString);
         }
 
         _sessions[walletId] = session;
@@ -673,8 +688,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         }
         else
         {
-            var mnemonic = MnemonicGenerator.FromWords(seedString);
-            session.Hd = new HdKeyDerivation(mnemonic, network: CurrentNetwork);
+            session.Hd = await HdFromWordsAsync(seedString);
         }
 
         _sessions[walletId] = session;
@@ -1629,6 +1643,25 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     public event Action<string>? AddressSearchFinished;
 
     /// <summary>
+    /// Raised with the wallet's id every few addresses the search for used addresses looks up, so a page can show
+    /// <see cref="AddressesChecked"/> while it runs. Not on the page's dispatcher: a listener moves to its own.
+    /// </summary>
+    public event Action<string>? AddressSearchProgressed;
+
+    /// <summary>How many addresses the active wallet's search for used addresses has looked up so far (0 when none ran).</summary>
+    public int AddressesChecked => ActiveSession is { } session ? Volatile.Read(ref session.AddressesChecked) : 0;
+
+    /// <summary>Every this many lookups, <see cref="AddressSearchProgressed"/> is raised.</summary>
+    internal const int AddressSearchProgressStep = 10;
+
+    private void NoteChecked(UnlockedWalletSession session)
+    {
+        if (Interlocked.Increment(ref session.AddressesChecked) % AddressSearchProgressStep != 0) return;
+        try { AddressSearchProgressed?.Invoke(session.Info.Id); }
+        catch (Exception ex) { Console.WriteLine($"[Wallet] A listener for the address search's progress failed: {ex.GetType().Name}"); }
+    }
+
+    /// <summary>
     /// Raised after a balance or history read finds transactions it has not reported before, or one that has since
     /// confirmed, with the wallet's own addresses those transactions touch (spec 036, T016). Payment requests use it to
     /// notice money reaching a request that is no longer being watched closely (FR-020). Never raised with an empty set.
@@ -1703,6 +1736,13 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     {
         // Return to the caller first, so that it has stored this task before a quick failure clears it.
         await Task.Yield();
+
+        // Regtest has no explorer, and the node cannot say whether an address was used: every lookup would fail (or, in a
+        // development build, reach the demo data, which calls every address used and walks the full limit on both chains).
+        // The wallet works from its saved indexes there, as it does when a search is ignored.
+        if (_networkMode == "regtest") return;
+
+        session.AddressesChecked = 0;
         try
         {
             await Task.WhenAll(FindUsedChangeAsync(session), FindUsedReceiveAsync(session));
@@ -1721,7 +1761,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var info = session.Info;
         var next = await FindUsedCountAsync(
             i => hd.DeriveChangeAddress(i, ScriptPubKeyType.Segwit).ToString(),
-            info.NextChangeIndex, ChangeGapLimit, 0, MaxAddressSearch);
+            info.NextChangeIndex, ChangeGapLimit, 0, MaxAddressSearch, countFor: session);
 
         if (next is null)
         {
@@ -1748,7 +1788,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var info = session.Info;
         var used = await FindUsedCountAsync(
             i => hd.DeriveReceivingAddress(i, ScriptPubKeyType.Segwit).ToString(),
-            info.UsedReceivingCount, ReceiveGapLimit, ScanSetOf(info).BaseCount + ReceiveGapLimit, MaxAddressSearch);
+            info.UsedReceivingCount, ReceiveGapLimit, ScanSetOf(info).BaseCount + ReceiveGapLimit, MaxAddressSearch, countFor: session);
 
         if (used is null)
         {
@@ -1783,7 +1823,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var set = ScanSetOf(info);
         string AddressAt(int index) => hd.DeriveReceivingAddress(index, ScriptPubKeyType.Segwit).ToString();
 
-        var paid = await FindUsedAmongAsync(set.UnpaidWatched, AddressAt);
+        var paid = await FindUsedAmongAsync(set.UnpaidWatched, AddressAt, session);
 
         // From the highest paid index held now, not one this pass is about to raise.
         if (set.MaxPaid is { } maxPaid)
@@ -1799,7 +1839,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                     return;
                 }
                 var batch = Enumerable.Range(next, Math.Min(end - next, MaxAddressSearch - lookups)).ToList();
-                var used = await FindUsedAmongAsync(batch, AddressAt);
+                var used = await FindUsedAmongAsync(batch, AddressAt, session);
                 lookups += batch.Count;
                 next += batch.Count;
                 if (used.Count > 0)
@@ -1822,7 +1862,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     }
 
     /// <summary>Which of <paramref name="indexes"/> the chain shows as used. For addresses the wallet watches.</summary>
-    private async Task<List<int>> FindUsedAmongAsync(IReadOnlyList<int> indexes, Func<int, string> addressAt)
+    private async Task<List<int>> FindUsedAmongAsync(IReadOnlyList<int> indexes, Func<int, string> addressAt, UnlockedWalletSession? countFor = null)
     {
         if (indexes.Count == 0) return [];
         using var semaphore = new SemaphoreSlim(10);
@@ -1832,7 +1872,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             try
             {
                 await Task.Yield(); // see FindUsedCountAsync
-                return (Index: index, Used: await IsAddressUsedAsync(addressAt(index)));
+                var used = await IsAddressUsedAsync(addressAt(index));
+                if (countFor is not null) NoteChecked(countFor);
+                return (Index: index, Used: used);
             }
             finally { semaphore.Release(); }
         }).ToList();
@@ -1855,7 +1897,8 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     /// used. Returns null if that has not happened after <paramref name="maxSearch"/> addresses: the answers can't be believed.
     /// </summary>
     private async Task<int?> FindUsedCountAsync(
-        Func<int, string> addressAt, int from, int gapLimit, int searchAtLeastTo, int maxSearch, IProgress<int>? progress = null)
+        Func<int, string> addressAt, int from, int gapLimit, int searchAtLeastTo, int maxSearch, IProgress<int>? progress = null,
+        UnlockedWalletSession? countFor = null)
     {
         var usedCount = from;
         var searchedTo = from;
@@ -1876,7 +1919,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                     // Each address is elliptic-curve math, tens of milliseconds in the browser, and a source that answers at once
                     // (a cache, a local node) would run the whole batch as one block: the page could not draw or take a tap.
                     await Task.Yield();
-                    return (Index: index, Used: await IsAddressUsedAsync(addressAt(index)));
+                    var used = await IsAddressUsedAsync(addressAt(index));
+                    if (countFor is not null) NoteChecked(countFor);
+                    return (Index: index, Used: used);
                 }
                 finally { semaphore.Release(); }
             }).ToList();

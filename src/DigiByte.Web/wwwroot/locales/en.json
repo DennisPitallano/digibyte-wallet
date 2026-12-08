@@ -371,6 +371,7 @@
   "recovery.receive_search.foreign_issuer_notice": "This wallet did not hand out these addresses, so this key seems to be in use somewhere else. New addresses you make here may be handed out there too.",
   "home.searching.title": "Still looking for your payments",
   "home.searching.body": "Checking this wallet's addresses. Your balance appears here as soon as that finishes.",
+  "home.searching.progress": "{0} addresses checked so far",
   "activity.empty.receive": "Receive",
   "firstreceive.title": "Your first DGB",
   "firstreceive.received": "{0} DGB received",

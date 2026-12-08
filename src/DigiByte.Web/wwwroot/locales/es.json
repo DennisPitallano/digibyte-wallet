@@ -350,6 +350,7 @@
   "recovery.receive_search.foreign_issuer_notice": "Esta billetera no entregó estas direcciones, así que parece que esta clave se usa en otro lugar. Las direcciones nuevas que crees aquí también podrían entregarse allí.",
   "home.searching.title": "Seguimos buscando tus pagos",
   "home.searching.body": "Estamos revisando las direcciones de esta billetera. Tu saldo aparecerá aquí en cuanto termine.",
+  "home.searching.progress": "{0} direcciones revisadas hasta ahora",
   "activity.empty.receive": "Recibir",
   "firstreceive.title": "Tu primer DGB",
   "firstreceive.received": "{0} DGB recibidos",

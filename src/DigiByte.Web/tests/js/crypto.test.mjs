@@ -271,3 +271,23 @@ test("bench report lists every row with its time and device facts", () => {
     assert.match(text, /standard\s+65536\s+3\s+812\s+ok/);
     assert.match(text, /floor\s+19456\s+2\s+0\s+FAIL ResourceExhausted/);
 });
+
+test("BIP39 seed: the published test vectors", async () => {
+    // From the BIP39 reference vectors (passphrase "TREZOR").
+    const vectors = [
+        ["abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+            "c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04"],
+        ["zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong",
+            "ac27495480225222079d7be181583751e86f571027b0497b5b5d11218e0a8a13332572917f0f8e5a589620c6f15b11c61dee327651a14c34e18231052e48c069"],
+    ];
+    for (const [sentence, hex] of vectors) {
+        const seed = Buffer.from(await crypto.bip39Seed(sentence, "TREZOR"), "base64").toString("hex");
+        assert.equal(seed, hex);
+    }
+});
+
+test("BIP39 seed: no passphrase is the empty one", async () => {
+    const sentence = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
+    assert.equal(await crypto.bip39Seed(sentence), await crypto.bip39Seed(sentence, ""));
+    assert.notEqual(await crypto.bip39Seed(sentence, ""), await crypto.bip39Seed(sentence, "TREZOR"));
+});

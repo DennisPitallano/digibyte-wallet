@@ -786,8 +786,12 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
             }
         }
 
+        // A development build with no explorer that knows its addresses (regtest, or regtest addresses on testnet): "unused", so
+        // the search stops at its first gap and keeps the saved indexes. The demo data called every address used, which walked the
+        // whole limit on both chains on every unlock (a thousand key derivations) only for the answer to be ignored.
+        // Production builds never guess: unknown must not read as unused there.
         if (_isDevelopment && _mock != null)
-            return await ((IBlockchainService)_mock).HasAddressHistoryAsync(address);
+            return false;
 
         throw new InvalidOperationException("No explorer could say whether this address has been used.", lastError);
     }
