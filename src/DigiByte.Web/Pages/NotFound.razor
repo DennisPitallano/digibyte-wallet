@@ -1,7 +1,8 @@
 ﻿@page "/not-found"
 @layout MainLayout
+@inject LocalizationService L
 
-<PageTitle>Page not found — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("notfound.page_title")</PageTitle>
 
 <div class="flex flex-col items-center justify-center min-h-[70vh] text-center gap-5">
     <div class="relative float-in">
@@ -9,17 +10,17 @@
         <DigiLogo Size="64" Class="relative" Seasonal="true" />
     </div>
     <div class="slide-up">
-        <h2 class="page-title">Page not found</h2>
+        <h2 class="page-title">@L.T("notfound.title")</h2>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-[280px]">
-            That link does not lead anywhere in the wallet. Your funds are not affected.
+            @L.T("notfound.body")
         </p>
     </div>
     <div class="flex flex-col gap-2 w-full max-w-[260px] slide-up">
         <a href="/" class="btn-primary w-full no-underline">
-            Go to Wallet
+            @L.T("notfound.go_wallet")
         </a>
         <a href="/help" class="w-full py-3 bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 text-slate-700 dark:text-slate-300 text-sm font-semibold rounded-2xl hover:bg-slate-50 dark:hover:bg-dgb-800 transition-all press-effect no-underline">
-            Help Center
+            @L.T("notfound.help")
         </a>
     </div>
 </div>

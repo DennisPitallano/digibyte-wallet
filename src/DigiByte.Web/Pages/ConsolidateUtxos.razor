@@ -5,8 +5,9 @@
 @inject AppState AppState
 @inject NavigationManager Nav
 @inject BiometricService Biometric
+@inject LocalizationService L
 
-<PageTitle>Consolidate UTXOs — DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("consolidate.page_title")</PageTitle>
 
 <AuthGuard>
 @if (WalletService.ActiveWallet?.WalletType == "xpub")
@@ -18,10 +19,10 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
             </svg>
         </div>
-        <h2 class="block-title block-title-lg">Watch-Only Wallet</h2>
-        <p class="text-sm text-slate-500 dark:text-slate-400 max-w-[260px]">Consolidation requires a wallet with private keys.</p>
+        <h2 class="block-title block-title-lg">@L.T("xpub.import.title")</h2>
+        <p class="text-sm text-slate-500 dark:text-slate-400 max-w-[260px]">@L.T("consolidate.watch_only")</p>
         <button class="btn-primary btn-sm"
-                @onclick='() => Nav.NavigateTo("/")'>Back to Home</button>
+                @onclick='() => Nav.NavigateTo("/")'>@L.T("consolidate.back_home")</button>
     </div>
 }
 else
@@ -29,15 +30,15 @@ else
 <div class="flex flex-col gap-4">
     <div class="flex items-center justify-between slide-up">
         <div class="flex items-center gap-3">
-            <button type="button" class="back-btn back-btn-icon" @onclick='() => Nav.NavigateTo("/")' aria-label="Back">
+            <button type="button" class="back-btn back-btn-icon" @onclick='() => Nav.NavigateTo("/")' aria-label="@L.T("nav.back")">
                 <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2.25" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
             </button>
-            <h2 class="page-title">Consolidate UTXOs</h2>
+            <h2 class="page-title">@L.T("consolidate.title")</h2>
         </div>
         @{ var walletColor = WalletService.ActiveWallet?.Color ?? "#0066FF"; }
         <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
             <div class="w-2 h-2 rounded-full" style="background-color: @walletColor;"></div>
-            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate max-w-[100px]">@(WalletService.ActiveWallet?.Name ?? "Wallet")</span>
+            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate max-w-[100px]">@(WalletService.ActiveWallet?.Name ?? L.T("consolidate.wallet"))</span>
         </div>
     </div>
 
@@ -47,8 +48,8 @@ else
             <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
         </svg>
         <div>
-            <p class="text-xs font-semibold text-dgb-700 dark:text-dgb-300">What is UTXO consolidation?</p>
-            <p class="text-xs text-dgb-600 dark:text-dgb-400 mt-1 leading-relaxed">Many small UTXOs increase future transaction fees. Consolidation merges them into a single UTXO, reducing costs for future sends. Best done when fees are low.</p>
+            <p class="text-xs font-semibold text-dgb-700 dark:text-dgb-300">@L.T("consolidate.info.title")</p>
+            <p class="text-xs text-dgb-600 dark:text-dgb-400 mt-1 leading-relaxed">@L.T("consolidate.info.body")</p>
         </div>
     </div>
 
@@ -56,14 +57,14 @@ else
     {
         <div class="flex flex-col items-center gap-3 py-8">
             <div class="w-8 h-8 border-3 border-dgb-500 border-t-transparent rounded-full animate-spin"></div>
-            <p class="text-sm text-slate-500 dark:text-slate-400">Scanning UTXOs...</p>
+            <p class="text-sm text-slate-500 dark:text-slate-400">@L.T("consolidate.scanning")</p>
         </div>
     }
     else if (errorMessage != null)
     {
         <div class="bg-red-50 dark:bg-red-900/10 rounded-2xl border border-red-200 dark:border-red-900/30 p-4 text-center">
             <p class="text-sm text-red-600 dark:text-red-400 font-medium">@errorMessage</p>
-            <button class="btn-danger btn-sm mt-3" @onclick="ScanUtxos">Retry</button>
+            <button class="btn-danger btn-sm mt-3" @onclick="ScanUtxos">@L.T("consolidate.retry")</button>
         </div>
     }
     else
@@ -71,24 +72,24 @@ else
         @* UTXO Summary *@
         <div class="card slide-up-delay-1 p-4 flex flex-col gap-3">
             <div class="flex items-center justify-between">
-                <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">UTXO Summary</p>
-                <button class="text-xs text-dgb-500 font-medium" @onclick="ScanUtxos" disabled="@isConsolidating">Refresh</button>
+                <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">@L.T("consolidate.summary")</p>
+                <button class="text-xs text-dgb-500 font-medium" @onclick="ScanUtxos" disabled="@isConsolidating">@L.T("consolidate.refresh")</button>
             </div>
             <div class="grid grid-cols-2 gap-3">
                 <div class="bg-slate-50 dark:bg-dgb-950 rounded-xl p-3">
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Total UTXOs</p>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">@L.T("consolidate.total_utxos")</p>
                     <p class="text-lg font-bold text-slate-900 dark:text-white">@utxos.Count</p>
                 </div>
                 <div class="bg-slate-50 dark:bg-dgb-950 rounded-xl p-3">
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Total Balance</p>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">@L.T("consolidate.total_balance")</p>
                     <p class="text-lg font-bold text-slate-900 dark:text-white tabular-nums">@totalDgb.ToString("N8")</p>
                 </div>
                 <div class="bg-slate-50 dark:bg-dgb-950 rounded-xl p-3">
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Dust UTXOs</p>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">@L.T("consolidate.dust_utxos")</p>
                     <p class="text-lg font-bold @(dustCount > 0 ? "text-amber-500" : "text-green-500")">@dustCount</p>
                 </div>
                 <div class="bg-slate-50 dark:bg-dgb-950 rounded-xl p-3">
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">Est. Fee</p>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 font-medium">@L.T("consolidate.est_fee")</p>
                     <p class="text-lg font-bold text-slate-900 dark:text-white tabular-nums">@estimatedFeeDgb.ToString("N8")</p>
                 </div>
             </div>
@@ -99,9 +100,9 @@ else
         {
             <div class="card slide-up-delay-2 p-4 flex flex-col gap-2">
                 <div class="flex items-center justify-between">
-                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">UTXOs (@utxos.Count)</p>
+                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">@L.T("consolidate.list_title", utxos.Count)</p>
                     <button class="text-xs text-dgb-500 font-medium" @onclick="ToggleShowAll">
-                        @(showAllUtxos ? "Show less" : "Show all")
+                        @(showAllUtxos ? L.T("consolidate.show_less") : L.T("consolidate.show_all"))
                     </button>
                 </div>
                 <div class="flex flex-col gap-1 max-h-[240px] overflow-y-auto thin-scrollbar">
@@ -112,13 +113,13 @@ else
                         <div class="flex items-center justify-between py-2 px-2 rounded-lg @(isDust ? "bg-amber-50/50 dark:bg-amber-900/10" : "")">
                             <div class="flex-1 min-w-0">
                                 <p class="text-[11px] font-mono text-slate-400 dark:text-slate-500 truncate">@utxo.TxId[..12]...@utxo.TxId[^6..]</p>
-                                <p class="text-[11px] text-slate-400">@utxo.Confirmations conf</p>
+                                <p class="text-[11px] text-slate-400">@L.T("consolidate.conf", utxo.Confirmations)</p>
                             </div>
                             <div class="text-right flex items-center gap-2">
                                 <p class="text-xs font-semibold  tabular-nums@(isDust ? "text-amber-500" : "text-slate-900 dark:text-white")">@amountDgb.ToString("N8") DGB</p>
                                 @if (isDust)
                                 {
-                                    <span class="text-[10px] font-bold text-amber-500 bg-amber-100 dark:bg-amber-900/20 px-1.5 py-0.5 rounded-full">DUST</span>
+                                    <span class="text-[10px] font-bold text-amber-500 bg-amber-100 dark:bg-amber-900/20 px-1.5 py-0.5 rounded-full">@L.T("consolidate.dust")</span>
                                 }
                             </div>
                         </div>
@@ -134,8 +135,8 @@ else
                 <svg class="w-8 h-8 text-green-500 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                 </svg>
-                <p class="text-sm font-semibold text-green-700 dark:text-green-400">Already optimized</p>
-                <p class="text-xs text-green-600 dark:text-green-500 mt-1">Your wallet has @(utxos.Count == 0 ? "no" : "only one") UTXO. No consolidation needed.</p>
+                <p class="text-sm font-semibold text-green-700 dark:text-green-400">@L.T("consolidate.optimized")</p>
+                <p class="text-xs text-green-600 dark:text-green-500 mt-1">@(utxos.Count == 0 ? L.T("consolidate.optimized.none") : L.T("consolidate.optimized.one"))</p>
             </div>
         }
         else
@@ -143,23 +144,23 @@ else
             <div class="slide-up-delay-3 flex flex-col gap-3">
                 @* Fee Rate Selector *@
                 <div class="card p-4">
-                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-3">Fee Rate</p>
+                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-3">@L.T("consolidate.fee_rate_title")</p>
                     <div class="flex gap-2">
                         @foreach (var (label, rate) in feeOptions)
                         {
                             var r = rate;
                             <button class="choice flex-1" aria-pressed="@(selectedFeeRate == r ? "true" : "false")"
                                     @onclick="() => SelectFeeRate(r)" disabled="@isConsolidating">
-                                @label
+                                @L.T(label)
                             </button>
                         }
                     </div>
-                    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2 text-center">@selectedFeeRate sat/vB &middot; @utxos.Count inputs → 1 output</p>
+                    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-2 text-center">@L.T("consolidate.rate_line", selectedFeeRate, utxos.Count)</p>
                 </div>
 
                 @* Fee Computation Breakdown *@
                 <div class="card p-4 flex flex-col gap-2">
-                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">Fee Breakdown</p>
+                    <p class="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">@L.T("consolidate.breakdown")</p>
                     @{
                         var inputCount = utxos.Count;
                         var estVBytes = 10 + (inputCount * 68) + 31;
@@ -167,28 +168,28 @@ else
                     }
                     <div class="flex flex-col gap-1.5 text-xs">
                         <div class="flex justify-between">
-                            <span class="text-slate-500 dark:text-slate-400">Inputs</span>
-                            <span class="font-semibold text-slate-900 dark:text-white">@inputCount UTXOs → 1 output</span>
+                            <span class="text-slate-500 dark:text-slate-400">@L.T("consolidate.inputs")</span>
+                            <span class="font-semibold text-slate-900 dark:text-white">@L.T("consolidate.inputs_value", inputCount)</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-slate-500 dark:text-slate-400">Estimated tx size</span>
-                            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">@estVBytes.ToString("N0") vBytes</span>
+                            <span class="text-slate-500 dark:text-slate-400">@L.T("consolidate.tx_size")</span>
+                            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">@L.T("consolidate.vbytes", estVBytes.ToString("N0"))</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-slate-500 dark:text-slate-400">Fee rate</span>
+                            <span class="text-slate-500 dark:text-slate-400">@L.T("consolidate.fee_rate")</span>
                             <span class="font-semibold text-slate-900 dark:text-white">@selectedFeeRate sat/vB</span>
                         </div>
                         <hr class="border-slate-100 dark:border-dgb-800" />
                         <div class="flex justify-between">
-                            <span class="text-slate-500 dark:text-slate-400">Total fee</span>
-                            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">@feeSats.ToString("N0") sats (@estimatedFeeDgb.ToString("N8") DGB)</span>
+                            <span class="text-slate-500 dark:text-slate-400">@L.T("consolidate.total_fee")</span>
+                            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">@L.T("consolidate.total_fee_value", feeSats.ToString("N0"), estimatedFeeDgb.ToString("N8"))</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-slate-500 dark:text-slate-400">Balance</span>
+                            <span class="text-slate-500 dark:text-slate-400">@L.T("consolidate.balance")</span>
                             <span class="font-semibold text-slate-900 dark:text-white tabular-nums">@totalDgb.ToString("N8") DGB</span>
                         </div>
                         <div class="flex justify-between">
-                            <span class="text-green-600 dark:text-green-400 font-medium">You'll receive</span>
+                            <span class="text-green-600 dark:text-green-400 font-medium">@L.T("consolidate.you_receive")</span>
                             <span class="font-bold text-green-600 dark:text-green-400 tabular-nums">@((totalDgb - estimatedFeeDgb).ToString("N8")) DGB</span>
                         </div>
                     </div>
@@ -204,23 +205,23 @@ else
                     var savingsSats = futureBeforeSats - futureAfterSats;
                     var savingsPercent = futureBeforeSats > 0 ? (int)Math.Round(100.0 * savingsSats / futureBeforeSats) : 0;
                     <div class="bg-emerald-50 dark:bg-emerald-900/10 rounded-2xl border border-emerald-200 dark:border-emerald-800/30 p-4 flex flex-col gap-2">
-                        <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">Future Send Savings</p>
+                        <p class="text-xs font-semibold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider">@L.T("consolidate.future.title")</p>
                         <div class="flex flex-col gap-1.5 text-xs">
                             <div class="flex justify-between">
-                                <span class="text-emerald-600/70 dark:text-emerald-500/70">Before consolidation</span>
-                                <span class="font-semibold text-slate-900 dark:text-white tabular-nums">~@futureBeforeSats.ToString("N0") sats <span class="text-slate-400 font-normal">(@futureBeforeVBytes vB)</span></span>
+                                <span class="text-emerald-600/70 dark:text-emerald-500/70">@L.T("consolidate.future.before")</span>
+                                <span class="font-semibold text-slate-900 dark:text-white tabular-nums">~@L.T("consolidate.sats", futureBeforeSats.ToString("N0")) <span class="text-slate-400 font-normal">(@futureBeforeVBytes vB)</span></span>
                             </div>
                             <div class="flex justify-between">
-                                <span class="text-emerald-600/70 dark:text-emerald-500/70">After consolidation</span>
-                                <span class="font-semibold text-slate-900 dark:text-white tabular-nums">~@futureAfterSats.ToString("N0") sats <span class="text-slate-400 font-normal">(@futureAfterVBytes vB)</span></span>
+                                <span class="text-emerald-600/70 dark:text-emerald-500/70">@L.T("consolidate.future.after")</span>
+                                <span class="font-semibold text-slate-900 dark:text-white tabular-nums">~@L.T("consolidate.sats", futureAfterSats.ToString("N0")) <span class="text-slate-400 font-normal">(@futureAfterVBytes vB)</span></span>
                             </div>
                             <hr class="border-emerald-200/50 dark:border-emerald-800/30" />
                             <div class="flex justify-between items-center">
-                                <span class="text-emerald-700 dark:text-emerald-300 font-medium">You save per send</span>
-                                <span class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">~@savingsSats.ToString("N0") sats <span class="text-emerald-500 text-[11px] font-semibold">(-@savingsPercent%)</span></span>
+                                <span class="text-emerald-700 dark:text-emerald-300 font-medium">@L.T("consolidate.future.save")</span>
+                                <span class="font-bold text-emerald-700 dark:text-emerald-300 tabular-nums">~@L.T("consolidate.sats", savingsSats.ToString("N0")) <span class="text-emerald-500 text-[11px] font-semibold">(-@savingsPercent%)</span></span>
                             </div>
                         </div>
-                        <p class="text-[11px] text-emerald-600/60 dark:text-emerald-500/50 mt-0.5">Estimated at @selectedFeeRate sat/vB with 1 input + 2 outputs (send + change)</p>
+                        <p class="text-[11px] text-emerald-600/60 dark:text-emerald-500/50 mt-0.5">@L.T("consolidate.future.note", selectedFeeRate)</p>
                     </div>
                 }
 
@@ -228,7 +229,7 @@ else
                 {
                     <div class="flex items-center justify-center gap-3 py-4">
                         <div class="w-5 h-5 border-2 border-dgb-500 border-t-transparent rounded-full animate-spin"></div>
-                        <p class="text-sm text-dgb-500 font-medium">Consolidating...</p>
+                        <p class="text-sm text-dgb-500 font-medium">@L.T("consolidate.consolidating")</p>
                     </div>
                 }
                 else if (txId != null)
@@ -237,20 +238,20 @@ else
                         <svg class="w-10 h-10 text-green-500 mx-auto mb-2" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
                         </svg>
-                        <p class="text-sm font-bold text-green-700 dark:text-green-400">Consolidation Complete!</p>
+                        <p class="text-sm font-bold text-green-700 dark:text-green-400">@L.T("consolidate.done")</p>
                         <p class="text-[11px] text-green-600 dark:text-green-500 mt-1 font-mono break-all">@txId</p>
                         <div class="flex flex-col gap-1.5 text-xs mt-3 text-left">
                             <div class="flex justify-between">
-                                <span class="text-green-600 dark:text-green-500">Fee paid</span>
+                                <span class="text-green-600 dark:text-green-500">@L.T("consolidate.fee_paid")</span>
                                 <span class="font-semibold text-green-700 dark:text-green-400 tabular-nums">@consolidatedFeeDgb.ToString("N8") DGB</span>
                             </div>
                             <div class="flex justify-between">
-                                <span class="text-green-600 dark:text-green-500">Net received</span>
+                                <span class="text-green-600 dark:text-green-500">@L.T("consolidate.net_received")</span>
                                 <span class="font-bold text-green-700 dark:text-green-400 tabular-nums">@((consolidatedTotalDgb - consolidatedFeeDgb).ToString("N8")) DGB</span>
                             </div>
                         </div>
                         <button class="btn-primary btn-sm mt-3"
-                                @onclick='() => Nav.NavigateTo("/")'>Back to Home</button>
+                                @onclick='() => Nav.NavigateTo("/")'>@L.T("consolidate.back_home")</button>
                     </div>
                 }
                 else if (consolidateError != null)
@@ -258,8 +259,8 @@ else
                     <div class="bg-red-50 dark:bg-red-900/10 rounded-2xl border border-red-200 dark:border-red-900/30 p-4 text-center">
                         <p class="text-sm text-red-600 dark:text-red-400 font-medium">@consolidateError</p>
                         <div class="flex gap-2 justify-center mt-3">
-                            <button class="btn-danger btn-sm" @onclick="RetryConsolidate">Retry</button>
-                            <button class="px-4 py-2 bg-slate-200 dark:bg-dgb-800 text-slate-700 dark:text-slate-300 text-sm font-semibold rounded-xl press-effect" @onclick="ResetConsolidateError">Dismiss</button>
+                            <button class="btn-danger btn-sm" @onclick="RetryConsolidate">@L.T("consolidate.retry")</button>
+                            <button class="px-4 py-2 bg-slate-200 dark:bg-dgb-800 text-slate-700 dark:text-slate-300 text-sm font-semibold rounded-xl press-effect" @onclick="ResetConsolidateError">@L.T("consolidate.dismiss")</button>
                         </div>
                     </div>
                 }
@@ -267,9 +268,9 @@ else
                 {
                     @* Coins move and it cannot be undone: slide, not tap (docs/UI_STYLE.md). This block is only drawn
                        while idle, so after a failure a fresh control appears. *@
-                    <p class="text-xs text-center text-slate-600 dark:text-slate-400 mb-2">@utxos.Count UTXOs will be combined into 1</p>
-                    <SlideToConfirm Label="Slide to consolidate" BusyLabel="Consolidating…"
-                                    ActionDescription="@($"Consolidate {utxos.Count} UTXOs into 1")"
+                    <p class="text-xs text-center text-slate-600 dark:text-slate-400 mb-2">@L.T("consolidate.combine_note", utxos.Count)</p>
+                    <SlideToConfirm Label="@L.T("consolidate.slide")" BusyLabel="@L.T("consolidate.slide_busy")"
+                                    ActionDescription="@L.T("consolidate.slide_action", utxos.Count)"
                                     Disabled="@(utxos.Count <= 1)" OnConfirmed="Consolidate" />
                 }
             </div>
@@ -297,11 +298,12 @@ else
     private decimal consolidatedTotalDgb;
     private decimal consolidatedFeeDgb;
 
+    // Label: the translation key of the speed name.
     private static readonly (string Label, int Rate)[] feeOptions =
     [
-        ("Low", 100),
-        ("Normal", 200),
-        ("Fast", 500),
+        ("consolidate.fee.low", 100),
+        ("consolidate.fee.normal", 200),
+        ("consolidate.fee.fast", 500),
     ];
 
     private IEnumerable<UtxoInfo> displayedUtxos =>
@@ -353,7 +355,7 @@ else
         }
         catch (Exception ex)
         {
-            errorMessage = $"Failed to scan UTXOs: {ex.Message}";
+            errorMessage = L.T("consolidate.error.scan", ex.Message);
         }
         finally
         {
@@ -403,7 +405,7 @@ else
                 var bioOk = await Biometric.VerifyIdentityAsync();
                 if (!bioOk)
                 {
-                    consolidateError = "Biometric verification failed.";
+                    consolidateError = L.T("consolidate.error.biometric");
                     return;
                 }
             }

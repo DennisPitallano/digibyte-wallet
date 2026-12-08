@@ -2,6 +2,7 @@
 @implements IAsyncDisposable
 @inject SponsorSubmissionClient Submissions
 @inject IJSRuntime JS
+@inject LocalizationService L
 
 @* "Add me to the list": a donor with no GitHub account asks to be listed (or removed). The server checks the donation automatically and opens a
    pull request for a maintainer to review. This form never reads or sends wallet data. *@
@@ -17,24 +18,23 @@
     else
     {
         <div class="segmented" role="tablist">
-            <button type="button" role="tab" aria-selected="@(!removing)" class="flex-1 py-1.5 rounded-lg @(!removing ? "bg-white dark:bg-dgb-900 shadow text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400")" @onclick="() => SetMode(false)">Add me</button>
-            <button type="button" role="tab" aria-selected="@removing" class="flex-1 py-1.5 rounded-lg @(removing ? "bg-white dark:bg-dgb-900 shadow text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400")" @onclick="() => SetMode(true)">Remove me</button>
+            <button type="button" role="tab" aria-selected="@(!removing)" class="flex-1 py-1.5 rounded-lg @(!removing ? "bg-white dark:bg-dgb-900 shadow text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400")" @onclick="() => SetMode(false)">@L.T("sponsors.form.add_me")</button>
+            <button type="button" role="tab" aria-selected="@removing" class="flex-1 py-1.5 rounded-lg @(removing ? "bg-white dark:bg-dgb-900 shadow text-slate-900 dark:text-white" : "text-slate-500 dark:text-slate-400")" @onclick="() => SetMode(true)">@L.T("sponsors.form.remove_me")</button>
         </div>
 
         @if (!removing && !donated)
         {
             @* Step 1 of 2: donate first. The QR points at the project's donation address with the minimum amount filled in. *@
             <div class="flex flex-col items-center gap-3 text-center">
-                <p class="text-sm font-semibold text-slate-900 dark:text-white">Step 1 of 2: donate to the project</p>
+                <p class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("sponsors.form.step1")</p>
                 <p class="text-xs text-slate-500 dark:text-slate-400">
-                    Send at least @DonationInfo.MinimumDgb DGB to the address below, then wait for about 3 confirmations (usually under a minute).
-                    Scan the code with your wallet, or copy the address.
+                    @L.T("sponsors.form.step1_body", DonationInfo.MinimumDgb)
                 </p>
                 @if (donationQr is not null)
                 {
                     @* The DGB logo sits in the middle, as on the Receive QR; the code uses the highest error correction so it still scans. *@
                     <div class="qr-frame qr-frame-sm w-48 h-48">
-                        <img src="@donationQr" alt="QR code for the project's donation address" class="w-full h-full rounded-lg" />
+                        <img src="@donationQr" alt="@L.T("sponsors.form.qr_alt")" class="w-full h-full rounded-lg" />
                         <div class="absolute inset-0 flex items-center justify-center" aria-hidden="true">
                             <div class="bg-white rounded-full p-1.5 shadow-md">
                                 <DigiLogo Size="32" />
@@ -44,13 +44,13 @@
                 }
                 <div class="flex items-center gap-2 max-w-full">
                     <code class="text-[11px] break-all text-slate-700 dark:text-slate-200">@DonationInfo.CurrentAddress</code>
-                    <CopyValueButton Value="@DonationInfo.CurrentAddress" Label="donation address" />
+                    <CopyValueButton Value="@DonationInfo.CurrentAddress" Label="@L.T("sponsors.form.address_label")" />
                 </div>
                 <button type="button" @onclick="() => donated = true"
                         class="btn-primary btn-sm w-full">
-                    I've donated, continue
+                    @L.T("sponsors.form.donated_continue")
                 </button>
-                <p class="text-[11px] text-slate-400">Already donated earlier? Continue and paste that donation's transaction ID.</p>
+                <p class="text-[11px] text-slate-400">@L.T("sponsors.form.donated_earlier")</p>
             </div>
         }
         else
@@ -59,44 +59,44 @@
         @if (!removing)
         {
             <button type="button" class="text-xs font-semibold text-dgb-600 dark:text-dgb-400 hover:underline w-fit" @onclick="() => donated = false">
-                ← Back to the donation details
+                @L.T("sponsors.form.back_to_donation")
             </button>
         }
 
         <p class="text-xs text-slate-500 dark:text-slate-400">
             @if (removing)
             {
-                <text>Use the transaction ID of the donation that created your entry. A maintainer reviews the request.</text>
+                <text>@L.T("sponsors.form.remove_intro")</text>
             }
             else
             {
-                <text>Step 2 of 2: paste the transaction ID of your donation. We check it automatically; a maintainer reviews your entry before it appears.</text>
+                <text>@L.T("sponsors.form.step2")</text>
             }
         </p>
 
         @if (!removing)
         {
             <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Name to show
+                @L.T("sponsors.form.name")
                 <input type="text" maxlength="@SponsorRules.NameMaxLength" @bind="name" @bind:event="oninput" autocomplete="off"
                        class="px-3 py-2 rounded-xl border @Border("name") bg-white dark:bg-dgb-950 text-sm font-normal text-slate-900 dark:text-white" />
-                @FieldError("name", "Enter a name of 1 to 60 characters.")
+                @FieldError("name", L.T("sponsors.form.name_error"))
             </label>
             <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Link (optional, https only)
+                @L.T("sponsors.form.link")
                 <input type="url" maxlength="@SponsorRules.LinkMaxLength" @bind="link" @bind:event="oninput" autocomplete="off" placeholder="https://"
                        class="px-3 py-2 rounded-xl border @Border("link") bg-white dark:bg-dgb-950 text-sm font-normal text-slate-900 dark:text-white" />
-                @FieldError("link", "Use a full https:// link, or leave it empty.")
+                @FieldError("link", L.T("sponsors.form.link_error"))
             </label>
             <div class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                Picture (optional)
+                @L.T("sponsors.form.picture")
                 <div class="flex items-center gap-3">
                     @if (previewUrl is not null)
                     {
-                        <img src="@previewUrl" alt="Your picture" class="w-14 h-14 rounded-xl object-cover" />
+                        <img src="@previewUrl" alt="@L.T("sponsors.form.picture_alt")" class="w-14 h-14 rounded-xl object-cover" />
                     }
                     <input type="file" accept="image/png,image/jpeg,image/webp" @ref="fileInput" @onchange="OnPictureChosen"
-                           class="text-xs font-normal text-slate-500 dark:text-slate-400" aria-label="Picture" />
+                           class="text-xs font-normal text-slate-500 dark:text-slate-400" aria-label="@L.T("sponsors.form.picture_aria")" />
                 </div>
                 @if (pictureError is not null)
                 {
@@ -104,34 +104,34 @@
                 }
                 else
                 {
-                    <span class="text-[11px] font-normal text-slate-400">It's shrunk to a small square before it's sent.</span>
+                    <span class="text-[11px] font-normal text-slate-400">@L.T("sponsors.form.picture_hint")</span>
                 }
             </div>
         }
 
         <label class="flex flex-col gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-            Donation transaction ID
-            <input type="text" maxlength="@SponsorRules.TxIdLength" @bind="txid" @bind:event="oninput" autocomplete="off" spellcheck="false" placeholder="64 characters (0-9, a-f)"
+            @L.T("sponsors.form.txid")
+            <input type="text" maxlength="@SponsorRules.TxIdLength" @bind="txid" @bind:event="oninput" autocomplete="off" spellcheck="false" placeholder="@L.T("sponsors.form.txid_placeholder")"
                    class="px-3 py-2 rounded-xl border @Border("txid") bg-white dark:bg-dgb-950 text-xs font-mono font-normal text-slate-900 dark:text-white" />
-            @FieldError("txid", "A transaction ID is 64 characters using 0-9 and a-f.")
+            @FieldError("txid", L.T("sponsors.form.txid_error"))
         </label>
 
         @* Honeypot: hidden from people and screen readers; only bots fill it in. *@
         <div class="absolute -left-[9999px] w-px h-px overflow-hidden" aria-hidden="true">
-            <label>Website <input type="text" tabindex="-1" autocomplete="off" @bind="website" /></label>
+            <label>@L.T("sponsors.form.website") <input type="text" tabindex="-1" autocomplete="off" @bind="website" /></label>
         </div>
 
         @if (!removing)
         {
             <label class="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
                 <input type="checkbox" @bind="consent" class="mt-0.5" />
-                <span>I am the person named above, or I have their permission to list them.</span>
+                <span>@L.T("sponsors.form.consent")</span>
             </label>
-            @FieldError("consent", "Please confirm this to continue.")
+            @FieldError("consent", L.T("sponsors.form.consent_error"))
         }
 
         <p class="text-[11px] text-slate-400">
-            Your name, link, picture and transaction ID will appear publicly in a pull request on GitHub. Don't enter anything private.
+            @L.T("sponsors.form.public_notice")
         </p>
 
         @if (message is not null)
@@ -141,7 +141,7 @@
 
         <button type="button" disabled="@submitting" @onclick="SubmitAsync"
                 class="btn-primary btn-sm w-full">
-            @(submitting ? "Sending…" : removing ? "Request removal" : "Send for review")
+            @(submitting ? L.T("sponsors.form.sending") : removing ? L.T("sponsors.form.request_removal") : L.T("sponsors.form.send_review"))
         </button>
         }
     }
@@ -222,8 +222,8 @@
             if (result.Error is not null)
             {
                 pictureError = result.Error == "type"
-                    ? "Choose a PNG, JPEG or WebP picture."
-                    : "That picture can't be used. Try a smaller or simpler one.";
+                    ? L.T("sponsors.form.picture_type")
+                    : L.T("sponsors.form.picture_bad");
                 return;
             }
             pictureBase64 = result.Base64;
@@ -232,7 +232,7 @@
         }
         catch (Exception)
         {
-            pictureError = "That picture can't be used. Try a smaller or simpler one.";
+            pictureError = L.T("sponsors.form.picture_bad");
         }
     }
 
@@ -279,41 +279,41 @@
         {
             case SponsorSubmissionState.Created:
                 done = true;
-                doneTitle = removing ? "Removal requested" : "Submitted, awaiting review";
+                doneTitle = removing ? L.T("sponsors.form.done.removal_title") : L.T("sponsors.form.done.added_title");
                 doneText = removing
-                    ? "A maintainer will review it. Once it is merged, your entry disappears from the list."
-                    : "Thank you! A maintainer will review your entry. Once it is merged, it shows up on this page within about 10 minutes.";
+                    ? L.T("sponsors.form.done.removal_text")
+                    : L.T("sponsors.form.done.added_text");
                 break;
             case SponsorSubmissionState.Duplicate:
                 done = true;
-                doneTitle = "Already submitted, awaiting review";
-                doneText = "We already have this one. A maintainer will review it soon.";
+                doneTitle = L.T("sponsors.form.done.duplicate_title");
+                doneText = L.T("sponsors.form.done.duplicate_text");
                 break;
             case SponsorSubmissionState.Invalid:
                 foreach (var field in result.Fields ?? []) serverInvalid.Add(field);
-                message = "Some details need fixing. Check the highlighted fields and try again.";
+                message = L.T("sponsors.form.error.invalid");
                 break;
             case SponsorSubmissionState.NotVerified:
                 message = result.Reason switch
                 {
-                    DonationRejection.NotFound => "We couldn't find that transaction yet. Check the ID, or wait a minute and try again.",
-                    DonationRejection.TooFewConfirmations => "That donation needs a few more confirmations. Please try again in a couple of minutes.",
-                    DonationRejection.WrongRecipient => "That transaction didn't pay the project's donation address. Please check the ID and send the right one.",
-                    DonationRejection.BelowMinimum => "That donation is below the 1 DGB minimum for listing. You can donate more and use the new ID.",
-                    _ => "We couldn't confirm that donation. Please check the ID and try again.",
+                    DonationRejection.NotFound => L.T("sponsors.form.error.not_found"),
+                    DonationRejection.TooFewConfirmations => L.T("sponsors.form.error.confirmations"),
+                    DonationRejection.WrongRecipient => L.T("sponsors.form.error.wrong_recipient"),
+                    DonationRejection.BelowMinimum => L.T("sponsors.form.error.below_minimum"),
+                    _ => L.T("sponsors.form.error.not_verified"),
                 };
                 break;
             case SponsorSubmissionState.AlreadyUsed:
-                message = "That donation has already been used for a listing. Use a different donation's transaction ID.";
+                message = L.T("sponsors.form.error.already_used");
                 break;
             case SponsorSubmissionState.RateLimited:
-                message = "You've sent several requests recently. Please try again in about an hour.";
+                message = L.T("sponsors.form.error.rate_limited");
                 break;
             case SponsorSubmissionState.QueueFull:
-                message = "We're getting a lot of requests right now. Please try again later.";
+                message = L.T("sponsors.form.error.queue_full");
                 break;
             default:
-                message = "We couldn't send that just now. Please try again later.";
+                message = L.T("sponsors.form.error.failed");
                 break;
         }
     }
