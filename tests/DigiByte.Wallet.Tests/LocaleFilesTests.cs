@@ -216,7 +216,7 @@ public partial class LocaleFilesTests
         "Components/Shared/RequestPaidOverlay.razor", "Components/Shared/RequestStatusPill.razor", "Components/Shared/RequestKeypad.razor",
         "Pages/Help.razor", "Layout/MainLayout.razor", "Pages/Identity.razor",
         "Components/Shared/DigiIdAddressWarning.razor", "Components/Shared/DigiIdLoginDetailModal.razor",
-        "Components/Shared/DigiIdRecoverFunds.razor", "Pages/DigiDollar.razor", "Pages/DigiDollarReceive.razor",
+        "Components/Shared/DigiIdRecoverFunds.razor", "Pages/DigiDollar.razor", "Pages/DigiDollarCoreVaults.razor", "Components/DigiDollar/DdVaultRow.razor", "Pages/DigiDollarReceive.razor",
         "Pages/DigiDollarSend.razor", "Pages/ExportDigiDollarKey.razor", "Components/DigiDollar/DdIcon.razor",
         "Components/DigiDollar/DigiDollarConfirmDialog.razor", "Components/DigiDollar/DigiDollarHealthBanner.razor",
         "Components/DigiDollar/DigiDollarHomeCard.razor", "Components/DigiDollar/DigiDollarPriceLine.razor",

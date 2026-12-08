@@ -1,0 +1,173 @@
+@page "/digidollar/core-vaults"
+@using DigiByte.Wallet.Models
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject IDigiDollarMintService Mint
+@inject DigiDollarViewModel Dd
+@inject LocalizationService L
+
+@* Vaults minted in DigiByte Core, watched by the public keys Core's listdescriptors prints. They are shown, never redeemed
+   here: the owner key lives in Core. Text holding a private key is refused whole, cleared from the box, and never kept. *@
+
+<PageTitle>@L.T("dd.core.title") — @L.T("app.name")</PageTitle>
+
+<AuthGuard>
+<DigiDollarRouteGuard>
+    <div class="flex flex-col gap-4">
+        <PageHeader Title="@L.T("dd.core.title")" BackLabel="@L.T("dd.back")" BackHref="/digidollar/vaults" />
+
+        <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.core.intro")</p>
+
+        <div class="card p-4 flex flex-col gap-3">
+            <h3 class="section-label">@L.T("dd.core.how")</h3>
+            <ol class="list-decimal pl-5 text-sm text-slate-700 dark:text-slate-200 flex flex-col gap-1.5">
+                <li>@L.T("dd.core.step1")</li>
+                <li>@L.T("dd.core.step2") <code class="font-mono text-[13px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-dgb-800 text-slate-900 dark:text-white">@Command</code></li>
+                <li>@L.T("dd.core.step3")</li>
+            </ol>
+            <p class="text-xs font-medium text-amber-800 dark:text-amber-200 bg-amber-50 dark:bg-amber-900/25 rounded-lg px-3 py-2">@L.T("dd.core.noTrue")</p>
+
+            <label for="core-descriptors" class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T("dd.core.paste.label")</label>
+            <textarea id="core-descriptors" rows="5" class="input font-mono text-xs resize-y" spellcheck="false" autocomplete="off"
+                      placeholder="@L.T("dd.core.paste.placeholder")" @bind="text" @bind:event="oninput" @bind:after="ClearMessage"></textarea>
+
+            @if (message is { } m)
+            {
+                <p class="text-sm @(m.Error ? "text-red-700 dark:text-red-300" : "text-emerald-700 dark:text-emerald-300")" role="@(m.Error ? "alert" : "status")">@m.Text</p>
+            }
+
+            <button type="button" class="btn-primary w-full" disabled="@(busy || string.IsNullOrWhiteSpace(text))" @onclick="WatchAsync">
+                @L.T(busy ? "dd.core.watching" : "dd.core.watch")
+            </button>
+        </div>
+
+        @if (watches.Count > 0)
+        {
+            <h3 class="section-label">@L.T("dd.core.keys")</h3>
+            <ul class="flex flex-col gap-2">
+                @foreach (var w in watches)
+                {
+                    var id = w.Id;
+                    <li class="card p-3.5 flex items-center gap-3">
+                        <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                            <span class="text-sm font-bold text-slate-900 dark:text-white">@L.T("dd.core.key", id)</span>
+                            <span class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.core.key.added", w.AddedAt.ToLocalTime().ToString("d", Dd.Culture))</span>
+                        </span>
+                        <button type="button" class="btn-ghost btn-sm" disabled="@busy" aria-label="@L.T("dd.core.remove.label", id)" @onclick="() => RemoveAsync(id)">
+                            @L.T("dd.core.remove")
+                        </button>
+                    </li>
+                }
+            </ul>
+
+            <h3 class="section-label">@L.T("dd.core.vaults")</h3>
+            @if (list.CoreStale)
+            {
+                <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale")</p>
+            }
+            @if (list.CoreVaults.Count == 0)
+            {
+                <p class="text-sm text-slate-500 dark:text-slate-400 text-center py-4">@L.T("dd.core.vaults.empty")</p>
+            }
+            else
+            {
+                @foreach (var v in list.CoreVaults)
+                {
+                    <DdVaultRow Vault="v" Height="list.Height" />
+                }
+            }
+        }
+    </div>
+</DigiDollarRouteGuard>
+</AuthGuard>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>Core's console command: the public descriptors only (with "true" it would print private keys).</summary>
+    private const string Command = "listdescriptors";
+
+    private sealed record Message(string Text, bool Error);
+
+    private string text = "";
+    private bool busy;
+    private Message? message;
+    private IReadOnlyList<CoreWatch> watches = [];
+    private VaultList list = VaultList.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Mint.Changed += OnChanged;
+        try
+        {
+            watches = await Mint.GetCoreWatchesAsync();
+            list = await Mint.GetVaultsAsync();
+        }
+        catch { /* the page still takes a paste */ }
+        if (watches.Count == 0) return;
+        try { list = await Mint.RefreshVaultsAsync(); }
+        catch { /* keep the saved list */ }
+    }
+
+    private async Task WatchAsync()
+    {
+        if (busy || string.IsNullOrWhiteSpace(text)) return;
+        busy = true;
+        message = null;
+        try
+        {
+            var result = await Mint.AddCoreWatchAsync(text);
+            if (result.Problem is { } problem)
+            {
+                // A private key never stays on screen or in memory longer than it must.
+                if (problem == CoreDescriptorProblem.PrivateKey) text = "";
+                message = new(L.T(problem switch
+                {
+                    CoreDescriptorProblem.PrivateKey => "dd.core.err.private",
+                    CoreDescriptorProblem.NoTaproot => "dd.core.err.noTaproot",
+                    _ => "dd.core.err.none",
+                }), true);
+                return;
+            }
+            text = "";
+            list = result.List;
+            watches = await Mint.GetCoreWatchesAsync();
+            message = result.Unavailable is not null
+                ? new(L.T("dd.core.added.offline"), false)
+                : new(L.T("dd.core.added", list.CoreVaults.Count), false);
+        }
+        catch
+        {
+            message = new(L.T("dd.core.added.offline"), true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    /// <summary>Editing the paste clears what the last try said.</summary>
+    private void ClearMessage() => message = null;
+
+    private async Task RemoveAsync(string id)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            list = await Mint.RemoveCoreWatchAsync(id);
+            watches = await Mint.GetCoreWatchesAsync();
+            message = null;
+        }
+        catch { }
+        finally { busy = false; }
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        try { list = await Mint.GetVaultsAsync(); } catch { }
+        StateHasChanged();
+    });
+
+    public void Dispose() => Mint.Changed -= OnChanged;
+}

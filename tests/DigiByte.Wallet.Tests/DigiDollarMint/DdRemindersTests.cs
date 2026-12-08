@@ -185,5 +185,8 @@ public class DdRemindersTests
         public Task<bool> GetLabsMintEnabledAsync(CancellationToken ct = default) => Task.FromResult(false);
         public Task SetLabsMintEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
         public Task SetReminderAsync(VaultKey vault, bool enabled, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<CoreWatchResult> AddCoreWatchAsync(string coreOutput, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<VaultList> RemoveCoreWatchAsync(string id, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<IReadOnlyList<CoreWatch>> GetCoreWatchesAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CoreWatch>>([]);
     }
 }

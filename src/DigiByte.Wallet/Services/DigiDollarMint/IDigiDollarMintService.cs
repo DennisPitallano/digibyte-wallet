@@ -67,6 +67,18 @@ public interface IDigiDollarMintService : IDdVaultRefresher
     /// <summary>Vaults that turned Unlockable since the last call and whose reminder is on; each is returned once.</summary>
     Task<IReadOnlyList<Vault>> TakeDueRemindersAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// Watch the DigiByte Core accounts in Core's <c>listdescriptors</c> output and find their vaults (shown, never redeemed
+    /// here). Text holding a private key is refused and nothing of it is kept.
+    /// </summary>
+    Task<CoreWatchResult> AddCoreWatchAsync(string coreOutput, CancellationToken ct = default);
+
+    /// <summary>Stop watching one DigiByte Core account.</summary>
+    Task<VaultList> RemoveCoreWatchAsync(string id, CancellationToken ct = default);
+
+    /// <summary>The DigiByte Core accounts watched on this wallet (saved, no network call).</summary>
+    Task<IReadOnlyList<CoreWatch>> GetCoreWatchesAsync(CancellationToken ct = default);
+
     /// <summary>Raised after any call that changes the saved mint state (labs switch, attempts, vaults).</summary>
     event Action? Changed;
 }

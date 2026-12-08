@@ -236,6 +236,11 @@ public sealed record DigiDollarState
 
     public IReadOnlyList<UnlockReminder> Reminders { get; init; } = [];
 
+    /// <summary>DigiByte Core accounts watched for vaults (public keys only), and the last list read for them.</summary>
+    public IReadOnlyList<Services.DigiDollarMint.CoreWatch> CoreWatches { get; init; } = [];
+
+    public VaultCache? CoreVaultCache { get; init; }
+
     /// <summary>The labs switch for minting on this wallet (FR-041); off unless the user turned it on.</summary>
     public bool LabsMintEnabled { get; init; }
 

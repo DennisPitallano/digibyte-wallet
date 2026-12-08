@@ -47,7 +47,9 @@ public sealed class DigiDollarMintSwitch : IDisposable
         try
         {
             labs = await _mint.GetLabsMintEnabledAsync(ct);
-            hasVaults = (await _mint.GetVaultsAsync(ct)).Vaults.Count > 0;
+            var list = await _mint.GetVaultsAsync(ct);
+            // A watched DigiByte Core account shows the Vaults tab too: its vaults are listed there.
+            hasVaults = list.Vaults.Count > 0 || list.CoreVaults.Count > 0 || (await _mint.GetCoreWatchesAsync(ct)).Count > 0;
         }
         catch (OperationCanceledException) { throw; }
         catch

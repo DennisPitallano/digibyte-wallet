@@ -20,9 +20,19 @@ public sealed partial class DigiDollarMintService
     public async Task<VaultList> RefreshVaultsAsync(CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return VaultList.Empty;
-        var list = await Gated(() => RefreshLockedAsync(c, ct), ct);
+        var list = await Gated(() => RefreshAllLockedAsync(c, ct), ct);
         RaiseChanged();
         return list;
+    }
+
+    /// <summary>This wallet's vaults, then any watched DigiByte Core accounts' (a Core failure never touches this wallet's list).</summary>
+    private async Task<VaultList> RefreshAllLockedAsync(Ctx c, CancellationToken ct)
+    {
+        var own = await RefreshLockedAsync(c, ct);
+        var state = await LoadStateAsync(c);
+        if (state.CoreWatches.Count == 0 && state.CoreVaultCache is null) return own;
+        await RefreshCoreLockedAsync(c, state, ct);
+        return ListOf(await LoadStateAsync(c));
     }
 
     private async Task<VaultList> RefreshLockedAsync(Ctx c, CancellationToken ct)
@@ -154,7 +164,7 @@ public sealed partial class DigiDollarMintService
 
             state = RecordOwners(c, state, found);
             await SaveAsync(c, state);
-            return await RefreshLockedAsync(c, ct);
+            return await RefreshAllLockedAsync(c, ct);
         }, ct);
         RaiseChanged();
         return list;
@@ -227,7 +237,11 @@ public sealed partial class DigiDollarMintService
             _totals = VaultTracker.Totals(vaults);
         }
         var cache = state.VaultCache;
-        return new VaultList(vaults, cache?.Stale ?? false, cache?.StaleCause, cache?.LastConfirmedAt, cache?.Height ?? 0);
+        return new VaultList(vaults, cache?.Stale ?? false, cache?.StaleCause, cache?.LastConfirmedAt, cache?.Height ?? 0)
+        {
+            CoreVaults = state.CoreVaultCache?.Vaults ?? [],
+            CoreStale = state.CoreVaultCache?.Stale ?? false,
+        };
     }
 
     // ------------------------------------------------------------------ reminders (FR-047, research R11)

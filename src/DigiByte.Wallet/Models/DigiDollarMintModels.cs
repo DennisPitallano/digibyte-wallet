@@ -149,6 +149,14 @@ public sealed record Vault
     /// <summary>Set for an expired mint attempt (shown in "Didn't go through", never as a vault).</summary>
     public MintExpiredReason? ExpiredReason { get; init; }
 
+    /// <summary>Set for a vault minted in DigiByte Core and watched by its public key: shown, never redeemed here.</summary>
+    public string? CoreWatchId { get; init; }
+
+    /// <summary>For a Core vault: the branch (<c>/0</c> or <c>/1</c>) its owner key is on; <see cref="OwnerIndex"/> is its index.</summary>
+    public int CoreBranch { get; init; }
+
+    public bool WatchOnly => CoreWatchId is not null;
+
     public VaultKey Key => new(MintTxid, CollateralVout);
 }
 
@@ -302,6 +310,12 @@ public sealed record VaultList(
     int Height)
 {
     public static readonly VaultList Empty = new([], false, null, null, 0);
+
+    /// <summary>Vaults minted in DigiByte Core, watched by public key: shown apart, never in the totals, never redeemed here.</summary>
+    public IReadOnlyList<Vault> CoreVaults { get; init; } = [];
+
+    /// <summary>The last read of the Core vaults failed; <see cref="CoreVaults"/> is the last good list.</summary>
+    public bool CoreStale { get; init; }
 }
 
 public abstract record RedeemPrepResult
