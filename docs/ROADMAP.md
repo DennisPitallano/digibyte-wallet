@@ -105,7 +105,7 @@
 - [x] Multisig quick-access from Home page + guide link on MultisigCreate
 
 ### DigiDollar mint and redeem (specs/016)
-- [x] DigiDollar hub with Overview, Vaults and Activity tabs
+- [x] DigiDollar hub with Overview, Vaults and Activity tabs (shipped to everyone in 0.12.0; Vaults shows once a wallet mints or holds vaults)
 - [x] Mint in three steps with a $100 trial vault, vaults drawn as safe doors, vault detail, unlock reminders, redeem with the emergency rule explained
 - [x] Watch vaults minted in DigiByte Core from its `listdescriptors` output (read-only; redeemed in Core)
 - [ ] Redeem a Core-minted vault from this wallet (would need Core's private key imported; not planned without demand)
@@ -132,6 +132,7 @@
 - [x] Language setting with English and Spanish; switches without a reload (specs/028-spanish-language-option)
 - [x] Settings, onboarding, unlock, Home, Receive, Send and History translated
 - [x] Contacts, Digi-ID, DigiDollar, multisig (every page and the signing rooms), Recovery Tools, Manage Wallets, Payments, Help and the version dialog translated
+- [x] Baku's messages, the secondary pages (About, Roadmap, Sponsors, Network status and the tools) and the last English on the main screens translated (0.12.0)
 - [ ] Messages that come straight from shared services or the server (some error details, the boot repair screen) are still English
 - [ ] More languages (each needs a full translation file and a native-speaker review of the warnings)
 
