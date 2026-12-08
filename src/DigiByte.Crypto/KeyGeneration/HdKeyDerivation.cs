@@ -17,6 +17,14 @@ public class HdKeyDerivation
     private readonly ExtPubKey? _accountPubKey;
     private readonly Network _network;
 
+    // Public derivations, kept: each one is elliptic-curve math, slow in the browser (tens of milliseconds an address), and the
+    // wallet asks for the same addresses again on every balance read and address search. Public keys only, nothing to sign with.
+    private readonly object _pubLock = new();
+    private readonly Dictionary<int, ExtPubKey> _accountPubKeys = new();
+    private readonly Dictionary<(uint Chain, int Index), PubKey> _addressPubKeys = new();
+    private ExtPubKey? _receiveChain;
+    private ExtPubKey? _changeChain;
+
     /// <summary>
     /// Whether this instance is watch-only (xpub, no private keys).
     /// </summary>
@@ -108,20 +116,42 @@ public class HdKeyDerivation
     /// Derives a receiving address from the account public key (watch-only compatible).
     /// Path relative to account: 0/index
     /// </summary>
-    public BitcoinAddress DeriveReceivingAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit)
-    {
-        var pubKey = GetAccountPubKey().Derive(0).Derive((uint)index).PubKey;
-        return pubKey.GetAddress(type, _network);
-    }
+    public BitcoinAddress DeriveReceivingAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit) =>
+        AddressPubKey(0, index).GetAddress(type, _network);
 
     /// <summary>
     /// Derives a change address from the account public key (watch-only compatible).
     /// Path relative to account: 1/index
     /// </summary>
-    public BitcoinAddress DeriveChangeAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit)
+    public BitcoinAddress DeriveChangeAddress(int index, ScriptPubKeyType type = ScriptPubKeyType.Segwit) =>
+        AddressPubKey(1, index).GetAddress(type, _network);
+
+    /// <summary>The public key at account 0, <paramref name="chain"/>/<paramref name="index"/>, derived once.</summary>
+    private PubKey AddressPubKey(uint chain, int index)
     {
-        var pubKey = GetAccountPubKey().Derive(1).Derive((uint)index).PubKey;
-        return pubKey.GetAddress(type, _network);
+        lock (_pubLock)
+            if (_addressPubKeys.TryGetValue((chain, index), out var known)) return known;
+
+        var chainKey = ChainPubKey(chain);
+        var pubKey = chainKey.Derive((uint)index).PubKey;
+        lock (_pubLock) _addressPubKeys[(chain, index)] = pubKey;
+        return pubKey;
+    }
+
+    private ExtPubKey ChainPubKey(uint chain)
+    {
+        lock (_pubLock)
+        {
+            var known = chain == 0 ? _receiveChain : _changeChain;
+            if (known is not null) return known;
+        }
+        var derived = GetAccountPubKey().Derive(chain);
+        lock (_pubLock)
+        {
+            if (chain == 0) _receiveChain = derived;
+            else _changeChain = derived;
+        }
+        return derived;
     }
 
     /// <summary>
@@ -131,7 +161,11 @@ public class HdKeyDerivation
     {
         if (_accountPubKey != null)
             return _accountPubKey;
-        return DeriveAccount(account).Neuter();
+        lock (_pubLock)
+            if (_accountPubKeys.TryGetValue(account, out var known)) return known;
+        var derived = DeriveAccount(account).Neuter();
+        lock (_pubLock) _accountPubKeys[account] = derived;
+        return derived;
     }
 
     /// <summary>

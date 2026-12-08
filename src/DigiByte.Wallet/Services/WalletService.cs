@@ -1829,7 +1829,11 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         var lookups = indexes.Select(async index =>
         {
             await semaphore.WaitAsync();
-            try { return (Index: index, Used: await IsAddressUsedAsync(addressAt(index))); }
+            try
+            {
+                await Task.Yield(); // see FindUsedCountAsync
+                return (Index: index, Used: await IsAddressUsedAsync(addressAt(index)));
+            }
             finally { semaphore.Release(); }
         }).ToList();
         return (await Task.WhenAll(lookups)).Where(r => r.Used).Select(r => r.Index).ToList();
@@ -1869,6 +1873,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
                 await semaphore.WaitAsync();
                 try
                 {
+                    // Each address is elliptic-curve math, tens of milliseconds in the browser, and a source that answers at once
+                    // (a cache, a local node) would run the whole batch as one block: the page could not draw or take a tap.
+                    await Task.Yield();
                     return (Index: index, Used: await IsAddressUsedAsync(addressAt(index)));
                 }
                 finally { semaphore.Release(); }

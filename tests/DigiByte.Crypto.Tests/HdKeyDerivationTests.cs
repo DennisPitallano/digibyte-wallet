@@ -269,4 +269,51 @@ public class HdKeyDerivationTests
     }
 
     #endregion
+    #region Kept public derivations
+
+    [Fact]
+    public void KeptAddresses_MatchTheFullPath_InAnyOrder()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        var master = ParseMnemonic().DeriveExtKey();
+        string Expected(int chain, int index, ScriptPubKeyType type) =>
+            master.Derive(new KeyPath($"m/84'/20'/0'/{chain}/{index}")).PrivateKey.PubKey.GetAddress(type, DigiByteNetwork.Mainnet).ToString();
+
+        // Change before receive, a high index before a low one, and each asked twice: the kept keys never cross chains or indexes.
+        foreach (var round in new[] { 1, 2 })
+            foreach (var (chain, index) in new[] { (1, 7), (0, 7), (0, 0), (1, 0), (0, 31) })
+                foreach (var type in new[] { ScriptPubKeyType.Segwit, ScriptPubKeyType.Legacy })
+                {
+                    var got = chain == 0 ? hd.DeriveReceivingAddress(index, type) : hd.DeriveChangeAddress(index, type);
+                    Assert.Equal(Expected(chain, index, type), got.ToString());
+                }
+    }
+
+    [Fact]
+    public void WatchOnly_GivesTheSameAddresses_AsTheSeed()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        var watch = new HdKeyDerivation(hd.GetAccountExtPubKey(), DigiByteNetwork.Mainnet);
+
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(hd.DeriveReceivingAddress(i).ToString(), watch.DeriveReceivingAddress(i).ToString());
+            Assert.Equal(hd.DeriveChangeAddress(i).ToString(), watch.DeriveChangeAddress(i).ToString());
+        }
+    }
+
+    [Fact]
+    public void KeptAddresses_AreSafeToAskFromManyThreads()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        var expected = Enumerable.Range(0, 12).Select(i => new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet)
+            .DeriveReceivingAddress(i).ToString()).ToArray();
+
+        var got = new string[48];
+        Parallel.For(0, got.Length, n => got[n] = hd.DeriveReceivingAddress(n % 12).ToString());
+
+        for (var n = 0; n < got.Length; n++) Assert.Equal(expected[n % 12], got[n]);
+    }
+
+    #endregion
 }
