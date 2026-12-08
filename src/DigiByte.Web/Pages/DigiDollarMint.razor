@@ -87,6 +87,8 @@
                 </div>
                 @MintExplorerLink
                 <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
+                @* Another of the same kind: a new mint starts at its amount step (the sealing address is left behind). *@
+                <a class="btn-secondary w-full" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.done.another")</a>
                 <a class="btn-ghost btn-sm" href="/digidollar">@L.T("dd.mint.backToHub")</a>
             </div>
         }

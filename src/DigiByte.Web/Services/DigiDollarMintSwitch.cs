@@ -34,6 +34,12 @@ public sealed class DigiDollarMintSwitch : IDisposable
 
     public bool ShowVaults => IsMintOn || _hasVaults;
 
+    /// <summary>
+    /// True once the wallet's own flags have been read (or the read failed): until then a page that shows Mint or Vaults waits,
+    /// rather than drawing "Mint · Soon" and no Vaults tab for a moment and then switching.
+    /// </summary>
+    public bool Known { get; private set; }
+
     /// <summary>Read the labs flag and whether the wallet has any vault or attempt (its local list, no network call).</summary>
     public async Task RefreshAsync(CancellationToken ct = default)
     {
@@ -46,9 +52,17 @@ public sealed class DigiDollarMintSwitch : IDisposable
         catch (OperationCanceledException) { throw; }
         catch
         {
-            return; // a DigiDollar failure never breaks a page; keep what we knew
+            // A DigiDollar failure never breaks a page: keep what we knew, and stop waiting for it.
+            if (!Known)
+            {
+                Known = true;
+                Changed?.Invoke();
+            }
+            return;
         }
-        if (labs == _labs && hasVaults == _hasVaults) return;
+        var first = !Known;
+        Known = true;
+        if (!first && labs == _labs && hasVaults == _hasVaults) return;
         _labs = labs;
         _hasVaults = hasVaults;
         Changed?.Invoke();

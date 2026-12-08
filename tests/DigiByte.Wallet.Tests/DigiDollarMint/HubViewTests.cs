@@ -180,4 +180,25 @@ public class HubViewTests
     [InlineData(-5, "0:00")]
     public void TheSealingClockReadsMinutesAndSeconds(double seconds, string expected) =>
         Assert.Equal(expected, DdHubView.Elapsed(TimeSpan.FromSeconds(seconds)));
+
+    /// <summary>An open hub re-reads the vault list on a new block only when some vault can change on it.</summary>
+    [Fact]
+    public void ANewBlockRereadsVaultsOnlyWhenOneCanChange()
+    {
+        var locked = V(VaultState.Open) with { UnlockHeight = 1000 };
+        Assert.False(DdHubView.VaultsDueForRefresh([locked], 999, 990));        // not unlocked yet
+        Assert.True(DdHubView.VaultsDueForRefresh([locked], 1000, 990));        // unlock height reached
+        Assert.False(DdHubView.VaultsDueForRefresh([locked], 1000, 1000));      // already read at this tip
+        Assert.True(DdHubView.VaultsDueForRefresh([V(VaultState.Pending)], 5, 4));        // confirming
+        Assert.True(DdHubView.VaultsDueForRefresh([V(VaultState.RedeemPending)], 5, 4));  // being redeemed
+        Assert.False(DdHubView.VaultsDueForRefresh([V(VaultState.Unlockable), V(VaultState.Redeemed)], 5, 4));
+        Assert.False(DdHubView.VaultsDueForRefresh([V(VaultState.Pending)], 0, 0)); // no tip known
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)] // one read may be from before the redeem went out
+    [InlineData(2, true)]
+    public void ARedeemIsTakenAsDroppedOnTheSecondReadyRead(int reads, bool dropped) =>
+        Assert.Equal(dropped, DdHubView.RedeemDropped(reads));
 }

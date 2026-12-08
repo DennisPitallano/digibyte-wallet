@@ -75,4 +75,38 @@ public class MintSwitchTests
         Assert.True(raised >= 1);
         Assert.True((await env.SavedAsync()).LabsMintEnabled);
     }
+
+    /// <summary>The hub waits for the first read, so Mint and the Vaults tab draw once; the first read raises Changed even when both stay off.</summary>
+    [Fact]
+    public async Task TheFirstReadMakesTheSwitchKnown()
+    {
+        var env = new MintTestEnv();
+        var s = Switch(env, release: false);
+        var raised = 0;
+        s.Changed += () => raised++;
+        Assert.False(s.Known);
+
+        await s.RefreshAsync();
+        Assert.True(s.Known);
+        Assert.Equal(1, raised);
+
+        await s.RefreshAsync(); // nothing changed: no event
+        Assert.Equal(1, raised);
+    }
+
+    /// <summary>"DigiDollar after" on a redeem takes off what other redeems still waiting for a block burn.</summary>
+    [Fact]
+    public async Task PendingRedeemBurnsAddUp()
+    {
+        var env = new MintTestEnv();
+        Assert.Equal(0, await env.Service.GetPendingRedeemBurnCentsAsync());
+        PendingRedeem P(char id, long cents) => new()
+        {
+            Txid = new string(id, 64), RawTxHex = "00", Vault = new VaultKey(new string(id, 64), 0), BurnCents = cents,
+            ReservedDdInputs = [], ReservedFeeInputs = [], BroadcastHeight = 1000,
+        };
+        await env.ChangeStateAsync(st => st with { PendingRedeems = [P('a', 10_000), P('b', 10_527)] });
+
+        Assert.Equal(20_527, await env.Service.GetPendingRedeemBurnCentsAsync());
+    }
 }

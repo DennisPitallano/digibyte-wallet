@@ -94,6 +94,8 @@
                     {
                         <p class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.redeem.worth", Dd.Usd(DigiDollarFormat.DgbValueCents(Vm.Prepared?.CollateralReturnSats ?? vault.CollateralSats, worthPrice)))</p>
                     }
+                    @* Which vault this is, so several alike ("$100 Bronze") can be told apart: its lock and when it was minted. *@
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@VaultLine(vault)</p>
                 </div>
             </div>
 
@@ -338,7 +340,11 @@
     /// older than the redeem plan (it would show less than the plan just spent).
     /// </summary>
     private long? DdAfter(PreparedRedeem p) =>
-        balanceFresh && Dd.Dashboard?.Balance is { } b && b.ConfirmedCents >= p.BurnCents ? b.ConfirmedCents - p.BurnCents : null;
+        balanceFresh && Dd.Dashboard?.Balance is { } b && b.ConfirmedCents - otherBurns >= p.BurnCents
+            ? b.ConfirmedCents - otherBurns - p.BurnCents : null;
+
+    /// <summary>DigiDollar other redeems burn that aren't in a block yet: still counted in the confirmed balance.</summary>
+    private long otherBurns;
 
     private bool balanceFresh;
     private readonly DateTimeOffset openedAt = DateTimeOffset.UtcNow;
@@ -346,9 +352,23 @@
     /// <summary>Wait for a balance read that started after this page opened (a refresh already running may be older).</summary>
     private async Task RefreshBalanceAsync()
     {
+        try { otherBurns = await Mint.GetPendingRedeemBurnCentsAsync(); }
+        catch { otherBurns = 0; }
         try { balanceFresh = await Dd.RefreshSinceAsync(openedAt) && Dd.Dashboard?.Balance is not null; }
         catch { /* "DigiDollar after" stays hidden */ }
         await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>"1 hour lock · minted 12/8/2026 7:53 AM"; the date from the wallet's history when it has the mint.</summary>
+    private string VaultLine(Vault v)
+    {
+        var lockText = DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(v.Tier) is { } t
+            ? DigiDollarMintViewModel.Length(t) is var (count, unit) ? L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count) : ""
+            : "";
+        var minted = Dd.Dashboard?.History?.FirstOrDefault(h => string.Equals(h.Txid, v.MintTxid, StringComparison.OrdinalIgnoreCase));
+        return minted is { } m
+            ? L.T("dd.redeem.vaultLine", lockText, m.Timestamp.ToLocalTime().ToString("g", Dd.Culture))
+            : L.T("dd.redeem.vaultLineNoDate", lockText);
     }
 
     /// <summary>Which review explanation is open: fee, price, health, or none.</summary>
@@ -392,9 +412,8 @@
                 watch?.Dispose();
                 nextReady = Next(list.Vaults);
             }
-            else if (now is { State: VaultState.Unlockable } && ++readyAgain >= 2)
+            else if (now is { State: VaultState.Unlockable } && DdHubView.RedeemDropped(++readyAgain))
             {
-                // Twice, so a list read from just before the redeem went out isn't taken for a failure.
                 watch?.Dispose();
                 vault = now;
                 phase = Phase.Review;

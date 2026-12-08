@@ -2893,5 +2893,8 @@
   "dd.redeem.dropped.body": "It wasn't included in a block, so nothing was spent. Your vault is still ready: slide again to redeem it.",
   "dd.vault.reminder.many": "{0} vaults are ready to redeem · {1}",
   "dd.vault.reminder.manyHint": "Open Vaults to redeem them",
-  "dd.mint.review.quoting": "Getting today's price…"
+  "dd.mint.review.quoting": "Getting today's price…",
+  "dd.redeem.vaultLine": "{0} lock · minted {1}",
+  "dd.redeem.vaultLineNoDate": "{0} lock",
+  "dd.mint.done.another": "Mint another"
 }

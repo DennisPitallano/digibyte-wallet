@@ -159,4 +159,18 @@ public static class DdHubView
         Line("END:VCALENDAR");
         return b.ToString();
     }
+
+    /// <summary>
+    /// Whether a new tip is worth re-reading the vault list for while the hub stays open: some vault can change state on a block
+    /// (confirming, being redeemed, or locked with its unlock height reached). False when the tip hasn't moved since the last read.
+    /// </summary>
+    public static bool VaultsDueForRefresh(IEnumerable<Vault> vaults, int tip, int lastReadAt) =>
+        tip > 0 && tip > lastReadAt && vaults.Any(v => v.State is VaultState.Pending or VaultState.RedeemPending
+            || v.State == VaultState.Open && v.UnlockHeight <= tip);
+
+    /// <summary>
+    /// A redeem watched while the vault opens didn't go through: the vault list has said "ready to redeem" on
+    /// <paramref name="readyReadsInARow"/> reads in a row. Two, so a list read from before the redeem went out isn't taken for a failure.
+    /// </summary>
+    public static bool RedeemDropped(int readyReadsInARow) => readyReadsInARow >= 2;
 }

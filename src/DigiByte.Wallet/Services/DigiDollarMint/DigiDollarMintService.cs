@@ -123,4 +123,10 @@ public sealed partial class DigiDollarMintService : IDigiDollarMintService
         if (Resolve() is not { } c) return null;
         return await Gated(async () => (await LoadStateAsync(c)).MintAttempts.MaxBy(a => a.CreatedAt), ct);
     }
+
+    public async Task<long> GetPendingRedeemBurnCentsAsync(CancellationToken ct = default)
+    {
+        if (Resolve() is not { } c) return 0;
+        return await Gated(async () => (await LoadStateAsync(c)).PendingRedeems.Sum(r => r.BurnCents), ct);
+    }
 }

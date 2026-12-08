@@ -38,6 +38,12 @@ public interface IDigiDollarMintService : IDdVaultRefresher
     /// <summary>The newest mint this wallet sent (saved, any state), with no network call: a reload mid-seal picks it up again.</summary>
     Task<MintAttempt?> GetLatestMintAttemptAsync(CancellationToken ct = default);
 
+    /// <summary>
+    /// DigiDollar burned by redeems sent but not yet in a block (saved, no network call): still in the confirmed balance, so
+    /// "DigiDollar after" on another redeem takes them off too.
+    /// </summary>
+    Task<long> GetPendingRedeemBurnCentsAsync(CancellationToken ct = default);
+
     // RefreshVaultsAsync and RestoreVaultsAsync come from IDdVaultRefresher.
 
     /// <summary>What redeeming the vault takes now, computed and checked before anything is signed.</summary>

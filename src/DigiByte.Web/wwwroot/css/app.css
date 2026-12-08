@@ -1695,6 +1695,14 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-scroll::-webkit-scrollbar { display: none; }
 .dd-scroll > * { scroll-snap-align: start; }
 
+/* An activity row that opens its vault: the label's link covers the row; the badge and explorer icon sit above it. */
+.dd-row-linked { position: relative; transition: background-color 150ms; }
+.dd-row-linked:hover { background: rgb(148 163 184 / 0.08); }
+.dd-row-link::after { content: ""; position: absolute; inset: 0; }
+.dd-row-link:focus-visible { outline: none; }
+.dd-row-linked:has(.dd-row-link:focus-visible) { box-shadow: inset 0 0 0 2px #3b82f6; }
+.dd-row-over { position: relative; z-index: 1; }
+
 @media (prefers-reduced-motion: no-preference) {
     .dd-rise { animation: dd-rise 320ms cubic-bezier(.2,.8,.2,1) both; }
     @keyframes dd-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }

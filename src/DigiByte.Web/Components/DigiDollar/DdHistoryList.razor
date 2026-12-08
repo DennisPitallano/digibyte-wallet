@@ -3,7 +3,8 @@
 @inject DigiDollarViewModel Dd
 @inject LocalizationService L
 
-@* DigiDollar activity rows with status and explorer link (the old page's list, shared by Overview and Activity). *@
+@* DigiDollar activity rows with status and explorer link (the old page's list, shared by Overview and Activity). A mint or
+   redeem row opens its vault (the whole row is the link); the explorer is a small icon on every row. *@
 @if (ByDay)
 {
     @* Activity tab: one list per day, newest first, under "Today", "Yesterday" or the date. *@
@@ -49,17 +50,25 @@ else
             var kind = DdHubView.Kind(tx, Vaults);
             var emergency = kind == DdActivityKind.Redeem && DdHubView.IsEmergencyRedeem(tx, Vaults);
             var whyOpen = emergency && openWhy.Contains(tx.Txid);
-            <li class="px-4 py-3 flex items-center gap-3">
+            var vault = kind is DdActivityKind.Mint or DdActivityKind.Redeem ? VaultOf(tx) : null;
+            <li class="px-4 py-3 flex items-center gap-3 @(vault is null ? "" : "dd-row-linked")">
                 <span class="dd-kind is-@(tx.Status == DdTxStatus.Failed ? "failed" : kind.ToString().ToLowerInvariant())">
                     <DdIcon Name="@Icon(tx, kind)" Class="w-[18px] h-[18px]" StrokeWidth="2" />
                 </span>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2">
-                        <p class="text-sm font-semibold text-slate-900 dark:text-white">@Label(tx, kind)</p>
+                        @if (vault is not null)
+                        {
+                            <a class="dd-row-link text-sm font-semibold text-slate-900 dark:text-white" href="@DdHubRoutes.Vault(vault, ByDay ? "activity" : "overview")">@Label(tx, kind)</a>
+                        }
+                        else
+                        {
+                            <p class="text-sm font-semibold text-slate-900 dark:text-white">@Label(tx, kind)</p>
+                        }
                         @if (emergency)
                         {
                             @* A tap (or Enter) says why under the row: a tooltip alone never shows on touch or to the keyboard. *@
-                            <button type="button" class="dd-why-badge" aria-expanded="@(whyOpen ? "true" : "false")" aria-controls="@WhyId(tx)"
+                            <button type="button" class="dd-why-badge dd-row-over" aria-expanded="@(whyOpen ? "true" : "false")" aria-controls="@WhyId(tx)"
                                     @onclick="() => ToggleWhy(tx.Txid)">
                                 @L.T("dd.history.emergency")
                                 <DdIcon Name="info" Class="w-3 h-3" StrokeWidth="2" />
@@ -89,16 +98,25 @@ else
                             <span>&middot; @L.T("dd.status.confirmations", tx.Confirmations)</span>
                         }
                     </p>
-                    @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
-                    {
-                        <a class="inline-flex items-center min-h-11 -my-3 text-[11px] font-medium text-dgb-600 dark:text-dgb-300" href="@url" target="_blank" rel="noopener">@L.T("dd.history.explorer")</a>
-                    }
                 </div>
                 <p class="text-sm font-bold tabular-nums shrink-0 @(received ? "text-emerald-700 dark:text-emerald-400" : "text-slate-900 dark:text-white")">
                     @(received ? "+" : tx.Direction == DdDirection.Sent ? "−" : "")@Dd.Usd(tx.AmountCents)
                 </p>
+                @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
+                {
+                    <a class="dd-row-over inline-flex items-center justify-center w-11 h-11 -my-2 -mr-3 rounded-full shrink-0 text-slate-400 hover:text-dgb-500 hover:bg-slate-500/10" href="@url" target="_blank" rel="noopener"
+                       aria-label="@L.T("dd.history.explorer")" title="@L.T("dd.history.explorer")">
+                        <DdIcon Name="external" Class="w-4 h-4" />
+                    </a>
+                }
             </li>
     };
+
+    /// <summary>The vault a mint or redeem row belongs to, when the wallet lists it.</summary>
+    private Vault? VaultOf(DigiDollarTransaction tx) => Vaults.FirstOrDefault(v => v.State != VaultState.Expired
+        && (string.Equals(v.MintTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v.RedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(v.PendingRedeemTxid, tx.Txid, StringComparison.OrdinalIgnoreCase)));
 
     private static string Icon(DigiDollarTransaction tx, DdActivityKind kind) => tx.Status == DdTxStatus.Failed ? "warning" : kind switch
     {

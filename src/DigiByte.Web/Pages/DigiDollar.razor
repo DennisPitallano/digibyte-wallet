@@ -71,8 +71,9 @@
                 </button>
             </div>
         }
-        else if (d is null && Dd.Scan is null)
+        else if (d is null && Dd.Scan is null || !MintSwitch.Known)
         {
+            @* Also while the wallet's mint flags are read (local, quick): Mint and the Vaults tab draw once, as they are. *@
             <DdSkeleton Kind="@(MintSwitch.ShowVaults ? "hub" : "overview")" />
         }
         else if (Dd.Scan is { } scan)
@@ -368,16 +369,18 @@
 
     protected override async Task OnInitializedAsync()
     {
-        Dd.Changed += OnChanged;
+        Dd.Changed += OnDashboardChanged;
         MintSwitch.Changed += OnChanged;
         Mint.Changed += OnVaultsChanged;
         Nav.LocationChanged += OnLocationChanged;
         Dd.StartPolling();
+        var switchRead = MintSwitch.RefreshAsync(); // first: the hub waits on it to draw Mint and the Vaults tab
         var opened = DateTimeOffset.UtcNow;
         try { await Dd.EnsureLoadedAsync(); }
         catch { /* DigiDollar failures stay inside DigiDollar */ }
         // A saved dashboard shows at once; health and balance are then re-read rather than left until the first poll (15 s).
         _ = Dd.RefreshSinceAsync(opened);
+        try { await switchRead; } catch { }
         await LoadVaultsAsync();
 
         // Anonymous aggregate count of DigiDollar section views (numerator of SC-005); only when the page is really shown.
@@ -397,6 +400,7 @@
 
         if (!MintSwitch.ShowVaults || refreshingVaults) return;
         refreshingVaults = true;
+        vaultsReadAt = Math.Max(vaultsReadAt, Dd.Dashboard?.Health?.NodeHeight ?? 0);
         try { Apply(await Mint.RefreshVaultsAsync()); }
         catch { /* keep the saved list */ }
         finally { refreshingVaults = false; }
@@ -416,6 +420,30 @@
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>The tip the vault list was last read from the node at.</summary>
+    private int vaultsReadAt;
+
+    /// <summary>
+    /// On each dashboard poll: when the tip moved and a vault can change on it (confirming, redeeming, or its unlock height
+    /// reached), re-read the vault list, so an open hub shows a vault turning ready (and its reminder) without reopening.
+    /// </summary>
+    private void OnDashboardChanged()
+    {
+        _ = InvokeAsync(StateHasChanged);
+        var tip = Dd.Dashboard?.Health?.NodeHeight ?? 0;
+        if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults, tip, vaultsReadAt)) return;
+        vaultsReadAt = tip;
+        _ = InvokeAsync(async () =>
+        {
+            if (refreshingVaults) return;
+            refreshingVaults = true;
+            try { Apply(await Mint.RefreshVaultsAsync()); }
+            catch { /* keep the list; the next block tries again */ }
+            finally { refreshingVaults = false; }
+            StateHasChanged();
+        });
+    }
+
     private void OnVaultsChanged() => _ = InvokeAsync(async () =>
     {
         try { Apply(await Mint.GetVaultsAsync()); } catch { }
@@ -430,7 +458,7 @@
 
     public void Dispose()
     {
-        Dd.Changed -= OnChanged;
+        Dd.Changed -= OnDashboardChanged;
         MintSwitch.Changed -= OnChanged;
         Mint.Changed -= OnVaultsChanged;
         Nav.LocationChanged -= OnLocationChanged;

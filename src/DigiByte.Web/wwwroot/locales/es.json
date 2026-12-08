@@ -2893,5 +2893,8 @@
   "dd.redeem.dropped.body": "No se incluyó en un bloque, así que no se gastó nada. Tu bóveda sigue lista: desliza de nuevo para canjearla.",
   "dd.vault.reminder.many": "{0} bóvedas están listas para canjear · {1}",
   "dd.vault.reminder.manyHint": "Abre Bóvedas para canjearlas",
-  "dd.mint.review.quoting": "Obteniendo el precio de hoy…"
+  "dd.mint.review.quoting": "Obteniendo el precio de hoy…",
+  "dd.redeem.vaultLine": "Bloqueo de {0} · acuñada el {1}",
+  "dd.redeem.vaultLineNoDate": "Bloqueo de {0}",
+  "dd.mint.done.another": "Acuñar otra"
 }
