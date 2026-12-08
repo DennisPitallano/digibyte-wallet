@@ -64,6 +64,9 @@ public interface IDigiDollarMintService : IDdVaultRefresher
     /// <summary>Turn one vault's unlock-day reminder on or off.</summary>
     Task SetReminderAsync(VaultKey vault, bool enabled, CancellationToken ct = default);
 
+    /// <summary>Whether one vault's unlock-day reminder is on: on unless it was turned off.</summary>
+    Task<bool> IsReminderOnAsync(VaultKey vault, CancellationToken ct = default) => Task.FromResult(true);
+
     /// <summary>Vaults that turned Unlockable since the last call and whose reminder is on; each is returned once.</summary>
     Task<IReadOnlyList<Vault>> TakeDueRemindersAsync(CancellationToken ct = default);
 

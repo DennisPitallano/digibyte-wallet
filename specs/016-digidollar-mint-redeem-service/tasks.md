@@ -324,6 +324,7 @@
 - [x] T101 Deleting a wallet removes its DigiDollar data (`DigiDollarStore.StorageKeys`, called from `WalletService.DeleteWalletAsync`); a vault the wallet owns is listed once, as its own, when a watched Core key also finds it
 - [x] T102 Stale vault notes say why (index catching up, syncing, DigiDollar off, no node, unreachable: `DdMintNotices.StaleCause`) and Core rows show when they were last confirmed (FR-018); the Core page says when adding failed, asks before Stop watching, notes keys left out for the other network, and has Copy for the command, Paste for the box, and folds its steps once a key is watched
 - [x] T103 A stale vault list is read again on the next block even when no vault is due (`DdHubView.VaultsDueForRefresh`, FR-018); stale notes have Try again (`DdStaleNote`); a ready vault on a stale list says why Redeem waits; "Didn't go through" cards show when each mint was tried and its copyable txid, newest first, older ones folded
+- [x] T104 The vault page has the unlock-day reminder switch for confirming and locked vaults, so one turned off after the mint can be turned back on (`IsReminderOnAsync`, FR-047); Home shows the DGB locked in vaults under the balance, linking to the Vaults tab (`DdLockedLine`, FR-019)
 
 ---
 

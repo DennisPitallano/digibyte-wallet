@@ -189,6 +189,8 @@
                             @L.T("home.pending", (balance.UnconfirmedSatoshis > 0 ? "+" : "−") + Math.Abs(balance.UnconfirmedDgb).ToString("N8"))
                         </p>
                     }
+                    @* DGB locked in DigiDollar vaults (spec 016 FR-019): not in the figure above; says where it went after a mint. *@
+                    <DigiByte.Web.Components.DigiDollar.DdLockedLine Hidden="hideBalance" WalletId="@ActiveWalletId" />
 
                     @* DGB price move: 24h change and a 7-day sparkline; opens Analytics. Left out when the data is unavailable. *@
                     @if (market is not null)

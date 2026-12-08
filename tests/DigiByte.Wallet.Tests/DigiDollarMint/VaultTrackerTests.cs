@@ -145,6 +145,20 @@ public class VaultTrackerTests
     }
 
     [Fact]
+    public async Task AReminderTurnedOff_CanBeTurnedBackOn_FromTheVaultPage()
+    {
+        var (env, a) = await MintedAsync();
+        var key = new VaultKey(a.Txid, MintAttempt.CollateralVout);
+
+        Assert.True(await env.Service.IsReminderOnAsync(key)); // on by default, also with nothing saved
+        await env.Service.SetReminderAsync(key, false);
+        Assert.False(await env.Service.IsReminderOnAsync(key));
+        await env.Service.SetReminderAsync(key, true);
+        Assert.True(await env.Service.IsReminderOnAsync(key));
+        Assert.True(await env.Service.IsReminderOnAsync(new VaultKey("ab", 0))); // a vault never set: on
+    }
+
+    [Fact]
     public async Task AnAttemptGonePastItsWindow_IsExpired_AfterASuccessfulRead()
     {
         var (env, a) = await MintedAsync();

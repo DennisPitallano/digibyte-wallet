@@ -266,6 +266,10 @@ public sealed partial class DigiDollarMintService
         RaiseChanged();
     }
 
+    /// <summary>On unless turned off: a vault with no reminder saved reminds (a restored vault, or one minted elsewhere).</summary>
+    public async Task<bool> IsReminderOnAsync(VaultKey vault, CancellationToken ct = default) =>
+        Resolve() is not { } c || await ReadAsync(c, s => !s.Reminders.Any(r => r.Vault == vault && !r.Enabled), ct);
+
     /// <summary>Unlockable vaults whose reminder is on (the default) and not yet shown; each is returned once.</summary>
     public async Task<IReadOnlyList<Vault>> TakeDueRemindersAsync(CancellationToken ct = default)
     {

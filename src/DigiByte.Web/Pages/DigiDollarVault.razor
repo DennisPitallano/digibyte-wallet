@@ -113,6 +113,22 @@
                 </div>
             }
 
+            @if (v.State is VaultState.Open or VaultState.Pending)
+            {
+                @* The reminder offered after the mint, here again: turned off there, it can be turned back on (and off). The whole row
+                   is the switch, so it is easy to hit. *@
+                <button type="button" role="switch" aria-checked="@(remind ? "true" : "false")" disabled="@remindBusy"
+                        class="card p-3.5 flex items-center gap-3 text-left w-full" @onclick="ToggleReminderAsync">
+                    <span class="flex-1 min-w-0 flex flex-col gap-0.5">
+                        <span class="text-sm font-semibold text-slate-900 dark:text-white">@L.T("dd.mint.remindShort")</span>
+                        <span class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.vault.remind.hint")</span>
+                    </span>
+                    <span aria-hidden="true" class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(remind ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")">
+                        <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(remind ? "translate-x-5" : "translate-x-0")"></span>
+                    </span>
+                </button>
+            }
+
             @if (mintUrl is not null || redeemUrl is not null)
             {
                 <section class="card overflow-hidden" aria-labelledby="dd-vault-chain">
@@ -215,6 +231,7 @@
             return;
         }
         Reminders.Dismiss(new VaultKey(Txid, Vout));
+        try { remind = await Mint.IsReminderOnAsync(new VaultKey(Txid, Vout)); } catch { }
         Apply(await Mint.GetVaultsAsync());
         loaded = true;
         StateHasChanged();
@@ -237,6 +254,24 @@
         try { Apply(await Mint.GetVaultsAsync()); } catch { }
         StateHasChanged();
     });
+
+    /// <summary>This vault's unlock-day reminder (on unless turned off).</summary>
+    private bool remind = true;
+    private bool remindBusy;
+
+    private async Task ToggleReminderAsync()
+    {
+        if (remindBusy) return;
+        remindBusy = true;
+        var next = !remind;
+        try
+        {
+            await Mint.SetReminderAsync(new VaultKey(Txid, Vout), next);
+            remind = next;
+        }
+        catch { /* the switch stays as it was */ }
+        finally { remindBusy = false; }
+    }
 
     /// <summary>Try again on the stale note: read the vaults now; Redeem shows once the list is current.</summary>
     private async Task RetryAsync()
