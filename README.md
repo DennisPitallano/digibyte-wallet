@@ -26,6 +26,7 @@ A self-custodial DigiByte (DGB) wallet built as a Progressive Web App (PWA) with
 - **Payment Requests & payment links** — Generate BIP21 URIs with amount/label/message and QR codes, plus a web payment link (`/pay#digibyte:…`) that opens Send for wallet users or a read-only payment page for anyone else; the payment details stay after the `#` and never reach the server
 - **Paid-aware requests** — The Request tab opens on a keypad (DGB or your own currency, with a note), shows a receipt that turns **Paid!** when the payment arrives, and keeps every request under **Your requests** with Open, Paid and Expired filters
 - **Seasonal themes** — Nine seasons through the year (Winter Holidays, New Year, DigiByte's birthday, Lunar New Year, Valentine's, Easter, Halloween, Diwali, Thanksgiving), each with its own colours, scenery, a costumed Baku and a costumed DigiByte logo; decided on the device, calm on sensitive screens, and switched off in Settings
+- **DigiDollar hub** — Overview (your DigiDollar, Send and Receive, the network's price and health) and Activity with filters; watch vaults minted in DigiByte Core, read-only, from Core's public keys. Minting and redeeming from the wallet are built and ship switched off until tested on mainnet
 - **Digi-ID** — Passwordless authentication protocol (`digiid://` URI signing)
 - **Light & Dark Mode** — Official DigiByte branding with theme toggle
 - **Multi-network** — Mainnet, Testnet, and Regtest support
@@ -39,7 +40,7 @@ A self-custodial DigiByte (DGB) wallet built as a Progressive Web App (PWA) with
 - **Server-side price proxy** — CoinGecko API proxied through DigiByte.Api (avoids CORS/rate-limit), cached 60s
 - **Two-tier caching** — In-memory (MemoryCacheService with TTL + dedup) + IndexedDB persistent cache
 - **CSP compliant** — All assets self-hosted (Tailwind CSS, Inter font, jsQR), strict Content Security Policy
-- **Node API** — 87 RPC methods wrapped as REST endpoints with Scalar docs
+- **Node API** — 87 RPC methods wrapped as REST endpoints with Scalar docs, plus a public status page, read-only test console and DigiDollar vault list at https://nodeapi.dgbwallet.app
 - **Docker** — Regtest (instant mining), Testnet, and Mainnet pruned node configs
 - **M-of-N multisig wallets** — Create multisig wallets, co-signer management, PSBT signing workflow, real-time signing rooms, 2 to 20 recipients per proposal, import via redeem script
 - **NFC tap-to-pay** — Web NFC API (experimental)

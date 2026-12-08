@@ -1,3 +1,37 @@
+# DigiByte Wallet v0.12.0 - The DigiDollar hub, Core vaults and a faster unlock
+
+> Release date: December 2026
+> Live at: https://dgbwallet.app
+> Release page: https://github.com/DennisPitallano/digibyte-wallet/releases/tag/wallet-v0.12.0
+
+## Short post (~280 chars)
+
+🟦 DigiByte Wallet v0.12.0: DigiDollar gets a hub of its own, with Overview and Activity, and can watch the vaults you minted in DigiByte Core. Unlocking no longer freezes the page, and Baku now speaks Spanish.
+
+→ https://dgbwallet.app
+
+---
+
+## Medium post
+
+**The DigiDollar hub, Core vaults and a faster unlock**
+
+**DigiDollar gets a hub.** The DigiDollar page now opens on **Overview**: your DigiDollar, Send and Receive, and the network's price and health. **Activity** lists everything in and out, with filters. When the node can't answer, the page says why and offers **Try again** instead of going quiet.
+
+**Watch your DigiByte Core vaults.** Minted DigiDollar in DigiByte Core? Paste what Core's `listdescriptors` prints (public keys only) and the wallet shows those vaults beside its own: how much DGB is locked, when each one unlocks, and when it's ready. They stay read-only; you still redeem them in Core.
+
+**Minting from the wallet is coming.** The wallet can now mint DigiDollar from its own DGB and redeem it again, with vaults drawn as safe doors. It ships switched off while it's tested on mainnet, and we'll say when it's on.
+
+**A faster unlock.** After unlocking, the address search could freeze the page for seconds at a time. It now lets the page breathe, the recovery phrase's seed is worked out by the browser, and recovery scans show their progress from the start.
+
+**Más español.** Baku's messages, guardian warnings included, and the secondary pages (About, Roadmap, Sponsors, Network status and more) now follow the wallet's language.
+
+The node API has a public status page too: https://nodeapi.dgbwallet.app
+
+Details: [`CHANGELOG.md`](https://github.com/DennisPitallano/digibyte-wallet/blob/main/CHANGELOG.md)
+
+---
+
 # DigiByte Wallet v0.11.0 - Seasonal themes and requests that know when they're paid
 
 > Release date: December 2026
