@@ -259,4 +259,18 @@ public class DigiDollarStoreTests
         await _sut.DeleteAsync("w1");
         Assert.Null(await _sut.LoadAsync("w1", "secret"));
     }
+
+    /// <summary>Locking drops the decrypted state kept from the last load; the next load decrypts the stored text again.</summary>
+    [Fact]
+    public async Task ForgetLoaded_DropsTheKeptState()
+    {
+        await _sut.SaveAsync(SampleState(), "secret");
+        var first = await _sut.LoadAsync("w1", "secret");
+
+        _sut.ForgetLoaded();
+
+        var again = await _sut.LoadAsync("w1", "secret");
+        Assert.NotSame(first, again);
+        Assert.Equal(first!.Account.WalletId, again!.Account.WalletId);
+    }
 }

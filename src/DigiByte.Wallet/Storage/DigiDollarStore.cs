@@ -95,8 +95,14 @@ public sealed class DigiDollarStore
         return state;
     }
 
-    /// <summary>The last state loaded and the stored text it came from (a page opening reads it several times in a row).</summary>
+    /// <summary>
+    /// The last state loaded and the stored text it came from (a page opening reads it several times in a row). Decrypted, so it
+    /// is dropped when the wallet locks (<see cref="ForgetLoaded"/>) or its state is deleted.
+    /// </summary>
     private (string Key, string Raw, string Secret, DigiDollarState State)? _last;
+
+    /// <summary>Drop the decrypted state kept from the last load. Called when the app locks the wallet.</summary>
+    public void ForgetLoaded() => _last = null;
 
     /// <summary>Keep at most <see cref="DigiDollarState.MaxMintAttempts"/>: drop the oldest expired first, then the oldest mined.
     /// A pending attempt is never dropped, since its coins stay reserved until it resolves.</summary>
@@ -119,6 +125,7 @@ public sealed class DigiDollarStore
 
     public async Task DeleteAsync(string walletId)
     {
+        _last = null;
         await _storage.RemoveAsync(StatePrefix + walletId);
         await _storage.RemoveAsync(UsedPrefix + walletId);
     }

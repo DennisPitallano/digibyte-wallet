@@ -86,6 +86,23 @@ public class DigiDollarKeyExportTests
         Assert.Equal(3, ExtPubKey.Parse(key, DigiByteNetwork.Mainnet).Depth); // m/86'/20'/0'
     }
 
+    /// <summary>Locking, deleting a wallet and wiping all say the sessions are gone, so the DigiDollar store drops its decrypted state.</summary>
+    [Fact]
+    public async Task DroppingSessions_IsAnnounced()
+    {
+        var env = new Env("testnet");
+        var wallet = await env.Service.CreateWalletAsync("Shop", Mnemonic, Pin);
+        var dropped = 0;
+        env.Service.SessionsDropped += () => dropped++;
+
+        await env.Service.LockWalletAsync();
+        Assert.Equal(1, dropped);
+        await env.Service.DeleteWalletAsync(wallet.Id);
+        Assert.Equal(2, dropped);
+        await env.Service.WipeAllDataAsync();
+        Assert.Equal(3, dropped);
+    }
+
     [Fact]
     public async Task UnlockedAgain_GivesTheSameKey()
     {

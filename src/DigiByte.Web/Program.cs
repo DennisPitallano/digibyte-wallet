@@ -18,6 +18,14 @@ if (!builder.HostEnvironment.IsDevelopment())
     builder.Logging.AddFilter("Polly", LogLevel.Warning);
 }
 
+// Retries and an open circuit are expected when an explorer is down or blocks the browser, and the pages say so themselves. Polly
+// reported each at Error with the full exception, thousands of console lines a session (writing them costs the one browser
+// thread); as Information they fall under the Warning filter (appsettings.json "Polly": "Warning").
+builder.Services.Configure<Polly.Telemetry.TelemetryOptions>(o =>
+    o.SeverityProvider = args => args.Event.Severity is Polly.Telemetry.ResilienceEventSeverity.Error or Polly.Telemetry.ResilienceEventSeverity.Warning
+        ? Polly.Telemetry.ResilienceEventSeverity.Information
+        : args.Event.Severity);
+
 // ── Deployment settings written when the web container starts (config.json) ──
 // Only the OwnNode section is accepted, so the own-node switch, node address and thresholds change without a rebuild. A missing or
 // invalid file means "no overrides" (node use stays off). See specs/005-wallet-own-node-source/contracts/runtime-config.md.
@@ -382,6 +390,10 @@ var host = builder.Build();
 // Initialize app state from localStorage (persisted preferences)
 var appState = host.Services.GetRequiredService<AppState>();
 await appState.InitializeAsync();
+// The DigiDollar store keeps the last state it decrypted (pages read it several times as they open): it goes whenever the
+// wallet's decrypted sessions do (lock, a wallet deleted, a wipe), before the lock is announced to any page.
+var ddStore = host.Services.GetRequiredService<DigiDollarStore>();
+host.Services.GetRequiredService<WalletService>().SessionsDropped += ddStore.ForgetLoaded;
 
 // Baku mascot preferences (presence mode, dismissed tips) from localStorage
 await host.Services.GetRequiredService<BakuService>().InitializeAsync();

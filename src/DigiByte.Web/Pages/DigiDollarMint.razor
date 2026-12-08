@@ -115,7 +115,9 @@
                         @* The vault's metal follows the amount as it is picked: bronze, silver, gold, obsidian. *@
                         <span class="dd-metal-badge dd-metal @DdVaultText.TierClass(metal)">
                             <span aria-hidden="true"><DdVaultDoor Size="30" Tier="metal" State="VaultState.Open" Progress="0" Label="" /></span>
-                            <span>@DdVaultText.TierName(L, metal)</span>
+                            @* "Bronze vault", or just "Bronze" on a phone under 360 px, so the badge stays on one line. *@
+                            <span class="dd-badge-full">@DdVaultText.TierName(L, metal)</span>
+                            <span class="dd-badge-short">@DdVaultText.MetalName(L, metal)</span>
                         </span>
                     </div>
                     @if (Vm.Trial)

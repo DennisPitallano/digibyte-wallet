@@ -2331,6 +2331,13 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
     background: linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 60%, var(--steel-lo)); border: 1px solid var(--steel-edge);
     transition: background 250ms ease, color 250ms ease;
 }
+/* One line at any width: the long name gives way to the metal alone on the narrowest phones. */
+.dd-metal-badge { white-space: nowrap; flex-shrink: 0; }
+.dd-badge-short { display: none; }
+@media (max-width: 359px) {
+    .dd-badge-full { display: none; }
+    .dd-badge-short { display: inline; }
+}
 
 /* Redeemed vaults folded under History. */
 .dd-history-fold > summary { list-style: none; }

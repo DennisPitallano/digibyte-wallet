@@ -2892,7 +2892,7 @@
   "dd.time.days": "{0} días",
   "dd.time.months": "{0} meses",
   "dd.time.years": "{0} años",
-  "dd.vault.calendar.saved": "Archivo de calendario guardado. Ábrelo para añadir el día de desbloqueo.",
+  "dd.vault.calendar.saved": "Archivo de calendario listo. Ábrelo para añadir el día de desbloqueo.",
   "dd.vault.calendar.failed": "No se pudo crear el archivo de calendario.",
   "dd.redeem.nextShort": "Para canjear tu siguiente bóveda te faltan {0} de DigiDollar.",
   "dd.redeem.dropped.title": "El canje no se completó",

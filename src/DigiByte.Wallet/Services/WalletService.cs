@@ -691,7 +691,20 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         _historySync?.ResetAll();
         _cachedAddressKeyMap = null;
         _activeWalletId = null;
+        RaiseSessionsDropped();
         return Task.CompletedTask;
+    }
+
+    /// <summary>
+    /// Raised when decrypted sessions are dropped (lock, a wallet deleted, everything wiped), so anything that kept data
+    /// decrypted with them (the DigiDollar store's last state) drops it too. A listener's failure never stops the lock.
+    /// </summary>
+    public event Action? SessionsDropped;
+
+    private void RaiseSessionsDropped()
+    {
+        try { SessionsDropped?.Invoke(); }
+        catch (Exception) { /* the sessions are already gone */ }
     }
 
     /// <summary>
@@ -2623,6 +2636,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     public async Task DeleteWalletAsync(string walletId)
     {
         _sessions.Remove(walletId);
+        RaiseSessionsDropped();
         await _walletStore.DeleteWalletAsync(walletId);
         // The gateway sync record goes with the wallet (FR-009a); it is rebuilt by the bootstrap rule if the wallet is restored.
         if (_syncStates is not null)
@@ -2694,6 +2708,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             await _syncStates.DeleteAllAsync();
         _sessions.Clear();
         _activeWalletId = null;
+        RaiseSessionsDropped();
     }
 
     /// <summary>

@@ -196,9 +196,22 @@ public sealed partial class DigiDollarMintService
         };
     }
 
-    /// <summary>The x-only owner key (lowercase hex) at an external index: what the by-owner read is keyed on.</summary>
-    private static string OwnerKeyHex(Ctx c, int index, int coinType) =>
-        Convert.ToHexString(c.Hd.WithCoinType(coinType).Derive(DigiDollarChain.Receive, index).InternalKey.ToBytes()).ToLowerInvariant();
+    /// <summary>
+    /// The x-only owner key (lowercase hex) at an external index: what the by-owner read is keyed on. Derived once per wallet,
+    /// coin type and index: every vault refresh needs all of them, and deriving ~20 took ~0.7 s of the browser's one thread each
+    /// time. Public keys only, and the saved vault list holds them anyway.
+    /// </summary>
+    private string OwnerKeyHex(Ctx c, int index, int coinType)
+    {
+        var at = (c.Session.WalletId, coinType, index);
+        lock (_ownerKeys)
+            if (_ownerKeys.TryGetValue(at, out var known)) return known;
+        var hex = Convert.ToHexString(c.Hd.WithCoinType(coinType).Derive(DigiDollarChain.Receive, index).InternalKey.ToBytes()).ToLowerInvariant();
+        lock (_ownerKeys) _ownerKeys[at] = hex;
+        return hex;
+    }
+
+    private readonly Dictionary<(string WalletId, int CoinType, int Index), string> _ownerKeys = new();
 
     /// <summary>Orders the lists made, so totals from a read that started before a refresh never replace the refresh's.</summary>
     private long _listSeq, _totalsSeq;
