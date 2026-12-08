@@ -2891,10 +2891,12 @@
   "dd.redeem.next": "Redeem the next one ({0})",
   "dd.redeem.dropped.title": "The redeem didn't go through",
   "dd.redeem.dropped.body": "It wasn't included in a block, so nothing was spent. Your vault is still ready: slide again to redeem it.",
-  "dd.vault.reminder.many": "{0} vaults are ready to redeem · {1}",
-  "dd.vault.reminder.manyHint": "Open Vaults to redeem them",
+  "dd.vault.reminder.many": "{0} vaults just unlocked · {1}",
+  "dd.vault.reminder.manyHint": "See the vaults ready to redeem",
   "dd.mint.review.quoting": "Getting today's price…",
   "dd.redeem.vaultLine": "{0} lock · minted {1}",
   "dd.redeem.vaultLineNoDate": "{0} lock",
-  "dd.mint.done.another": "Mint another"
+  "dd.mint.done.another": "Mint another",
+  "dd.mint.amount.held": "{0} more is held until your last mint or redeem is in a block.",
+  "dd.mint.err.heldDgb": "{0} of your DGB is held until your last mint or redeem is in a block, usually within a minute. Try again then."
 }

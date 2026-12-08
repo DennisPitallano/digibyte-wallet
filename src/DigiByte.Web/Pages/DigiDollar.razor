@@ -373,6 +373,7 @@
         MintSwitch.Changed += OnChanged;
         Mint.Changed += OnVaultsChanged;
         Nav.LocationChanged += OnLocationChanged;
+        ApplyFilterQuery();
         Dd.StartPolling();
         var switchRead = MintSwitch.RefreshAsync(); // first: the hub waits on it to draw Mint and the Vaults tab
         var opened = DateTimeOffset.UtcNow;
@@ -451,7 +452,20 @@
     });
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
-        _ = InvokeAsync(StateHasChanged);
+        _ = InvokeAsync(() =>
+        {
+            ApplyFilterQuery();
+            StateHasChanged();
+        });
+
+    /// <summary>"?filter=ready" on the Vaults tab (the ready pill, the reminder card) opens it on the Ready chip.</summary>
+    private void ApplyFilterQuery()
+    {
+        if (Tab != "vaults") return;
+        var query = new Uri(Nav.Uri).Query;
+        var value = System.Web.HttpUtility.ParseQueryString(query).Get("filter");
+        if (DdHubRoutes.FilterFrom(value) is { } f) vaultFilter = f;
+    }
 
     private string Dgb(long sats) =>
         (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";

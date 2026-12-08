@@ -2891,10 +2891,12 @@
   "dd.redeem.next": "Canjear el siguiente ({0})",
   "dd.redeem.dropped.title": "El canje no se completó",
   "dd.redeem.dropped.body": "No se incluyó en un bloque, así que no se gastó nada. Tu bóveda sigue lista: desliza de nuevo para canjearla.",
-  "dd.vault.reminder.many": "{0} bóvedas están listas para canjear · {1}",
-  "dd.vault.reminder.manyHint": "Abre Bóvedas para canjearlas",
+  "dd.vault.reminder.many": "{0} bóvedas se acaban de desbloquear · {1}",
+  "dd.vault.reminder.manyHint": "Ver las bóvedas listas para canjear",
   "dd.mint.review.quoting": "Obteniendo el precio de hoy…",
   "dd.redeem.vaultLine": "Bloqueo de {0} · acuñada el {1}",
   "dd.redeem.vaultLineNoDate": "Bloqueo de {0}",
-  "dd.mint.done.another": "Acuñar otra"
+  "dd.mint.done.another": "Acuñar otra",
+  "dd.mint.amount.held": "{0} más está retenido hasta que tu última acuñación o canje entre en un bloque.",
+  "dd.mint.err.heldDgb": "{0} de tu DGB está retenido hasta que tu última acuñación o canje entre en un bloque, normalmente en un minuto. Inténtalo entonces."
 }

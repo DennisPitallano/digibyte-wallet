@@ -142,7 +142,14 @@
                     }
                     @if (Vm.AvailableSats is long avail)
                     {
-                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.available", Vm.Dgb(avail))</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400">
+                            @L.T("dd.mint.amount.available", Vm.Dgb(avail))
+                            @if (Vm.HeldSats > 0)
+                            {
+                                @* Coins a mint, redeem or send still waiting for a block holds: back once it's in one. *@
+                                <span class="block mt-0.5">@L.T("dd.mint.amount.held", Vm.Dgb(Vm.HeldSats))</span>
+                            }
+                        </p>
                     }
                     @if (!Vm.Trial && Vm.Quote is { FundsCover: false } && mostAffordable is long max)
                     {
@@ -482,6 +489,13 @@
         await Vm.QuoteAsync();
     }
 
+    /// <summary>Ask again (node back, or held DGB free): the tip watch only runs on Review.</summary>
+    private async Task RetryQuote()
+    {
+        await Vm.QuoteAsync();
+        if (step == MintStep.Review) Vm.StartTipWatch();
+    }
+
     private async Task FreshPrice()
     {
         await Vm.QuoteAsync();
@@ -649,7 +663,7 @@
                         <a class="btn-secondary btn-sm self-start" href="/receive">@L.T("dd.mint.action.getDgb")</a>
                         break;
                     case DdNextAction.WaitForNode:
-                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.retry")</button>
+                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="RetryQuote">@L.T("dd.retry")</button>
                         break;
                     case DdNextAction.ChangeAmount:
                         <a class="btn-secondary btn-sm self-start" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.action.change")</a>

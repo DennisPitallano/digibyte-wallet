@@ -34,9 +34,23 @@ public static class DdHubRoutes
     private static readonly System.Text.RegularExpressions.Regex RedeemPath =
         new(@"^/digidollar/vaults/[0-9a-f]{64}/\d{1,4}/redeem\?from=(vaults|activity|overview)\z", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
-    /// <summary>Where the hub's "ready to redeem" pill goes: straight to the redeem when one vault is ready, else to Vaults.</summary>
-    public static string Ready(IReadOnlyList<DigiByte.Wallet.Models.Vault> ready) =>
-        ready.Count == 1 ? Redeem(ready[0].MintTxid, ready[0].CollateralVout, "overview") : "/digidollar/vaults";
+    /// <summary>The Vaults tab showing only vaults ready to redeem.</summary>
+    public const string VaultsReady = "/digidollar/vaults?filter=ready";
+
+    /// <summary>
+    /// Where the hub's "ready to redeem" pill goes: straight to the redeem when one vault is ready, to Vaults filtered to the
+    /// ready ones when several are, else to Vaults.
+    /// </summary>
+    public static string Ready(IReadOnlyList<DigiByte.Wallet.Models.Vault> ready) => ready.Count switch
+    {
+        1 => Redeem(ready[0].MintTxid, ready[0].CollateralVout, "overview"),
+        0 => "/digidollar/vaults",
+        _ => VaultsReady,
+    };
+
+    /// <summary>The Vaults chip a <c>filter</c> query asks for: only "ready" is recognised; anything else leaves the chips as they are.</summary>
+    public static DdVaultFilter? FilterFrom(string? query) =>
+        string.Equals(query, "ready", StringComparison.OrdinalIgnoreCase) ? DdVaultFilter.Ready : null;
 
     /// <summary>A vault's detail screen, remembering the tab it was opened from.</summary>
     public static string Vault(DigiByte.Wallet.Models.Vault v, string from) => VaultPage(v.MintTxid, v.CollateralVout, from);

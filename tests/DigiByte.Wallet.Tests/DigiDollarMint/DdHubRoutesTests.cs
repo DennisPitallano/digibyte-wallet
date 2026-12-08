@@ -35,15 +35,24 @@ public class DdHubRoutesTests
     public void ReceiveIgnoresABackThatIsNotARedeemOfThisWallet(string? back) =>
         Assert.Equal("/digidollar/vaults", DdHubRoutes.ReceiveBack(back, "vaults"));
 
-    /// <summary>The hub's "ready to redeem" pill: one ready vault opens its redeem, several open the Vaults tab.</summary>
+    /// <summary>The hub's "ready to redeem" pill: one ready vault opens its redeem, several open Vaults on the Ready chip.</summary>
     [Fact]
     public void TheReadyPillGoesToTheRedeemWhenOneVaultIsReady()
     {
         var one = Ready('c');
         Assert.Equal(DdHubRoutes.Redeem(one.MintTxid, 0, "overview"), DdHubRoutes.Ready([one]));
-        Assert.Equal("/digidollar/vaults", DdHubRoutes.Ready([one, Ready('d')]));
+        Assert.Equal("/digidollar/vaults?filter=ready", DdHubRoutes.Ready([one, Ready('d')]));
         Assert.Equal("/digidollar/vaults", DdHubRoutes.Ready([]));
     }
+
+    [Theory]
+    [InlineData("ready", DdVaultFilter.Ready)]
+    [InlineData("READY", DdVaultFilter.Ready)]
+    [InlineData("locked", null)]
+    [InlineData("", null)]
+    [InlineData(null, null)]
+    public void OnlyTheReadyFilterIsTakenFromTheAddress(string? query, DdVaultFilter? expected) =>
+        Assert.Equal(expected, DdHubRoutes.FilterFrom(query));
 
     private static DigiByte.Wallet.Models.Vault Ready(char id) => new()
     {

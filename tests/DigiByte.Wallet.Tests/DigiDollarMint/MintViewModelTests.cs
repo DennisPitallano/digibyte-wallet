@@ -109,6 +109,28 @@ public class MintViewModelTests
         Assert.Equal(saved.CreatedAt.AddSeconds((saved.UnlockHeight - saved.BuildHeight) * 15.0), reloaded.MintedUnlockEstimate);
     }
 
+    /// <summary>"DGB available" is what a mint can use: after a mint, its coin is held until it's in a block, and the notice says wait.</summary>
+    [Fact]
+    public async Task DgbHeldByAMintWaitingForABlockIsNotAvailable()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        Assert.Equal(MintTestEnv.Whale, vm.AvailableSats);
+        Assert.Equal(0, vm.HeldSats);
+        Assert.True(await vm.ConfirmAsync());
+
+        vm.Start(trial: false); // "Mint another"
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+
+        Assert.Equal(0, vm.AvailableSats);
+        Assert.Equal(MintTestEnv.Whale, vm.HeldSats);
+        Assert.Equal("dd.mint.err.heldDgb", vm.Notice!.Key);
+        Assert.Equal(DdNextAction.WaitForNode, vm.Notice.Action);
+    }
+
     [Fact]
     public async Task AQuoteNotCoveredSaysHowMuchMoreDgbIsNeeded()
     {

@@ -104,7 +104,7 @@ else
                 </p>
                 @if (Dd.ExplorerTxUrl(tx.Txid) is { } url)
                 {
-                    <a class="dd-row-over inline-flex items-center justify-center w-11 h-11 -my-2 -mr-3 rounded-full shrink-0 text-slate-400 hover:text-dgb-500 hover:bg-slate-500/10" href="@url" target="_blank" rel="noopener"
+                    <a class="dd-row-over icon-btn icon-btn-sm shrink-0 -my-1" href="@url" target="_blank" rel="noopener"
                        aria-label="@L.T("dd.history.explorer")" title="@L.T("dd.history.explorer")">
                         <DdIcon Name="external" Class="w-4 h-4" />
                     </a>

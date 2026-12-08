@@ -32,7 +32,11 @@ public sealed record MintQuote(
     /// <summary>Unreserved confirmed DGB covers <see cref="TotalSats"/>.</summary>
     bool FundsCover,
     long ShortfallSats,
-    CollateralQuote Source);
+    CollateralQuote Source,
+    /// <summary>Confirmed DGB free to mint with: what <see cref="FundsCover"/> was checked against.</summary>
+    long AvailableSats = 0,
+    /// <summary>Confirmed DGB held by mints, redeems or sends still waiting for a block (free again once they are in one).</summary>
+    long HeldSats = 0);
 
 public enum MintAttemptState
 {

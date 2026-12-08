@@ -69,8 +69,16 @@ public sealed class DigiDollarMintViewModel : IDisposable
     /// <summary>When <see cref="Minted"/> was sent: the sealing clock, also after leaving the page and coming back.</summary>
     public DateTimeOffset? MintedAt { get; private set; }
 
-    /// <summary>Confirmed DGB on this wallet, for the Amount step.</summary>
+    /// <summary>
+    /// Confirmed DGB free to mint with, for the Amount step: the wallet's balance until the first quote, then the quote's figure,
+    /// which leaves out DGB held by mints, redeems or sends still waiting for a block.
+    /// </summary>
     public long? AvailableSats { get; private set; }
+
+    /// <summary>Confirmed DGB held by mints, redeems or sends still waiting for a block (from the last quote).</summary>
+    public long HeldSats { get; private set; }
+
+    private bool _availableFromQuote;
 
     public static IReadOnlyList<LockTier> Tiers => DigiDollarConsensus.AllTiers;
 
@@ -98,6 +106,8 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Notice = null;
         Minted = null;
         MintedAt = null;
+        HeldSats = 0;
+        _availableFromQuote = false; // re-read: DGB held by the last mint may be free by now
         Changed?.Invoke();
     }
 
@@ -123,8 +133,10 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     public async Task LoadAvailableAsync()
     {
-        try { AvailableSats = await _available(); }
-        catch { AvailableSats = null; }
+        long? balance;
+        try { balance = await _available(); }
+        catch { balance = null; }
+        if (!_availableFromQuote) AvailableSats = balance; // a quote's figure is the better one
         Changed?.Invoke();
     }
 
@@ -161,12 +173,18 @@ public sealed class DigiDollarMintViewModel : IDisposable
             if (result is QuoteResult.Quoted q)
             {
                 Quote = q.Quote;
+                AvailableSats = q.Quote.AvailableSats;
+                HeldSats = q.Quote.HeldSats;
+                _availableFromQuote = true;
                 if (DigiDollarConsensus.TierByIndex(q.Quote.Tier) is { } quotedTier)
                     _base = (q.Quote.AmountCents, q.Quote.CollateralSats, quotedTier.RatioPercent, q.Quote.FeeSats);
                 QuotedAt = _now();
                 Tip = q.Quote.Height;
                 Notice = q.Quote.FundsCover ? null
-                    : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
+                    // Enough once a mint, redeem or send still waiting for a block is in one: say wait, not "receive DGB".
+                    : q.Quote.HeldSats >= q.Quote.ShortfallSats
+                        ? new DdNotice("dd.mint.err.heldDgb", [Dgb(q.Quote.HeldSats)], DdNextAction.WaitForNode)
+                        : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
                 return true;
             }
             Quote = null;

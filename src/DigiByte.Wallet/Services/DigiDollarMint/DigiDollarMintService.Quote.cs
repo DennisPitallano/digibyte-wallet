@@ -31,32 +31,44 @@ public sealed partial class DigiDollarMintService
             case CollateralQuote checkedQuote:
                 var fee = DigiDollarConsensus.MinDdTxFee; // shown before build; the builder reports the actual fee
                 var total = checked(checkedQuote.WalletSats + fee);
-                long available;
-                try { available = await SpendableDgbAsync(c, ct); }
+                long available, held;
+                try { (available, held) = await SpendableDgbAsync(c, ct); }
                 catch (DdBackendUnavailableException) { return new QuoteResult.Unavailable(MintUnavailable.Unreachable); }
                 var unlock = DigiDollarConsensus.UnlockHeight(checkedQuote.Height, lockTier);
                 return new QuoteResult.Quoted(new MintQuote(
                     amountCents, tier, checkedQuote.WalletSats, fee, total, unlock,
                     _now().AddSeconds((double)(unlock - checkedQuote.Height) * SecondsPerBlock),
                     checkedQuote.PriceMicroUsd, checkedQuote.Health, checkedQuote.Height, checkedQuote.UsableUntilHeight,
-                    available >= total, Math.Max(0, total - available), checkedQuote));
+                    available >= total, Math.Max(0, total - available), checkedQuote, available, held));
             default:
                 return new QuoteResult.NoQuote("unavailable");
         }
     }
 
     /// <summary>Confirmed DGB coins no pending send, mint attempt or redeem holds (FR-007, research R3).</summary>
-    private async Task<List<DdFeeUtxo>> SpendableCoinsAsync(Ctx c, CancellationToken ct)
+    private async Task<List<DdFeeUtxo>> SpendableCoinsAsync(Ctx c, CancellationToken ct) =>
+        (await ConfirmedCoinsAsync(c, ct)).Where(x => !x.Held).Select(x => x.Coin).ToList();
+
+    /// <summary>Every confirmed DGB coin, and whether a pending send, mint attempt or redeem holds it.</summary>
+    private async Task<List<(DdFeeUtxo Coin, bool Held)>> ConfirmedCoinsAsync(Ctx c, CancellationToken ct)
     {
         var reserved = await Gated(async () => Reserved(await LoadStateAsync(c)), ct);
         var coins = await _fees.GetFeeUtxosAsync(ct);
-        return coins.Where(u => u.Confirmations >= 1 && !reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout))).ToList();
+        return coins.Where(u => u.Confirmations >= 1)
+            .Select(u => (u, reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))).ToList();
     }
 
-    private async Task<long> SpendableDgbAsync(Ctx c, CancellationToken ct)
+    /// <summary>Confirmed DGB free to spend, and confirmed DGB held by something still waiting for a block.</summary>
+    private async Task<(long Available, long Held)> SpendableDgbAsync(Ctx c, CancellationToken ct)
     {
-        long sum = 0;
-        foreach (var coin in await SpendableCoinsAsync(c, ct)) sum = sum > long.MaxValue - coin.ValueSats ? long.MaxValue : sum + coin.ValueSats;
-        return sum;
+        long free = 0, held = 0;
+        foreach (var (coin, isHeld) in await ConfirmedCoinsAsync(c, ct))
+        {
+            if (isHeld) held = Sat(held, coin.ValueSats);
+            else free = Sat(free, coin.ValueSats);
+        }
+        return (free, held);
+
+        static long Sat(long sum, long add) => sum > long.MaxValue - add ? long.MaxValue : sum + add;
     }
 }
