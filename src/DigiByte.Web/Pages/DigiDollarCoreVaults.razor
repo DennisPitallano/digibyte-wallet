@@ -71,9 +71,26 @@
             }
             else
             {
-                @foreach (var v in list.CoreVaults)
+                var open = list.CoreVaults.Where(v => v.State != VaultState.Redeemed).ToList();
+                var redeemed = list.CoreVaults.Where(v => v.State == VaultState.Redeemed).ToList();
+                @foreach (var v in open)
                 {
                     <DdVaultRow Vault="v" Height="list.Height" />
+                }
+                @if (redeemed.Count > 0)
+                {
+                    @* Redeemed vaults are done: folded under History, as on the Vaults tab. *@
+                    <details class="dd-history-fold">
+                        <summary class="section-label flex items-center gap-1.5 cursor-pointer select-none min-h-11">
+                            <DdIcon Name="chevron" Class="dd-fold-chevron w-4 h-4" StrokeWidth="2" />@L.T("dd.hub.history", redeemed.Count)
+                        </summary>
+                        <div class="flex flex-col gap-2.5 pt-1">
+                            @foreach (var v in redeemed)
+                            {
+                                <DdVaultRow Vault="v" Height="list.Height" />
+                            }
+                        </div>
+                    </details>
                 }
             }
         }
@@ -125,6 +142,7 @@
                 {
                     CoreDescriptorProblem.PrivateKey => "dd.core.err.private",
                     CoreDescriptorProblem.NoTaproot => "dd.core.err.noTaproot",
+                    CoreDescriptorProblem.WrongNetwork => "dd.core.err.wrongNetwork",
                     _ => "dd.core.err.none",
                 }), true);
                 return;

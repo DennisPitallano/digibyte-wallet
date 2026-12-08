@@ -3598,7 +3598,7 @@
   "dd.core.title": "Vaults from DigiByte Core",
   "dd.core.intro": "See the vaults you minted in DigiByte Core. This wallet only watches them: to redeem one, use DigiByte Core, which holds its key.",
   "dd.core.how": "How to add them",
-  "dd.core.step1": "In DigiByte Core, open Window → Console (or use digibyte-cli).",
+  "dd.core.step1": "In DigiByte Core, open Window → Console (or use digibyte‑cli).",
   "dd.core.step2": "Run this command:",
   "dd.core.step3": "Copy everything it prints and paste it below.",
   "dd.core.noTrue": "Don't add “true” to the command: that prints your private keys. This wallet refuses them.",
@@ -3625,5 +3625,7 @@
   "dd.core.section.hint": "Minted in DigiByte Core? Watch those vaults here too.",
   "dd.core.overviewLink": "Minted DigiDollar in DigiByte Core? See those vaults",
   "dd.core.row.watchOnly": "DigiByte Core · watch only",
-  "dd.core.row.redeemInCore": "Redeem it in DigiByte Core"
+  "dd.core.row.redeemInCore": "Redeem it in DigiByte Core",
+  "dd.core.err.wrongNetwork": "Those keys are from a DigiByte Core on the other network (mainnet or testnet). Paste what a Core on this wallet's network prints.",
+  "dd.core.section.summary": "Active: {0} · {1} minted"
 }

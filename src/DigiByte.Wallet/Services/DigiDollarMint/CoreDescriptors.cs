@@ -24,6 +24,9 @@ public enum CoreDescriptorProblem
 
     /// <summary>The text holds a private extended key (<c>listdescriptors true</c>). Nothing from it is kept.</summary>
     PrivateKey,
+
+    /// <summary>Every Taproot key is marked for the other network (an <c>xpub</c> on testnet, a <c>tpub</c> on mainnet).</summary>
+    WrongNetwork,
 }
 
 /// <summary>What pasted text gave: the accounts to watch, or why there are none.</summary>
@@ -43,6 +46,11 @@ public static partial class CoreDescriptors
     private const int SerializedLength = 78;
     private const int KeyDataAt = 45;
 
+    // The BIP32 public version prefixes DigiByte Core shares with Bitcoin: xpub on mainnet, tpub on testnet and regtest. A key
+    // with any other prefix is read as it is: only a known prefix of the other network is refused.
+    private const uint MainnetPublic = 0x0488B21E;
+    private const uint TestnetPublic = 0x043587CF;
+
     [GeneratedRegex(@"[1-9A-HJ-NP-Za-km-z]{100,120}")]
     private static partial Regex Base58Token();
 
@@ -53,8 +61,11 @@ public static partial class CoreDescriptors
     [GeneratedRegex(@"\btr\((?:\[[0-9A-Fa-f]{8}(?:/\d+['hH]?)*\])?(?<key>[1-9A-HJ-NP-Za-km-z]{100,120})(?<steps>(?:/\d+['hH]?)*)/\*\)")]
     private static partial Regex RangedTaproot();
 
-    /// <summary>The accounts in <paramref name="text"/>, grouped by key. Any private key refuses the whole text.</summary>
-    public static CoreDescriptorRead Read(string? text, DateTimeOffset now)
+    /// <summary>
+    /// The accounts in <paramref name="text"/>, grouped by key. Any private key refuses the whole text; so do keys that are all
+    /// marked for the other network than <paramref name="mainnet"/> (null: any network).
+    /// </summary>
+    public static CoreDescriptorRead Read(string? text, DateTimeOffset now, bool? mainnet = null)
     {
         if (string.IsNullOrWhiteSpace(text)) return CoreDescriptorRead.Refused(CoreDescriptorProblem.NoneFound);
 
@@ -76,6 +87,14 @@ public static partial class CoreDescriptors
 
         if (byKey.Count == 0)
             return CoreDescriptorRead.Refused(AnyDescriptor().IsMatch(text) ? CoreDescriptorProblem.NoTaproot : CoreDescriptorProblem.NoneFound);
+
+        if (mainnet is bool main)
+        {
+            var other = main ? TestnetPublic : MainnetPublic;
+            var forOther = byKey.Keys.Where(k => Version(k) == other).ToHashSet();
+            if (forOther.Count == byKey.Count) return CoreDescriptorRead.Refused(CoreDescriptorProblem.WrongNetwork);
+            foreach (var k in forOther) byKey.Remove(k);
+        }
 
         var watches = byKey.Select(kv => new CoreWatch(Fingerprint(kv.Key), kv.Key, kv.Value.ToList(), now)).ToList();
         return new CoreDescriptorRead(watches, null);
@@ -101,6 +120,8 @@ public static partial class CoreDescriptors
     /// <summary>The public key of a watched account.</summary>
     public static ExtPubKey Account(CoreWatch w) =>
         new(Decode(w.ExtPubKey) is { } b ? b[4..] : throw new FormatException("Not an extended public key."));
+
+    private static uint Version(string key) => Decode(key) is { } b ? (uint)(b[0] << 24 | b[1] << 16 | b[2] << 8 | b[3]) : 0;
 
     private static string Fingerprint(string key) =>
         Convert.ToHexString(new ExtPubKey(Decode(key)![4..]).PubKey.GetHDFingerPrint().ToBytes()).ToLowerInvariant();

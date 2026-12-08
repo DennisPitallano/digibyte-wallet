@@ -310,6 +310,17 @@
 
 ---
 
+## Phase 15: Vaults minted in DigiByte Core (watch-only, FR-051 to FR-053)
+
+**Added 2026-12-08** after a question from review: a vault minted in DigiByte Core uses Core's own seed, so this wallet could neither see nor redeem it.
+
+- [x] T094 Read Core's `listdescriptors` output in `src/DigiByte.Wallet/Services/DigiDollarMint/CoreDescriptors.cs`: Taproot `tr()` extended public keys grouped by key with their branches, refusing any private key (key data starting 0x00, whatever the prefix) and keys all marked for the other network (FR-051, FR-052)
+- [x] T095 Search and store watched Core accounts in `DigiDollarMintService.Core.cs`: the FR-017 gap search per branch, a separate `CoreVaultCache` and `CoreWatches` in the DigiDollar state, run after the wallet's own refresh; a failed read marks only the Core list stale (FR-053)
+- [x] T096 Add `src/DigiByte.Web/Pages/DigiDollarCoreVaults.razor` (paste, watched keys with Stop watching, Core vaults with redeemed ones folded) and the "From DigiByte Core" section on the Vaults tab with a count and amount; `DdVaultRow` draws a Core vault as a watch-only row with an explorer link to its mint (FR-051, FR-053)
+- [x] T097 English and Spanish text, and tests in `tests/DigiByte.Wallet.Tests/DigiDollarMint/CoreVaultWatchTests.cs`: reading the paste, the private-key and wrong-network refusals saving nothing, keys matching the wallet's own Core-path derivation, the gap search, apartness from totals and redeem, a stale read, and stop watching
+
+---
+
 ## Dependencies and execution order
 
 ### Phase dependencies

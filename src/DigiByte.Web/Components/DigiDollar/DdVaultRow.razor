@@ -44,6 +44,12 @@ else
         @if (Vault.WatchOnly)
         {
             <span class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">@L.T(Vault.State == VaultState.Unlockable ? "dd.core.row.redeemInCore" : "dd.core.row.watchOnly")</span>
+            @if (Dd.ExplorerTxUrl(Vault.MintTxid) is { } mintUrl)
+            {
+                @* The row is not a link (no detail page for a Core vault), so its mint is one tap away here; the hit area grows to 44 px. *@
+                <a class="relative self-start text-[11px] font-semibold text-dgb-600 dark:text-dgb-300 underline underline-offset-2 after:absolute after:-inset-x-2 after:-inset-y-3 after:content-['']"
+                   href="@mintUrl" target="_blank" rel="noopener noreferrer">@L.T("dd.vault.explorer.mint")</a>
+            }
         }
         @if (LastConfirmed is { } at)
         {

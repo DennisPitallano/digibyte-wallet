@@ -284,6 +284,12 @@
                 }
                 else
                 {
+                    var coreActive = vaultList.CoreVaults.Count(v => v.State != VaultState.Redeemed);
+                    @if (coreActive > 0)
+                    {
+                        @* What Core holds at a glance; kept apart from this wallet's totals above. *@
+                        <p class="text-xs font-medium text-slate-600 dark:text-slate-300 -mt-2 tabular-nums">@L.T("dd.core.section.summary", coreActive, Dd.Usd(VaultTracker.Totals(vaultList.CoreVaults).DdMintedCents))</p>
+                    }
                     @if (vaultList.CoreStale)
                     {
                         <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale")</p>
@@ -469,7 +475,7 @@
     {
         _ = InvokeAsync(StateHasChanged);
         var tip = Dd.Dashboard?.Health?.NodeHeight ?? 0;
-        if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults, tip, vaultsReadAt)) return;
+        if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults.Concat(vaultList.CoreVaults), tip, vaultsReadAt)) return;
         vaultsReadAt = tip;
         _ = InvokeAsync(async () =>
         {

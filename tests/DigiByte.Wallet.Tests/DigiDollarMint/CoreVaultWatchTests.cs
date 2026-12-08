@@ -98,6 +98,34 @@ public class CoreVaultWatchTests
     }
 
     [Fact]
+    public void KeysForTheOtherNetwork_AreRefused_AndAMixKeepsOnlyThisNetworksKeys()
+    {
+        var core = new CoreWallet();
+        var tpub = core.Account.Neuter().ToString(Network.TestNet);
+        var testnetDescriptor = $"tr([{core.Fingerprint}/86h/1h/0h]{tpub}/0/*)";
+
+        Assert.Equal(CoreDescriptorProblem.WrongNetwork, CoreDescriptors.Read(core.ListDescriptors(), Now, mainnet: false).Problem);
+        Assert.Equal(CoreDescriptorProblem.WrongNetwork, CoreDescriptors.Read(testnetDescriptor, Now, mainnet: true).Problem);
+        Assert.Equal(tpub, Assert.Single(CoreDescriptors.Read(testnetDescriptor, Now, mainnet: false).Watches).ExtPubKey);
+
+        var mixed = CoreDescriptors.Read(core.ListDescriptors() + "\n" + testnetDescriptor, Now, mainnet: true);
+        Assert.Equal(core.Xpub, Assert.Single(mixed.Watches).ExtPubKey);
+    }
+
+    [Fact]
+    public async Task AWrongNetworkPaste_SavesNothing()
+    {
+        var env = new MintTestEnv(); // testnet
+        var core = new CoreWallet();
+
+        var result = await env.Service.AddCoreWatchAsync(core.ListDescriptors());
+
+        Assert.Equal(CoreDescriptorProblem.WrongNetwork, result.Problem);
+        Assert.Empty(env.Api.VaultCalls);
+        Assert.Empty((await env.SavedAsync()).CoreWatches);
+    }
+
+    [Fact]
     public void Merge_AddsANewBranchToAKeyAlreadyWatched()
     {
         var core = new CoreWallet();

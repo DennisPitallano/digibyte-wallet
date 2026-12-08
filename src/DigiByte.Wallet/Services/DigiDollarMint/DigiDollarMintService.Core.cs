@@ -18,7 +18,7 @@ public sealed partial class DigiDollarMintService
     public async Task<CoreWatchResult> AddCoreWatchAsync(string coreOutput, CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return new([], CoreDescriptorProblem.NoneFound, null, VaultList.Empty);
-        var read = CoreDescriptors.Read(coreOutput, _now());
+        var read = CoreDescriptors.Read(coreOutput, _now(), c.Network.IsMainnet);
         if (read.Problem is { } problem) return new([], problem, null, await GetVaultsAsync(ct));
 
         var result = await Gated(async () =>
