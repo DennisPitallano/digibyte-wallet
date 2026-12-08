@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Added
+- **The node API's vault page shows the whole picture** — `nodeapi.dgbwallet.app/vaults` now opens with the DigiDollar in circulation against the vaults that issued it: the DGB behind it, what that is worth at the oracle price, the backing as a percentage, and a check that the vaults add up to the supply the node reports. Below it: what unlocks within 7, 30 and 90 days, and how the open vaults split by level and by lock period. The list can be sorted (newest, largest, unlocking soonest) and searched by mint txid (`/` jumps to the search), the filter, sort, search and page stay in the address so a view can be shared, and on a wide screen it shows two columns of cards. Each vault shows what its DGB is worth today, links its mint to the DigiByte explorer with a copy button, and opens its own page at `/vaults/{mintTxid}/{vout}` (large door, time-lock progress, figures, mint and redeem transactions, a link to copy). The note on vault levels folds behind a question. Shared links get a preview card with a picture. New public reads `GET /api/digidollar/vaults/summary` and `GET /api/digidollar/vaults/{mintTxid}/{collateralVout}`, and `sort` and `q` on `GET /api/digidollar/vaults`.
+
 ## [0.12.0] - 2026-12-09
 
 DigiDollar gets a home of its own. The DigiDollar page becomes a hub with **Overview**, **Vaults** and **Activity**, vaults minted in DigiByte Core can be watched from the wallet, and the wallet can now mint DigiDollar from its own DGB and redeem it again. Minting ships switched off while it is tested on mainnet; only testers can turn it on, and anyone who already holds vaults always sees them. Elsewhere: unlocking no longer freezes the page, Baku and the rest of the wallet speak Spanish, and the node API gets a public status page.

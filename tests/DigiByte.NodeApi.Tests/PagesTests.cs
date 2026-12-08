@@ -18,6 +18,8 @@ public class PagesTests
     [InlineData("/vaults", "text/html")]
     [InlineData("/vaults/", "text/html")]
     [InlineData("/vaults.html", "text/html")]
+    [InlineData("/vaults/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/0", "text/html")]
+    [InlineData("/assets/og-vaults.png", "image/png")]
     [InlineData("/assets/vaults.css", "text/css")]
     [InlineData("/assets/vaults.js", "javascript")]
     [InlineData("/assets/digidollar-logo-64.png", "image/png")]
@@ -47,6 +49,27 @@ public class PagesTests
         Assert.Contains("/assets/status.js", await h.Http.GetStringAsync("/"));
         Assert.Contains("/assets/console.js", await h.Http.GetStringAsync("/console"));
         Assert.Contains("/assets/vaults.js", await h.Http.GetStringAsync("/vaults"));
+        Assert.Contains("/assets/vaults.js", await h.Http.GetStringAsync("/vaults/" + new string('b', 64) + "/1"));
+    }
+
+    [Fact]
+    public async Task VaultPage_OnlyForAWholeOutpoint()
+    {
+        await using var h = await NodeApiTestHost.StartAsync();
+
+        Assert.Equal(HttpStatusCode.NotFound, (await h.Http.GetAsync("/vaults/abc/0")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await h.Http.GetAsync("/vaults/" + new string('b', 64))).StatusCode);
+    }
+
+    [Fact]
+    public void VaultsPage_HasALinkPreviewCard_WithAnAbsoluteImage()
+    {
+        var html = File.ReadAllText(Path.Combine(WwwRoot, "vaults.html"));
+        foreach (var tag in new[] { "og:title", "og:description", "og:image", "og:url", "twitter:card", "twitter:image" })
+            Assert.Contains(tag, html);
+        Assert.Contains("content=\"summary_large_image\"", html);
+        Assert.Contains("content=\"https://nodeapi.dgbwallet.app/assets/og-vaults.png\"", html);
+        Assert.True(File.Exists(Path.Combine(WwwRoot, "assets", "og-vaults.png")));
     }
 
     [Fact]
@@ -62,12 +85,19 @@ public class PagesTests
     [Fact]
     public void PageFiles_LoadNothingFromOtherSites()
     {
-        foreach (var file in Directory.EnumerateFiles(WwwRoot, "*", SearchOption.AllDirectories))
+        // Only two absolute addresses, neither of them loaded by the page: this site's own address in the link-preview card
+        // (crawlers need absolute URLs) and the block explorer the vault page links to.
+        string[] allowed = ["https://nodeapi.dgbwallet.app/", "https://digiexplorer.info/tx/"];
+        foreach (var file in Directory.EnumerateFiles(WwwRoot, "*", SearchOption.AllDirectories).Where(f => !f.EndsWith(".png")))
         {
             var text = File.ReadAllText(file);
             Assert.DoesNotContain("http://", text);
-            Assert.DoesNotContain("https://", text);
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(text, "https://[^\\s\"'<>)`]+"))
+                Assert.True(allowed.Any(a => m.Value.StartsWith(a, StringComparison.Ordinal)), $"{Path.GetFileName(file)}: {m.Value}");
         }
+        // And the preview card's address is only ever in a meta tag, never in a src or href the page loads.
+        var vaults = File.ReadAllText(Path.Combine(WwwRoot, "vaults.html"));
+        Assert.DoesNotMatch("(src|href)=\"https://", vaults);
     }
 
     [Fact]

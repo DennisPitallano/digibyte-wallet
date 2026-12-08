@@ -150,6 +150,8 @@ public static partial class ConsoleRouteCatalog
         new("POST", "/api/digidollar/addresses/history", RouteEffect.Read, "{\"addresses\":[\"" + SampleAddress + "\"],\"count\":20}"),
         new("GET", "/api/digidollar/tx/{txid}/status", RouteEffect.Read),
         new("GET", "/api/digidollar/vaults", RouteEffect.Read),
+        new("GET", "/api/digidollar/vaults/summary", RouteEffect.Read),
+        new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}", RouteEffect.Read),
         new("POST", "/api/digidollar/vaults/by-owner", RouteEffect.Read, "{\"ownerKeys\":[\"" + SampleOwnerKey + "\"]}"),
         new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs", RouteEffect.Read),
         new("POST", "/api/digidollar/address/new", RouteEffect.Change),

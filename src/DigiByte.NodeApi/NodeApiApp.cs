@@ -157,7 +157,8 @@ public static class NodeApiApp
         app.UseMiddleware<PageSecurityHeaders>();
         app.UseRewriter(new RewriteOptions()
             .AddRewrite("^console/?$", "console.html", skipRemainingRules: true)
-            .AddRewrite("^vaults/?$", "vaults.html", skipRemainingRules: true));
+            .AddRewrite("^vaults/?$", "vaults.html", skipRemainingRules: true)
+            .AddRewrite(PageSecurityHeaders.VaultPagePattern, "vaults.html", skipRemainingRules: true));
         app.UseDefaultFiles();
         app.UseStaticFiles();
 

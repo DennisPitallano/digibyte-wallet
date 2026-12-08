@@ -43,6 +43,9 @@ public sealed record DdOutputRow(
 /// </summary>
 public enum DdVaultState { Open, Unlockable, Redeemed }
 
+/// <summary>The vault list's order: newest mint first, largest DigiDollar first, or soonest unlock first.</summary>
+public enum DdVaultSort { Newest, Largest, Unlocking }
+
 /// <summary>How many vaults are in one state, with their principal and collateral.</summary>
 public sealed record DdVaultStateTotal(DdVaultState State, int Count, long PrincipalCents, long CollateralSats);
 
@@ -339,15 +342,71 @@ public sealed class DdIndexStore : IDisposable
         $"(CASE WHEN redeem_txid IS NOT NULL THEN {(int)DdVaultState.Redeemed} " +
         $"WHEN unlock_height <= $tip THEN {(int)DdVaultState.Unlockable} ELSE {(int)DdVaultState.Open} END)";
 
-    /// <summary>One page of every vault, newest mint first, optionally only those in one state at <paramref name="tip"/>.</summary>
-    public IReadOnlyList<DdVaultRow> GetVaultsPage(int tip, DdVaultState? state, int offset, int limit) =>
+    /// <summary>
+    /// One page of every vault at <paramref name="tip"/>, optionally only those in one state and only mints whose txid starts
+    /// with <paramref name="txidPrefix"/> (lower-case hex). Newest mint first unless <paramref name="sort"/> says otherwise.
+    /// </summary>
+    public IReadOnlyList<DdVaultRow> GetVaultsPage(
+        int tip, DdVaultState? state, int offset, int limit, DdVaultSort sort = DdVaultSort.Newest, string? txidPrefix = null, int? vout = null) =>
         QueryVaults($"""
             SELECT {VaultColumns} FROM dd_vault
-            WHERE $state IS NULL OR {VaultStateSql} = $state
-            ORDER BY mint_height DESC, mint_txid DESC, collateral_vout DESC
+            WHERE {VaultFilterSql}
+            ORDER BY {OrderSql(sort)}
             LIMIT $limit OFFSET $offset
             """,
-            ("$tip", tip), ("$state", state is { } st ? (int)st : DBNull.Value), ("$limit", limit), ("$offset", offset));
+            [.. FilterParams(tip, state, txidPrefix, vout), ("$limit", limit), ("$offset", offset)]);
+
+    /// <summary>How many vaults <see cref="GetVaultsPage"/> pages through for the same filters.</summary>
+    public int CountVaults(int tip, DdVaultState? state, string? txidPrefix = null, int? vout = null)
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"SELECT COUNT(*) FROM dd_vault WHERE {VaultFilterSql}";
+            foreach (var (n, v) in FilterParams(tip, state, txidPrefix, vout)) cmd.Parameters.AddWithValue(n, v);
+            return Convert.ToInt32(cmd.ExecuteScalar());
+        }
+    }
+
+    // A txid prefix is a range on the primary key: every lower-case hex txid starting with "ab" sorts from "ab" to before "abg".
+    private static readonly string VaultFilterSql =
+        $"($state IS NULL OR {VaultStateSql} = $state) " +
+        "AND ($lo IS NULL OR (mint_txid >= $lo AND mint_txid < $hi)) AND ($vout IS NULL OR collateral_vout = $vout)";
+
+    private static (string, object)[] FilterParams(int tip, DdVaultState? state, string? txidPrefix, int? vout) =>
+    [
+        ("$tip", tip), ("$state", state is { } st ? (int)st : DBNull.Value),
+        ("$lo", (object?)txidPrefix ?? DBNull.Value), ("$hi", txidPrefix is null ? DBNull.Value : txidPrefix + "g"),
+        ("$vout", (object?)vout ?? DBNull.Value),
+    ];
+
+    private static string OrderSql(DdVaultSort sort) => sort switch
+    {
+        DdVaultSort.Largest => "principal_cents DESC, mint_height DESC, mint_txid DESC, collateral_vout DESC",
+        DdVaultSort.Unlocking => "unlock_height ASC, mint_height ASC, mint_txid ASC, collateral_vout ASC",
+        _ => "mint_height DESC, mint_txid DESC, collateral_vout DESC",
+    };
+
+    /// <summary>
+    /// The vaults still holding DGB (open or unlockable at <paramref name="tip"/>) grouped by <paramref name="groupSql"/>:
+    /// key, count, principal, collateral.
+    /// </summary>
+    public IReadOnlyList<(long Key, int Count, long PrincipalCents, long CollateralSats)> GetOutstandingGroups(int tip, string groupSql)
+    {
+        var rows = new List<(long, int, long, long)>();
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT {groupSql} AS k, COUNT(*), COALESCE(SUM(principal_cents), 0), COALESCE(SUM(collateral_sats), 0)
+                FROM dd_vault WHERE redeem_txid IS NULL GROUP BY k
+                """;
+            cmd.Parameters.AddWithValue("$tip", tip);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) rows.Add((r.GetInt64(0), r.GetInt32(1), r.GetInt64(2), r.GetInt64(3)));
+        }
+        return rows;
+    }
 
     /// <summary>Count, principal and collateral of every vault per state at <paramref name="tip"/>; every state is listed.</summary>
     public IReadOnlyList<DdVaultStateTotal> GetVaultTotals(int tip)
