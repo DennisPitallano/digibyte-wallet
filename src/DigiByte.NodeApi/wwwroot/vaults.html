@@ -76,6 +76,12 @@
         <button type="button" data-state="redeemed" aria-pressed="false">Redeemed <span class="count" id="c-redeemed"></span></button>
       </div>
 
+      <aside class="notice info vault-levels" aria-labelledby="vault-levels-title">
+        <p><strong id="vault-levels-title">About vault levels.</strong>
+          Bronze, Silver, Gold and Obsidian are labels this page and the DigiByte Wallet give a vault by the DigiDollar it
+          issued: under $500, from $500, from $1,000 and from $2,500. They aren't part of DigiDollar, and they don't change a
+          vault's collateral, lock period or redemption. A higher level doesn't mean a safer or better vault.</p>
+      </aside>
       <p class="notice locked hidden" id="vaults-error" role="status"></p>
       <ol class="vault-list" id="vault-list" tabindex="-1" aria-labelledby="vault-list-title"></ol>
       <p class="small muted hidden vault-empty" id="vaults-empty">No vaults in this state.</p>
@@ -85,7 +91,7 @@
         <span class="small muted" id="vaults-page" aria-live="polite"></span>
         <button type="button" class="small" id="vaults-next" aria-controls="vault-list">Older ›</button>
       </div>
-      <p class="small muted table-note">Dates are estimates at one block every 15 s. The metal follows the amount: bronze under $500, silver from $500, gold from $1,000, obsidian from $2,500.</p>
+      <p class="small muted table-note">Dates are estimates at one block every 15 s.</p>
     </section>
 
     <!-- One vault, as the wallet draws it: the door in its progress ring, amount and metal, DGB locked, when, state. -->
