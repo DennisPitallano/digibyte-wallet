@@ -1,0 +1,178 @@
+/* Vaults page (/vaults). The vault row, door, metals and status pills are the DigiByte Wallet's own (src/DigiByte.Web/
+   wwwroot/css/app.css, spec 016 US9), ported to plain CSS: the wallet's ".dark" becomes this site's dark theme, which is
+   either data-theme="dark" or the system setting when no theme is picked on the tab. */
+
+.page-head .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.vault-totals { margin-bottom: 14px; }
+.vault-panel { padding-bottom: 12px; }
+.panel-h { margin: 0; font-size: 0.95rem; }
+.vault-filter { margin: 4px 0 12px; max-width: 540px; }
+.vault-filter .count { color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.vault-filter button[aria-pressed="true"] .count { color: var(--muted); }
+.vault-filter button:focus-visible, .vault-pager button:focus-visible, .page-head button:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.vault-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vault-list:focus { outline: none; }
+.vault-list.stale { opacity: 0.6; }
+.vault-empty { margin: 6px 0; }
+.vault-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+
+/* ── One vault (the wallet's DdVaultRow): door | amount, metal, DGB, when, state | lock, unlock block, mint ─────────── */
+.dd-vault-row {
+  display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; box-shadow: var(--shadow);
+}
+.v-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.v-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.v-amount { font-size: 1rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text); }
+.v-dgb { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.v-when { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.v-when:empty { display: none; }
+.v-main .dd-status { margin-top: 2px; }
+.v-facts { margin: 0; display: grid; gap: 2px; text-align: right; font-size: 0.78rem; min-width: 0; }
+.v-facts > div { display: flex; justify-content: flex-end; gap: 8px; align-items: baseline; }
+.v-facts dt { color: var(--faint); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
+.v-facts dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); min-width: 0; }
+.v-tx { display: inline-block; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--muted); font-weight: 500; }
+
+@media (max-width: 600px) {
+  .dd-vault-row { flex-wrap: wrap; align-items: flex-start; }
+  .v-main { flex-basis: calc(100% - 70px); }
+  .v-facts { flex-basis: 100%; text-align: left; border-top: 1px solid var(--border); padding-top: 8px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+  .v-facts > div { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; min-width: 0; }
+  .v-facts .v-tx-row { grid-column: 1 / -1; }
+  .v-tx { display: block; max-width: 100%; }
+  .vault-filter { max-width: none; }
+  .vault-filter button { padding: 4px 4px; }
+}
+
+/* A ready vault: a green ring that breathes, like the wallet's ready rows. */
+.dd-vault-row.is-ready { box-shadow: 0 0 0 2px #10b981, 0 8px 20px -10px rgb(16 185 129 / 0.6); }
+@media (prefers-reduced-motion: no-preference) {
+  .dd-vault-row.is-ready { animation: dd-row-ready 2.4s ease-in-out infinite; }
+  @keyframes dd-row-ready {
+    0%, 100% { box-shadow: 0 0 0 2px #10b981, 0 8px 20px -10px rgb(16 185 129 / 0.6); }
+    50% { box-shadow: 0 0 0 3px #34d399, 0 10px 26px -8px rgb(16 185 129 / 0.85); }
+  }
+}
+
+/* ── The vault door (wallet DdVaultDoor). Sized by --door; themed by the steel variables. ─────────────────────────── */
+.dd-door {
+  --door: 56px;
+  --door-ring: #0066ff; --door-track: rgb(148 163 184 / 0.25);
+  --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
+  --cavity-1: #1e293b; --cavity-2: #020617; --tick: #475569; --groove: rgb(15 23 42 / 0.18); --shine: rgb(255 255 255 / 0.8);
+  --wheel: 0deg;
+  position: relative; width: var(--door); height: var(--door); flex-shrink: 0; perspective: calc(var(--door) * 5);
+}
+.dd-door.is-ready { --door-ring: #10b981; }
+.dd-door.is-opening { --door-ring: #f59e0b; }
+.dd-door.is-redeemed { --door-ring: #94a3b8; }
+.dd-door-ring { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.dd-door-ring circle { fill: none; stroke-width: 5; }
+.dd-door-track { stroke: var(--door-track); }
+.dd-door-arc { stroke: var(--door-ring); stroke-linecap: round; stroke-dasharray: var(--arc, 0) 100; transition: stroke-dasharray 400ms ease-out; }
+.dd-door-frame { position: absolute; inset: 11%; filter: drop-shadow(0 2px 3px rgb(15 23 42 / 0.3)); }
+.dd-door-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.dd-door-panel { position: absolute; inset: 0; transform-origin: 10% 50%; transition: transform 300ms ease-out; }
+.dd-door .s-hi { stop-color: var(--steel-hi); }
+.dd-door .s-mid { stop-color: var(--steel-mid); }
+.dd-door .s-lo { stop-color: var(--steel-lo); }
+.dd-door .s-cavity-1 { stop-color: var(--cavity-1); }
+.dd-door .s-cavity-2 { stop-color: var(--cavity-2); }
+.dd-door-edge { stroke: var(--steel-edge); stroke-width: 0.5; }
+.dd-door-shine { stroke: var(--shine); }
+
+/* Handle and locking bolts: the bolts are out while locked and pulled in once the vault can be opened. */
+.dd-door-wheel, .dd-door-bolts { transform-box: view-box; transform-origin: 50% 50%; }
+.dd-door-wheel { transform: rotate(var(--wheel)); transition: transform 500ms cubic-bezier(.3, 1.5, .5, 1); }
+.dd-door-bolts { transition: transform 400ms ease-in-out; }
+.dd-door:is(.is-ready, .is-opening, .is-redeemed) .dd-door-bolts { transform: scale(0.86); }
+.dd-door.is-redeemed .dd-door-panel { filter: grayscale(1); opacity: 0.75; transform: rotateY(-70deg); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .dd-door.is-ready .dd-door-wheel { animation: dd-wiggle 2.4s ease-in-out infinite; }
+  .dd-vault-row:hover .dd-door { --wheel: 25deg; }
+  .dd-vault-row:hover .dd-door.is-ready { --wheel: 90deg; }
+  .dd-vault-row:hover .dd-door.is-ready .dd-door-wheel { animation: none; }
+  @keyframes dd-wiggle { 0%, 80%, 100% { transform: rotate(0); } 85% { transform: rotate(-12deg); } 92% { transform: rotate(10deg); } }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dd-door-arc, .dd-door-panel, .dd-door-wheel, .dd-door-bolts { transition: none; }
+  .dd-door *, .dd-vault-row, .dd-status-icon { animation: none !important; }
+}
+
+/* ── Metals by amount (wallet DdVaultText.Tier): bronze under $500, silver $500, gold $1,000, obsidian $2,500 and up. ─ */
+.dd-metal {
+  --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
+  --metal-ink: #1e293b; --chip-from: #f8fafc; --chip-to: #cbd5e1;
+}
+:is(.dd-door, .dd-metal).tier-bronze {
+  --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
+  --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --chip-from: #f6d2b0; --chip-to: #d9a273;
+}
+:is(.dd-door, .dd-metal).tier-gold {
+  --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
+  --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --chip-from: #fff1c2; --chip-to: #e8bd52;
+}
+:is(.dd-door, .dd-metal).tier-obsidian {
+  --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
+  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9;
+  --chip-from: #334155; --chip-to: #0b1220;
+}
+
+/* The metal named in words, as a small chip in the metal itself. */
+.dd-tier-chip {
+  display: inline-flex; align-items: center; padding: 0.15rem 0.55rem; border-radius: 9999px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--metal-ink);
+  background: linear-gradient(155deg, var(--chip-from), var(--chip-to));
+  border: 1px solid var(--steel-edge); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.5);
+}
+
+/* ── A vault's state as a pill (wallet DdVaultStatus): words always, icon and colour only back them up. ──────────── */
+.dd-status {
+  display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.2rem 0.6rem 0.2rem 0.35rem; border-radius: 9999px;
+  font-size: 11px; font-weight: 700; line-height: 1.3; white-space: nowrap;
+  color: var(--st-ink); background: var(--st-bg); box-shadow: inset 0 0 0 1px var(--st-ring);
+}
+.dd-status-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.15rem; height: 1.15rem; border-radius: 9999px; background: var(--st-dot); color: #ffffff; }
+.dd-status-icon svg { width: 0.7rem; height: 0.7rem; }
+.dd-status.is-locked    { --st-ink: #334155; --st-bg: #f1f5f9; --st-ring: #e2e8f0; --st-dot: #475569; }
+.dd-status.is-ready     { --st-ink: #047857; --st-bg: #ecfdf5; --st-ring: #a7f3d0; --st-dot: #10b981; }
+.dd-status.is-redeeming { --st-ink: #b45309; --st-bg: #fffbeb; --st-ring: #fde68a; --st-dot: #f59e0b; }
+.dd-status.is-redeemed  { --st-ink: #6d28d9; --st-bg: #f5f3ff; --st-ring: #ddd6fe; --st-dot: #8b5cf6; }
+@media (prefers-reduced-motion: no-preference) {
+  .dd-status.is-ready .dd-status-icon { animation: dd-status-glow 2s ease-in-out infinite; }
+  .dd-status.is-redeeming .dd-status-icon svg { animation: dd-status-spin 1.2s linear infinite; }
+  @keyframes dd-status-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(16 185 129 / 0.5); } 50% { box-shadow: 0 0 0 4px rgb(16 185 129 / 0); } }
+  @keyframes dd-status-spin { to { transform: rotate(360deg); } }
+}
+
+/* ── Dark theme: picked on the tab, or the system's when none is picked (same rule as app.css). ─────────────────── */
+:where(:root[data-theme="dark"]) .dd-door {
+  --door-track: rgb(255 255 255 / 0.1);
+  --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a;
+  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.35); --shine: rgb(255 255 255 / 0.35);
+}
+:where(:root[data-theme="dark"]) .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; --chip-from: #475569; --chip-to: #1e293b; }
+:where(:root[data-theme="dark"]) .dd-status.is-locked    { --st-ink: #e2e8f0; --st-bg: rgb(148 163 184 / 0.16); --st-ring: rgb(148 163 184 / 0.3); --st-dot: #64748b; }
+:where(:root[data-theme="dark"]) .dd-status.is-ready     { --st-ink: #a7f3d0; --st-bg: rgb(16 185 129 / 0.18); --st-ring: rgb(52 211 153 / 0.4); }
+:where(:root[data-theme="dark"]) .dd-status.is-redeeming { --st-ink: #fde68a; --st-bg: rgb(245 158 11 / 0.18); --st-ring: rgb(251 191 36 / 0.4); }
+:where(:root[data-theme="dark"]) .dd-status.is-redeemed  { --st-ink: #ddd6fe; --st-bg: rgb(139 92 246 / 0.2); --st-ring: rgb(167 139 250 / 0.4); }
+@media (prefers-color-scheme: dark) {
+  :where(:root:not([data-theme="light"])) .dd-door {
+    --door-track: rgb(255 255 255 / 0.1);
+    --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a;
+    --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.35); --shine: rgb(255 255 255 / 0.35);
+  }
+  :where(:root:not([data-theme="light"])) .dd-metal { --steel-hi: #cbd5e1; --steel-mid: #64748b; --steel-lo: #1e293b; --steel-edge: #0f172a; --metal-ink: #f1f5f9; --chip-from: #475569; --chip-to: #1e293b; }
+  :where(:root:not([data-theme="light"])) .dd-status.is-locked    { --st-ink: #e2e8f0; --st-bg: rgb(148 163 184 / 0.16); --st-ring: rgb(148 163 184 / 0.3); --st-dot: #64748b; }
+  :where(:root:not([data-theme="light"])) .dd-status.is-ready     { --st-ink: #a7f3d0; --st-bg: rgb(16 185 129 / 0.18); --st-ring: rgb(52 211 153 / 0.4); }
+  :where(:root:not([data-theme="light"])) .dd-status.is-redeeming { --st-ink: #fde68a; --st-bg: rgb(245 158 11 / 0.18); --st-ring: rgb(251 191 36 / 0.4); }
+  :where(:root:not([data-theme="light"])) .dd-status.is-redeemed  { --st-ink: #ddd6fe; --st-bg: rgb(139 92 246 / 0.2); --st-ring: rgb(167 139 250 / 0.4); }
+}
+
+@media (forced-colors: active) {
+  .dd-status { border: 1px solid CanvasText; }
+  .dd-vault-row.is-ready { outline: 3px solid Highlight; }
+}

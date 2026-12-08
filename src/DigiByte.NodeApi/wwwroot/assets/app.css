@@ -444,40 +444,6 @@ progress.meter.over::-moz-progress-bar { background: var(--warn); }
 .oracle-list .is-warn { font-weight: 650; }
 .table-note { margin: 10px 0 2px; }
 
-/* Vaults: every vault on chain (DigiDollar group). A table when there's room, labelled rows on a phone. */
-.vaults-panel { margin-top: 12px; }
-.vault-filter { margin: 4px 0 0; max-width: 520px; }
-.vault-filter .count { color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 2px; }
-.vault-filter button[aria-pressed="true"] .count { color: var(--muted); }
-.vault-filter button:focus-visible, .vault-pager button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.vault-sum { margin: 10px 0 6px; font-variant-numeric: tabular-nums; }
-.vault-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
-.vault-table th {
-  text-align: left; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em;
-  color: var(--muted); font-weight: 650; padding: 6px 8px; border-bottom: 1px solid var(--border-strong); white-space: nowrap;
-}
-.vault-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: top; }
-.vault-table tbody tr:hover { background: var(--surface-2); }
-.vault-table .num { text-align: right; font-variant-numeric: tabular-nums; }
-.vault-table .strong { font-weight: 650; }
-.vault-table .sub { display: block; font-size: 0.76rem; color: var(--muted); }
-.vault-table .txid { display: inline-block; max-width: 16ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; font-size: 0.8rem; color: var(--muted); }
-.tag.vault-info { color: var(--info); background: var(--info-bg); border-color: transparent; }
-.tag.vault-ok { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
-.tag.vault-warn { color: var(--warn); background: var(--warn-bg); border-color: transparent; }
-.vault-pager { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
-.vaults-panel.stale .vault-table, .vaults-panel.stale .vault-sum { opacity: 0.6; }
-@media (max-width: 600px) {
-  .vault-filter { max-width: none; }
-  .vault-filter button { padding: 4px 4px; }
-  .vault-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .vault-table, .vault-table tbody, .vault-table tr, .vault-table td { display: block; }
-  .vault-table tr { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; padding: 10px 4px; border-bottom: 1px solid var(--border); }
-  .vault-table td { border: 0; padding: 2px 0; white-space: normal; text-align: left !important; min-width: 0; }
-  .vault-table td::before { content: attr(data-label); display: block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint); font-weight: 650; }
-  .vault-table td:last-child { grid-column: 1 / -1; }
-  .vault-table .txid { max-width: 100%; }
-}
 .tag.reporting { color: var(--ok); background: var(--ok-bg); border-color: transparent; }
 .tag.online { color: var(--info); background: var(--info-bg); border-color: transparent; }
 .tag.offline { color: var(--bad); background: var(--bad-bg); border-color: transparent; }
