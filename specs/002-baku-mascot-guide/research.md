@@ -47,3 +47,4 @@
 ## 9. Localization
 
 - **Decision**: English-only catalog in `BakuCatalog`, separate from layout so keys can later be moved into the existing locale files.
+- **Update (2026-12-08)**: Done. Each catalog message's words live in the locale files as `baku.{id}.title` and `baku.{id}.body`; the catalog keeps the English as its source text, and a test holds `en.json` to it. Screens show messages through `BakuText` (`L.TitleOf` / `L.BodyOf`). Seasonal notes were already registered in the wallet language and keep their own text.

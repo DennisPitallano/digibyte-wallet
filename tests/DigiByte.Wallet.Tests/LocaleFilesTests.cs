@@ -184,6 +184,7 @@ public partial class LocaleFilesTests
         "Pages/Receive.razor", "Pages/Send.razor", "Components/Shared/AmountAmbiguityChoice.razor",
         "Components/Shared/SendUnavailableNotice.razor", "Components/Shared/QrScannerModal.razor",
         "Components/Shared/SlideToConfirm.razor", "Components/Shared/TxSuccessOverlay.razor",
+        "Components/Shared/BakuMessage.razor", "Components/Shared/BakuWarningDialog.razor", "Components/Shared/FirstReceiveCelebration.razor",
         "Pages/Transactions.razor", "Components/Shared/TransactionRow.razor",
         "Components/Shared/TransactionDetailModal.razor", "Components/Shared/ConfirmationBadge.razor",
         "Layout/NavMenu.razor", "Components/Shared/PageHeader.razor", "Components/Shared/OfflineBanner.razor",

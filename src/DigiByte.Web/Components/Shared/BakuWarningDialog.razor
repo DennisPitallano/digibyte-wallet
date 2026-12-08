@@ -2,6 +2,7 @@
    BakuService.ConfirmAsync. Always shows the text; the mascot image is optional. *@
 @implements IDisposable
 @inject BakuService Baku
+@inject LocalizationService L
 
 @if (Baku.PendingConfirmation is { } m)
 {
@@ -18,17 +19,17 @@
                                OnImageError="OnImageError" />
                 }
                 <div class="min-w-0">
-                    <h3 id="baku-dialog-title" class="text-base font-bold @(critical ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400")">@m.Title</h3>
-                    <p id="baku-dialog-body" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-1">@m.Body</p>
+                    <h3 id="baku-dialog-title" class="text-base font-bold @(critical ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400")">@L.TitleOf(m)</h3>
+                    <p id="baku-dialog-body" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-1">@L.BodyOf(m)</p>
                 </div>
             </div>
             <div class="flex gap-3">
                 <button type="button" @ref="goBackButton"
                         class="btn-primary flex-1"
-                        @onclick="GoBack">Go back</button>
+                        @onclick="GoBack">@L.T("baku.dialog.go_back")</button>
                 <button type="button"
                         class="btn-secondary flex-1"
-                        @onclick="Continue">I understand, continue</button>
+                        @onclick="Continue">@L.T("baku.dialog.continue")</button>
             </div>
         </div>
     </div>

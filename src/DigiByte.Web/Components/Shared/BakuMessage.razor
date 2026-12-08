@@ -3,6 +3,7 @@
 @using BakuMsg = DigiByte.Web.Services.BakuMessage
 @implements IDisposable
 @inject BakuService Baku
+@inject LocalizationService L
 
 @if (message is not null && Baku.Current?.Id == message.Id)
 {
@@ -28,13 +29,13 @@
         @* Speech bubble: Baku talks, with a small tail pointing at him (no tail when he is hidden). *@
         <div class="baku-bubble @(showImage ? "baku-bubble-tail" : "") min-w-0 flex-1 flex items-start gap-2 rounded-2xl border px-3.5 py-2.5 shadow-sm @tone">
             <div class="min-w-0 flex-1">
-                <p class="text-sm font-bold text-slate-900 dark:text-white">@message.Title</p>
-                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">@message.Body</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white">@L.TitleOf(message)</p>
+                <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">@L.BodyOf(message)</p>
             </div>
             @if (message.Severity == BakuSeverity.Tip)
             {
                 <button type="button" class="flex-shrink-0 -mr-1 -mt-0.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                        aria-label="Dismiss tip" title="Dismiss tip" @onclick="Dismiss">
+                        aria-label="@L.T("baku.dismiss_tip")" title="@L.T("baku.dismiss_tip")" @onclick="Dismiss">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
@@ -65,7 +66,12 @@
     private string? requestedId;
     private bool imageFailed;
 
-    protected override void OnInitialized() => Baku.OnChanged += OnBakuChanged;
+    protected override void OnInitialized()
+    {
+        Baku.OnChanged += OnBakuChanged;
+        // A catalog message is looked up in the wallet language on each render: switching it (in Settings) redraws Baku.
+        L.OnLocaleChanged += OnBakuChanged;
+    }
 
     protected override void OnParametersSet()
     {
@@ -88,6 +94,7 @@
     public void Dispose()
     {
         Baku.OnChanged -= OnBakuChanged;
+        L.OnLocaleChanged -= OnBakuChanged;
         if (requestedId is not null) Baku.Clear(requestedId);
     }
 }

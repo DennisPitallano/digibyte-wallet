@@ -7,7 +7,11 @@ public enum BakuMode { Full, GuardianOnly, Off }
 /// <summary>Ordered by priority: a higher value wins when several messages compete for one screen.</summary>
 public enum BakuSeverity { Info = 0, Tip = 1, Warning = 2, Critical = 3 }
 
-/// <summary>A predefined English message tied to a screen or situation (specs/002-baku-mascot-guide/data-model.md).</summary>
+/// <summary>
+/// A message tied to a screen or situation (specs/002-baku-mascot-guide/data-model.md). A catalog message's Title and Body
+/// are its English text; screens show it in the wallet language through <see cref="BakuText"/>. A runtime message
+/// (a seasonal note) is registered already in the wallet language.
+/// </summary>
 public sealed record BakuMessage(
     string Id,
     BakuSeverity Severity,
@@ -20,7 +24,10 @@ public sealed record BakuMessage(
     public bool Dismissible => Severity is BakuSeverity.Info or BakuSeverity.Tip;
 }
 
-/// <summary>Baku's poses and message catalog. English only in this release.</summary>
+/// <summary>
+/// Baku's poses and message catalog. The English here is the source text; each message's words in every language live in
+/// the locale files under <see cref="TitleKey"/> and <see cref="BodyKey"/>, and en.json must match the catalog.
+/// </summary>
 public static class BakuCatalog
 {
     public const string PoseFolder = "images/mascot/poses/";
@@ -65,4 +72,10 @@ public static class BakuCatalog
     private static readonly Dictionary<string, BakuMessage> ById = All.ToDictionary(m => m.Id);
 
     public static BakuMessage? Find(string id) => ById.GetValueOrDefault(id);
+
+    /// <summary>The locale key of a catalog message's title.</summary>
+    public static string TitleKey(string id) => $"baku.{id}.title";
+
+    /// <summary>The locale key of a catalog message's body.</summary>
+    public static string BodyKey(string id) => $"baku.{id}.body";
 }
