@@ -11,7 +11,8 @@ public static class DdCalendar
 {
     private const string SaltKey = "dgb-dd-calendar-salt";
 
-    public static async Task AddAsync(IJSRuntime js, DateTimeOffset unlockAt, string summary, string body, string mintTxid, int vout)
+    /// <summary>Makes the .ics file; false when the browser refused (the caller says so).</summary>
+    public static async Task<bool> AddAsync(IJSRuntime js, DateTimeOffset unlockAt, string summary, string body, string mintTxid, int vout)
     {
         try
         {
@@ -23,7 +24,15 @@ public static class DdCalendar
             }
             var ics = DdHubView.Ics(unlockAt, DateTimeOffset.UtcNow, summary, body, DdHubView.CalendarUid(salt, mintTxid, vout));
             await js.InvokeVoidAsync("downloadTextFile", ics, "digidollar-vault.ics", "text/calendar;charset=utf-8");
+            return true;
         }
-        catch (JSException) { }
+        catch (JSException) { return false; }
+    }
+
+    /// <summary>A download is easy to miss, on a phone above all: say it's saved, or that it couldn't be made.</summary>
+    public static void Say(NotificationService notifications, LocalizationService l, bool saved)
+    {
+        if (saved) notifications.Show(l.T("dd.vault.calendar.saved"), ToastType.Success, 3500);
+        else notifications.Show(l.T("dd.vault.calendar.failed"), ToastType.Error, 5000);
     }
 }

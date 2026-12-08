@@ -7,6 +7,7 @@
 @implements IDisposable
 @inject DigiDollarViewModel Dd
 @inject DigiDollarMintSwitch MintSwitch
+@inject DdReminders Reminders
 @inject IDigiDollarMintService Mint
 @inject UsageCounter UsageCounter
 @inject LocalizationService L
@@ -114,7 +115,7 @@
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
                                VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="d.Health"
-                               ReadyCount="ready.Count" ReadyHref="@DdHubRoutes.Ready(ready)" />
+                               ReadyCount="ready.Count" ReadyHref="@(Reminders.Due.Count > 1 ? null : DdHubRoutes.Ready(ready))" />
                 <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
 
                 @if (MintSwitch.ShowVaults)
@@ -371,6 +372,7 @@
     {
         Dd.Changed += OnDashboardChanged;
         MintSwitch.Changed += OnChanged;
+        Reminders.Changed += OnChanged;
         Mint.Changed += OnVaultsChanged;
         Nav.LocationChanged += OnLocationChanged;
         ApplyFilterQuery();
@@ -474,6 +476,7 @@
     {
         Dd.Changed -= OnDashboardChanged;
         MintSwitch.Changed -= OnChanged;
+        Reminders.Changed -= OnChanged;
         Mint.Changed -= OnVaultsChanged;
         Nav.LocationChanged -= OnLocationChanged;
         Dd.StopPolling();

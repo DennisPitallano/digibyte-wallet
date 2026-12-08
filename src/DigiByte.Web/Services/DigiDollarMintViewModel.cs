@@ -111,6 +111,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
         MintedAt = null;
         HeldSats = 0;
         _availableFromQuote = false; // re-read: DGB held by the last mint may be free by now
+        _probe = null;
         Changed?.Invoke();
     }
 
@@ -158,7 +159,44 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Tier = tier;
         Quote = null;
         Notice = null;
+        _probe = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>A quote for the smallest mint at this lock period, asked before an amount is picked. Never shown or minted.</summary>
+    private MintQuote? _probe;
+
+    /// <summary>True while <see cref="ProbeAsync"/> waits for the node.</summary>
+    public bool Probing { get; private set; }
+
+    /// <summary>
+    /// Before an amount is picked: quote the smallest mint, so the amount tiles can say which ones the DGB covers and the DGB
+    /// available is the quote's figure (held DGB left out) from the start. A real quote, once there, wins.
+    /// </summary>
+    public async Task ProbeAsync(CancellationToken ct = default)
+    {
+        if (Trial || Quote is not null || _probe is not null || Probing) return;
+        Probing = true;
+        Changed?.Invoke();
+        try
+        {
+            if (await _mint.GetQuoteAsync(MinCents, Tier, ct) is QuoteResult.Quoted q && Quote is null)
+            {
+                _probe = q.Quote;
+                if (!_availableFromQuote)
+                {
+                    AvailableSats = q.Quote.AvailableSats;
+                    HeldSats = q.Quote.HeldSats;
+                    _availableFromQuote = true;
+                }
+            }
+        }
+        catch { /* the amount's own quote says what went wrong */ }
+        finally
+        {
+            Probing = false;
+            Changed?.Invoke();
+        }
     }
 
     /// <summary>Ask for a quote for the current amount and tier. Later calls win over earlier ones still in flight.</summary>
@@ -294,8 +332,8 @@ public sealed class DigiDollarMintViewModel : IDisposable
         return (long)Math.Min(dollars * 100m, MaxCents);
     }
 
-    /// <summary><see cref="MostAffordableCents(long, long, long, long)"/> from the current quote and the DGB available.</summary>
-    public long? MostAffordableCents() => Quote is { } q && AvailableSats is long avail
+    /// <summary><see cref="MostAffordableCents(long, long, long, long)"/> from the current quote (or, before one, the smallest mint's) and the DGB available.</summary>
+    public long? MostAffordableCents() => (Quote ?? _probe) is { } q && AvailableSats is long avail
         ? MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, avail)
         : null;
 

@@ -52,6 +52,11 @@
                     }
                     else
                     {
+                        @if (nextShort is long shortBy)
+                        {
+                            @* Another vault is ready but the DigiDollar left won't cover it: say why there's no "Redeem the next one". *@
+                            <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.redeem.nextShort", Dd.Usd(shortBy))</p>
+                        }
                         <a class="btn-primary w-full" href="@DdHubRoutes.BackTo(DdHubRoutes.Tab(From))">@L.T(DdHubRoutes.Tab(From) == "vaults" ? "dd.mint.seeVaults" : "dd.redeem.done.close")</a>
                     }
                 }
@@ -399,6 +404,9 @@
     /// <summary>Another vault ready to redeem, offered on the done screen.</summary>
     private Vault? nextReady;
 
+    /// <summary>When other vaults are ready but the DigiDollar left covers none: how much more the cheapest needs.</summary>
+    private long? nextShort;
+
     private async Task CheckOpenedAsync()
     {
         if (phase != Phase.Opening || confirmed) return;
@@ -411,7 +419,7 @@
                 vault = now;
                 opened = confirmed = true;
                 watch?.Dispose();
-                nextReady = await NextAsync(list.Vaults);
+                await FindNextAsync(list.Vaults);
             }
             else if (now is { State: VaultState.Unlockable } && DdHubView.RedeemDropped(++readyAgain))
             {
@@ -439,20 +447,26 @@
 
     private async Task FindNextAsync()
     {
-        try { nextReady = await NextAsync((await Mint.GetVaultsAsync()).Vaults); } catch { }
+        try { await FindNextAsync((await Mint.GetVaultsAsync()).Vaults); } catch { }
     }
 
     /// <summary>
     /// The oldest other vault ready to redeem (soonest unlocked first) that the DigiDollar left covers: the confirmed balance less
-    /// what redeems still waiting for a block burn, this one included. None when the balance isn't known.
+    /// what redeems still waiting for a block burn, this one included. None when the balance isn't known; when none is covered,
+    /// how much more the cheapest one needs.
     /// </summary>
-    private async Task<Vault?> NextAsync(IEnumerable<Vault> vaults)
+    private async Task FindNextAsync(IReadOnlyList<Vault> vaults)
     {
-        if (Dd.Dashboard?.Balance is not { } b) return null;
+        nextReady = null;
+        nextShort = null;
+        if (Dd.Dashboard?.Balance is not { } b) return;
         long burning;
         try { burning = await Mint.GetPendingRedeemBurnCentsAsync(); }
-        catch { return null; }
-        return DdHubView.NextToRedeem(vaults, new VaultKey(Txid, Vout), b.ConfirmedCents - burning);
+        catch { return; }
+        var left = b.ConfirmedCents - burning;
+        var here = new VaultKey(Txid, Vout);
+        nextReady = DdHubView.NextToRedeem(vaults, here, left);
+        nextShort = nextReady is null ? DdHubView.NextShortCents(vaults, here, left) : null;
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);

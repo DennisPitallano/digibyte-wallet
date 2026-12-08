@@ -178,6 +178,17 @@ public static class DdHubView
     /// The vault "Redeem the next one" offers: another vault ready to redeem, soonest unlocked first, whose amount the DigiDollar
     /// left covers. An emergency redeem can need more than the amount; its review says so.
     /// </summary>
+    /// <summary>
+    /// When no other ready vault is covered by the DigiDollar left: how much more DigiDollar the cheapest one needs. Null when one is
+    /// covered, or no other vault is ready.
+    /// </summary>
+    public static long? NextShortCents(IEnumerable<Vault> vaults, VaultKey current, long ddLeftCents)
+    {
+        var others = vaults.Where(v => v.State == VaultState.Unlockable && v.Key != current).ToList();
+        if (others.Count == 0 || others.Any(v => v.PrincipalCents <= ddLeftCents)) return null;
+        return others.Min(v => v.PrincipalCents) - Math.Max(0, ddLeftCents);
+    }
+
     public static Vault? NextToRedeem(IEnumerable<Vault> vaults, VaultKey current, long ddLeftCents) =>
         vaults.Where(v => v.State == VaultState.Unlockable && v.Key != current && v.PrincipalCents <= ddLeftCents)
             .OrderBy(v => v.UnlockHeight).FirstOrDefault();

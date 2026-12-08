@@ -28,6 +28,31 @@ public static class DdVaultText
         return minutes < 60 ? l.T("dd.time.min", Math.Max(1, minutes)) : l.T("dd.time.hours", (int)Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero));
     }
 
+    /// <summary>
+    /// Any wait in words, for "Unlocks in about …": under 36 hours as <see cref="Soon"/>, then days (under 60), months (under two
+    /// years), years. Each is rounded, so the count is always 2 or more past the first hours.
+    /// </summary>
+    public static string About(LocalizationService l, TimeSpan left)
+    {
+        var (key, count) = AboutKey(left);
+        return l.T(key, count);
+    }
+
+    public static (string Key, int Count) AboutKey(TimeSpan left)
+    {
+        if (left < TimeSpan.Zero) left = TimeSpan.Zero;
+        if (left < TimeSpan.FromHours(36))
+        {
+            var minutes = (int)Math.Ceiling(left.TotalMinutes);
+            return minutes < 60 ? ("dd.time.min", Math.Max(1, minutes)) : ("dd.time.hours", (int)Math.Round(minutes / 60.0, MidpointRounding.AwayFromZero));
+        }
+        var days = (int)Math.Round(left.TotalDays, MidpointRounding.AwayFromZero);
+        if (days < 60) return ("dd.time.days", days);
+        var months = (int)Math.Round(left.TotalDays / 30.44, MidpointRounding.AwayFromZero);
+        if (months < 24) return ("dd.time.months", months);
+        return ("dd.time.years", (int)Math.Round(left.TotalDays / 365.25, MidpointRounding.AwayFromZero));
+    }
+
     /// <summary>An unlock estimate in local time: the date alone, or the date and time when it is under two days away
     /// (a 1-hour trial vault would otherwise just say today).</summary>
     public static string UnlockText(DateTimeOffset when, DateTimeOffset now, CultureInfo culture) =>

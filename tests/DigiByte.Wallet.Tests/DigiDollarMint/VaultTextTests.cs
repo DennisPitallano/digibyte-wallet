@@ -76,4 +76,20 @@ public class VaultTextTests
     [InlineData(VaultState.Expired, "expired")]
     public void EachStateHasItsOwnPill(VaultState state, string kind) =>
         Assert.Equal(kind, DdVaultText.StatusKind(Open(5_760) with { State = state }));
+
+    /// <summary>"Unlocks in about …" on the mint done screen, for any lock: minutes and hours, then days, months, years.</summary>
+    [Theory]
+    [InlineData(0.5, "dd.time.min", 30)]
+    [InlineData(-1, "dd.time.min", 1)]
+    [InlineData(1, "dd.time.hours", 1)]
+    [InlineData(35, "dd.time.hours", 35)]
+    [InlineData(36, "dd.time.days", 2)]
+    [InlineData(30 * 24, "dd.time.days", 30)]
+    [InlineData(59 * 24, "dd.time.days", 59)]
+    [InlineData(90 * 24, "dd.time.months", 3)]
+    [InlineData(365 * 24, "dd.time.months", 12)]
+    [InlineData(3 * 365.25 * 24, "dd.time.years", 3)]
+    [InlineData(10 * 365.25 * 24, "dd.time.years", 10)]
+    public void AboutSaysAnyWaitInItsUnit(double hours, string key, int count) =>
+        Assert.Equal((key, count), DdVaultText.AboutKey(TimeSpan.FromHours(hours)));
 }

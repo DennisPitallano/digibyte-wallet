@@ -217,4 +217,17 @@ public class HubViewTests
         Assert.Null(DdHubView.NextToRedeem(all, current.Key, 9_999));
         Assert.Null(DdHubView.NextToRedeem([V(VaultState.Unlockable, 10_000, "cur")], new VaultKey("cur", 0), 99_999)); // not itself
     }
+
+    /// <summary>No "Redeem the next one" because the DigiDollar left is short: the done screen says how much more the cheapest needs.</summary>
+    [Fact]
+    public void WhenNoReadyVaultIsCovered_TheShortfallIsTheCheapestOnesGap()
+    {
+        var current = V(VaultState.RedeemPending, 10_000, "cur");
+        Vault[] all = [current, V(VaultState.Unlockable, 50_000, "big"), V(VaultState.Unlockable, 10_000, "small"), V(VaultState.Open, 1_000, "locked")];
+
+        Assert.Equal(2_500, DdHubView.NextShortCents(all, current.Key, 7_500));
+        Assert.Equal(10_000, DdHubView.NextShortCents(all, current.Key, -500)); // a negative "left" counts as none
+        Assert.Null(DdHubView.NextShortCents(all, current.Key, 10_000));         // the $100 one is covered
+        Assert.Null(DdHubView.NextShortCents([current], current.Key, 0));          // no other vault is ready
+    }
 }

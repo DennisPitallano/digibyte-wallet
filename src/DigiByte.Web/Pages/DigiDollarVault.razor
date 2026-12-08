@@ -9,6 +9,7 @@
 @inject LocalizationService L
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject NotificationService Notifications
 
 @* One vault (spec 016 US9-2): the door large, what it holds, when it opens, how far along it is, and Redeem only when it can be
    redeemed and the list is current. Reachable whenever the wallet shows vaults. *@
@@ -182,10 +183,12 @@
         return L.T(key, a, b);
     }
 
-    private Task AddToCalendarAsync() => unlockAt is { } at && vault is { } v
-        ? DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(v.PrincipalCents)), L.T("dd.vault.calendar.body"),
-            v.MintTxid, v.CollateralVout)
-        : Task.CompletedTask;
+    private async Task AddToCalendarAsync()
+    {
+        if (unlockAt is not { } at || vault is not { } v) return;
+        DdCalendar.Say(Notifications, L, await DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(v.PrincipalCents)),
+            L.T("dd.vault.calendar.body"), v.MintTxid, v.CollateralVout));
+    }
 
     /// <summary>The vault this page last loaded: query parameters follow every address change, also on the way out.</summary>
     private VaultKey? loadedFor;

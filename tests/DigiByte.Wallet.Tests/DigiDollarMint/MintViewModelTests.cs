@@ -267,4 +267,36 @@ public class MintViewModelTests
     [InlineData(100_000_000_000_000L, "1M")]
     public void TilesShowWholeCoinsOrMillions(long sats, string expected) =>
         Assert.Equal(expected, DigiDollarMintViewModel.CompactDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+    /// <summary>Before an amount is picked, the smallest mint is quoted so the tiles can say what the DGB covers; it is never the quote.</summary>
+    [Fact]
+    public async Task TheProbeGivesTheAvailableDgbAndTheMostAffordable_WithoutAQuote()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        Assert.Null(vm.MostAffordableCents());
+
+        await vm.ProbeAsync();
+
+        Assert.Null(vm.Quote);
+        Assert.True(vm.AvailableFromQuote);
+        Assert.Equal(MintTestEnv.Whale, vm.AvailableSats);
+        Assert.True(vm.MostAffordableCents() >= DigiDollarMintViewModel.MinCents);
+        Assert.False(vm.Probing);
+
+        vm.Start(trial: false); // a new mint asks again
+        Assert.Null(vm.MostAffordableCents());
+    }
+
+    [Fact]
+    public async Task ATrialDoesNotProbe()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.Start(trial: true);
+
+        await vm.ProbeAsync();
+
+        Assert.False(vm.AvailableFromQuote);
+    }
 }

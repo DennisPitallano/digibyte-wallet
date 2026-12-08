@@ -10,6 +10,7 @@
 @inject LocalizationService L
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject NotificationService Notifications
 
 @* Mint in three steps (spec 016 US8): Amount → Lock → Review, then sealing and done. The step is in the URL so back moves one
    step; sealing replaces the history entry so back cannot send again. Nothing is sent before the slide on Review. *@
@@ -70,10 +71,10 @@
                     <p class="dd-countdown-chip tabular-nums"><DdIcon Name="clock" Class="w-4 h-4" />@(SealElapsed is { } waited ? L.T("dd.mint.done.waitingFor", waited) : L.T("dd.mint.seal.waiting"))</p>
                 }
                 <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.mint.done.body", Vm.Dgb(minted.CollateralSats), UnlockDate(minted.UnlockHeight))</p>
-                @if (UnlockAt(minted.UnlockHeight) is { } at && at - DateTimeOffset.Now is var left && left < TimeSpan.FromDays(1))
+                @if (UnlockAt(minted.UnlockHeight) is { } at)
                 {
-                    @* A vault that opens within a day counts down here (every 30 seconds), not just a clock time. *@
-                    <p class="dd-countdown-chip"><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.mint.done.countdown", DdVaultText.Soon(L, left < TimeSpan.Zero ? TimeSpan.Zero : left))</p>
+                    @* How long until it opens, for every vault: a trial counts down (every 30 seconds), a long lock says days, months or years. *@
+                    <p class="dd-countdown-chip"><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.mint.done.countdown", DdVaultText.About(L, at - DateTimeOffset.Now))</p>
                 }
                 <div class="self-stretch flex items-center gap-3 text-left rounded-2xl bg-slate-50 dark:bg-dgb-900 p-3.5">
                     <div class="flex-1 min-w-0">
@@ -149,7 +150,7 @@
                             </div>
                         </div>
                     }
-                    @if (!Vm.AvailableFromQuote && (Vm.Quoting || Vm.AmountInRange && Vm.Quote is null && Vm.Notice is null))
+                    @if (!Vm.AvailableFromQuote && (Vm.Quoting || Vm.Probing || Vm.AmountInRange && Vm.Quote is null && Vm.Notice is null))
                     {
                         @* The figure comes with the quote (it leaves out DGB held by a mint or redeem still waiting): say it's coming. *@
                         <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5" role="status">
@@ -454,6 +455,11 @@
         {
             await Vm.QuoteAsync();
         }
+        else if (step == MintStep.Amount && !Vm.AmountInRange)
+        {
+            // No amount yet: quote the smallest mint in the background, so the tiles say which amounts the DGB covers.
+            _ = Vm.ProbeAsync();
+        }
     }
 
     /// <summary>How long after sending a reloaded sealing address still shows that mint (sealed or not), not Vaults.</summary>
@@ -613,9 +619,9 @@
         StateHasChanged();
     }
 
-    private Task AddToCalendarAsync(MintAttempt m, DateTimeOffset at) =>
-        DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(m.AmountCents)), L.T("dd.vault.calendar.body"),
-            m.Txid, MintAttempt.CollateralVout);
+    private async Task AddToCalendarAsync(MintAttempt m, DateTimeOffset at) =>
+        DdCalendar.Say(Notifications, L, await DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(m.AmountCents)),
+            L.T("dd.vault.calendar.body"), m.Txid, MintAttempt.CollateralVout));
 
     private void ShowDone()
     {
