@@ -3627,5 +3627,8 @@
   "dd.core.row.watchOnly": "DigiByte Core · solo observación",
   "dd.core.row.redeemInCore": "Canjéala en DigiByte Core",
   "dd.core.err.wrongNetwork": "Esas claves son de un DigiByte Core en la otra red (mainnet o testnet). Pega lo que muestre un Core en la red de esta billetera.",
-  "dd.core.section.summary": "Activas: {0} · {1} acuñados"
+  "dd.core.section.summary": "Activas: {0} · {1} acuñados",
+  "dd.core.err.legacy": "Esa billetera de Core es antigua (legacy). No tiene claves Taproot, así que no guarda bóvedas de DigiDollar. Abre la billetera de Core con la que acuñaste y ejecuta el comando ahí.",
+  "dd.core.keys.deviceOnly": "Guardadas solo en este dispositivo. En otro dispositivo, pégalas de nuevo.",
+  "dd.core.state.ready": "Lista en Core"
 }

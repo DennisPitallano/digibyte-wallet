@@ -1011,6 +1011,11 @@ Vault list: saved list first, then POST vaults/by-owner in the background
   DD short → the shortfall and Receive, no slide; no confirmed DGB for the fee → Get DGB
   Slide → figures moved since the review ("requirement changed") → back to the review, moved figures marked, new slide
         → else broadcast → Opening (history entry replaced) → Done once the redeem is in a block
+/digidollar/core-vaults (vaults minted in DigiByte Core, watch-only)
+  Paste Core's listdescriptors output → any private key: refused whole, box cleared, nothing kept
+                                      → only other-network keys or a legacy wallet's error: refused with why
+  → Taproot xpubs saved on this device → POST vaults/by-owner, gap search per branch → "From DigiByte Core" on the Vaults tab
+  Core vaults: watch-only rows with an explorer link; "Ready in Core" when unlockable; redeemed in Core, never here
 ```
 
 ### DigiPay: buyer pays in DGB or DigiDollar (spec 033)

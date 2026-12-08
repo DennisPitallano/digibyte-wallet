@@ -126,6 +126,16 @@ public class CoreVaultWatchTests
     }
 
     [Fact]
+    public void CoresAnswerFromALegacyWallet_IsExplained()
+    {
+        // As the Qt console shows it, and as digibyte-cli prints it.
+        Assert.Equal(CoreDescriptorProblem.LegacyWallet,
+            CoreDescriptors.Read("listdescriptors is not available for non-descriptor wallets (code -4)", Now).Problem);
+        Assert.Equal(CoreDescriptorProblem.LegacyWallet,
+            CoreDescriptors.Read("error code: -4\nerror message:\nlistdescriptors is not available for non-descriptor wallets", Now).Problem);
+    }
+
+    [Fact]
     public void Merge_AddsANewBranchToAKeyAlreadyWatched()
     {
         var core = new CoreWallet();

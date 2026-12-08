@@ -27,6 +27,12 @@ public enum CoreDescriptorProblem
 
     /// <summary>Every Taproot key is marked for the other network (an <c>xpub</c> on testnet, a <c>tpub</c> on mainnet).</summary>
     WrongNetwork,
+
+    /// <summary>
+    /// Core's answer from an older (legacy, non-descriptor) wallet: "listdescriptors is not available for non-descriptor wallets".
+    /// Such a wallet has no Taproot keys, so it owns no vault.
+    /// </summary>
+    LegacyWallet,
 }
 
 /// <summary>What pasted text gave: the accounts to watch, or why there are none.</summary>
@@ -86,7 +92,10 @@ public static partial class CoreDescriptors
         }
 
         if (byKey.Count == 0)
-            return CoreDescriptorRead.Refused(AnyDescriptor().IsMatch(text) ? CoreDescriptorProblem.NoTaproot : CoreDescriptorProblem.NoneFound);
+            return CoreDescriptorRead.Refused(
+                text.Contains("non-descriptor wallet", StringComparison.OrdinalIgnoreCase) ? CoreDescriptorProblem.LegacyWallet
+                : AnyDescriptor().IsMatch(text) ? CoreDescriptorProblem.NoTaproot
+                : CoreDescriptorProblem.NoneFound);
 
         if (mainnet is bool main)
         {

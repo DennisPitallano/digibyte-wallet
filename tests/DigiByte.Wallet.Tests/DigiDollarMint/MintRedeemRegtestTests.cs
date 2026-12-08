@@ -190,6 +190,45 @@ public class MintRedeemRegtestTests(ITestOutputHelper output)
         }
     }
 
+    [Fact]
+    public async Task G_AVaultMintedInCoresOwnWallet_IsFoundFromCoresListDescriptors_AsWatchOnly()
+    {
+        if (!RegtestNode.Enabled) return;
+        await using var w = await RegtestWallet.CreateAsync(NodeWallet);
+
+        // A Core user's wallet: Core's own seed, funded from the node wallet, minting with Core's own mintdigidollar.
+        var coreWallet = "dd016-core-" + Guid.NewGuid().ToString("N")[..8];
+        await w.Node.EnsureWalletAsync(coreWallet);
+        var collateral = (await w.Node.EstimateCollateralAsync(10_000, 0))["wallet_collateral_dgb"]!.GetValue<decimal>();
+        await w.Node.CallAsync("sendtoaddress", NodeWallet, await w.Node.GetNewAddressAsync(coreWallet), Math.Ceiling(collateral * 1.5m) + 100);
+        await w.Dd015.MineAsync(1);
+        var mint = await w.Node.MintDigiDollarAsync(coreWallet, 10_000, 0);
+        var txid = mint["txid"]!.GetValue<string>();
+        await w.Dd015.MineAsync(1);
+        await w.Dd015.AssertConfirmedAsync(txid);
+        await w.WaitForIndexAsync();
+
+        // What the user pastes: Core's listdescriptors answer, as Core prints it.
+        var printed = (await w.Node.CallAsync("listdescriptors", coreWallet))!.ToJsonString();
+        output.WriteLine(string.Join("\n", System.Text.RegularExpressions.Regex.Matches(printed, @"""desc"":""(\w+)\(").Select(m => m.Groups[1].Value)));
+
+        var result = await w.Service.AddCoreWatchAsync(printed);
+
+        Assert.Null(result.Problem);
+        Assert.Null(result.Unavailable);
+        var v = Assert.Single(result.List.CoreVaults, v => v.MintTxid == txid);
+        Assert.True(v.WatchOnly);
+        Assert.Equal(VaultState.Open, v.State);
+        Assert.Equal(10_000, v.PrincipalCents);
+        Assert.DoesNotContain(result.List.Vaults, x => x.MintTxid == txid);
+        Assert.IsNotType<RedeemPrepResult.Prepared>(await w.Service.PrepareRedeemAsync(v.Key));
+        output.WriteLine($"Core vault {txid} found on branch {v.CoreBranch} at index {v.OwnerIndex}");
+
+        // A private paste of the same wallet is refused whole.
+        var secret = (await w.Node.CallAsync("listdescriptors", coreWallet, true))!.ToJsonString();
+        Assert.Equal(CoreDescriptorProblem.PrivateKey, (await w.Service.AddCoreWatchAsync(secret)).Problem);
+    }
+
     // ------------------------------------------------------------------ plumbing
 
     /// <summary>One wallet on regtest: a run-time phrase, its own store, the real client, and DGB funded from the node wallet.</summary>

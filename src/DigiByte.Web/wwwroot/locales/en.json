@@ -3627,5 +3627,8 @@
   "dd.core.row.watchOnly": "DigiByte Core · watch only",
   "dd.core.row.redeemInCore": "Redeem it in DigiByte Core",
   "dd.core.err.wrongNetwork": "Those keys are from a DigiByte Core on the other network (mainnet or testnet). Paste what a Core on this wallet's network prints.",
-  "dd.core.section.summary": "Active: {0} · {1} minted"
+  "dd.core.section.summary": "Active: {0} · {1} minted",
+  "dd.core.err.legacy": "That Core wallet is an older (legacy) wallet. It has no Taproot keys, so it holds no DigiDollar vaults. Open the Core wallet you minted from and run the command there.",
+  "dd.core.keys.deviceOnly": "Saved on this device only. On another device, paste them again.",
+  "dd.core.state.ready": "Ready in Core"
 }

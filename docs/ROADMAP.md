@@ -107,6 +107,8 @@
 ### DigiDollar mint and redeem (specs/016)
 - [x] DigiDollar hub with Overview, Vaults and Activity tabs
 - [x] Mint in three steps with a $100 trial vault, vaults drawn as safe doors, vault detail, unlock reminders, redeem with the emergency rule explained
+- [x] Watch vaults minted in DigiByte Core from its `listdescriptors` output (read-only; redeemed in Core)
+- [ ] Redeem a Core-minted vault from this wallet (would need Core's private key imported; not planned without demand)
 - [ ] Minting for everyone: stays behind `DigiDollar:MintEnabled` (off) and the per-wallet labs toggle until the release gate passes: design sign-off per screen in both themes, a moderated test with 5 first-time users, a mint timed on a mid-range phone (confirm to broadcast under 3 s), and a read-only mainnet `vaults/by-owner` check
 
 ## In Progress

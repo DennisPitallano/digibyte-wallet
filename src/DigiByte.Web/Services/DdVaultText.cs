@@ -86,7 +86,8 @@ public static class DdVaultText
             1 => l.T("dd.vault.state.openDay"),
             var d => l.T("dd.vault.state.openDays", d),
         },
-        VaultState.Unlockable => l.T("dd.vault.state.ready"),
+        // A Core vault is redeemed in Core, not here: its pill says where.
+        VaultState.Unlockable => l.T(v.WatchOnly ? "dd.core.state.ready" : "dd.vault.state.ready"),
         VaultState.RedeemPending => l.T("dd.vault.state.redeeming"),
         VaultState.Redeemed => l.T("dd.vault.state.redeemed"),
         _ => l.T("dd.vault.state.expired"),

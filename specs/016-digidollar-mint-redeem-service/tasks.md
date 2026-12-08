@@ -318,6 +318,8 @@
 - [x] T095 Search and store watched Core accounts in `DigiDollarMintService.Core.cs`: the FR-017 gap search per branch, a separate `CoreVaultCache` and `CoreWatches` in the DigiDollar state, run after the wallet's own refresh; a failed read marks only the Core list stale (FR-053)
 - [x] T096 Add `src/DigiByte.Web/Pages/DigiDollarCoreVaults.razor` (paste, watched keys with Stop watching, Core vaults with redeemed ones folded) and the "From DigiByte Core" section on the Vaults tab with a count and amount; `DdVaultRow` draws a Core vault as a watch-only row with an explorer link to its mint (FR-051, FR-053)
 - [x] T097 English and Spanish text, and tests in `tests/DigiByte.Wallet.Tests/DigiDollarMint/CoreVaultWatchTests.cs`: reading the paste, the private-key and wrong-network refusals saving nothing, keys matching the wallet's own Core-path derivation, the gap search, apartness from totals and redeem, a stale read, and stop watching
+- [x] T098 Prove FR-051 on regtest: `MintRedeemRegtestTests.G_` has a fresh Core wallet mint with `mintdigidollar`, passes Core's real `listdescriptors` answer to `AddCoreWatchAsync`, finds the vault watch-only (branch 0, index 0) and refuses `listdescriptors true`; a legacy wallet's "non-descriptor wallets" error is explained, not called empty
+- [x] T099 Document Core watching in `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md` and `docs/ROADMAP.md`
 
 ---
 

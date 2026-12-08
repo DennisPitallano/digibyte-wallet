@@ -59,6 +59,7 @@
                     </li>
                 }
             </ul>
+            <p class="text-xs text-slate-500 dark:text-slate-400 -mt-2">@L.T("dd.core.keys.deviceOnly")</p>
 
             <h3 class="section-label">@L.T("dd.core.vaults")</h3>
             @if (list.CoreStale)
@@ -143,6 +144,7 @@
                     CoreDescriptorProblem.PrivateKey => "dd.core.err.private",
                     CoreDescriptorProblem.NoTaproot => "dd.core.err.noTaproot",
                     CoreDescriptorProblem.WrongNetwork => "dd.core.err.wrongNetwork",
+                    CoreDescriptorProblem.LegacyWallet => "dd.core.err.legacy",
                     _ => "dd.core.err.none",
                 }), true);
                 return;
