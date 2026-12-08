@@ -164,4 +164,55 @@ public class UnlockWorkTests
         await loop.StopAsync();
         Assert.False(loop.IsRunning);
     }
+    // ─── Recovery scans ───
+
+    private sealed class Percent : IProgress<int>
+    {
+        public readonly List<int> Values = [];
+        public void Report(int value) { lock (Values) Values.Add(value); }
+    }
+
+    [Fact]
+    public async Task ExternalPhraseScan_TakesTheSeedFromTheCryptoService_AndFindsFundsOnOldPaths()
+    {
+        var env = new Env();
+        var crypto = new SeedCountingCrypto();
+        var service = new WalletService(new WalletKeyStore(env.Storage), crypto, env.Chain, new TransactionTracker(env.Storage));
+        service.SetNetworkMode("mainnet");
+
+        var phrase = string.Join(' ', new Mnemonic(Wordlist.English, WordCount.Twelve).Words);
+        var key = MnemonicGenerator.FromWords(phrase).DeriveExtKey().Derive(new KeyPath("m/49'/20'/0'/1/4")).PrivateKey;
+        var funded = key.PubKey.GetAddress(ScriptPubKeyType.SegwitP2SH, ChangeAddressTests.Network).ToString();
+        env.Chain.Credit(funded, 5 * OneDgb);
+        var progress = new Percent();
+
+        var found = await service.ScanExternalMnemonicAsync(phrase, progress);
+
+        Assert.Equal(1, crypto.Seeds);
+        var hit = Assert.Single(found);
+        Assert.Equal(funded, hit.Address);
+        Assert.Equal("BIP49 SegWit-P2SH", hit.PathLabel);
+        Assert.Equal(key, hit.PrivateKey);
+        Assert.Equal(100, progress.Values[^1]);
+        Assert.Equal(HdKeyDerivation.MultiPathAddressCount(20, 5, skipActivePath: false), progress.Values.Count);
+    }
+
+    [Fact]
+    public async Task OldPathScan_LooksAtEveryOldAddress_AndEndsAtFullProgress()
+    {
+        var env = new Env();
+        var service = env.NewService();
+        await service.CreateWalletAsync("Test", env.Words, Pin);
+        var key = MnemonicGenerator.FromWords(env.Words).DeriveExtKey().Derive(new KeyPath("m/44'/20'/0'/0/19")).PrivateKey;
+        var funded = key.PubKey.GetAddress(ScriptPubKeyType.Legacy, ChangeAddressTests.Network).ToString();
+        env.Chain.Credit(funded, 2 * OneDgb);
+        var progress = new Percent();
+
+        var found = await service.ScanCurrentWalletOldPathsAsync(progress);
+
+        Assert.Equal(funded, Assert.Single(found).Address);
+        Assert.Equal(HdKeyDerivation.MultiPathAddressCount(20, 10, skipActivePath: true), progress.Values.Count);
+        Assert.Equal(100, progress.Values[^1]);
+        Assert.Equal(progress.Values.OrderBy(v => v), progress.Values);
+    }
 }

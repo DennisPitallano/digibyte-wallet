@@ -43,6 +43,9 @@ public sealed class DigiDollarService : IDigiDollarService
     public static readonly TimeSpan RescanInterval = TimeSpan.FromMinutes(10);
 
     private const int MaxAddressesPerRequest = 200;
+
+    /// <summary>While a scan round derives its addresses, the page gets a turn after this many.</summary>
+    private const int DeriveYieldEvery = 8;
     private const int HistoryPageSize = 50;
     private const int MaxScanHistoryPages = 100;
 
@@ -353,11 +356,21 @@ public sealed class DigiDollarService : IDigiDollarService
 
             var batch = new Dictionary<string, (DigiDollarChain Chain, int Index)>(StringComparer.Ordinal);
             var batchEnd = new Dictionary<DigiDollarChain, int>();
+            var derived = 0;
             foreach (var (chain, scan) in chains.Where(kv => !kv.Value.Done))
             {
                 var end = Math.Min(scan.Scanned + scan.Step, scan.End);
                 for (var i = scan.Scanned; i < end; i++)
+                {
                     batch[hd.GetAddress(hd.Derive(chain, i))] = (chain, i);
+                    // A deep search derives up to 220 keys a round, each elliptic-curve math that is slow in the browser: give
+                    // the page a turn every few so it keeps drawing, and stop here if the search was cancelled.
+                    if (++derived % DeriveYieldEvery == 0)
+                    {
+                        await Task.Yield();
+                        ct.ThrowIfCancellationRequested();
+                    }
+                }
                 batchEnd[chain] = end;
             }
 

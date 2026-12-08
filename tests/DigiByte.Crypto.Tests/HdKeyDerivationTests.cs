@@ -355,5 +355,81 @@ public class HdKeyDerivationTests
         Assert.Equal(0, hd.CreateDigiDollarDerivation("mainnet", coinType: 0).CoinType);
     }
 
+    // ─── Recovery paths, one key at a time ───
+
+    /// <summary>The recovery list as it was built before: every key from the master on its full path.</summary>
+    private static List<(string Address, Key PrivateKey, string PathLabel)> FullPathRecoveryList(
+        ExtKey master, Network network, int receiving, int change, int? skip)
+    {
+        var list = new List<(string, Key, string)>();
+        foreach (var (purpose, label) in new[] { (44, "BIP44"), (49, "BIP49"), (84, "BIP84") })
+        {
+            if (purpose == skip) continue;
+            for (var chain = 0; chain <= 1; chain++)
+                for (var i = 0; i < (chain == 0 ? receiving : change); i++)
+                {
+                    var key = master.Derive(new KeyPath($"m/{purpose}'/20'/0'/{chain}/{i}")).PrivateKey;
+                    foreach (var (type, suffix) in new[] { (ScriptPubKeyType.Legacy, "Legacy"), (ScriptPubKeyType.SegwitP2SH, "SegWit-P2SH"), (ScriptPubKeyType.Segwit, "SegWit") })
+                        list.Add((key.PubKey.GetAddress(type, network).ToString(), key, $"{label} {suffix}"));
+                }
+        }
+        return list;
+    }
+
+    private static void AssertSameList(
+        List<(string Address, Key PrivateKey, string PathLabel)> expected, List<(string Address, Key PrivateKey, string PathLabel)> actual)
+    {
+        Assert.Equal(expected.Count, actual.Count);
+        for (var n = 0; n < expected.Count; n++)
+        {
+            Assert.Equal(expected[n].Address, actual[n].Address);
+            Assert.Equal(expected[n].PrivateKey, actual[n].PrivateKey);
+            Assert.Equal(expected[n].PathLabel, actual[n].PathLabel);
+        }
+    }
+
+    [Fact]
+    public void RecoveryAddresses_OneKeyAtATime_AreTheFullPathList_InTheSameOrder()
+    {
+        var master = ParseMnemonic().DeriveExtKey();
+        var expected = FullPathRecoveryList(master, DigiByteNetwork.Mainnet, 4, 2, skip: null);
+
+        AssertSameList(expected, HdKeyDerivation.EnumerateMultiPathAddresses(master, DigiByteNetwork.Mainnet, 4, 2).ToList());
+        AssertSameList(expected, HdKeyDerivation.DeriveMultiPathAddresses(ParseMnemonic(), DigiByteNetwork.Mainnet, 4, 2));
+        Assert.Equal(expected.Count, HdKeyDerivation.MultiPathAddressCount(4, 2, skipActivePath: false));
+    }
+
+    [Fact]
+    public void OldPathAddresses_OneKeyAtATime_SkipTheActivePath()
+    {
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        var expected = FullPathRecoveryList(ParseMnemonic().DeriveExtKey(), DigiByteNetwork.Mainnet, 3, 2, skip: 84);
+
+        AssertSameList(expected, hd.EnumerateOldPathAddresses(3, 2).ToList());
+        AssertSameList(expected, hd.DeriveOldPathAddresses(3, 2));
+        Assert.Equal(expected.Count, HdKeyDerivation.MultiPathAddressCount(3, 2, skipActivePath: true));
+        Assert.DoesNotContain(expected, e => e.PathLabel.StartsWith("BIP84"));
+    }
+
+    [Fact]
+    public void RecoveryAddresses_AreDerivedOnlyAsTheyAreRead()
+    {
+        // A list that derives lazily throws for a watch-only wallet when asked, and gives the first address without the rest.
+        var master = ParseMnemonic().DeriveExtKey();
+        var first = HdKeyDerivation.EnumerateMultiPathAddresses(master, DigiByteNetwork.Mainnet, int.MaxValue, 0).First();
+        Assert.Equal("BIP44 Legacy", first.PathLabel);
+    }
+
+    [Fact]
+    public void CurveTables_WarmOnce_AndKeysStillWork()
+    {
+        CurveTables.Warm();
+        CurveTables.Warm();
+        Assert.True(CurveTables.IsWarm);
+
+        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
+        Assert.Equal(ParseMnemonic().DeriveExtKey().Derive(new KeyPath("m/84'/20'/0'/0/0")).PrivateKey, hd.DeriveReceivingKey(0).PrivateKey);
+    }
+
     #endregion
 }

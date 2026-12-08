@@ -2985,26 +2985,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         EnsureUnlocked();
         if (_hd == null || _hd.IsWatchOnly) return [];
 
-        var oldAddresses = _hd.DeriveOldPathAddresses();
-        var results = new List<RecoveryAddressInfo>();
-        int total = oldAddresses.Count;
-        int done = 0;
-        string? lastLabel = null;
-
-        foreach (var (address, privateKey, pathLabel) in oldAddresses)
-        {
-            if (pathLabel != lastLabel) { lastLabel = pathLabel; onLabel?.Invoke(pathLabel); }
-            try
-            {
-                var bal = await _blockchain.GetBalanceAsync(address);
-                if (bal > 0)
-                    results.Add(new RecoveryAddressInfo(address, privateKey, pathLabel, bal));
-            }
-            catch { }
-            done++;
-            progress?.Report(total > 0 ? (int)(done * 100.0 / total) : 0);
-        }
-        return results;
+        const int receiving = 20, change = 10;
+        return await ScanRecoveryAddressesAsync(_hd.EnumerateOldPathAddresses(receiving, change),
+            HdKeyDerivation.MultiPathAddressCount(receiving, change, skipActivePath: true), progress, onLabel);
     }
 
     /// <summary>
@@ -3027,15 +3010,29 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     public async Task<List<RecoveryAddressInfo>> ScanExternalMnemonicAsync(string mnemonicWords, IProgress<int>? progress = null, Action<string>? onLabel = null)
     {
         var mnemonic = MnemonicGenerator.FromWords(mnemonicWords);
-        var network = CurrentNetwork;
-        var allAddresses = HdKeyDerivation.DeriveMultiPathAddresses(mnemonic, network);
+        // The seed from the crypto service, which the browser runs natively (see HdFromWordsAsync).
+        var seed = await _crypto.Bip39SeedAsync(mnemonic.ToString(), "");
+        if (seed is not { Length: Bip39.SeedLength })
+            throw new InvalidOperationException("The recovery phrase's seed has the wrong length.");
+        const int receiving = 20, change = 5;
+        return await ScanRecoveryAddressesAsync(
+            HdKeyDerivation.EnumerateMultiPathAddresses(ExtKey.CreateFromSeed(seed), CurrentNetwork, receiving, change),
+            HdKeyDerivation.MultiPathAddressCount(receiving, change, skipActivePath: false), progress, onLabel);
+    }
 
+    /// <summary>
+    /// Looks up the balance of each recovery address as it is derived. Deriving a key is elliptic-curve math, slow in the
+    /// browser, so the list is never built up front, and the page gets a turn between addresses even when a balance comes
+    /// back at once (cached): the progress moves and the page answers taps from the start.
+    /// </summary>
+    private async Task<List<RecoveryAddressInfo>> ScanRecoveryAddressesAsync(
+        IEnumerable<(string Address, Key PrivateKey, string PathLabel)> addresses, int total, IProgress<int>? progress, Action<string>? onLabel)
+    {
         var results = new List<RecoveryAddressInfo>();
-        int total = allAddresses.Count;
         int done = 0;
         string? lastLabel = null;
 
-        foreach (var (address, privateKey, pathLabel) in allAddresses)
+        foreach (var (address, privateKey, pathLabel) in addresses)
         {
             if (pathLabel != lastLabel) { lastLabel = pathLabel; onLabel?.Invoke(pathLabel); }
             try
@@ -3046,7 +3043,8 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             }
             catch { }
             done++;
-            progress?.Report(total > 0 ? (int)(done * 100.0 / total) : 0);
+            progress?.Report(total > 0 ? (int)(Math.Min(done, total) * 100.0 / total) : 0);
+            await Task.Yield();
         }
         return results;
     }

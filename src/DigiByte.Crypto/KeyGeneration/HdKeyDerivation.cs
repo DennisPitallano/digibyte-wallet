@@ -303,10 +303,40 @@ public class HdKeyDerivation
             skipPurpose: Purpose); // skip BIP84 — it's the current active path
     }
 
-    private static List<(string Address, Key PrivateKey, string PathLabel)> DeriveMultiPathAddressesFromKey(
-        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose = null)
+    /// <summary>
+    /// <see cref="DeriveOldPathAddresses"/> one key at a time, for a caller that looks each address up as it goes: the keys are
+    /// elliptic-curve math, slow in the browser, so deriving them all up front held the page for seconds.
+    /// </summary>
+    public IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateOldPathAddresses(
+        int receivingCount = 20, int changeCount = 10)
     {
-        var results = new List<(string Address, Key PrivateKey, string PathLabel)>();
+        if (_masterKey == null)
+            throw new InvalidOperationException("Cannot derive private keys from a watch-only wallet.");
+        return EnumerateMultiPathAddresses(_masterKey, _network, receivingCount, changeCount, skipPurpose: Purpose);
+    }
+
+    /// <summary>
+    /// <see cref="DeriveMultiPathAddresses"/> from a master key, one key at a time (see <see cref="EnumerateOldPathAddresses"/>).
+    /// Each path's chain key is derived once, so a key is one step from it instead of five from the master.
+    /// </summary>
+    public static IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateMultiPathAddresses(
+        ExtKey masterKey, Network network, int receivingCount = 20, int changeCount = 5, int? skipPurpose = null)
+    {
+        ArgumentNullException.ThrowIfNull(masterKey);
+        return EnumerateMultiPathAddressesFromKey(masterKey, network, receivingCount, changeCount, skipPurpose);
+    }
+
+    /// <summary>How many addresses <see cref="EnumerateMultiPathAddresses"/> gives for these counts (three encodings a key).</summary>
+    public static int MultiPathAddressCount(int receivingCount, int changeCount, bool skipActivePath) =>
+        (skipActivePath ? 2 : 3) * (receivingCount + changeCount) * 3;
+
+    private static List<(string Address, Key PrivateKey, string PathLabel)> DeriveMultiPathAddressesFromKey(
+        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose = null) =>
+        EnumerateMultiPathAddressesFromKey(masterKey, network, receivingCount, changeCount, skipPurpose).ToList();
+
+    private static IEnumerable<(string Address, Key PrivateKey, string PathLabel)> EnumerateMultiPathAddressesFromKey(
+        ExtKey masterKey, Network network, int receivingCount, int changeCount, int? skipPurpose)
+    {
         var seen = new HashSet<string>();
 
         var purposes = new[]
@@ -332,22 +362,21 @@ public class HdKeyDerivation
             for (int change = 0; change <= 1; change++)
             {
                 int count = change == 0 ? receivingCount : changeCount;
+                if (count <= 0) continue;
+                var chainKey = masterKey.Derive(new KeyPath($"m/{purpose}'/{CoinType}'/0'/{change}"));
                 for (int i = 0; i < count; i++)
                 {
-                    var path = new KeyPath($"m/{purpose}'/{CoinType}'/{0}'/{change}/{i}");
-                    var key = masterKey.Derive(path);
+                    var key = chainKey.Derive((uint)i);
 
                     foreach (var (scriptType, suffix) in addressTypes)
                     {
                         var address = key.PrivateKey.PubKey.GetAddress(scriptType, network).ToString();
                         if (seen.Add(address))
-                            results.Add((address, key.PrivateKey, $"{label} {suffix}"));
+                            yield return (address, key.PrivateKey, $"{label} {suffix}");
                     }
                 }
             }
         }
-
-        return results;
     }
 
     /// <summary>
