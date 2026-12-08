@@ -314,6 +314,45 @@
             </div>
             <p class="small muted table-note">As this node sees them. "Reporting" means the node has a recent signed price from that oracle.</p>
           </details>
+
+          <section class="card panel vaults-panel hidden" id="dd-vaults" aria-labelledby="dd-vaults-title">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3 id="dd-vaults-title">Vaults</h3>
+                <span class="small muted">every DGB collateral vault on chain, newest first</span>
+              </div>
+            </div>
+            <div class="segmented vault-filter" role="group" aria-label="Show vaults in this state">
+              <button type="button" data-state="" aria-pressed="true">All <span class="count" id="dd-vc-all"></span></button>
+              <button type="button" data-state="open" aria-pressed="false">Locked <span class="count" id="dd-vc-open"></span></button>
+              <button type="button" data-state="unlockable" aria-pressed="false">Ready <span class="count" id="dd-vc-unlockable"></span></button>
+              <button type="button" data-state="redeemed" aria-pressed="false">Redeemed <span class="count" id="dd-vc-redeemed"></span></button>
+            </div>
+            <p class="small muted vault-sum" id="dd-vaults-sum" aria-live="polite"></p>
+            <p class="notice locked hidden" id="dd-vaults-error" role="status"></p>
+            <div class="table-scroll">
+              <table class="vault-table" id="dd-vault-table">
+                <thead>
+                  <tr>
+                    <th scope="col" class="num">Amount</th>
+                    <th scope="col" class="num">DGB locked</th>
+                    <th scope="col">Lock</th>
+                    <th scope="col" class="num">Unlocks at block</th>
+                    <th scope="col">State</th>
+                    <th scope="col">Mint transaction</th>
+                  </tr>
+                </thead>
+                <tbody id="dd-vault-rows"></tbody>
+              </table>
+            </div>
+            <p class="small muted hidden" id="dd-vaults-empty">No vaults in this state.</p>
+            <div class="vault-pager" id="dd-vault-pager">
+              <button type="button" class="small" id="dd-vaults-prev" aria-controls="dd-vault-table">‹ Newer</button>
+              <span class="small muted" id="dd-vaults-page" aria-live="polite"></span>
+              <button type="button" class="small" id="dd-vaults-next" aria-controls="dd-vault-table">Older ›</button>
+            </div>
+            <p class="small muted table-note">Times are estimates at one block every 15 s. Owners aren't shown.</p>
+          </section>
         </div>
       </section>
     </div>

@@ -594,6 +594,7 @@ function renderDigiDollar(dd) {
     setBadge($("dd-state"), "Off on this node", "neutral");
     figures.classList.add("hidden");
     more.classList.add("hidden");
+    $("dd-vaults").classList.add("hidden");
     return;
   }
   figures.classList.remove("hidden");
@@ -601,6 +602,7 @@ function renderDigiDollar(dd) {
   renderDdSystem(dd.system);
   renderDdProtection(dd.protection);
   renderDdOracles(dd.oracles);
+  loadVaults();
 
   // Healthy = active, index caught up, oracle price not stale (data-model.md).
   const healthy = dd.deploymentActive === true && dd.indexBehind === 0 && dd.oracleStale === false;
@@ -787,6 +789,171 @@ function renderDdOracles(o) {
   });
   $("dd-oracle-rows").replaceChildren(...rows);
 }
+
+// ---------------------------------------------------------------- vaults
+
+// Every vault on chain, a page at a time, from /api/digidollar/vaults. Owner keys never reach this page.
+const BLOCK_SECONDS = 15;
+const VAULT_PAGE_SIZE = 10;
+const VAULT_STATES = {
+  open: { text: "Locked", cls: "info" },
+  unlockable: { text: "Ready", cls: "ok" },
+  redeemed: { text: "Redeemed", cls: "neutral" },
+};
+const vaultView = { state: "", page: 1 };
+let vaultsInFlight = false;
+
+/** 172,800 blocks → "30 days"; 240 → "1 hour". */
+function fmtLock(blocks) {
+  if (!isNum(blocks)) return "–";
+  const s = blocks * BLOCK_SECONDS;
+  if (s < 86400) { const h = Math.round(s / 3600); return `${h} hour${h === 1 ? "" : "s"}`; }
+  const days = s / 86400;
+  if (days >= 365) { const y = Math.round(days / 365); return `${y} year${y === 1 ? "" : "s"}`; }
+  return `${Math.round(days)} days`;
+}
+
+function fmtVaultDgb(sats) {
+  const dgb = sats / 1e8;
+  return dgb >= 1e6 ? `${fmtCompact(dgb)}` : dgb.toLocaleString("en-US", { maximumFractionDigits: 2 });
+}
+
+function vaultUnlockCell(v) {
+  const td = document.createElement("td");
+  td.className = "num";
+  td.dataset.label = "Unlocks at block";
+  const block = document.createElement("span");
+  block.textContent = fmtInt(v.unlockHeight);
+  const when = document.createElement("span");
+  when.className = "sub";
+  if (v.state === "redeemed") {
+    when.textContent = isNum(v.redeemHeight) ? `redeemed at ${fmtInt(v.redeemHeight)}` : "redeemed";
+  } else if (v.blocksToUnlock > 0) {
+    const secs = v.blocksToUnlock * BLOCK_SECONDS;
+    when.textContent = `in ~${fmtDuration(secs)}`;
+    td.title = `About ${new Date(Date.now() + secs * 1000).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })} (${fmtInt(v.blocksToUnlock)} blocks)`;
+  } else {
+    when.textContent = "unlocked";
+  }
+  td.append(block, when);
+  return td;
+}
+
+function vaultRow(v) {
+  const tr = document.createElement("tr");
+  const labelled = (td, label) => { td.dataset.label = label; return td; };
+
+  const amount = labelled(cell(isNum(v.principalCents) ? fmtUsd(v.principalCents / 100, 2) : "–", "num strong"), "Amount");
+  const dgb = labelled(cell(isNum(v.collateralSats) ? fmtVaultDgb(v.collateralSats) : "–", "num"), "DGB locked");
+  if (isNum(v.collateralSats)) dgb.title = fmtDgb(v.collateralSats / 1e8);
+  const lock = labelled(cell(fmtLock(v.lockBlocks)), "Lock");
+  if (isNum(v.mintHeight)) lock.title = `Minted at block ${fmtInt(v.mintHeight)}`;
+
+  const stateTd = labelled(document.createElement("td"), "State");
+  const pending = !!v.pendingRedeemTxid;
+  const st = pending ? { text: "Redeeming", cls: "warn" } : VAULT_STATES[v.state] || { text: words(v.state), cls: "neutral" };
+  const tag = document.createElement("span");
+  tag.className = `tag vault-${st.cls}`;
+  tag.textContent = st.text;
+  if (pending) tag.title = `Redeem ${v.pendingRedeemTxid} is waiting in the mempool`;
+  stateTd.append(tag);
+
+  const txTd = labelled(document.createElement("td"), "Mint transaction");
+  const tx = document.createElement("span");
+  tx.className = "mono txid";
+  tx.textContent = `${v.mintTxid}:${v.collateralVout}`;
+  tx.title = `Mint ${v.mintTxid}, output ${v.collateralVout}${v.redeemTxid ? `\nRedeem ${v.redeemTxid}` : ""}`;
+  txTd.append(tx);
+
+  tr.append(amount, dgb, lock, vaultUnlockCell(v), stateTd, txTd);
+  return tr;
+}
+
+function vaultError(body, status) {
+  const code = body && body.error;
+  if (code === "indexer_behind") return "The vault index is catching up with the node. The list shows once it has.";
+  if (code === "node_not_synced") return "The node is still syncing. The list shows once it has caught up.";
+  return `The vault list isn't available right now${status ? ` (${status})` : ""}.`;
+}
+
+function renderVaults(body) {
+  const t = body.totals || {};
+  const count = (k) => (t[k] && isNum(t[k].count) ? t[k].count : 0);
+  const all = count("open") + count("unlockable") + count("redeemed");
+  $("dd-vc-all").textContent = fmtInt(all);
+  ["open", "unlockable", "redeemed"].forEach((k) => { $(`dd-vc-${k}`).textContent = fmtInt(count(k)); });
+
+  // What the chosen vaults hold: still locked unless they're all redeemed.
+  const keys = vaultView.state ? [vaultView.state] : ["open", "unlockable"];
+  const cents = keys.reduce((a, k) => a + ((t[k] && t[k].principalCents) || 0), 0);
+  const sats = keys.reduce((a, k) => a + ((t[k] && t[k].collateralSats) || 0), 0);
+  $("dd-vaults-sum").textContent = vaultView.state === "redeemed"
+    ? `${fmtInt(count("redeemed"))} closed · ${fmtUsd(cents / 100, 2)} DigiDollar was repaid · ${fmtVaultDgb(sats)} DGB released`
+    : `${fmtUsd(cents / 100, 2)} DigiDollar against ${fmtVaultDgb(sats)} DGB ${vaultView.state ? "in these vaults" : "in open vaults"} · at block ${fmtInt(body.height)}`;
+
+  const vaults = Array.isArray(body.vaults) ? body.vaults : [];
+  $("dd-vault-rows").replaceChildren(...vaults.map(vaultRow));
+  $("dd-vault-table").classList.toggle("hidden", vaults.length === 0);
+  $("dd-vaults-empty").classList.toggle("hidden", vaults.length !== 0);
+
+  const pages = Math.max(1, Math.ceil((body.total || 0) / (body.pageSize || VAULT_PAGE_SIZE)));
+  $("dd-vault-pager").classList.toggle("hidden", pages <= 1);
+  $("dd-vaults-page").textContent = `Page ${fmtInt(body.page)} of ${fmtInt(pages)}`;
+  $("dd-vaults-prev").disabled = body.page <= 1;
+  $("dd-vaults-next").disabled = body.page >= pages;
+}
+
+async function loadVaults() {
+  if (vaultsInFlight) return;
+  vaultsInFlight = true;
+  const panel = $("dd-vaults");
+  const err = $("dd-vaults-error");
+  try {
+    const q = new URLSearchParams({ page: String(vaultView.page), pageSize: String(VAULT_PAGE_SIZE) });
+    if (vaultView.state) q.set("state", vaultView.state);
+    let res, body = null;
+    try {
+      res = await fetch(`/api/digidollar/vaults?${q}`, { cache: "no-store", headers: { Accept: "application/json" } });
+      if ((res.headers.get("content-type") || "").includes("application/json")) body = await res.json();
+    } catch {
+      res = null;
+    }
+    if (res && res.status === 503 && body && body.error === "digidollar_disabled") {
+      panel.classList.add("hidden");
+      return;
+    }
+    panel.classList.remove("hidden");
+    if (res && res.ok && body) {
+      // A page past the end (vaults vanish in a reorg): go back to the last one.
+      const pages = Math.max(1, Math.ceil((body.total || 0) / (body.pageSize || VAULT_PAGE_SIZE)));
+      if (body.page > pages) { vaultView.page = pages; vaultsInFlight = false; return loadVaults(); }
+      err.classList.add("hidden");
+      panel.classList.remove("stale");
+      renderVaults(body);
+    } else {
+      err.textContent = vaultError(body, res && res.status);
+      err.classList.remove("hidden");
+      panel.classList.add("stale");
+    }
+  } finally {
+    vaultsInFlight = false;
+  }
+}
+
+function showVaults(state, page) {
+  vaultView.state = state;
+  vaultView.page = page;
+  document.querySelectorAll(".vault-filter button").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.state === state));
+  });
+  loadVaults();
+}
+
+document.querySelectorAll(".vault-filter button").forEach((b) => {
+  b.addEventListener("click", () => showVaults(b.dataset.state, 1));
+});
+$("dd-vaults-prev").addEventListener("click", () => showVaults(vaultView.state, Math.max(1, vaultView.page - 1)));
+$("dd-vaults-next").addEventListener("click", () => showVaults(vaultView.state, vaultView.page + 1));
 
 // Keeps the last values on screen, greyed out with their time, and says which part is down (FR-004, research R6a).
 function showUnreachable(cause) {
