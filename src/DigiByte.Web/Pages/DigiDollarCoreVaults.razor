@@ -83,7 +83,7 @@
             <h3 class="section-label">@L.T("dd.core.vaults")</h3>
             @if (list.CoreStale)
             {
-                <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale", StaleCause(list.CoreStaleCause))</p>
+                <DdStaleNote Text="@L.T("dd.core.stale", StaleCause(list.CoreStaleCause))" OnRetry="RetryAsync" />
             }
             @if (list.CoreVaults.Count == 0)
             {
@@ -261,6 +261,9 @@
         }
         finally { busy = false; }
     }
+
+    /// <summary>Try again on the stale note: read the vaults now.</summary>
+    private async Task RetryAsync() => list = await Mint.RefreshVaultsAsync();
 
     private string StaleCause(MintUnavailable? cause)
     {

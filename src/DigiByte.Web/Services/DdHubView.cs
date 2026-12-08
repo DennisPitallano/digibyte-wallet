@@ -162,11 +162,13 @@ public static class DdHubView
 
     /// <summary>
     /// Whether a new tip is worth re-reading the vault list for while the hub stays open: some vault can change state on a block
-    /// (confirming, being redeemed, or locked with its unlock height reached). False when the tip hasn't moved since the last read.
+    /// (confirming, being redeemed, or locked with its unlock height reached), or the last read failed (<paramref name="stale"/>):
+    /// a new tip means the node answers again, so the list stops saying it is out of date without reopening (FR-018). False
+    /// when the tip hasn't moved since the last read.
     /// </summary>
-    public static bool VaultsDueForRefresh(IEnumerable<Vault> vaults, int tip, int lastReadAt) =>
-        tip > 0 && tip > lastReadAt && vaults.Any(v => v.State is VaultState.Pending or VaultState.RedeemPending
-            || v.State == VaultState.Open && v.UnlockHeight <= tip);
+    public static bool VaultsDueForRefresh(IEnumerable<Vault> vaults, int tip, int lastReadAt, bool stale = false) =>
+        tip > 0 && tip > lastReadAt && (stale || vaults.Any(v => v.State is VaultState.Pending or VaultState.RedeemPending
+            || v.State == VaultState.Open && v.UnlockHeight <= tip));
 
     /// <summary>
     /// A redeem watched while the vault opens didn't go through: the vault list has said "ready to redeem" on
@@ -174,10 +176,6 @@ public static class DdHubView
     /// </summary>
     public static bool RedeemDropped(int readyReadsInARow) => readyReadsInARow >= 2;
 
-    /// <summary>
-    /// The vault "Redeem the next one" offers: another vault ready to redeem, soonest unlocked first, whose amount the DigiDollar
-    /// left covers. An emergency redeem can need more than the amount; its review says so.
-    /// </summary>
     /// <summary>
     /// When no other ready vault is covered by the DigiDollar left: how much more DigiDollar the cheapest one needs. Null when one is
     /// covered, or no other vault is ready.
@@ -189,6 +187,10 @@ public static class DdHubView
         return others.Min(v => v.PrincipalCents) - Math.Max(0, ddLeftCents);
     }
 
+    /// <summary>
+    /// The vault "Redeem the next one" offers: another vault ready to redeem, soonest unlocked first, whose amount the DigiDollar
+    /// left covers. An emergency redeem can need more than the amount; its review says so.
+    /// </summary>
     public static Vault? NextToRedeem(IEnumerable<Vault> vaults, VaultKey current, long ddLeftCents) =>
         vaults.Where(v => v.State == VaultState.Unlockable && v.Key != current && v.PrincipalCents <= ddLeftCents)
             .OrderBy(v => v.UnlockHeight).FirstOrDefault();

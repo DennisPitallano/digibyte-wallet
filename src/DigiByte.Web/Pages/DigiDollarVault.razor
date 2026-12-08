@@ -57,6 +57,11 @@
             {
                 <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.redeem")</a>
             }
+            else if (v.State == VaultState.Unlockable)
+            {
+                @* Ready, but the list is out of date: Redeem waits for the node, and says so rather than just going missing. *@
+                <DdStaleNote Text="@L.T("dd.vault.redeemWaits", StaleCause(list.StaleCause))" OnRetry="RetryAsync" />
+            }
             else if (v.State == VaultState.RedeemPending)
             {
                 @* Back to the redeem's progress (it keeps watching there and says when the vault is redeemed). *@
@@ -232,6 +237,19 @@
         try { Apply(await Mint.GetVaultsAsync()); } catch { }
         StateHasChanged();
     });
+
+    /// <summary>Try again on the stale note: read the vaults now; Redeem shows once the list is current.</summary>
+    private async Task RetryAsync()
+    {
+        Apply(await Mint.RefreshVaultsAsync());
+        StateHasChanged();
+    }
+
+    private string StaleCause(MintUnavailable? cause)
+    {
+        var n = DdMintNotices.StaleCause(cause);
+        return L.T(n.Key, n.Args);
+    }
 
     private static string Short(string txid) => txid.Length > 20 ? $"{txid[..8]}…{txid[^8..]}" : txid;
 

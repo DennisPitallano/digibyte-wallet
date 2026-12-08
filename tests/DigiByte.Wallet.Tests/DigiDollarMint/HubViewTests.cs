@@ -193,6 +193,10 @@ public class HubViewTests
         Assert.True(DdHubView.VaultsDueForRefresh([V(VaultState.RedeemPending)], 5, 4));  // being redeemed
         Assert.False(DdHubView.VaultsDueForRefresh([V(VaultState.Unlockable), V(VaultState.Redeemed)], 5, 4));
         Assert.False(DdHubView.VaultsDueForRefresh([V(VaultState.Pending)], 0, 0)); // no tip known
+        // A failed read is tried again on the next block, even with every vault simply locked (FR-018).
+        Assert.True(DdHubView.VaultsDueForRefresh([locked], 999, 990, stale: true));
+        Assert.True(DdHubView.VaultsDueForRefresh([], 5, 4, stale: true));
+        Assert.False(DdHubView.VaultsDueForRefresh([locked], 990, 990, stale: true)); // the tip hasn't moved: the node is still down
     }
 
     [Theory]

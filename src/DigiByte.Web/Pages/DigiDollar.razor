@@ -11,6 +11,7 @@
 @inject IDigiDollarMintService Mint
 @inject UsageCounter UsageCounter
 @inject LocalizationService L
+@inject ClipboardService Clipboard
 @inject NavigationManager Nav
 @inject AppState AppState
 
@@ -205,7 +206,7 @@
                 }
                 @if (vaultList.Stale)
                 {
-                    <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.vault.stale", StaleCause(vaultList.StaleCause))</p>
+                    <DdStaleNote Text="@L.T("dd.vault.stale", StaleCause(vaultList.StaleCause))" OnRetry="RetryVaultsAsync" />
                 }
                 @if (shown.Count == 0)
                 {
@@ -259,13 +260,24 @@
                 @if (failed.Count > 0)
                 {
                     <h3 class="section-label mt-2">@L.T("dd.vault.failed.title")</h3>
-                    @foreach (var v in failed)
+                    var failedList = failed;
+                    @foreach (var v in failedList.Take(FailedShown))
                     {
-                        <div class="card p-3.5 flex flex-col gap-0.5">
-                            <span class="text-sm font-bold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</span>
-                            <span class="text-xs text-slate-600 dark:text-slate-300">@DdVaultText.ExpiredReason(L, v)</span>
-                            <span class="text-xs text-emerald-700 dark:text-emerald-300">@L.T("dd.vault.failed.free")</span>
-                        </div>
+                        @FailedCard(v)
+                    }
+                    @if (failedList.Count > FailedShown)
+                    {
+                        <details class="dd-history-fold">
+                            <summary class="section-label flex items-center gap-1.5 cursor-pointer select-none min-h-11">
+                                <DdIcon Name="chevron" Class="dd-fold-chevron w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.failed.more", failedList.Count - FailedShown)
+                            </summary>
+                            <div class="flex flex-col gap-2.5 pt-1">
+                                @foreach (var v in failedList.Skip(FailedShown))
+                                {
+                                    @FailedCard(v)
+                                }
+                            </div>
+                        </details>
                     }
                 }
                 @if (MintSwitch.IsMintOn)
@@ -292,7 +304,7 @@
                     }
                     @if (vaultList.CoreStale)
                     {
-                        <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale", StaleCause(vaultList.CoreStaleCause))</p>
+                        <DdStaleNote Text="@L.T("dd.core.stale", StaleCause(vaultList.CoreStaleCause))" OnRetry="RetryVaultsAsync" />
                     }
                     @if (vaultList.CoreVaults.Count == 0)
                     {
@@ -371,7 +383,45 @@
     private List<Vault> shown => vaults.Where(v => v.State != VaultState.Expired)
         .OrderBy(v => v.State == VaultState.Redeemed).ThenBy(v => v.State == VaultState.Unlockable ? 0 : 1).ThenBy(v => v.UnlockHeight).ToList();
 
-    private List<Vault> failed => vaults.Where(v => v.State == VaultState.Expired).ToList();
+    /// <summary>Mints that didn't go through, newest first.</summary>
+    private List<Vault> failed => vaults.Where(v => v.State == VaultState.Expired).OrderByDescending(v => v.AttemptedAt).ToList();
+
+    /// <summary>"Didn't go through" shows this many; older ones fold under "N more".</summary>
+    private const int FailedShown = 3;
+
+    /// <summary>
+    /// One mint that didn't go through: amount, when it was tried and its transaction id (so two of the same amount are told apart,
+    /// and the id can be copied to look it up), why, and that its DGB is free. No explorer link: it was never mined.
+    /// </summary>
+    private RenderFragment FailedCard(Vault v) => @<div class="card p-3.5 flex flex-col gap-0.5">
+        <span class="flex items-baseline justify-between gap-2">
+            <span class="text-sm font-bold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(v.PrincipalCents)</span>
+            @if (v.AttemptedAt is { } at)
+            {
+                <span class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.vault.failed.when", at.ToLocalTime().ToString("g", Dd.Culture))</span>
+            }
+        </span>
+        <span class="text-xs text-slate-600 dark:text-slate-300">@DdVaultText.ExpiredReason(L, v)</span>
+        <span class="text-xs text-emerald-700 dark:text-emerald-300">@L.T("dd.vault.failed.free")</span>
+        <span class="flex items-center gap-2 mt-1 min-w-0">
+            <span class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">@ShortTxid(v.MintTxid)</span>
+            <button type="button" class="btn-ghost btn-sm shrink-0" aria-label="@L.T("dd.vault.failed.copy", ShortTxid(v.MintTxid))" @onclick="() => CopyTxidAsync(v.MintTxid)">@L.T(copiedTxid == v.MintTxid ? "common.copied" : "common.copy")</button>
+        </span>
+    </div>;
+
+    private string? copiedTxid;
+
+    private async Task CopyTxidAsync(string txid)
+    {
+        try { await Clipboard.CopyAsync(txid, toast: false); }
+        catch { return; } // clipboard blocked: the id is still on screen
+        copiedTxid = txid;
+        StateHasChanged();
+        await Task.Delay(2000);
+        if (copiedTxid == txid) copiedTxid = null;
+    }
+
+    private static string ShortTxid(string txid) => txid.Length > 20 ? $"{txid[..8]}…{txid[^8..]}" : txid;
 
     private IReadOnlyList<DdMetalTotal> metals => DdHubView.MetalTotals(vaults);
 
@@ -457,6 +507,18 @@
 
     private bool refreshingVaults;
 
+    /// <summary>Try again on a stale note: one read of the vault list now (none while one is under way).</summary>
+    private async Task RetryVaultsAsync()
+    {
+        if (refreshingVaults) return;
+        refreshingVaults = true;
+        try { Apply(await Mint.RefreshVaultsAsync()); }
+        catch { /* keep the list; the note stays */ }
+        finally { refreshingVaults = false; }
+        vaultsReadAt = Math.Max(vaultsReadAt, Dd.Dashboard?.Health?.NodeHeight ?? 0);
+        StateHasChanged();
+    }
+
     /// <summary>How many DigiByte Core accounts this wallet watches for vaults.</summary>
     private int coreWatches;
 
@@ -482,7 +544,7 @@
     {
         _ = InvokeAsync(StateHasChanged);
         var tip = Dd.Dashboard?.Health?.NodeHeight ?? 0;
-        if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults.Concat(vaultList.CoreVaults), tip, vaultsReadAt)) return;
+        if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults.Concat(vaultList.CoreVaults), tip, vaultsReadAt, vaultList.Stale || vaultList.CoreStale)) return;
         vaultsReadAt = tip;
         _ = InvokeAsync(async () =>
         {

@@ -155,6 +155,7 @@ public class VaultTrackerTests
 
         Assert.Equal(VaultState.Expired, v.State);
         Assert.Equal(MintExpiredReason.WindowPassed, v.ExpiredReason);
+        Assert.Equal(a.CreatedAt, v.AttemptedAt); // "Didn't go through" says when it was tried
     }
 
     [Theory]

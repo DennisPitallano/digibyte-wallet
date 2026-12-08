@@ -84,6 +84,7 @@ public static class VaultTracker
         OwnerIndex = a.OwnerIndex,
         OwnerCoinType = a.OwnerCoinType,
         ExpiredReason = a.ExpiredReason,
+        AttemptedAt = a.CreatedAt,
     };
 
     /// <summary>The node's vaults plus the local attempts it doesn't list, newest unlock first within each state group.</summary>

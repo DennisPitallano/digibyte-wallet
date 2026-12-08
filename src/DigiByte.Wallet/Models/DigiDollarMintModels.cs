@@ -149,6 +149,9 @@ public sealed record Vault
     /// <summary>Set for an expired mint attempt (shown in "Didn't go through", never as a vault).</summary>
     public MintExpiredReason? ExpiredReason { get; init; }
 
+    /// <summary>For a mint this device sent: when it was signed and sent (tells failed attempts of the same amount apart).</summary>
+    public DateTimeOffset? AttemptedAt { get; init; }
+
     /// <summary>Set for a vault minted in DigiByte Core and watched by its public key: shown, never redeemed here.</summary>
     public string? CoreWatchId { get; init; }
 
