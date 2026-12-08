@@ -56,6 +56,20 @@ public static class DdMintNotices
         _ => new("dd.redeem.err.unreachable", DdNextAction.WaitForNode),
     };
 
+    /// <summary>
+    /// Why a vault list is out of date, as one sentence the stale notes start with (FR-018): a node catching up or syncing is
+    /// not "can't be reached". No cause read as unreachable.
+    /// </summary>
+    public static DdNotice StaleCause(MintUnavailable? cause) => cause?.Kind switch
+    {
+        MintUnavailableKind.IndexBehind when cause.LagBlocks is int lag => new("dd.stale.indexBehind", [lag], DdNextAction.WaitForNode),
+        MintUnavailableKind.IndexBehind => new("dd.stale.indexBehindNoLag", DdNextAction.WaitForNode),
+        MintUnavailableKind.NodeSyncing => new("dd.stale.syncing", DdNextAction.WaitForNode),
+        MintUnavailableKind.DigiDollarDisabled => new("dd.stale.disabled", DdNextAction.WaitForNode),
+        MintUnavailableKind.NoNodeForNetwork => new("dd.stale.noNode", DdNextAction.None),
+        _ => new("dd.stale.unreachable", DdNextAction.WaitForNode),
+    };
+
     /// <param name="dgb">Formats satoshis as DGB for the shortfall.</param>
     /// <param name="usd">Formats cents as dollars for the shortfall.</param>
     public static DdNotice For(MintRefusal refusal, Func<long, string> dgb, Func<long, string> usd) => refusal.Reason switch

@@ -322,6 +322,7 @@
 - [x] T099 Document Core watching in `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md` and `docs/ROADMAP.md`
 - [x] T100 Node API vault list (merged from `feature/nodeapi-vault-list`, f38d34f): `GET /api/digidollar/vaults` with state filter, paging and per-state totals but no owner keys, and the status page's `/vaults` tab; documented in `docs/HOME_NODE.md` and `docs/ARCHITECTURE.md`
 - [x] T101 Deleting a wallet removes its DigiDollar data (`DigiDollarStore.StorageKeys`, called from `WalletService.DeleteWalletAsync`); a vault the wallet owns is listed once, as its own, when a watched Core key also finds it
+- [x] T102 Stale vault notes say why (index catching up, syncing, DigiDollar off, no node, unreachable: `DdMintNotices.StaleCause`) and Core rows show when they were last confirmed (FR-018); the Core page says when adding failed, asks before Stop watching, notes keys left out for the other network, and has Copy for the command, Paste for the box, and folds its steps once a key is watched
 
 ---
 

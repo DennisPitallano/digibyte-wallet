@@ -7,7 +7,11 @@ namespace DigiByte.Wallet.Services.DigiDollarMint;
 /// <param name="Added">The accounts now watched from this paste (new, or an existing one with a new branch).</param>
 /// <param name="Problem">Why nothing was added.</param>
 /// <param name="Unavailable">Set when the accounts were saved but the node could not be asked yet.</param>
-public sealed record CoreWatchResult(IReadOnlyList<CoreWatch> Added, CoreDescriptorProblem? Problem, MintUnavailable? Unavailable, VaultList List);
+public sealed record CoreWatchResult(IReadOnlyList<CoreWatch> Added, CoreDescriptorProblem? Problem, MintUnavailable? Unavailable, VaultList List)
+{
+    /// <summary>Keys in the paste left out because they are for the other network (the rest were watched).</summary>
+    public int SkippedOtherNetwork { get; init; }
+}
 
 public sealed partial class DigiDollarMintService
 {
@@ -27,7 +31,10 @@ public sealed partial class DigiDollarMintService
             state = state with { CoreWatches = CoreDescriptors.Merge(state.CoreWatches, read.Watches) };
             await SaveAsync(c, state);
             var down = await RefreshCoreLockedAsync(c, state, ct);
-            return new CoreWatchResult(read.Watches, null, down, ListOf(await LoadStateAsync(c)));
+            return new CoreWatchResult(read.Watches, null, down, ListOf(await LoadStateAsync(c)))
+            {
+                SkippedOtherNetwork = read.SkippedOtherNetwork,
+            };
         }, ct);
         RaiseChanged();
         return result;

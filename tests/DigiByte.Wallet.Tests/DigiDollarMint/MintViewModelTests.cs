@@ -189,6 +189,18 @@ public class MintViewModelTests
         Assert.Equal((count, unit), DigiDollarMintViewModel.Length(DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(tier)!));
 
     [Fact]
+    public void AStaleList_SaysWhy_NotAlwaysThatTheNodeIsUnreachable()
+    {
+        var keys = Enum.GetValues<MintUnavailableKind>().Select(k => DdMintNotices.StaleCause(new MintUnavailable(k)).Key).ToList();
+        Assert.All(keys, k => Assert.StartsWith("dd.stale.", k));
+        Assert.Equal(keys.Count, keys.Distinct().Count());
+        Assert.Equal("dd.stale.syncing", DdMintNotices.StaleCause(new MintUnavailable(MintUnavailableKind.NodeSyncing)).Key);
+        Assert.Equal([12], DdMintNotices.StaleCause(new MintUnavailable(MintUnavailableKind.IndexBehind, 12)).Args);
+        Assert.Equal("dd.stale.indexBehindNoLag", DdMintNotices.StaleCause(new MintUnavailable(MintUnavailableKind.IndexBehind)).Key);
+        Assert.Equal("dd.stale.unreachable", DdMintNotices.StaleCause(null).Key);
+    }
+
+    [Fact]
     public void EveryUnavailabilityAndMintResultHasAMessage()
     {
         foreach (MintUnavailableKind kind in Enum.GetValues<MintUnavailableKind>())

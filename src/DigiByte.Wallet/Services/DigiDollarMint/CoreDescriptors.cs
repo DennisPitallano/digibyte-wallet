@@ -36,7 +36,8 @@ public enum CoreDescriptorProblem
 }
 
 /// <summary>What pasted text gave: the accounts to watch, or why there are none.</summary>
-public sealed record CoreDescriptorRead(IReadOnlyList<CoreWatch> Watches, CoreDescriptorProblem? Problem)
+/// <param name="SkippedOtherNetwork">Taproot keys left out because they are marked for the other network (a mixed paste).</param>
+public sealed record CoreDescriptorRead(IReadOnlyList<CoreWatch> Watches, CoreDescriptorProblem? Problem, int SkippedOtherNetwork = 0)
 {
     public static CoreDescriptorRead Refused(CoreDescriptorProblem p) => new([], p);
 }
@@ -97,16 +98,18 @@ public static partial class CoreDescriptors
                 : AnyDescriptor().IsMatch(text) ? CoreDescriptorProblem.NoTaproot
                 : CoreDescriptorProblem.NoneFound);
 
+        var skipped = 0;
         if (mainnet is bool main)
         {
             var other = main ? TestnetPublic : MainnetPublic;
             var forOther = byKey.Keys.Where(k => Version(k) == other).ToHashSet();
             if (forOther.Count == byKey.Count) return CoreDescriptorRead.Refused(CoreDescriptorProblem.WrongNetwork);
             foreach (var k in forOther) byKey.Remove(k);
+            skipped = forOther.Count;
         }
 
         var watches = byKey.Select(kv => new CoreWatch(Fingerprint(kv.Key), kv.Key, kv.Value.ToList(), now)).ToList();
-        return new CoreDescriptorRead(watches, null);
+        return new CoreDescriptorRead(watches, null, skipped);
     }
 
     /// <summary>Adds <paramref name="added"/> to <paramref name="current"/>: a key already watched gains any new branch.</summary>

@@ -316,6 +316,12 @@ public sealed record VaultList(
 
     /// <summary>The last read of the Core vaults failed; <see cref="CoreVaults"/> is the last good list.</summary>
     public bool CoreStale { get; init; }
+
+    /// <summary>Why the last Core read failed, when <see cref="CoreStale"/>.</summary>
+    public MintUnavailable? CoreStaleCause { get; init; }
+
+    /// <summary>When the node last confirmed the Core vaults.</summary>
+    public DateTimeOffset? CoreLastConfirmedAt { get; init; }
 }
 
 public abstract record RedeemPrepResult

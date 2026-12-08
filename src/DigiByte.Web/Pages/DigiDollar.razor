@@ -205,7 +205,7 @@
                 }
                 @if (vaultList.Stale)
                 {
-                    <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.vault.stale")</p>
+                    <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.vault.stale", StaleCause(vaultList.StaleCause))</p>
                 }
                 @if (shown.Count == 0)
                 {
@@ -292,7 +292,7 @@
                     }
                     @if (vaultList.CoreStale)
                     {
-                        <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale")</p>
+                        <p class="text-xs text-amber-700 dark:text-amber-300 text-center" role="status">@L.T("dd.core.stale", StaleCause(vaultList.CoreStaleCause))</p>
                     }
                     @if (vaultList.CoreVaults.Count == 0)
                     {
@@ -300,7 +300,7 @@
                     }
                     @foreach (var v in vaultList.CoreVaults.Where(v => v.State != VaultState.Redeemed))
                     {
-                        <DdVaultRow Vault="v" Height="vaultList.Height" />
+                        <DdVaultRow Vault="v" Height="vaultList.Height" LastConfirmed="@(vaultList.CoreStale ? vaultList.CoreLastConfirmedAt : null)" />
                     }
                 }
             }
@@ -348,6 +348,13 @@
 @code {
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The first sentence of a stale note: why the list is out of date (FR-018).</summary>
+    private string StaleCause(MintUnavailable? cause)
+    {
+        var n = DdMintNotices.StaleCause(cause);
+        return L.T(n.Key, n.Args);
+    }
 
     private const int RecentCount = 5;
 

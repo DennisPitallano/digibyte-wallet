@@ -244,6 +244,8 @@ public sealed partial class DigiDollarMintService
         {
             CoreVaults = (state.CoreVaultCache?.Vaults ?? []).Where(v => !own.Contains(v.Key)).ToList(),
             CoreStale = state.CoreVaultCache?.Stale ?? false,
+            CoreStaleCause = state.CoreVaultCache?.StaleCause,
+            CoreLastConfirmedAt = state.CoreVaultCache?.LastConfirmedAt,
         };
     }
 

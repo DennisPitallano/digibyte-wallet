@@ -110,6 +110,8 @@ public class CoreVaultWatchTests
 
         var mixed = CoreDescriptors.Read(core.ListDescriptors() + "\n" + testnetDescriptor, Now, mainnet: true);
         Assert.Equal(core.Xpub, Assert.Single(mixed.Watches).ExtPubKey);
+        Assert.Equal(1, mixed.SkippedOtherNetwork); // the page says a key was left out, or the count looks short
+        Assert.Equal(0, CoreDescriptors.Read(core.ListDescriptors(), Now, mainnet: true).SkippedOtherNetwork);
     }
 
     [Fact]
@@ -247,6 +249,11 @@ public class CoreVaultWatchTests
         var stale = await env.Service.RefreshVaultsAsync();
         Assert.True(stale.CoreStale);
         Assert.Equal(VaultState.Unlockable, Assert.Single(stale.CoreVaults).State);
+        // The note says why, and each row when the node last confirmed it (FR-018).
+        Assert.Equal(MintUnavailableKind.Unreachable, stale.CoreStaleCause?.Kind);
+        Assert.NotNull(fresh.CoreLastConfirmedAt);
+        Assert.Equal(fresh.CoreLastConfirmedAt, stale.CoreLastConfirmedAt);
+        Assert.Null(fresh.CoreStaleCause);
     }
 
     [Fact]
