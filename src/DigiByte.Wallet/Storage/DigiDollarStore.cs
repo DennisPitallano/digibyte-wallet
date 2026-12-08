@@ -126,9 +126,14 @@ public sealed class DigiDollarStore
     public async Task DeleteAsync(string walletId)
     {
         _last = null;
-        await _storage.RemoveAsync(StatePrefix + walletId);
-        await _storage.RemoveAsync(UsedPrefix + walletId);
+        foreach (var key in StorageKeys(walletId)) await _storage.RemoveAsync(key);
     }
+
+    /// <summary>
+    /// Every key this store writes for a wallet: its encrypted state (addresses, mint attempts, vaults, watched Core keys) and
+    /// its "opened" marker. Deleting the wallet removes them (WalletService.DeleteWalletAsync).
+    /// </summary>
+    public static IEnumerable<string> StorageKeys(string walletId) => [StatePrefix + walletId, UsedPrefix + walletId];
 
     public Task MarkUsedAsync(string walletId) => _storage.SetAsync(UsedPrefix + walletId, "1");
 

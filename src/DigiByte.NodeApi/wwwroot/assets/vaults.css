@@ -7,8 +7,12 @@
 .vault-panel { padding-bottom: 12px; }
 .panel-h { margin: 0; font-size: 0.95rem; }
 .vault-filter { margin: 4px 0 12px; max-width: 540px; }
-.vault-filter .count { color: var(--faint); font-variant-numeric: tabular-nums; margin-left: 2px; }
-.vault-filter button[aria-pressed="true"] .count { color: var(--muted); }
+/* Counts and fact labels use --muted: --faint measured 2.8:1 (light) and 3.8:1 (dark), under the 4.5:1 floor. */
+.vault-filter .count { color: var(--muted); font-variant-numeric: tabular-nums; margin-left: 2px; }
+.vault-filter button[aria-pressed="true"] .count { color: var(--text); }
+/* This page's own controls are 44 px tall at least, the touch-target floor the wallet keeps. */
+.vault-filter button, .vault-pager button, .page-head button { min-height: 44px; }
+.foot nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .vault-filter button:focus-visible, .vault-pager button:focus-visible, .page-head button:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 2px;
 }
@@ -36,7 +40,7 @@
 .v-main .dd-status { margin-top: 2px; }
 .v-facts { margin: 0; display: grid; gap: 2px; text-align: right; font-size: 0.78rem; min-width: 0; }
 .v-facts > div { display: flex; justify-content: flex-end; gap: 8px; align-items: baseline; }
-.v-facts dt { color: var(--faint); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
+.v-facts dt { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
 .v-facts dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--text); min-width: 0; }
 .v-tx { display: inline-block; max-width: 15ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--muted); font-weight: 500; }
 

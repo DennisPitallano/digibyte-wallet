@@ -60,6 +60,8 @@ Set `"MintEnabled": true` in `src/DigiByte.Web/wwwroot/appsettings.Development.j
 | Stop the node API | The chip says Offline, the banner explains, Mint is disabled; send and receive still work |
 | OS reduced motion on | No door, coin, shimmer or entrance animation plays |
 | Dark theme, Spanish, 360 px width | Nothing clips; contrast holds |
+| Vaults → From DigiByte Core → paste a regtest Core wallet's `listdescriptors` | Its vaults appear watch-only with "Redeem it in DigiByte Core"; `listdescriptors true` is refused and the box clears |
+| Node API `/vaults` | Every mined vault, newest first, with Locked, Ready and Redeemed counts; no owner keys anywhere on the page |
 
 Compare each screen with the design canvas (https://claude.ai/artifact/MjkgpLuqi4u15JdxfXoUuX) for SC-013.
 

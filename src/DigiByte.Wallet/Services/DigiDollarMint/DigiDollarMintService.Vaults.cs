@@ -237,9 +237,12 @@ public sealed partial class DigiDollarMintService
             _totals = VaultTracker.Totals(vaults);
         }
         var cache = state.VaultCache;
+        // A Core account built on this wallet's own seed finds the same vaults as the wallet's restore search (Core's coin type 0
+        // on mainnet): each is listed once, as the wallet's own, since the wallet can redeem it.
+        var own = vaults.Select(v => v.Key).ToHashSet();
         return new VaultList(vaults, cache?.Stale ?? false, cache?.StaleCause, cache?.LastConfirmedAt, cache?.Height ?? 0)
         {
-            CoreVaults = state.CoreVaultCache?.Vaults ?? [],
+            CoreVaults = (state.CoreVaultCache?.Vaults ?? []).Where(v => !own.Contains(v.Key)).ToList(),
             CoreStale = state.CoreVaultCache?.Stale ?? false,
         };
     }

@@ -2721,6 +2721,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         // How the wallet came to be here and whether its "search further" offer was answered (spec 027).
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.OriginKey(walletId));
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.AnswerKey(walletId));
+        // Its DigiDollar data (specs 001, 016): addresses, mint attempts, pending redeems, vaults and watched Core keys. The store's
+        // decrypted copy went with the sessions above (SessionsDropped).
+        foreach (var key in DigiDollarStore.StorageKeys(walletId))
+            await _walletStore.Storage.RemoveAsync(key);
 
         if (_activeWalletId == walletId)
         {

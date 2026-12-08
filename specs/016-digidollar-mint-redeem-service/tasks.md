@@ -320,6 +320,8 @@
 - [x] T097 English and Spanish text, and tests in `tests/DigiByte.Wallet.Tests/DigiDollarMint/CoreVaultWatchTests.cs`: reading the paste, the private-key and wrong-network refusals saving nothing, keys matching the wallet's own Core-path derivation, the gap search, apartness from totals and redeem, a stale read, and stop watching
 - [x] T098 Prove FR-051 on regtest: `MintRedeemRegtestTests.G_` has a fresh Core wallet mint with `mintdigidollar`, passes Core's real `listdescriptors` answer to `AddCoreWatchAsync`, finds the vault watch-only (branch 0, index 0) and refuses `listdescriptors true`; a legacy wallet's "non-descriptor wallets" error is explained, not called empty
 - [x] T099 Document Core watching in `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md` and `docs/ROADMAP.md`
+- [x] T100 Node API vault list (merged from `feature/nodeapi-vault-list`, f38d34f): `GET /api/digidollar/vaults` with state filter, paging and per-state totals but no owner keys, and the status page's `/vaults` tab; documented in `docs/HOME_NODE.md` and `docs/ARCHITECTURE.md`
+- [x] T101 Deleting a wallet removes its DigiDollar data (`DigiDollarStore.StorageKeys`, called from `WalletService.DeleteWalletAsync`); a vault the wallet owns is listed once, as its own, when a watched Core key also finds it
 
 ---
 

@@ -189,6 +189,23 @@ public class CoreVaultWatchTests
     }
 
     [Fact]
+    public async Task AVaultTheWalletOwns_IsListedOnce_AsItsOwn_EvenWhenACoreKeyFindsItToo()
+    {
+        // A Core wallet built on this wallet's seed: its tr() account is the wallet's own coin-type-0 path on mainnet.
+        var env = new MintTestEnv(network: "mainnet");
+        var core = new CoreWallet();
+        var shared = Vault(7);
+        env.Api.VaultsByKey[env.OwnerKeyHex(7, DigiDollarKeyDerivation.CoreMainnetCoinType)] = [shared];
+        env.Api.VaultsByKey[core.OwnerKeyHex(0, 7)] = [shared];
+        await env.Service.RestoreVaultsAsync();
+
+        var list = (await env.Service.AddCoreWatchAsync(core.Descriptor(0))).List;
+
+        Assert.Single(list.Vaults, v => v.MintTxid == shared.MintTxid);
+        Assert.DoesNotContain(list.CoreVaults, v => v.MintTxid == shared.MintTxid);
+    }
+
+    [Fact]
     public async Task ACoreVault_IsNeverRedeemedHere()
     {
         var env = new MintTestEnv(network: "mainnet");
