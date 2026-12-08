@@ -34,7 +34,9 @@
             </div>
             @if (message.Severity == BakuSeverity.Tip)
             {
-                <button type="button" class="flex-shrink-0 -mr-1 -mt-0.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                @* The visible button stays 28 px so the bubble keeps its height; the invisible ::after reaches 8 px past it on every
+                   side, which makes the touch target 44 px. *@
+                <button type="button" class="relative after:absolute after:-inset-2 after:content-[''] flex-shrink-0 -mr-1 -mt-0.5 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
                         aria-label="@L.T("baku.dismiss_tip")" title="@L.T("baku.dismiss_tip")" @onclick="Dismiss">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
