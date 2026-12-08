@@ -1,6 +1,7 @@
 @implements IDisposable
 @using DigiByte.Wallet.Services
 @inject NodeSourceStatusService Status
+@inject LocalizationService L
 
 @* A small dot that opens the data-source detail on demand. Rendered only when node use is switched on; no permanent source
    label on the main screen (specs/005-wallet-own-node-source, FR-011). *@
@@ -8,7 +9,7 @@
 {
     <button type="button"
             class="absolute top-2 right-3 z-30 w-6 h-6 flex items-center justify-center rounded-full hover:bg-slate-200/60 dark:hover:bg-dgb-800/60 transition-colors"
-            aria-label="Data source: @StateWord. Open details" title="Data source"
+            aria-label="@L.T("source.button.aria", StateWord)" title="@L.T("source.title")"
             @onclick="() => open = true">
         <span class="w-2.5 h-2.5 rounded-full @DotClass" aria-hidden="true"></span>
     </button>
@@ -32,10 +33,10 @@
 
     private string StateWord => View.Dot switch
     {
-        NodeSourceDot.Green => "own node in use",
-        NodeSourceDot.Amber => "own node unavailable",
-        NodeSourceDot.Red => "no source reachable",
-        _ => "public explorers in use, all working",
+        NodeSourceDot.Green => L.T("source.state.green"),
+        NodeSourceDot.Amber => L.T("source.state.amber"),
+        NodeSourceDot.Red => L.T("source.state.red"),
+        _ => L.T("source.state.neutral"),
     };
 
     protected override void OnInitialized() => Status.Changed += OnChanged;

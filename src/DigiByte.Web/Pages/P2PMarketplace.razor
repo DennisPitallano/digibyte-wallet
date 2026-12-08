@@ -1,22 +1,23 @@
 @page "/p2p"
+@inject LocalizationService L
 
-<PageTitle>P2P Exchange — Buy & Sell DGB | DigiByte Wallet</PageTitle>
+<PageTitle>@L.T("p2p.page_title")</PageTitle>
 
 <div class="flex flex-col gap-4">
-    <PageHeader Title="P2P Exchange" />
+    <PageHeader Title="@L.T("p2p.header")" />
     <BakuMessage MessageId="p2p.verify" />
 
     <div class="segmented slide-up-delay-1">
         <button class="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-200 @(activeTab == "buy" ? "bg-white dark:bg-dgb-800 text-dgb-500 shadow-sm" : "text-slate-500 dark:text-slate-400")"
-                @onclick="@(() => activeTab = "buy")">Buy DGB</button>
+                @onclick="@(() => activeTab = "buy")">@L.T("p2p.tab.buy")</button>
         <button class="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-200 @(activeTab == "sell" ? "bg-white dark:bg-dgb-800 text-dgb-500 shadow-sm" : "text-slate-500 dark:text-slate-400")"
-                @onclick="@(() => activeTab = "sell")">Sell DGB</button>
+                @onclick="@(() => activeTab = "sell")">@L.T("p2p.tab.sell")</button>
         <button class="flex-1 py-2.5 text-sm font-semibold rounded-lg transition-all duration-200 @(activeTab == "orders" ? "bg-white dark:bg-dgb-800 text-dgb-500 shadow-sm" : "text-slate-500 dark:text-slate-400")"
-                @onclick="@(() => activeTab = "orders")">My Orders</button>
+                @onclick="@(() => activeTab = "orders")">@L.T("p2p.tab.orders")</button>
     </div>
 
     <div class="scale-in-delay-1">
-        <ComingSoon Title="P2P Marketplace" Description="Buy and sell DGB directly with other users — no middleman.">
+        <ComingSoon Title="@L.T("p2p.coming.title")" Description="@L.T("p2p.coming.body")">
             <svg class="w-7 h-7 text-dgb-400 dark:text-dgb-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
             </svg>

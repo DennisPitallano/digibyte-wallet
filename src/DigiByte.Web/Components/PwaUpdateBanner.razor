@@ -2,6 +2,7 @@
 @inject IJSRuntime JS
 @inject NavigationManager Nav
 @inject AppState AppState
+@inject LocalizationService L
 
 @* "Update available". A new version downloads in the background and then waits (js/pwa-bootstrap.js). Applying it
    reloads the page, which locks the wallet, so while the wallet is in use the user is asked. On the Welcome and
@@ -18,13 +19,13 @@
                 </svg>
             </div>
             <div class="flex-1 min-w-0">
-                <p class="text-sm font-bold text-slate-900 dark:text-white leading-tight">Update available</p>
-                <p class="text-xs text-slate-600 dark:text-slate-400">Updating reloads the app and locks the wallet.</p>
+                <p class="text-sm font-bold text-slate-900 dark:text-white leading-tight">@L.T("pwa.update.title")</p>
+                <p class="text-xs text-slate-600 dark:text-slate-400">@L.T("pwa.update.body")</p>
             </div>
             <button type="button" class="btn-primary btn-sm flex-shrink-0" data-testid="update-apply" @onclick="ApplyUpdateAsync">
-                Update
+                @L.T("pwa.update.apply")
             </button>
-            <button type="button" class="icon-btn icon-btn-sm flex-shrink-0 -mr-1" aria-label="Not now" @onclick="Dismiss">
+            <button type="button" class="icon-btn icon-btn-sm flex-shrink-0 -mr-1" aria-label="@L.T("pwa.update.later")" @onclick="Dismiss">
                 <svg class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                 </svg>

@@ -27,6 +27,28 @@ public static class LocaleReasonKeys
         _ => throw new ArgumentOutOfRangeException(nameof(banner), banner, null),
     };
 
+    /// <summary>Key for one part of the data-source detail panel.</summary>
+    public static string For(NodeDetailPart part) => part switch
+    {
+        NodeDetailPart.ExplorersOnly => "source.detail.explorers_only",
+        NodeDetailPart.Unreachable => "source.detail.unreachable",
+        NodeDetailPart.NodeActive => "source.detail.node_active",
+        NodeDetailPart.NodeChecking => "source.detail.node_checking",
+        NodeDetailPart.NodeSyncing => "source.detail.node_syncing",
+        NodeDetailPart.NodeOutOfStep => "source.detail.node_out_of_step",
+        NodeDetailPart.NodeUnavailable => "source.detail.node_unavailable",
+        NodeDetailPart.GatewayAnswering => "source.detail.gateway_answering",
+        NodeDetailPart.GatewayReady => "source.detail.gateway_ready",
+        NodeDetailPart.GatewayChecking => "source.detail.gateway_checking",
+        NodeDetailPart.GatewaySyncing => "source.detail.gateway_syncing",
+        NodeDetailPart.GatewayUnavailable => "source.detail.gateway_unavailable",
+        NodeDetailPart.GatewayPrivacy => "source.detail.gateway_privacy",
+        _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
+    };
+
+    /// <summary>Key for a currency region's heading in the currency picker.</summary>
+    public static string ForRegion(string region) => $"currency.region.{region.ToLowerInvariant()}";
+
     /// <summary>Key for what "Check for Updates" tells the user.</summary>
     public static string For(UpdateCheckResult result) => result switch
     {
