@@ -95,7 +95,7 @@ else
                         @tx.Timestamp.ToLocalTime().ToString(ByDay ? "t" : "g", Dd.Culture)
                         @if (tx.Status == DdTxStatus.Confirmed)
                         {
-                            <span>&middot; @L.T("dd.status.confirmations", tx.Confirmations)</span>
+                            <span>@(" · " + DdConfirmations.Text(L, tx.Confirmations))</span>
                         }
                     </p>
                 </div>

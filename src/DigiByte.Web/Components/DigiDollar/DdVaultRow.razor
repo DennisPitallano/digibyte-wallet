@@ -9,6 +9,11 @@
     <span class="flex-1 min-w-0 flex flex-col gap-0.5">
         <span class="flex items-center gap-2 flex-wrap"><span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span><span class="dd-tier-chip dd-metal @DdVaultText.TierClass(DdVaultText.Tier(Vault.PrincipalCents))">@DdVaultText.TierName(L, DdVaultText.Tier(Vault.PrincipalCents))</span></span>
         <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.hub.vault.locked", Dgb)</span>
+        @if (DdVaultText.RowWhen(Vault, Height, DateTimeOffset.Now) is { } when)
+        {
+            @* Rows of the same amount and metal are told apart by when they open (or opened, or were redeemed). *@
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">@L.T(when.Key, DdVaultText.UnlockText(when.At, DateTimeOffset.Now, Dd.Culture))</span>
+        }
         <DdVaultStatus Vault="Vault" Class="self-start mt-0.5" />
         @if (LastConfirmed is { } at)
         {
@@ -22,6 +27,9 @@
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     [Parameter, EditorRequired] public Vault Vault { get; set; } = null!;
+
+    /// <summary>The chain height the list was read at; dates for vaults already open are counted back from it.</summary>
+    [Parameter] public int Height { get; set; }
 
     /// <summary>Set when the list is stale (US9-3).</summary>
     [Parameter] public DateTimeOffset? LastConfirmed { get; set; }

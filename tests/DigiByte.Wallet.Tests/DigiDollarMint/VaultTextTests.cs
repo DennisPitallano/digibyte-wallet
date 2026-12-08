@@ -92,4 +92,49 @@ public class VaultTextTests
     [InlineData(10 * 365.25 * 24, "dd.time.years", 10)]
     public void AboutSaysAnyWaitInItsUnit(double hours, string key, int count) =>
         Assert.Equal((key, count), DdVaultText.AboutKey(TimeSpan.FromHours(hours)));
+
+    // ─── Vault rows, the hub's DGB total and confirmations ───
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 8, 12, 0, 0, TimeSpan.Zero);
+
+    [Fact]
+    public void Row_OfAnOpenVault_SaysWhenItUnlocks()
+    {
+        var when = DdVaultText.RowWhen(Open(240), height: 760, Now);
+        Assert.Equal(("dd.vault.row.unlocks", Now.AddHours(1)), when);
+    }
+
+    [Fact]
+    public void Row_OfAReadyVault_SaysSinceWhen_CountedBackFromTheHeight()
+    {
+        var ready = Open(0) with { State = VaultState.Unlockable };
+        Assert.Equal(("dd.vault.row.readySince", Now.AddMinutes(-60)), DdVaultText.RowWhen(ready, height: 1240, Now));
+        Assert.Null(DdVaultText.RowWhen(ready, height: 0, Now)); // height not read yet: no made-up date
+    }
+
+    [Fact]
+    public void Row_OfARedeemedVault_SaysWhenItWasRedeemed_AndExpiredSaysNothing()
+    {
+        var redeemed = Open(0) with { State = VaultState.Redeemed, RedeemHeight = 1100 };
+        Assert.Equal(("dd.vault.row.redeemed", Now.AddMinutes(-35)), DdVaultText.RowWhen(redeemed, height: 1240, Now));
+        Assert.Null(DdVaultText.RowWhen(Open(0) with { State = VaultState.Redeemed }, height: 1240, Now));
+        Assert.Null(DdVaultText.RowWhen(Open(0) with { State = VaultState.Expired }, height: 1240, Now));
+    }
+
+    [Theory]
+    [InlineData(173_142_857_000_000L, "1,731,429")]
+    [InlineData(99_950_000_000L, "999.5")]
+    [InlineData(100_000_000_000L, "1,000")]
+    [InlineData(12_345_678L, "0.12")]
+    public void DgbTotal_DropsTheCents_FromAThousandUp(long sats, string text) =>
+        Assert.Equal(text, DdVaultText.DgbTotal(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+    [Theory]
+    [InlineData(0, "history.confirmations.progress", 0)]
+    [InlineData(1, "history.confirmations.progress", 1)]
+    [InlineData(5, "history.confirmations.progress", 5)]
+    [InlineData(6, "history.confirmed", null)]
+    [InlineData(706, "history.confirmed", null)]
+    public void Confirmations_CountToSix_ThenSayConfirmed(int confirmations, string key, int? count) =>
+        Assert.Equal((key, count), DdConfirmations.For(confirmations));
 }

@@ -121,7 +121,6 @@
   "dd.history.explorer": "Ver en el explorador",
   "dd.status.pending": "Pendiente",
   "dd.status.failed": "Fallido",
-  "dd.status.confirmations": "{0} confirmaciones",
   "dd.notActive": "DigiDollar a\u00fan no est\u00e1 activo en esta red",
   "dd.unavailable.state": "DigiDollar no est\u00e1 disponible temporalmente. No se puede conectar con la red.",
   "dd.unavailable.toast": "DigiDollar no est\u00e1 disponible temporalmente",
@@ -1840,7 +1839,7 @@
   "dd.vault.locked": "DGB bloqueado",
   "dd.vault.period": "Período de bloqueo",
   "dd.vault.unlockDate": "Fecha de desbloqueo (estimada)",
-  "dd.vault.timeLocked": "Tiempo bloqueado",
+  "dd.vault.timeLocked": "Bloqueo de tiempo",
   "dd.vault.explorer.mint": "Acuñación en el explorador",
   "dd.vault.explorer.redeem": "Canje en el explorador",
   "dd.vault.tier.bronze": "Bóveda de bronce",
@@ -3592,5 +3591,8 @@
   "psbt.error.sign_failed": "La firma falló. No se firmó nada.",
   "psbt.error.prepare_failed": "No se pudo preparar esta transacción para transmitirla.",
   "psbt.error.over_limit": "Esto superaría tu límite de gasto.",
-  "psbt.error.copy_failed": "No se pudo copiar al portapapeles. Usa la descarga en su lugar."
+  "psbt.error.copy_failed": "No se pudo copiar al portapapeles. Usa la descarga en su lugar.",
+  "dd.vault.row.unlocks": "Se abre el {0}",
+  "dd.vault.row.readySince": "Lista desde el {0}",
+  "dd.vault.row.redeemed": "Canjeada el {0}"
 }

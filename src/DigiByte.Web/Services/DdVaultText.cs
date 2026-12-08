@@ -53,6 +53,25 @@ public static class DdVaultText
         return ("dd.time.years", (int)Math.Round(left.TotalDays / 365.25, MidpointRounding.AwayFromZero));
     }
 
+    /// <summary>
+    /// The date a vault row gives, at 15 seconds a block: when it unlocks (pending or open), when it became ready (unlockable),
+    /// or when it was redeemed. Null when the row has nothing to date (an expired attempt, or a height not read yet).
+    /// </summary>
+    public static (string Key, DateTimeOffset At)? RowWhen(Vault v, int height, DateTimeOffset now) => v.State switch
+    {
+        VaultState.Pending or VaultState.Open => ("dd.vault.row.unlocks", UnlockDate(v, now)),
+        VaultState.Unlockable when height > 0 => ("dd.vault.row.readySince", now.AddSeconds(-Math.Max(0, height - v.UnlockHeight) * 15.0)),
+        VaultState.Redeemed when height > 0 && v.RedeemHeight is { } at => ("dd.vault.row.redeemed", now.AddSeconds(-Math.Max(0, height - at) * 15.0)),
+        _ => null,
+    };
+
+    /// <summary>A DGB total for a half-width tile: whole DGB from 1,000 up (the cents add nothing there), else up to two places.</summary>
+    public static string DgbTotal(long sats, CultureInfo culture)
+    {
+        var dgb = sats / 100_000_000m;
+        return dgb >= 1000 ? Math.Round(dgb, MidpointRounding.AwayFromZero).ToString("#,##0", culture) : dgb.ToString("#,##0.##", culture);
+    }
+
     /// <summary>An unlock estimate in local time: the date alone, or the date and time when it is under two days away
     /// (a 1-hour trial vault would otherwise just say today).</summary>
     public static string UnlockText(DateTimeOffset when, DateTimeOffset now, CultureInfo culture) =>

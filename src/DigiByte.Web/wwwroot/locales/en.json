@@ -143,7 +143,6 @@
   "dd.history.explorer": "View on explorer",
   "dd.status.pending": "Pending",
   "dd.status.failed": "Failed",
-  "dd.status.confirmations": "{0} confirmations",
   "dd.notActive": "DigiDollar is not active on this network yet",
   "dd.unavailable.state": "DigiDollar is temporarily unavailable. Cannot reach the network.",
   "dd.unavailable.toast": "DigiDollar is temporarily unavailable",
@@ -1840,7 +1839,7 @@
   "dd.vault.locked": "DGB locked",
   "dd.vault.period": "Lock period",
   "dd.vault.unlockDate": "Unlock date (estimated)",
-  "dd.vault.timeLocked": "Time locked",
+  "dd.vault.timeLocked": "Time lock",
   "dd.vault.explorer.mint": "Mint on the explorer",
   "dd.vault.explorer.redeem": "Redeem on the explorer",
   "dd.vault.tier.bronze": "Bronze vault",
@@ -3592,5 +3591,8 @@
   "psbt.error.sign_failed": "Signing failed. Nothing was signed.",
   "psbt.error.prepare_failed": "This transaction couldn't be prepared for broadcast.",
   "psbt.error.over_limit": "This would go over your spending limit.",
-  "psbt.error.copy_failed": "Couldn't copy to the clipboard. Use the download instead."
+  "psbt.error.copy_failed": "Couldn't copy to the clipboard. Use the download instead.",
+  "dd.vault.row.unlocks": "Unlocks {0}",
+  "dd.vault.row.readySince": "Ready since {0}",
+  "dd.vault.row.redeemed": "Redeemed {0}"
 }

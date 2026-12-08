@@ -52,6 +52,17 @@
                 </div>
             </div>
 
+            @* The vault's one action sits under the safe, so on a phone it is on screen without scrolling. *@
+            @if (v.State == VaultState.Unlockable && !list.Stale)
+            {
+                <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.redeem")</a>
+            }
+            else if (v.State == VaultState.RedeemPending)
+            {
+                @* Back to the redeem's progress (it keeps watching there and says when the vault is redeemed). *@
+                <a class="btn-secondary w-full" href="@DdHubRoutes.RedeemOpening(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.seeRedeem")</a>
+            }
+
             <dl class="grid grid-cols-2 gap-2">
                 <div class="dd-stat">
                     <dt><DdIcon Name="mint" Class="w-4 h-4" />@L.T("dd.vault.minted")</dt>
@@ -126,15 +137,6 @@
                 </section>
             }
 
-            @if (v.State == VaultState.Unlockable && !list.Stale)
-            {
-                <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.redeem")</a>
-            }
-            else if (v.State == VaultState.RedeemPending)
-            {
-                @* Back to the redeem's progress (it keeps watching there and says when the vault is redeemed). *@
-                <a class="btn-secondary w-full" href="@DdHubRoutes.RedeemOpening(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.seeRedeem")</a>
-            }
         }
     </div>
 </DigiDollarRouteGuard>
