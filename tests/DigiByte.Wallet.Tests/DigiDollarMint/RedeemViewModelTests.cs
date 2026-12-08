@@ -41,6 +41,16 @@ public class RedeemViewModelTests
     }
 
     [Fact]
+    public void ChangeTooSmallToKeep_IsSaidOnTheReview_AndOnlyThen()
+    {
+        // $100 to return, $100.50 burned: the 50 ¢ left over is under the $1 minimum, so it goes with the burn.
+        Assert.Equal(50, DigiDollarRedeemViewModel.SmallChangeBurned(Prep(burn: 10_050, required: 10_000)));
+        Assert.Null(DigiDollarRedeemViewModel.SmallChangeBurned(Prep(burn: 10_000, required: 10_000)));
+        // An emergency redeem's extra is in the requirement, not left-over change: no note for it.
+        Assert.Null(DigiDollarRedeemViewModel.SmallChangeBurned(Prep(burn: 12_500, required: 12_500)));
+    }
+
+    [Fact]
     public void AtFullHealthThereIsNoExtra() =>
         Assert.Equal((0L, 0m), DigiDollarRedeemViewModel.EmergencyExtra(Prep(), 10_000));
 

@@ -1884,6 +1884,7 @@
   "dd.redeem.back": "DGB back",
   "dd.redeem.return": "DigiDollar to return",
   "dd.redeem.after": "DigiDollar after",
+  "dd.redeem.extraBurn": "Includes {0} too small to keep as change (under the {1} minimum).",
   "dd.redeem.emergency.title": "This redeem takes {0} more DigiDollar ({1}% extra).",
   "dd.redeem.emergency.why": "Network health is {0}%, under 100%, so every redeem returns more DigiDollar than was minted until health recovers.",
   "dd.redeem.changed": "The amount needed changed since you reviewed it. Check the marked figures and slide again.",

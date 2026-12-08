@@ -110,6 +110,11 @@
                 <div class="card p-5 flex flex-col gap-3">
                     <dl class="dd-review-list">
                         <div class="@Mark(RedeemChange.Burn)"><dt>@L.T("dd.redeem.return")</dt><dd>@Dd.Usd(p.BurnCents)</dd></div>
+                        @if (DigiDollarRedeemViewModel.SmallChangeBurned(p) is long smallBurn)
+                        {
+                            @* Change under the minimum can't be kept, so it is burned with the rest; said before the slide. *@
+                            <div class="dd-review-note">@L.T("dd.redeem.extraBurn", Dd.Usd(smallBurn), Dd.Usd(MinChangeCents))</div>
+                        }
                         @if (DdAfter(p) is long after)
                         {
                             <div class="@Mark(RedeemChange.Burn | RedeemChange.DdChange)"><dt>@L.T("dd.redeem.after")</dt><dd>@Dd.Usd(after)</dd></div>
@@ -201,6 +206,9 @@
 </AuthGuard>
 
 @code {
+    /// <summary>The smallest DigiDollar output (100 ¢ on every network): change below it is burned with the redeem.</summary>
+    private static long MinChangeCents => DigiByte.Crypto.DigiDollar.DigiDollarConsensus.Mainnet.MinOutputCents;
+
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     [Parameter] public string Txid { get; set; } = "";

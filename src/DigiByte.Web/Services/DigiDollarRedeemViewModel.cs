@@ -167,6 +167,12 @@ public sealed class DigiDollarRedeemViewModel(IDigiDollarMintService mint)
         | (before.CollateralReturnSats != after.CollateralReturnSats ? RedeemChange.Collateral : 0)
         | (before.DdChangeCents != after.DdChangeCents ? RedeemChange.DdChange : 0);
 
+    /// <summary>
+    /// DigiDollar change too small to keep (under the minimum output) that is burned with the redeem, for the review to say so
+    /// before the slide; null when there is none. Not the emergency extra, which <see cref="EmergencyExtra"/> covers.
+    /// </summary>
+    public static long? SmallChangeBurned(PreparedRedeem p) => p.ExtraBurnCents > 0 ? p.ExtraBurnCents : null;
+
     /// <summary>The extra DigiDollar an emergency redeem takes over the principal, and that as a percentage of it.</summary>
     public static (long ExtraCents, decimal Percent) EmergencyExtra(PreparedRedeem p, long principalCents)
     {

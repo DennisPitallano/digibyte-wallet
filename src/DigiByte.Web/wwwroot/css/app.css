@@ -1866,10 +1866,10 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-review-list > div { display: flex; justify-content: space-between; gap: 1rem; font-size: 0.85rem; }
 .dd-review-list dt { color: #64748b; display: inline-flex; align-items: center; gap: 0.4rem; }
 .dd-review-list dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; color: #0f172a; text-align: right; }
-.dd-review-list .dd-review-note { display: block; margin-top: -0.35rem; font-size: 0.7rem; color: #94a3b8; }
+.dd-review-list .dd-review-note { display: block; margin-top: -0.35rem; font-size: 0.7rem; color: #64748b; }
 .dd-review-list .dd-review-total { padding-top: 0.55rem; border-top: 1px solid #e2e8f0; }
 .dd-review-list .dd-review-total dt, .dd-review-list .dd-review-total dd { font-weight: 800; color: #0f172a; }
-.dark .dd-review-list dt { color: #94a3b8; }
+.dark .dd-review-list dt, .dark .dd-review-list .dd-review-note { color: #94a3b8; }
 .dark .dd-review-list dd, .dark .dd-review-list .dd-review-total dt, .dark .dd-review-list .dd-review-total dd { color: #f8fafc; }
 .dark .dd-review-list .dd-review-total { border-top-color: rgb(255 255 255 / 0.08); }
 /* Review, second pass: a value with a muted line under it, small "Change" buttons, info buttons, DGB left after, and the

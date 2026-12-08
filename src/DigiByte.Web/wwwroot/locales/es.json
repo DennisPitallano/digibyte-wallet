@@ -1884,6 +1884,7 @@
   "dd.redeem.back": "DGB que vuelve",
   "dd.redeem.return": "DigiDollar a devolver",
   "dd.redeem.after": "DigiDollar después",
+  "dd.redeem.extraBurn": "Incluye {0} demasiado pequeño para quedar como cambio (menos del mínimo de {1}).",
   "dd.redeem.emergency.title": "Este canje requiere {0} más de DigiDollar ({1}% extra).",
   "dd.redeem.emergency.why": "La salud de la red es {0}%, por debajo del 100%, así que cada canje devuelve más DigiDollar del que se acuñó hasta que la salud se recupere.",
   "dd.redeem.changed": "La cantidad necesaria cambió desde que la revisaste. Comprueba las cifras marcadas y desliza otra vez.",
