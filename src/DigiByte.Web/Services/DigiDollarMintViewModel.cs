@@ -80,6 +80,9 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     private bool _availableFromQuote;
 
+    /// <summary>True once <see cref="AvailableSats"/> comes from a quote (DGB held by pending work left out).</summary>
+    public bool AvailableFromQuote => _availableFromQuote;
+
     public static IReadOnlyList<LockTier> Tiers => DigiDollarConsensus.AllTiers;
 
     public LockTier CurrentTier => DigiDollarConsensus.TierByIndex(Tier)!;

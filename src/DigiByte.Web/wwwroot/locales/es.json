@@ -2898,5 +2898,7 @@
   "dd.redeem.vaultLineNoDate": "Bloqueo de {0}",
   "dd.mint.done.another": "Acuñar otra",
   "dd.mint.amount.held": "{0} más está retenido hasta que tu última acuñación o canje entre en un bloque.",
-  "dd.mint.err.heldDgb": "{0} de tu DGB está retenido hasta que tu última acuñación o canje entre en un bloque, normalmente en un minuto. Inténtalo entonces."
+  "dd.mint.err.heldDgb": "{0} de tu DGB está retenido hasta que tu última acuñación o canje entre en un bloque, normalmente en un minuto. Inténtalo entonces.",
+  "dd.vault.seeRedeem": "Ver el canje",
+  "dd.mint.amount.checking": "Comprobando tu DGB…"
 }

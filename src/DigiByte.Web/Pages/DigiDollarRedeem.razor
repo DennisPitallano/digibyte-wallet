@@ -352,10 +352,11 @@
     /// <summary>Wait for a balance read that started after this page opened (a refresh already running may be older).</summary>
     private async Task RefreshBalanceAsync()
     {
-        try { otherBurns = await Mint.GetPendingRedeemBurnCentsAsync(); }
-        catch { otherBurns = 0; }
         try { balanceFresh = await Dd.RefreshSinceAsync(openedAt) && Dd.Dashboard?.Balance is not null; }
         catch { /* "DigiDollar after" stays hidden */ }
+        // Read after the balance, so the two are as close in time as they can be.
+        try { otherBurns = await Mint.GetPendingRedeemBurnCentsAsync(); }
+        catch { otherBurns = 0; }
         await InvokeAsync(StateHasChanged);
     }
 
@@ -410,7 +411,7 @@
                 vault = now;
                 opened = confirmed = true;
                 watch?.Dispose();
-                nextReady = Next(list.Vaults);
+                nextReady = await NextAsync(list.Vaults);
             }
             else if (now is { State: VaultState.Unlockable } && DdHubView.RedeemDropped(++readyAgain))
             {
@@ -438,13 +439,21 @@
 
     private async Task FindNextAsync()
     {
-        try { nextReady = Next((await Mint.GetVaultsAsync()).Vaults); } catch { }
+        try { nextReady = await NextAsync((await Mint.GetVaultsAsync()).Vaults); } catch { }
     }
 
-    /// <summary>The oldest other vault ready to redeem (soonest unlocked first).</summary>
-    private Vault? Next(IEnumerable<Vault> vaults) =>
-        vaults.Where(v => v.State == VaultState.Unlockable && !(v.MintTxid == Txid && v.CollateralVout == Vout))
-            .OrderBy(v => v.UnlockHeight).FirstOrDefault();
+    /// <summary>
+    /// The oldest other vault ready to redeem (soonest unlocked first) that the DigiDollar left covers: the confirmed balance less
+    /// what redeems still waiting for a block burn, this one included. None when the balance isn't known.
+    /// </summary>
+    private async Task<Vault?> NextAsync(IEnumerable<Vault> vaults)
+    {
+        if (Dd.Dashboard?.Balance is not { } b) return null;
+        long burning;
+        try { burning = await Mint.GetPendingRedeemBurnCentsAsync(); }
+        catch { return null; }
+        return DdHubView.NextToRedeem(vaults, new VaultKey(Txid, Vout), b.ConfirmedCents - burning);
+    }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 

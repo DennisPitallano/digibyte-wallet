@@ -9,6 +9,7 @@
 @inject IDigiDollarMintService Mint
 @inject LocalizationService L
 @inject NavigationManager Nav
+@inject IJSRuntime JS
 
 @* Mint in three steps (spec 016 US8): Amount → Lock → Review, then sealing and done. The step is in the URL so back moves one
    step; sealing replaces the history entry so back cannot send again. Nothing is sent before the slide on Review. *@
@@ -85,6 +86,14 @@
                         <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(remind ? "translate-x-5" : "translate-x-0")"></span>
                     </button>
                 </div>
+                @if (!Vm.Trial && UnlockAt(minted.UnlockHeight) is { } calAt)
+                {
+                    @* The vault page has this too; here it's offered while the unlock date is on screen. Not for the one-hour trial. *@
+                    <button type="button" class="btn-ghost btn-sm inline-flex items-center gap-1.5"
+                            @onclick="() => AddToCalendarAsync(minted, calAt)">
+                        <DdIcon Name="calendar" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.calendar")
+                    </button>
+                }
                 @MintExplorerLink
                 <a class="btn-primary w-full" href="/digidollar/vaults">@L.T("dd.mint.seeVaults")</a>
                 @* Another of the same kind: a new mint starts at its amount step (the sealing address is left behind). *@
@@ -140,7 +149,15 @@
                             </div>
                         </div>
                     }
-                    @if (Vm.AvailableSats is long avail)
+                    @if (!Vm.AvailableFromQuote && (Vm.Quoting || Vm.AmountInRange && Vm.Quote is null && Vm.Notice is null))
+                    {
+                        @* The figure comes with the quote (it leaves out DGB held by a mint or redeem still waiting): say it's coming. *@
+                        <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5" role="status">
+                            <span class="w-3 h-3 border-2 border-slate-300 dark:border-slate-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
+                            @L.T("dd.mint.amount.checking")
+                        </p>
+                    }
+                    else if (Vm.AvailableSats is long avail)
                     {
                         <p class="text-xs text-slate-500 dark:text-slate-400">
                             @L.T("dd.mint.amount.available", Vm.Dgb(avail))
@@ -595,6 +612,10 @@
         catch { /* try again on the next tick */ }
         StateHasChanged();
     }
+
+    private Task AddToCalendarAsync(MintAttempt m, DateTimeOffset at) =>
+        DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(m.AmountCents)), L.T("dd.vault.calendar.body"),
+            m.Txid, MintAttempt.CollateralVout);
 
     private void ShowDone()
     {

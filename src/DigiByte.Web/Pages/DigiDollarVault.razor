@@ -129,6 +129,11 @@
             {
                 <a class="btn-primary w-full" href="@DdHubRoutes.Redeem(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.redeem")</a>
             }
+            else if (v.State == VaultState.RedeemPending)
+            {
+                @* Back to the redeem's progress (it keeps watching there and says when the vault is redeemed). *@
+                <a class="btn-secondary w-full" href="@DdHubRoutes.RedeemOpening(v.MintTxid, v.CollateralVout, From)">@L.T("dd.vault.seeRedeem")</a>
+            }
         }
     </div>
 </DigiDollarRouteGuard>
@@ -177,27 +182,10 @@
         return L.T(key, a, b);
     }
 
-    private async Task AddToCalendarAsync()
-    {
-        if (unlockAt is not { } at || vault is not { } v) return;
-        try
-        {
-            // The same vault always gets the same event ID, so adding it again updates the event instead of adding another.
-            // The ID is keyed by a random value kept on this device, so a synced calendar can't be matched to the vault on chain.
-            var salt = await JS.InvokeAsync<string?>("localStorage.getItem", CalendarSaltKey);
-            if (string.IsNullOrEmpty(salt))
-            {
-                salt = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-                await JS.InvokeVoidAsync("localStorage.setItem", CalendarSaltKey, salt);
-            }
-            var ics = DdHubView.Ics(at, DateTimeOffset.UtcNow, L.T("dd.vault.calendar.summary", Dd.Usd(v.PrincipalCents)),
-                L.T("dd.vault.calendar.body"), DdHubView.CalendarUid(salt, v.MintTxid, v.CollateralVout));
-            await JS.InvokeVoidAsync("downloadTextFile", ics, "digidollar-vault.ics", "text/calendar;charset=utf-8");
-        }
-        catch (JSException) { }
-    }
-
-    private const string CalendarSaltKey = "dgb-dd-calendar-salt";
+    private Task AddToCalendarAsync() => unlockAt is { } at && vault is { } v
+        ? DdCalendar.AddAsync(JS, at, L.T("dd.vault.calendar.summary", Dd.Usd(v.PrincipalCents)), L.T("dd.vault.calendar.body"),
+            v.MintTxid, v.CollateralVout)
+        : Task.CompletedTask;
 
     /// <summary>The vault this page last loaded: query parameters follow every address change, also on the way out.</summary>
     private VaultKey? loadedFor;

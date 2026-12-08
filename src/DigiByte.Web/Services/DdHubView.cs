@@ -173,4 +173,12 @@ public static class DdHubView
     /// <paramref name="readyReadsInARow"/> reads in a row. Two, so a list read from before the redeem went out isn't taken for a failure.
     /// </summary>
     public static bool RedeemDropped(int readyReadsInARow) => readyReadsInARow >= 2;
+
+    /// <summary>
+    /// The vault "Redeem the next one" offers: another vault ready to redeem, soonest unlocked first, whose amount the DigiDollar
+    /// left covers. An emergency redeem can need more than the amount; its review says so.
+    /// </summary>
+    public static Vault? NextToRedeem(IEnumerable<Vault> vaults, VaultKey current, long ddLeftCents) =>
+        vaults.Where(v => v.State == VaultState.Unlockable && v.Key != current && v.PrincipalCents <= ddLeftCents)
+            .OrderBy(v => v.UnlockHeight).FirstOrDefault();
 }

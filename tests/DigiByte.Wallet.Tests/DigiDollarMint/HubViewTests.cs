@@ -201,4 +201,20 @@ public class HubViewTests
     [InlineData(2, true)]
     public void ARedeemIsTakenAsDroppedOnTheSecondReadyRead(int reads, bool dropped) =>
         Assert.Equal(dropped, DdHubView.RedeemDropped(reads));
+
+    /// <summary>"Redeem the next one": another ready vault the DigiDollar left covers, soonest unlocked first.</summary>
+    [Fact]
+    public void TheNextVaultToRedeemIsOneTheDigiDollarLeftCovers()
+    {
+        var current = V(VaultState.RedeemPending, 10_000, "cur");
+        var big = V(VaultState.Unlockable, 50_000, "big") with { UnlockHeight = 900 };
+        var small = V(VaultState.Unlockable, 10_000, "small") with { UnlockHeight = 950 };
+        var later = V(VaultState.Unlockable, 10_000, "later") with { UnlockHeight = 990 };
+        Vault[] all = [current, big, small, later, V(VaultState.Open, 10_000, "locked")];
+
+        Assert.Equal("big", DdHubView.NextToRedeem(all, current.Key, 60_000)!.MintTxid);   // covers the oldest
+        Assert.Equal("small", DdHubView.NextToRedeem(all, current.Key, 20_000)!.MintTxid); // only the $100s fit
+        Assert.Null(DdHubView.NextToRedeem(all, current.Key, 9_999));
+        Assert.Null(DdHubView.NextToRedeem([V(VaultState.Unlockable, 10_000, "cur")], new VaultKey("cur", 0), 99_999)); // not itself
+    }
 }

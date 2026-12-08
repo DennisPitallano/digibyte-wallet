@@ -2898,5 +2898,7 @@
   "dd.redeem.vaultLineNoDate": "{0} lock",
   "dd.mint.done.another": "Mint another",
   "dd.mint.amount.held": "{0} more is held until your last mint or redeem is in a block.",
-  "dd.mint.err.heldDgb": "{0} of your DGB is held until your last mint or redeem is in a block, usually within a minute. Try again then."
+  "dd.mint.err.heldDgb": "{0} of your DGB is held until your last mint or redeem is in a block, usually within a minute. Try again then.",
+  "dd.vault.seeRedeem": "See the redeem",
+  "dd.mint.amount.checking": "Checking your DGB…"
 }

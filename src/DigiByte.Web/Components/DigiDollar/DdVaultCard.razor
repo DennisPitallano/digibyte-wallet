@@ -23,7 +23,7 @@
     </a>
     @if (ready)
     {
-        <a class="dd-safe-redeem" href="@($"/digidollar/vaults/{Vault.MintTxid}/{Vault.CollateralVout}/redeem?from=overview")"
+        <a class="dd-safe-redeem" href="@DdHubRoutes.Redeem(Vault.MintTxid, Vault.CollateralVout, "overview")"
            aria-label="@($"{L.T("dd.vault.redeem")} · {DdVaultText.TierName(L, tier)} {Dd.Usd(Vault.PrincipalCents)}")">
             <DdIcon Name="unlock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.vault.redeem")
         </a>
