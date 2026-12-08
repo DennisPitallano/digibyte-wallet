@@ -59,11 +59,7 @@ public class JsCryptoService : ICryptoService
 
     public async Task<CryptoResult<byte[]>> DecryptAsync(string stored, string credential)
     {
-        var pending = _js.InvokeAsync<JsDecryptResult>("dgbCrypto.decryptV2", stored, credential);
-        // The browser's worker is now checking the credential. Meanwhile, build the curve tables the keys after an unlock need:
-        // they take over a second here, once per page load, and would otherwise come after the check instead of beside it.
-        DigiByte.Crypto.KeyGeneration.CurveTables.Warm();
-        var r = await pending;
+        var r = await _js.InvokeAsync<JsDecryptResult>("dgbCrypto.decryptV2", stored, credential);
         return r.Ok && r.PlaintextBase64 is not null
             ? CryptoResult<byte[]>.Ok(Convert.FromBase64String(r.PlaintextBase64))
             : CryptoResult<byte[]>.Fail(MapFailure(r.Reason));

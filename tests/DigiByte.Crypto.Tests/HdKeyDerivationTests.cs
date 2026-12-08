@@ -420,16 +420,5 @@ public class HdKeyDerivationTests
         Assert.Equal("BIP44 Legacy", first.PathLabel);
     }
 
-    [Fact]
-    public void CurveTables_WarmOnce_AndKeysStillWork()
-    {
-        CurveTables.Warm();
-        CurveTables.Warm();
-        Assert.True(CurveTables.IsWarm);
-
-        var hd = new HdKeyDerivation(ParseMnemonic(), network: DigiByteNetwork.Mainnet);
-        Assert.Equal(ParseMnemonic().DeriveExtKey().Derive(new KeyPath("m/84'/20'/0'/0/0")).PrivateKey, hd.DeriveReceivingKey(0).PrivateKey);
-    }
-
     #endregion
 }
