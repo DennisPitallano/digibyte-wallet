@@ -90,6 +90,18 @@ public sealed partial class DigiDollarMintService : IDigiDollarMintService
         finally { _store.Gate.Release(); }
     }
 
+    /// <summary>
+    /// A read that changes nothing. The saved state is one storage entry, so a read without the gate sees a whole saved state; it
+    /// needn't wait behind a vault refresh holding the gate over its network reads (a page opened from the hub drew seconds late).
+    /// A wallet with nothing saved yet goes through the gate, as its first load saves. Anything that spends or reserves coins
+    /// still runs under the gate.
+    /// </summary>
+    private async Task<T> ReadAsync<T>(Ctx c, Func<DigiDollarState, T> read, CancellationToken ct)
+    {
+        if (await _store.LoadAsync(c.Session.WalletId, c.Secret) is { } saved) return read(saved);
+        return await Gated(async () => read(await LoadStateAsync(c)), ct);
+    }
+
     /// <summary>DGB and DigiDollar outputs held by pending mint attempts, pending redeems and pending DigiDollar sends.</summary>
     internal static HashSet<DdOutpoint> Reserved(DigiDollarState state) =>
         state.MintReservedOutpoints()
@@ -101,7 +113,7 @@ public sealed partial class DigiDollarMintService : IDigiDollarMintService
     public async Task<bool> GetLabsMintEnabledAsync(CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return false;
-        return await Gated(async () => (await LoadStateAsync(c)).LabsMintEnabled, ct);
+        return await ReadAsync(c, s => s.LabsMintEnabled, ct);
     }
 
     public async Task SetLabsMintEnabledAsync(bool enabled, CancellationToken ct = default)
@@ -121,12 +133,12 @@ public sealed partial class DigiDollarMintService : IDigiDollarMintService
     public async Task<MintAttempt?> GetLatestMintAttemptAsync(CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return null;
-        return await Gated(async () => (await LoadStateAsync(c)).MintAttempts.MaxBy(a => a.CreatedAt), ct);
+        return await ReadAsync(c, s => s.MintAttempts.MaxBy(a => a.CreatedAt), ct);
     }
 
     public async Task<long> GetPendingRedeemBurnCentsAsync(CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return 0;
-        return await Gated(async () => (await LoadStateAsync(c)).PendingRedeems.Sum(r => r.BurnCents), ct);
+        return await ReadAsync(c, s => s.PendingRedeems.Sum(r => r.BurnCents), ct);
     }
 }

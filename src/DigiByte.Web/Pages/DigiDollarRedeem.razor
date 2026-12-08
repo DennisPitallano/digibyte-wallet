@@ -310,6 +310,7 @@
         findingVault = true;
         try { vault = await FindVaultAsync(); }
         finally { findingVault = false; }
+        StateHasChanged(); // the vault's card draws now; preparing waits for the gate (a vault refresh may hold it)
         await Vm.PrepareAsync(new VaultKey(Txid, Vout));
     }
 

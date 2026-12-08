@@ -241,4 +241,22 @@ public class DigiDollarStoreTests
             }
         }
     }
+
+    /// <summary>A page opening reads the state several times: unchanged text gives the same state without parsing it again.</summary>
+    [Fact]
+    public async Task LoadingUnchangedText_ReusesTheState_AndASaveIsSeen()
+    {
+        await _sut.SaveAsync(SampleState(), "secret");
+        var first = await _sut.LoadAsync("w1", "secret");
+        Assert.Same(first, await _sut.LoadAsync("w1", "secret"));
+
+        await _sut.SaveAsync(first! with { Account = first.Account with { NextReceiveIndex = 9 } }, "secret");
+        var after = await _sut.LoadAsync("w1", "secret");
+        Assert.NotSame(first, after);
+        Assert.Equal(9, after!.Account.NextReceiveIndex);
+
+        Assert.Null(await _sut.LoadAsync("w1", "wrong-secret")); // never handed out under another secret
+        await _sut.DeleteAsync("w1");
+        Assert.Null(await _sut.LoadAsync("w1", "secret"));
+    }
 }

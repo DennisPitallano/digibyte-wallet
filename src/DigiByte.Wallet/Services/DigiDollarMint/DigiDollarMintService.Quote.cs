@@ -52,7 +52,7 @@ public sealed partial class DigiDollarMintService
     /// <summary>Every confirmed DGB coin, and whether a pending send, mint attempt or redeem holds it.</summary>
     private async Task<List<(DdFeeUtxo Coin, bool Held)>> ConfirmedCoinsAsync(Ctx c, CancellationToken ct)
     {
-        var reserved = await Gated(async () => Reserved(await LoadStateAsync(c)), ct);
+        var reserved = await ReadAsync(c, Reserved, ct); // for the figures shown; the mint picks its coins under the gate
         var coins = await _fees.GetFeeUtxosAsync(ct);
         return coins.Where(u => u.Confirmations >= 1)
             .Select(u => (u, reserved.Contains(new DdOutpoint(u.Txid, (int)u.Vout)))).ToList();

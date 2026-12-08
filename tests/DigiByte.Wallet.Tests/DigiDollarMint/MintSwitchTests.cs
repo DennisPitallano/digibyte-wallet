@@ -109,4 +109,30 @@ public class MintSwitchTests
 
         Assert.Equal(20_527, await env.Service.GetPendingRedeemBurnCentsAsync());
     }
+
+    /// <summary>
+    /// A vault refresh holds the store's gate over its network reads. Pages opened meanwhile (Mint from the hub) read the saved
+    /// state without waiting for it; only a wallet with nothing saved yet goes through the gate.
+    /// </summary>
+    [Fact]
+    public async Task SavedReadsDoNotWaitForTheGate()
+    {
+        var (env, _) = await VaultTrackerTests.MintedAsync();
+        await env.Service.SetLabsMintEnabledAsync(true);
+        var s = Switch(env, release: false);
+
+        await env.Store.Gate.WaitAsync(); // a refresh in flight
+        try
+        {
+            var reads = Task.WhenAll(
+                s.RefreshAsync(),
+                env.Service.GetVaultsAsync(),
+                env.Service.GetLatestMintAttemptAsync(),
+                env.Service.GetPendingRedeemBurnCentsAsync());
+            Assert.Same(reads, await Task.WhenAny(reads, Task.Delay(TimeSpan.FromSeconds(5))));
+            Assert.True(s.IsMintOn);
+            Assert.True(s.ShowVaults);
+        }
+        finally { env.Store.Gate.Release(); }
+    }
 }

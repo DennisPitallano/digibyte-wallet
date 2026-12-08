@@ -9,7 +9,8 @@ public sealed partial class DigiDollarMintService
     public async Task<VaultList> GetVaultsAsync(CancellationToken ct = default)
     {
         if (Resolve() is not { } c) return VaultList.Empty;
-        return await Gated(async () => ListOf(await LoadStateAsync(c)), ct);
+        var seq = ++_listSeq; // taken before the read: a refresh saving meanwhile lists later, so its totals win
+        return await ReadAsync(c, s => ListOf(s, seq), ct);
     }
 
     /// <summary>
@@ -199,10 +200,19 @@ public sealed partial class DigiDollarMintService
     private static string OwnerKeyHex(Ctx c, int index, int coinType) =>
         Convert.ToHexString(c.Hd.WithCoinType(coinType).Derive(DigiDollarChain.Receive, index).InternalKey.ToBytes()).ToLowerInvariant();
 
-    private VaultList ListOf(DigiDollarState state)
+    /// <summary>Orders the lists made, so totals from a read that started before a refresh never replace the refresh's.</summary>
+    private long _listSeq, _totalsSeq;
+
+    private VaultList ListOf(DigiDollarState state) => ListOf(state, ++_listSeq);
+
+    private VaultList ListOf(DigiDollarState state, long seq)
     {
         var vaults = VaultTracker.Compose(state);
-        _totals = VaultTracker.Totals(vaults);
+        if (seq > _totalsSeq)
+        {
+            _totalsSeq = seq;
+            _totals = VaultTracker.Totals(vaults);
+        }
         var cache = state.VaultCache;
         return new VaultList(vaults, cache?.Stale ?? false, cache?.StaleCause, cache?.LastConfirmedAt, cache?.Height ?? 0);
     }

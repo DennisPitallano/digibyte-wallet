@@ -71,8 +71,13 @@ public sealed class DigiDollarStore
     {
         RequireSecret(storeSecret);
 
-        var raw = await _storage.GetAsync(StatePrefix + walletId);
+        var key = StatePrefix + walletId;
+        var raw = await _storage.GetAsync(key);
         if (string.IsNullOrEmpty(raw)) return null;
+        // Unchanged since the last load: the same state, without decrypting and parsing it again. Every save of a change
+        // writes new text, so a changed state never matches. The state is immutable (init-only, read-only lists): safe to share.
+        if (_last is { } last && last.Key == key && last.Secret == storeSecret && string.Equals(last.Raw, raw, StringComparison.Ordinal))
+            return last.State;
 
         byte[] cipher;
         try { cipher = Convert.FromBase64String(raw); }
@@ -83,9 +88,15 @@ public sealed class DigiDollarStore
         catch { return null; }
         if (plain is null) return null;
 
-        try { return JsonSerializer.Deserialize<DigiDollarState>(plain, Json); }
+        DigiDollarState? state;
+        try { state = JsonSerializer.Deserialize<DigiDollarState>(plain, Json); }
         catch (JsonException) { return null; }
+        if (state is not null) _last = (key, raw, storeSecret, state);
+        return state;
     }
+
+    /// <summary>The last state loaded and the stored text it came from (a page opening reads it several times in a row).</summary>
+    private (string Key, string Raw, string Secret, DigiDollarState State)? _last;
 
     /// <summary>Keep at most <see cref="DigiDollarState.MaxMintAttempts"/>: drop the oldest expired first, then the oldest mined.
     /// A pending attempt is never dropped, since its coins stay reserved until it resolves.</summary>
