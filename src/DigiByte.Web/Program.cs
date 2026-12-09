@@ -329,9 +329,13 @@ builder.Services.AddScoped<IDigiDollarNodeApi>(sp =>
         builder.Configuration["DigiDollar:EsploraMainnetUrl"] ?? "https://digiexplorer.info/api",
         builder.Configuration["DigiDollar:EsploraTestnetUrl"] ?? "https://digiexplorer.info/testnet/api",
         () => sp.GetRequiredService<AppState>().NetworkMode != "mainnet");
+    // Mint, vault and redeem reads (spec 016) need the DigiDollar index only our node API has; on mainnet they go there.
+    IDigiDollarNodeApi api = new NodeApiMintReadsDigiDollarApi(explorer,
+        new DigiDollarNodeApiClient(sp.GetRequiredService<IHttpClientFactory>().CreateClient("NodeApi"), nodeApiUrl),
+        () => sp.GetRequiredService<AppState>().NetworkMode == "mainnet");
     return ddOracleOn
-        ? new OracleEnrichedDigiDollarApi(explorer, sp.GetRequiredService<IOracleFeed>(), () => sp.GetRequiredService<AppState>().NetworkMode == "mainnet")
-        : explorer;
+        ? new OracleEnrichedDigiDollarApi(api, sp.GetRequiredService<IOracleFeed>(), () => sp.GetRequiredService<AppState>().NetworkMode == "mainnet")
+        : api;
 });
 builder.Services.AddScoped<DigiDollarStore>(sp => new DigiDollarStore(
     sp.GetRequiredService<ISecureStorage>(), sp.GetRequiredService<ICryptoService>()));
