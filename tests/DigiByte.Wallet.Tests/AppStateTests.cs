@@ -135,7 +135,7 @@ public class AppStateTests
     {
         var sut = CreateAppState();
         sut.IsWalletUnlocked = true;
-        sut.LockTimeout = TimeSpan.FromMilliseconds(600);
+        sut.LockTimeout = TimeSpan.FromMilliseconds(2000);
 
         var lockCount = 0;
         sut.OnAutoLocked += () => lockCount++;
@@ -147,10 +147,11 @@ public class AppStateTests
         sut.ResetLockTimer();
         await Task.Delay(300);
 
-        // Generous margins: this runs next to ~1,500 other tests, and tight ones made it fail under load.
+        // Generous margins: this runs next to ~1,500 other tests, and a 600 ms timeout still failed on a loaded CI runner
+        // (a 300 ms delay overslept past it). 2 s leaves room for that while still proving the reset restarted the countdown.
         Assert.Equal(0, lockCount);
 
-        await Task.Delay(500);
+        await Task.Delay(2600);
         Assert.Equal(1, lockCount);
     }
 
