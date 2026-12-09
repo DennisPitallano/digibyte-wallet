@@ -1687,6 +1687,12 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-node-online { color: #6ee7b7; background: rgb(16 185 129 / 0.15); }
 .dark .dd-node-syncing { color: #fcd34d; background: rgb(245 158 11 / 0.15); }
 .dark .dd-node-offline { color: #fca5a5; background: rgb(239 68 68 / 0.15); }
+@media (max-width: 639.98px) {
+    .dd-node-chip.is-dot-phone { padding: 0.4rem; }
+    .dd-node-chip.is-dot-phone .dd-node-label {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+}
 
 .dd-skel { background: #e2e8f0; }
 .dark .dd-skel { background: rgb(255 255 255 / 0.1); }

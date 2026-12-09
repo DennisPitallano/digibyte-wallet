@@ -4,9 +4,9 @@
 @* The node's state, in colour and words (never colour alone). The syncing dot pulses; the pulse stops under reduced motion (app.css). *@
 @if (State != DdNodeState.Unknown)
 {
-    <span class="dd-node-chip dd-node-@State.ToString().ToLowerInvariant()" role="status">
+    <span class="dd-node-chip dd-node-@State.ToString().ToLowerInvariant() @(DotOnlyOnPhone ? "is-dot-phone" : "")" role="status" title="@Label">
         <span class="dd-node-dot" aria-hidden="true"></span>
-        @Label
+        <span class="dd-node-label">@Label</span>
     </span>
 }
 
@@ -14,6 +14,9 @@
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     [Parameter] public DdNodeState State { get; set; }
+
+    /// <summary>Under 640 px show only the dot; the label stays for screen readers (and as the tooltip).</summary>
+    [Parameter] public bool DotOnlyOnPhone { get; set; }
 
     private string Label => State switch
     {

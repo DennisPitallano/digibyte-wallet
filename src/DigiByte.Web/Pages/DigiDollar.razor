@@ -39,11 +39,12 @@
                 {
                     <span class="shrink-0 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded-full uppercase">@AppState.NetworkMode</span>
                 }
+                @* Beside the title at every width. With a network badge as well, a phone shows only the dot (the words stay
+                   for screen readers and as a tooltip), so the title keeps its room. *@
+                <span class="shrink-0 inline-flex"><DdNodeChip State="node" DotOnlyOnPhone="@(AppState.NetworkMode != "mainnet")" /></span>
             </div>
             </TitleContent>
             <ChildContent>
-            @* Beside the title from 640 px up; on a phone it has its own line below, so the network badge keeps its room. *@
-            <span class="hidden sm:inline-flex"><DdNodeChip State="node" /></span>
             <button class="icon-btn"
                     aria-label="@L.T("dd.refresh")" title="@L.T("dd.refresh")" disabled="@Dd.IsRefreshing"
                     @onclick="RefreshAsync">
@@ -51,10 +52,6 @@
             </button>
             </ChildContent>
         </PageHeader>
-        @if (node != DdNodeState.Unknown)
-        {
-            <div class="sm:hidden -mt-2"><DdNodeChip State="node" /></div>
-        }
 
         <DdUnlockReminder />
         <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@(vis.SendVisible && d?.State != DdViewState.UnavailableCached)" />
