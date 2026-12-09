@@ -23,7 +23,9 @@ public sealed record NodeHealth(
     bool VersionOk,
     // Used by the status page (specs/038); kept out of /api/health so its contract doesn't change.
     [property: System.Text.Json.Serialization.JsonIgnore] long? SizeOnDiskBytes = null,
-    [property: System.Text.Json.Serialization.JsonIgnore] bool? Pruned = null)
+    [property: System.Text.Json.Serialization.JsonIgnore] bool? Pruned = null,
+    // While starting: the node's own words for what it is doing (RPC -28's message), e.g. "Loading block index: 180224 records".
+    [property: System.Text.Json.Serialization.JsonIgnore] string? StartupStep = null)
 {
     public const string Starting = "starting";
     public const string Ok = "ok";
@@ -69,7 +71,8 @@ public sealed partial class NodeHealthService
         }
         catch (RpcException ex) when (ex.Code == RpcWarmingUp)
         {
-            return Empty(NodeHealth.Starting);
+            var step = ex.Message.Trim().TrimEnd('…', '.').Trim();
+            return Empty(NodeHealth.Starting) with { StartupStep = step.Length is > 0 and <= 200 ? step : null };
         }
         catch (Exception)
         {

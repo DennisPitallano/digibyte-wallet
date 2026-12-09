@@ -119,7 +119,11 @@ public static class NodeApiApp
                 sp.GetRequiredService<DigiDollarConfig>().Enabled,
                 sp.GetRequiredService<DdIndexStatus>(),
                 sp.GetRequiredService<TimeProvider>(),
-                oracleStaleSeconds);
+                oracleStaleSeconds,
+                // The last reading from before a restart, next to the metrics database (on the data volume in Docker).
+                store: new LastStatusStore(
+                    Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sp.GetRequiredService<DigiDollarConfig>().MetricsDbPath)) ?? ".", "last-status.json"),
+                    sp.GetRequiredService<ILogger<LastStatusStore>>()));
         });
 
         // Console traffic limit (specs/038, FR-022): its own window, separate from the usage counters'.

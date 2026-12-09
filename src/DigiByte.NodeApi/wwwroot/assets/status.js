@@ -167,7 +167,10 @@ function summaryOf(s) {
     case "syncing":
       return "It's working through the chain to reach the network. Wallet data from this node may be out of date until it's done.";
     case "starting":
-      return "Loading the block index. This can take a few minutes after a restart.";
+      // The node's own words for the step it's on (e.g. "Reconstructing oracle prices: 37305 of 172800 blocks").
+      return s.startup && s.startup.step
+        ? `${s.startup.step.replace(/\d{4,}/g, (n) => fmtInt(Number(n)))}.`
+        : "Loading the block index. This can take a few minutes after a restart.";
     default:
       return "No answer from the node.";
   }
@@ -253,69 +256,101 @@ function render(s) {
   lastTakenAt = new Date(s.takenAt);
   tickUpdated();
 
+  renderStartup(s);
   const down = s.state === "unreachable";
+  // While the node starts, the cards show the last reading from before the restart (marked as such) instead of dashes.
+  const f = s.state === "starting" && s.lastGood ? s.lastGood : s;
 
   // Chain
-  countTo($("blocks"), s.blocks, fmtInt);
-  $("headers").textContent = typeof s.headers === "number" ? `best known header ${fmtInt(s.headers)}` : "";
+  countTo($("blocks"), f.blocks, fmtInt);
+  $("headers").textContent = typeof f.headers === "number" ? `best known header ${fmtInt(f.headers)}` : "";
   tone("f-blocks", down ? null : "ok");
 
   const lag = $("lag");
   const bar = $("sync-bar");
-  if (typeof s.lag === "number") {
-    lag.textContent = s.lag === 0 ? "Up to date" : `${fmtInt(s.lag)} behind`;
-    tone("f-lag", s.lag === 0 ? "ok" : s.lag > 10 ? "warn" : "ok");
+  if (typeof f.lag === "number") {
+    lag.textContent = f.lag === 0 ? "Up to date" : `${fmtInt(f.lag)} behind`;
+    tone("f-lag", f.lag === 0 ? "ok" : f.lag > 10 ? "warn" : "ok");
   } else {
     lag.textContent = "–";
     tone("f-lag", null);
   }
-  if (typeof s.syncProgress === "number") {
-    $("progress").textContent = `${(s.syncProgress * 100).toFixed(2)}% synced`;
-    bar.value = s.syncProgress;
+  if (typeof f.syncProgress === "number") {
+    $("progress").textContent = `${(f.syncProgress * 100).toFixed(2)}% synced`;
+    bar.value = f.syncProgress;
     bar.classList.remove("hidden");
   } else {
     $("progress").textContent = "";
     bar.classList.add("hidden");
   }
 
-  if (setFigure("lastblock", s.lastBlockAgeSeconds, fmtDuration)) {
-    const age = s.lastBlockAgeSeconds.value;
+  if (setFigure("lastblock", f.lastBlockAgeSeconds, fmtDuration)) {
+    const age = f.lastBlockAgeSeconds.value;
     // While catching up, the newest block it has is old by design: that's progress, not a fault.
-    tone("f-lastblock", s.state === "syncing" ? "warn" : age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
+    tone("f-lastblock", f.state === "syncing" ? "warn" : age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
   } else tone("f-lastblock", null);
 
   // Network
-  countTo($("peers"), s.peers, fmtInt);
-  if (typeof s.peers === "number") {
-    tone("f-peers", s.peers === 0 ? "bad" : s.peers < 4 ? "warn" : "ok");
-    $("peers-note").textContent = s.peers === 0 ? "no connections" : s.peers < 4 ? "few connections" : "connected nodes";
+  countTo($("peers"), f.peers, fmtInt);
+  if (typeof f.peers === "number") {
+    tone("f-peers", f.peers === 0 ? "bad" : f.peers < 4 ? "warn" : "ok");
+    $("peers-note").textContent = f.peers === 0 ? "no connections" : f.peers < 4 ? "few connections" : "connected nodes";
   } else {
     tone("f-peers", null);
     $("peers-note").textContent = "connected nodes";
   }
-  tone("f-mempool", setFigure("mempool", s.mempoolTxCount, fmtInt, true) ? "ok" : null);
+  tone("f-mempool", setFigure("mempool", f.mempoolTxCount, fmtInt, true) ? "ok" : null);
 
   // Node
-  $("txindex").textContent = down ? "–" : s.txindex ? "Ready" : "Building";
-  tone("f-txindex", down ? null : s.txindex ? "ok" : "warn");
-  $("version").textContent = s.nodeVersion || "–";
+  $("txindex").textContent = down ? "–" : f.txindex ? "Ready" : "Building";
+  tone("f-txindex", down ? null : f.txindex ? "ok" : "warn");
+  $("version").textContent = f.nodeVersion || "–";
   const vnote = $("version-note");
-  if (s.versionOk === false && s.recommendedVersion) {
-    vnote.textContent = `Older than the recommended ${s.recommendedVersion}`;
+  if (f.versionOk === false && f.recommendedVersion) {
+    vnote.textContent = `Older than the recommended ${f.recommendedVersion}`;
     vnote.className = "note warn";
     tone("f-version", "warn");
   } else {
-    vnote.textContent = s.recommendedVersion ? `recommended ${s.recommendedVersion}` : "";
+    vnote.textContent = f.recommendedVersion ? `recommended ${f.recommendedVersion}` : "";
     vnote.className = "note";
-    tone("f-version", s.nodeVersion ? "ok" : null);
+    tone("f-version", f.nodeVersion ? "ok" : null);
   }
 
-  renderDisk(s);
-  renderDetails(s.details, s);
-  renderDigiDollar(s.digiDollar || { enabled: false });
+  renderDisk(f);
+  renderDetails(f.details, f);
+  renderDigiDollar(f.digiDollar || { enabled: false });
   renderSync(s);
   $("build").textContent = s.build || "–";
   if (!down) enterOnce();
+}
+
+// ---------------------------------------------------------------- starting up
+
+function renderStartup(s) {
+  const starting = s.state === "starting";
+  const st = starting ? s.startup : null;
+  const panel = $("startup-panel");
+  panel.classList.toggle("hidden", !starting);
+  document.body.classList.toggle("from-before", starting && !!s.lastGood);
+  const before = $("before-note");
+  if (starting && s.lastGood) {
+    const ago = (new Date(s.takenAt) - new Date(s.lastGood.takenAt)) / 1000;
+    const at = typeof s.lastGood.blocks === "number" ? ` at block ${fmtInt(s.lastGood.blocks)}` : "";
+    before.textContent = `The figures below are from before the restart: the last reading${at}, ${fmtDuration(Math.max(0, ago))} ago. They update once the node is up.`;
+    before.classList.remove("hidden");
+  } else {
+    before.classList.add("hidden");
+  }
+  if (!starting) return;
+
+  const bar = $("startup-bar");
+  const hasProgress = st && typeof st.done === "number" && typeof st.total === "number" && st.total > 0;
+  bar.classList.toggle("hidden", !hasProgress);
+  if (hasProgress) bar.value = st.done / st.total;
+  const parts = [];
+  if (st && st.since) parts.push(`Starting for ${fmtDuration(Math.max(0, (new Date(s.takenAt) - new Date(st.since)) / 1000))}`);
+  if (hasProgress) parts.push(`${Math.floor((st.done / st.total) * 100)}% of this step`);
+  $("startup-meta").textContent = parts.join(" · ");
 }
 
 // ---------------------------------------------------------------- node details

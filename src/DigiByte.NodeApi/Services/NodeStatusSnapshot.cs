@@ -51,7 +51,9 @@ public sealed record NodeStatusSnapshot(
     string Build,
     DateTimeOffset TakenAt,
     bool Refreshing,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeStartup? Startup = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeStatusSnapshot? LastGood = null)
 {
     public const string Ok = "ok";
     public const string Syncing = "syncing";
@@ -60,4 +62,29 @@ public sealed record NodeStatusSnapshot(
 
     /// <summary>503 only when the node can't be reached; the body still has the full shape.</summary>
     public int HttpStatus => State == Unreachable ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status200OK;
+}
+
+/// <summary>
+/// What a starting node is doing. <see cref="Step"/> is the node's own text (null when it gave none); <see cref="Done"/> and
+/// <see cref="Total"/> are read from an "X of Y" step, or <see cref="Total"/> 100 from "N%". <see cref="Since"/> is the first
+/// reading this service saw the node starting (after both restart, the node may have started a little earlier).
+/// </summary>
+public sealed record NodeStartup(
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Step,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Done,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] long? Total,
+    DateTimeOffset Since)
+{
+    public static NodeStartup From(string? step, DateTimeOffset since)
+    {
+        if (step is null) return new(null, null, null, since);
+        var of = System.Text.RegularExpressions.Regex.Match(step, @"(\d[\d,]*)\s+of\s+(\d[\d,]*)");
+        if (of.Success && long.TryParse(of.Groups[1].Value.Replace(",", ""), out var done)
+            && long.TryParse(of.Groups[2].Value.Replace(",", ""), out var total) && total > 0)
+            return new(step, Math.Min(done, total), total, since);
+        var pct = System.Text.RegularExpressions.Regex.Match(step, @"(\d{1,3})\s*%");
+        if (pct.Success && int.TryParse(pct.Groups[1].Value, out var p) && p <= 100)
+            return new(step, p, 100, since);
+        return new(step, null, null, since);
+    }
 }

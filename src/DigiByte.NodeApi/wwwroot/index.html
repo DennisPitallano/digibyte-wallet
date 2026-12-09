@@ -60,6 +60,10 @@
           <button type="button" id="refresh" title="Check now (R)">Refresh now</button>
         </div>
       </div>
+      <div id="startup-panel" class="startup-panel hidden">
+        <progress id="startup-bar" class="meter big hidden" max="1" value="0" aria-label="Progress of the node's current startup step"></progress>
+        <p id="startup-meta" class="startup-meta"></p>
+      </div>
       <div id="sync-panel" class="sync-panel hidden" aria-labelledby="sync-label">
         <div class="sync-top">
           <div class="sync-pct" aria-live="off"><span id="sync-pct">–</span><span class="unit">%</span></div>
@@ -77,6 +81,8 @@
       </div>
       <div class="countdown" id="countdown" aria-hidden="true"><span></span></div>
     </section>
+
+    <p id="before-note" class="before-note hidden" role="note"></p>
 
     <p id="cause" class="notice error cause hidden" role="status"></p>
 

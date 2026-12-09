@@ -31,6 +31,11 @@ public sealed class NodeStatusService
     private readonly int _oracleStaleSeconds;
     private readonly TimeSpan _callTimeout;
     private readonly TimeSpan _timeLimit;
+    private readonly LastStatusStore? _store;
+
+    // Only ReadAsync touches these, and only one read runs at a time.
+    private NodeStatusSnapshot? _lastGood;
+    private DateTimeOffset? _startingSince;
 
     private readonly object _gate = new();
     private NodeStatusSnapshot? _snapshot;
@@ -44,8 +49,11 @@ public sealed class NodeStatusService
         DdIndexStatus ddIndex,
         TimeProvider clock,
         int oracleStaleSeconds = DefaultOracleStaleSeconds,
-        TimeSpan? timeLimit = null)
+        TimeSpan? timeLimit = null,
+        LastStatusStore? store = null)
     {
+        _store = store;
+        _lastGood = store?.Load();
         _rpc = rpc;
         _health = health;
         _isTestnet = isTestnet;
@@ -98,6 +106,28 @@ public sealed class NodeStatusService
 
     private async Task<NodeStatusSnapshot> ReadAsync()
     {
+        var reading = await ReadNodeAsync();
+        switch (reading.State)
+        {
+            case NodeStatusSnapshot.Starting:
+                // What the node is doing, since when, and the figures from before the restart.
+                _startingSince ??= reading.TakenAt;
+                return reading with { Startup = NodeStartup.From(_startupStep, _startingSince.Value), LastGood = _lastGood };
+            case NodeStatusSnapshot.Ok or NodeStatusSnapshot.Syncing:
+                _startingSince = null;
+                // The recent-block strip is left out: it is the bulk of a reading and is stale at once.
+                _lastGood = reading with { Details = reading.Details is { } d ? d with { RecentBlocks = null } : null, Refreshing = false };
+                _store?.Save(_lastGood, reading.TakenAt);
+                return reading;
+            default:
+                return reading;
+        }
+    }
+
+    private string? _startupStep;
+
+    private async Task<NodeStatusSnapshot> ReadNodeAsync()
+    {
         var takenAt = _clock.GetUtcNow();
 
         NodeHealth health;
@@ -112,6 +142,7 @@ public sealed class NodeStatusService
 
         if (health.Status == NodeHealth.Unhealthy)
             return Unreachable(takenAt);
+        _startupStep = health.StartupStep;
 
         var tip = TipAsync(takenAt);
         var mempool = TryCall("getmempoolinfo");
