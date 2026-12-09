@@ -1,0 +1,99 @@
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject LocalizationService L
+
+@* The network's DigiDollar price feed: the oracle price, whether the next block has a signed price (a mint can only be
+   priced when it has), volatility against its limit, and system health. While the network waits, it says the screen will
+   ask again by itself (DigiDollarMintViewModel.WatchingOracle). Compact: the same inside "How this is priced". *@
+<section class="dd-oracle @(Compact ? "is-compact" : "card") @StateClass" aria-live="polite" aria-label="@L.T("dd.oracle.title")">
+    <div class="flex items-center justify-between gap-2">
+        <p class="section-label">@L.T("dd.oracle.title")</p>
+        <span class="dd-oracle-chip"><span class="dd-oracle-dot" aria-hidden="true"></span>@L.T(StateKey)</span>
+    </div>
+    @if (Vm.Oracle is { } o)
+    {
+        <div class="dd-oracle-grid">
+            <div><p class="dd-oracle-label">@L.T(o.PriceForNextBlock ? "dd.oracle.price" : "dd.oracle.lastPrice")</p><p class="dd-oracle-value">$@o.PriceUsd.ToString("0.######", Vm.Culture)</p></div>
+            <div><p class="dd-oracle-label">@L.T("dd.oracle.nextBlock")</p><p class="dd-oracle-value">@(o.CandidateHeight is int h ? "#" + h.ToString("#,##0", Vm.Culture) : "—")</p></div>
+            <div>
+                <p class="dd-oracle-label">@L.T("dd.oracle.volatility")</p>
+                <p class="dd-oracle-value">@(o.VolatilityPercent is decimal v ? v.ToString("0.##", Vm.Culture) + "%" : "—")
+                    @if (o.VolatilityLimitPercent is decimal lim)
+                    {
+                        <span class="dd-oracle-sub">@L.T("dd.oracle.limit", lim.ToString("0.##", Vm.Culture) + "%")</span>
+                    }
+                </p>
+                @if (o.VolatilityPercent is decimal vv && o.VolatilityLimitPercent is decimal ll && ll > 0)
+                {
+                    <div class="dd-oracle-meter" aria-hidden="true"><span style="width:@(Math.Clamp(vv / ll * 100m, 2m, 100m).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%"></span></div>
+                }
+            </div>
+            <div><p class="dd-oracle-label">@L.T("dd.oracle.health")</p><p class="dd-oracle-value">@(o.HealthPercent is int hp ? hp + "%" : "—")</p></div>
+        </div>
+        @if (!o.NextBlockReady && o.DataError is { Length: > 0 } err)
+        {
+            <p class="dd-oracle-reason"><span class="font-semibold">@L.T("dd.oracle.reason")</span> @err</p>
+        }
+        @* While waiting for a price, Core also flags minting as restricted ("health state not ready"): that is the wait itself. *@
+        @if (o.NextBlockReady && o.MintingRestricted && o.RestrictedReason is { Length: > 0 } why)
+        {
+            <p class="dd-oracle-reason"><span class="font-semibold">@L.T("dd.oracle.restricted")</span> @why</p>
+        }
+    }
+    else if (Vm.OracleLoading)
+    {
+        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.oracle.reading")</p>
+    }
+    else
+    {
+        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.oracle.none")</p>
+    }
+    <div class="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span>@(Vm.WatchingOracle ? L.T("dd.oracle.watching") : Vm.OracleReadAt is { } at ? L.T("dd.oracle.readAgo", Ago(at)) : "")</span>
+        <button type="button" class="dd-oracle-refresh" disabled="@Vm.OracleLoading" @onclick="() => Vm.RefreshOracleAsync()">
+            <DdIcon Name="refresh" Class="w-3.5 h-3.5" StrokeWidth="2" />@L.T("dd.oracle.refresh")
+        </button>
+    </div>
+</section>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = default!;
+
+    [Parameter] public bool Compact { get; set; }
+
+    private string StateKey => Vm.Oracle switch
+    {
+        null => "dd.oracle.state.unknown",
+        { NextBlockReady: false } => "dd.oracle.state.waiting",
+        { MintingRestricted: true } => "dd.oracle.state.restricted",
+        _ => "dd.oracle.state.ready",
+    };
+
+    private string StateClass => Vm.Oracle switch
+    {
+        null => "",
+        { NextBlockReady: false } => "is-waiting",
+        { MintingRestricted: true } => "is-restricted",
+        _ => "is-ready",
+    };
+
+    private static string Ago(DateTimeOffset at)
+    {
+        var s = Math.Max(0, (int)(DateTimeOffset.UtcNow - at).TotalSeconds);
+        return s < 60 ? $"{s}s" : $"{s / 60}m";
+    }
+
+    private Timer? _tick;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _tick = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5));
+        // Read once when shown, unless a reading is fresh (under 30 seconds).
+        if (Vm.OracleReadAt is not { } at || DateTimeOffset.UtcNow - at > TimeSpan.FromSeconds(30))
+            await Vm.RefreshOracleAsync();
+    }
+
+    public void Dispose() => _tick?.Dispose();
+}

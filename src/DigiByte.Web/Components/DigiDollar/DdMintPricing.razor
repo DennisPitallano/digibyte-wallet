@@ -1,0 +1,72 @@
+@using DigiByte.Crypto.DigiDollar
+@using DigiByte.Wallet.Models
+@inject LocalizationService L
+
+@* "How this is priced": the quote's own figures, step by step, as DigiByte Core computes them (the wallet checks the node's
+   answer with the same arithmetic, CollateralCalculator). Folded by default; the oracle's state sits at the top. *@
+@if (Vm.Quote is { } q && DigiDollarConsensus.TierByIndex(q.Tier) is { } tier)
+{
+    var src = q.Source;
+    var factor = src.FactorBps / 10_000m;
+    <details class="card dd-pricing" open="@Open">
+        <summary class="dd-pricing-summary">
+            <span class="flex items-center gap-2"><DdIcon Name="info" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.price.title")</span>
+            <span class="dd-pricing-chevron" aria-hidden="true"></span>
+        </summary>
+        <div class="flex flex-col gap-3 pt-3">
+            <DdOracleCard Vm="Vm" Compact="true" />
+            <p class="dd-pricing-formula" aria-label="@L.T("dd.price.formulaLabel")">
+                DGB = @Usd(q.AmountCents) × @(src.EffectiveRatio)% ÷ @Price(src.PriceMicroUsd) × 1.01 + @L.T("dd.price.fee")
+            </p>
+            <dl class="dd-pricing-rows">
+                @Row(L.T("dd.price.oracle"), Price(src.PriceMicroUsd), L.T("dd.price.oracleNote", src.Height.ToString("#,##0", Vm.Culture)))
+                @Row(L.T("dd.price.lock"), $"{tier.RatioPercent}%", L.T("dd.price.lockNote", LengthText(tier)))
+                @Row(L.T("dd.price.health"), $"×{factor.ToString("0.00", Vm.Culture)}",
+                     L.T(src.FactorBps == 10_000 ? "dd.price.healthNone" : "dd.price.healthExtra", src.Health))
+                @Row(L.T("dd.price.ratio"), $"{src.EffectiveRatio}%", L.T("dd.price.ratioNote", tier.RatioPercent, factor.ToString("0.00", Vm.Culture)))
+                @Row(L.T("dd.price.collateral"), Vm.Dgb(src.MinimumSats),
+                     $"{Usd(q.AmountCents)} × {src.EffectiveRatio}% ÷ {Price(src.PriceMicroUsd)}")
+                @Row(L.T("dd.price.margin"), Vm.Dgb(src.WalletSats), L.T("dd.price.marginNote", Vm.Dgb(src.WalletSats - src.MinimumSats)))
+                @Row(L.T("dd.price.feeRow"), Vm.Dgb(q.FeeSats), L.T("dd.price.feeNote"))
+            </dl>
+            <div class="dd-pricing-total">
+                <span>@L.T("dd.price.total")</span><span class="tabular-nums">@Vm.Dgb(q.TotalSats)</span>
+            </div>
+            @if (Vm.AvailableSats is long avail)
+            {
+                <div class="dd-pricing-have @(q.FundsCover ? "is-ok" : "is-short")">
+                    <span>@L.T("dd.price.have", Vm.Dgb(avail))</span>
+                    <span class="tabular-nums">@(q.FundsCover ? L.T("dd.price.covered") : L.T("dd.price.short", Vm.Dgb(q.ShortfallSats)))</span>
+                </div>
+            }
+            <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.price.checked")</p>
+        </div>
+    </details>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = default!;
+
+    /// <summary>Unfolded from the start (the Amount step folds it; a shortfall is easier to read with it open).</summary>
+    [Parameter] public bool Open { get; set; }
+
+    private string Usd(long cents) => "$" + (cents / 100m).ToString("#,##0.##", Vm.Culture);
+
+    private string Price(long microUsd) => "$" + (microUsd / 1_000_000m).ToString("0.######", Vm.Culture);
+
+    private string LengthText(LockTier tier)
+    {
+        var (count, unit) = DigiDollarMintViewModel.Length(tier);
+        return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
+    }
+
+    private static RenderFragment Row(string label, string value, string note) => __builder =>
+    {
+        <div class="dd-pricing-row">
+            <dt>@label<span class="dd-pricing-note">@note</span></dt>
+            <dd class="tabular-nums">@value</dd>
+        </div>
+    };
+}

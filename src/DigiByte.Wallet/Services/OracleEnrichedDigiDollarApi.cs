@@ -72,4 +72,6 @@ public sealed class OracleEnrichedDigiDollarApi(IDigiDollarNodeApi inner, IOracl
 
     public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct) =>
         inner.GetRedeemNeedsAsync(txid, vout, ct);
+
+    public Task<DdRead<DigiDollarMint.DdOracleStatus>> GetOracleStatusAsync(CancellationToken ct) => inner.GetOracleStatusAsync(ct);
 }

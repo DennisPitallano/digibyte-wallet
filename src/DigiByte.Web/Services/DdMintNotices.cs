@@ -21,6 +21,9 @@ public enum DdNextAction
 
     /// <summary>Go back and change the amount or the tier.</summary>
     ChangeAmount,
+
+    /// <summary>The DGB covers this amount with a longer lock (<c>DigiDollarMintViewModel.CoveringTier</c>): offer to switch to it.</summary>
+    UseLongerLock,
 }
 
 /// <summary>A message for the mint and redeem screens: a locale key, its arguments and the next action.</summary>

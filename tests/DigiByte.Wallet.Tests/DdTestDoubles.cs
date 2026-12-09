@@ -219,6 +219,19 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
     /// <summary>When set, every mint read answers with this cause.</summary>
     public MintUnavailable? ReadsDown { get; set; }
 
+    /// <summary>What <c>GetOracleStatusAsync</c> answers; null answers "no node".</summary>
+    public DigiByte.Wallet.Services.DigiDollarMint.DdOracleStatus? OracleStatus { get; set; }
+
+    public int OracleReads { get; private set; }
+
+    public Task<DdRead<DigiByte.Wallet.Services.DigiDollarMint.DdOracleStatus>> GetOracleStatusAsync(CancellationToken ct)
+    {
+        OracleReads++;
+        return Task.FromResult(OracleStatus is { } s
+            ? DdRead<DigiByte.Wallet.Services.DigiDollarMint.DdOracleStatus>.Of(s)
+            : DdRead<DigiByte.Wallet.Services.DigiDollarMint.DdOracleStatus>.Down(MintUnavailable.NoNodeForNetwork));
+    }
+
     /// <summary>The estimate answer; by default a consistent estimate for the asked amount and tier at <see cref="Height"/>.</summary>
     public Func<long, int, DdRead<DigiByte.Crypto.DigiDollar.Models.CollateralEstimate>>? EstimateFor { get; set; }
 

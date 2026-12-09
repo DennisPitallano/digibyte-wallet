@@ -193,6 +193,7 @@ public class RedeemTests
         {
             "GetHealthAsync", "GetUtxosAsync", "GetHistoryAsync", "GetTxStatusAsync", "BroadcastAsync",
             "GetCollateralEstimateAsync", "GetVaultsByOwnerAsync", "GetRedeemNeedsAsync",
+            "GetOracleStatusAsync", // public chain stats (getdigidollarstats): the price feed shown on the mint screen
         };
         Assert.All(typeof(IDigiDollarNodeApi).GetMethods(), m => Assert.Contains(m.Name, allowed));
     }

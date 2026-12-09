@@ -172,6 +172,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
         _walletGen++;
         _quoteSeq++; // a quote in flight for the old wallet no longer counts
         StopTipWatch();
+        StopOracleWatch();
         Trial = false;
         Tier = 1;
         AmountCents = 0;
@@ -315,11 +316,20 @@ public sealed class DigiDollarMintViewModel : IDisposable
                     // Enough once a mint, redeem or send still waiting for a block is in one: say wait, not "receive DGB".
                     : q.Quote.HeldSats >= q.Quote.ShortfallSats
                         ? new DdNotice("dd.mint.err.heldDgb", [Dgb(q.Quote.HeldSats)], DdNextAction.WaitForNode)
-                        : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
+                        // A longer lock needs less DGB: offer it before "receive DGB".
+                        : CoveringTier() is not null
+                            ? new DdNotice("dd.mint.err.longerLock", [Dgb(q.Quote.ShortfallSats)], DdNextAction.UseLongerLock)
+                            : new DdNotice("dd.mint.err.insufficientDgb", [Dgb(q.Quote.ShortfallSats)], DdNextAction.GetMoreDgb);
                 return true;
             }
             Quote = null;
             Notice = DdMintNotices.For(result, Dgb, Usd);
+            if (result is QuoteResult.Unavailable { Cause.Kind: MintUnavailableKind.OracleWaiting })
+            {
+                // Show what the oracle says, and quote again by itself once the next block has a signed price.
+                _ = RefreshOracleAsync();
+                WatchOracle();
+            }
             return false;
         }
         finally
@@ -331,6 +341,83 @@ public sealed class DigiDollarMintViewModel : IDisposable
                 Changed?.Invoke();
             }
         }
+    }
+
+    /// <summary>The network's price feed (price, next-block readiness, volatility, health); null until read.</summary>
+    public DdOracleStatus? Oracle { get; private set; }
+
+    /// <summary>When <see cref="Oracle"/> was read.</summary>
+    public DateTimeOffset? OracleReadAt { get; private set; }
+
+    public bool OracleLoading { get; private set; }
+
+    /// <summary>True while the screen waits for the oracles and will quote again by itself.</summary>
+    public bool WatchingOracle => _oracleLoop is not null;
+
+    /// <summary>How often the oracle is read while the network waits for a price.</summary>
+    public static readonly TimeSpan OracleCheck = TimeSpan.FromSeconds(15);
+
+    private CancellationTokenSource? _oracleLoop;
+
+    public async Task RefreshOracleAsync(CancellationToken ct = default)
+    {
+        OracleLoading = true;
+        Changed?.Invoke();
+        try
+        {
+            if ((await _api.GetOracleStatusAsync(ct)).Value is { } status)
+            {
+                Oracle = status;
+                OracleReadAt = _now();
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch { /* the card keeps the last reading */ }
+        finally
+        {
+            OracleLoading = false;
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// One check while waiting for the oracles: read the price feed, and once the next block has a signed price, quote again.
+    /// Stops watching when the wait is over (or another notice replaced it). True when it quoted again.
+    /// </summary>
+    public async Task<bool> OracleTickAsync(CancellationToken ct = default)
+    {
+        if (Notice?.Key != "dd.mint.err.oracleWaiting") { StopOracleWatch(); return false; }
+        await RefreshOracleAsync(ct);
+        if (Oracle is not { NextBlockReady: true } || Quoting) return false;
+        StopOracleWatch(); // cancels the loop's token: the new quote runs on its own
+        await QuoteAsync();
+        return true;
+    }
+
+    private void WatchOracle()
+    {
+        if (_oracleLoop is not null) return;
+        var cts = _oracleLoop = new CancellationTokenSource();
+        Changed?.Invoke();
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(OracleCheck);
+            try
+            {
+                while (_oracleLoop == cts && await timer.WaitForNextTickAsync(cts.Token))
+                    await OracleTickAsync(cts.Token);
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public void StopOracleWatch()
+    {
+        if (_oracleLoop is not { } cts) return;
+        _oracleLoop = null;
+        cts.Cancel();
+        cts.Dispose();
+        Changed?.Invoke();
     }
 
     /// <summary>Check the tip every 15 seconds while Review is open, so an old quote is swapped for "Get a fresh price".</summary>
@@ -428,6 +515,37 @@ public sealed class DigiDollarMintViewModel : IDisposable
         ? MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, avail)
         : null;
 
+    /// <summary>
+    /// The most DigiDollar the DGB covers with the longest lock (the lowest ratio): an amount above it can't be minted with any
+    /// lock. The amount tiles say "More DGB" only past this, since a longer lock needs much less DGB than the 30-day one.
+    /// </summary>
+    public long? MostAffordableAnyLockCents() =>
+        (Quote ?? _probe) is { } q && AvailableSats is long avail && DigiDollarConsensus.TierByIndex(q.Tier) is { } quoted
+        && LongestLock is { } longest
+            ? MostAffordableCents(q.AmountCents, EstimateCollateralSats(q.CollateralSats, quoted.RatioPercent, longest.RatioPercent), q.FeeSats, avail)
+            : null;
+
+    private static LockTier? LongestLock => DigiDollarConsensus.TierByIndex(9);
+
+    /// <summary>
+    /// When the quote's lock isn't covered: the shortest longer lock whose estimate (collateral scaled by its ratio, 2% over for
+    /// price moves, plus the fee) the DGB covers. Null when the quote is covered, it's a trial, or no lock is.
+    /// </summary>
+    public LockTier? CoveringTier() =>
+        Trial || Quote is not { FundsCover: false } q || AvailableSats is not long avail ? null : CoveringTier(q, avail);
+
+    public static LockTier? CoveringTier(MintQuote q, long availableSats)
+    {
+        if (DigiDollarConsensus.TierByIndex(q.Tier) is not { } quoted) return null;
+        for (var i = 1; i <= 9; i++)
+        {
+            if (DigiDollarConsensus.TierByIndex(i) is not { } t || t.RatioPercent >= quoted.RatioPercent) continue;
+            var sats = EstimateCollateralSats(q.CollateralSats, quoted.RatioPercent, t.RatioPercent);
+            if (sats * 102 / 100 + q.FeeSats <= availableSats) return t;
+        }
+        return null;
+    }
+
     /// <summary>The last quote for this amount, kept across tier changes: what the lock-period tiles estimate from.</summary>
     private (long AmountCents, long CollateralSats, int RatioPercent, long FeeSats)? _base;
 
@@ -468,5 +586,9 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     public string Usd(long cents) => "$" + (cents / 100m).ToString("#,##0.00", Culture);
 
-    public void Dispose() => StopTipWatch();
+    public void Dispose()
+    {
+        StopTipWatch();
+        StopOracleWatch();
+    }
 }

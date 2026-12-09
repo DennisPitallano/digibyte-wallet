@@ -1,0 +1,171 @@
+using System.Net;
+using DigiByte.Crypto.DigiDollar;
+using DigiByte.Crypto.DigiDollar.Models;
+using DigiByte.Wallet.Models;
+using DigiByte.Wallet.Services;
+using DigiByte.Wallet.Services.DigiDollarMint;
+using DigiByte.Web.Services;
+using Xunit;
+
+namespace DigiByte.Wallet.Tests.DigiDollarMint;
+
+/// <summary>"How this is priced", the price feed, and which lock the DGB covers.</summary>
+public class MintPricingTests
+{
+    // The node's /api/digidollar/stats on mainnet, 2026-12-09 (trimmed to what the wallet reads).
+    private const string ReadyStats = """
+        {"health_percentage":191,"oracle_price_micro_usd":2417,"oracle_available":true,"minting_restricted_reason":"none",
+         "mint_volatility":{"candidate_height":24704814,"minting_restricted":false,"data_error":"","current_volatility":0.62,"protection_threshold":20},
+         "next_block_health":{"candidate_height":24704814,"ready":true,"health_percentage":191,"oracle_price_micro_usd":2417,
+           "minting_restricted":false,"rejection_reason":"none","data_error":""}}
+        """;
+
+    private const string WaitingStats = """
+        {"health_percentage":191,"oracle_price_micro_usd":2402,"minting_restricted_reason":"none",
+         "next_block_health":{"candidate_height":24704600,"ready":false,"oracle_price_micro_usd":2402,"minting_restricted":false,
+           "data_error":"no valid signed oracle bundle for the candidate block"}}
+        """;
+
+    [Fact]
+    public void Stats_ReadsThePriceAndThatTheNextBlockIsReady()
+    {
+        var s = DdOracleStatus.Parse(ReadyStats)!;
+        Assert.Equal(2417, s.PriceMicroUsd);
+        Assert.Equal(0.002417m, s.PriceUsd);
+        Assert.True(s.NextBlockReady);
+        Assert.Null(s.DataError);
+        Assert.Equal(24704814, s.CandidateHeight);
+        Assert.Equal(0.62m, s.VolatilityPercent);
+        Assert.Equal(20m, s.VolatilityLimitPercent);
+        Assert.Equal(191, s.HealthPercent);
+        Assert.False(s.MintingRestricted);
+        Assert.Null(s.RestrictedReason);
+    }
+
+    [Fact]
+    public void Stats_AWaitingNextBlock_KeepsCoresReason()
+    {
+        var s = DdOracleStatus.Parse(WaitingStats)!;
+        Assert.False(s.NextBlockReady);
+        Assert.Equal("no valid signed oracle bundle for the candidate block", s.DataError);
+        Assert.Null(s.VolatilityPercent);
+    }
+
+    [Fact]
+    public void Stats_WhileWaiting_ShowsTheLastPriceAndCurrentHealth_NotZeroAndMinusOne()
+    {
+        // Mainnet 2026-12-09 during a wait: Core reports 0 and -1 for the next block, and a volatility of 0 with no candidate.
+        var s = DdOracleStatus.Parse("""
+            {"health_percentage":192,"oracle_price_micro_usd":2420,"minting_restricted_reason":"health_state_not_ready",
+             "mint_volatility":{"candidate_price_micro_usd":0,"current_volatility":0,"protection_threshold":20,
+               "data_error":"v0x03 bundle epoch mismatch (payload=617617, expected=617622)"},
+             "next_block_health":{"candidate_height":24704880,"ready":false,"oracle_price_micro_usd":0,"health_percentage":-1,
+               "minting_restricted":true,"data_error":"v0x03 bundle epoch mismatch (payload=617617, expected=617622)"}}
+            """)!;
+        Assert.False(s.NextBlockReady);
+        Assert.Equal(2420, s.PriceMicroUsd);
+        Assert.False(s.PriceForNextBlock);
+        Assert.Equal(192, s.HealthPercent);
+        Assert.Null(s.VolatilityPercent);
+        Assert.StartsWith("v0x03 bundle epoch mismatch", s.DataError);
+    }
+
+    [Theory]
+    [InlineData("""{"oracle_price_micro_usd":2417}""")] // no readiness: never guessed
+    [InlineData("""{"next_block_health":{"ready":true}}""")] // no price
+    [InlineData("not json")]
+    [InlineData("[]")]
+    public void Stats_WithoutAPriceOrReadiness_IsNotRead(string json) => Assert.Null(DdOracleStatus.Parse(json));
+
+    [Fact]
+    public async Task Client_ReadsTheStats_AndA503AsItsCause()
+    {
+        var ok = new DigiDollarNodeApiClient(new HttpClient(new Handler(HttpStatusCode.OK, ReadyStats)), "http://node");
+        Assert.True((await ok.GetOracleStatusAsync(default)).Value!.NextBlockReady);
+
+        var down = new DigiDollarNodeApiClient(new HttpClient(new Handler(HttpStatusCode.ServiceUnavailable, """{"error":"node_not_synced"}""")), "http://node");
+        Assert.Equal(MintUnavailableKind.NodeSyncing, (await down.GetOracleStatusAsync(default)).Unavailable!.Kind);
+    }
+
+    // ---------- which lock the DGB covers ----------
+
+    /// <summary>The live $100 / 30-day quote: 208,936.70 DGB with the margin, 0.1 DGB fee, at $0.002417 and health 191%.</summary>
+    private static MintQuote Quote100(long availableSats)
+    {
+        const long wallet = 20_893_669_838_643, minimum = 20_686_801_820_439, fee = 10_000_000;
+        var src = new CollateralQuote(10_000, 1, 2417, 191, 10_000, 500, minimum, wallet, 24704813);
+        var total = wallet + fee;
+        return new MintQuote(10_000, 1, wallet, fee, total, 0, DateTimeOffset.UnixEpoch, 2417, 191, 24704813, 24704817,
+            availableSats >= total, Math.Max(0, total - availableSats), src, availableSats);
+    }
+
+    [Fact]
+    public void ThirtyDaysShort_ButNinetyDaysCovered_OffersNinetyDays()
+    {
+        // The tester's wallet: 206,647.84 DGB, 2,288.96 short at 30 days (500%); 90 days (400%) needs about 167,149.
+        var cover = DigiDollarMintViewModel.CoveringTier(Quote100(20_664_784_000_000), 20_664_784_000_000);
+        Assert.Equal(2, cover!.Index);
+        Assert.Equal(400, cover.RatioPercent);
+    }
+
+    [Fact]
+    public void OnlyTheLongestLockCovered_OffersIt()
+    {
+        // 10 years at 200% needs 83,574.68 DGB × 1.02 + 0.1 ≈ 85,246; 7 years at 212% about 90,360.
+        var cover = DigiDollarMintViewModel.CoveringTier(Quote100(8_600_000_000_000), 8_600_000_000_000);
+        Assert.Equal(9, cover!.Index);
+    }
+
+    [Fact]
+    public void NoLockCovered_OffersNone() =>
+        Assert.Null(DigiDollarMintViewModel.CoveringTier(Quote100(5_000_000_000_000), 5_000_000_000_000));
+
+    [Fact]
+    public void TheTilesCountTheLongestLock()
+    {
+        // At 200% the same DGB covers 2.5 times what it covers at 500%.
+        var q = Quote100(20_664_784_000_000);
+        var at30Days = DigiDollarMintViewModel.MostAffordableCents(q.AmountCents, q.CollateralSats, q.FeeSats, 20_664_784_000_000)!.Value;
+        var at10Years = DigiDollarMintViewModel.MostAffordableCents(q.AmountCents,
+            DigiDollarMintViewModel.EstimateCollateralSats(q.CollateralSats, 500, 200), q.FeeSats, 20_664_784_000_000)!.Value;
+        Assert.True(at30Days < 10_000);
+        Assert.True(at10Years >= 24_000, $"{at10Years}");
+    }
+
+    // ---------- the oracle wait ----------
+
+    [Fact]
+    public async Task WaitingForTheOracle_QuotesAgainOnceTheNextBlockHasAPrice()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(MintTestEnv.Whale));
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+
+        env.Api.ReadsDown = MintUnavailable.OracleWaiting;
+        env.Api.OracleStatus = DdOracleStatus.Parse(WaitingStats);
+        Assert.False(await vm.QuoteAsync());
+        Assert.Equal("dd.mint.err.oracleWaiting", vm.Notice!.Key);
+        Assert.True(vm.WatchingOracle);
+
+        // Still waiting: reads the feed, no new quote.
+        Assert.False(await vm.OracleTickAsync());
+        Assert.False(vm.Oracle!.NextBlockReady);
+
+        // Signed: quotes again by itself, and stops watching.
+        env.Api.ReadsDown = null;
+        env.Api.OracleStatus = DdOracleStatus.Parse(ReadyStats);
+        Assert.True(await vm.OracleTickAsync());
+        Assert.NotNull(vm.Quote);
+        Assert.Null(vm.Notice);
+        Assert.False(vm.WatchingOracle);
+        vm.Dispose();
+    }
+
+    private sealed class Handler(HttpStatusCode status, string body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+}
