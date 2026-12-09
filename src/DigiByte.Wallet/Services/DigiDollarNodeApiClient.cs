@@ -173,6 +173,15 @@ public sealed class DigiDollarNodeApiClient : IDigiDollarNodeApi
             : DdRead<CollateralEstimate>.Fail(failure!.Reason);
     }
 
+    public async Task<DdRead<DigiDollarMint.DdOracleStatus>> GetOracleStatusAsync(CancellationToken ct)
+    {
+        var read = await ReadAsync(() => _http.GetAsync(Url("/api/digidollar/stats"), ct), ct);
+        if (read.Unavailable is not null) return DdRead<DigiDollarMint.DdOracleStatus>.Down(read.Unavailable);
+        return read.Body is { } body && DigiDollarMint.DdOracleStatus.Parse(body) is { } status
+            ? DdRead<DigiDollarMint.DdOracleStatus>.Of(status)
+            : DdRead<DigiDollarMint.DdOracleStatus>.Fail("missing_field");
+    }
+
     public async Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct)
     {
         var merged = new Dictionary<string, IReadOnlyList<NodeVault>>(StringComparer.OrdinalIgnoreCase);

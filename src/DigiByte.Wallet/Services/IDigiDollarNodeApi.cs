@@ -81,4 +81,11 @@ public interface IDigiDollarNodeApi
 
     /// <summary><c>GET /api/digidollar/vaults/{txid}/{vout}/redeem-needs</c>.</summary>
     Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct);
+
+    /// <summary>
+    /// <c>GET /api/digidollar/stats</c>: the oracle price and whether the next block can price a mint. A backend without a node
+    /// (an explorer) has none to give.
+    /// </summary>
+    Task<DdRead<DigiDollarMint.DdOracleStatus>> GetOracleStatusAsync(CancellationToken ct) =>
+        Task.FromResult(DdRead<DigiDollarMint.DdOracleStatus>.Down(MintUnavailable.NoNodeForNetwork));
 }

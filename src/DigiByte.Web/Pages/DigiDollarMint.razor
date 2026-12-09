@@ -141,7 +141,7 @@
                                 {
                                     var cents = pick;
                                     var pickTier = DdVaultText.Tier(cents);
-                                    var pickShort = mostAffordable is long most && cents > most;
+                                    var pickShort = mostAffordableAny is long most && cents > most;
                                     <button type="button" class="dd-pick dd-metal @DdVaultText.TierClass(pickTier) @(pickShort ? "is-short" : "")" aria-pressed="@(Vm.AmountCents == cents ? "true" : "false")"
                                             aria-label="@(pickShort ? $"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}, {L.T("dd.mint.amount.needsMore")}" : $"{Dd.Usd(cents)}, {DdVaultText.TierName(L, pickTier)}")" @onclick="() => PickAmount(cents)">
                                         <span class="dd-pick-coin" aria-hidden="true"></span>
@@ -168,7 +168,7 @@
                             }
                         </p>
                     }
-                    @if (!Vm.Trial && Vm.Quote is { FundsCover: false } && mostAffordable is long max)
+                    @if (!Vm.Trial && Vm.Quote is { FundsCover: false } && Vm.CoveringTier() is null && mostAffordable is long max)
                     {
                         @* The quote says how much DGB each dollar takes, so the wallet can offer the most it covers. *@
                         @if (max >= DigiDollarMintViewModel.MinCents)
@@ -177,7 +177,7 @@
                                 <DdIcon Name="check" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.amount.useMost", ShortUsd(max))
                             </button>
                         }
-                        else
+                        else if (mostAffordableAny is not long anyMax || anyMax < DigiDollarMintViewModel.MinCents)
                         {
                             <p class="text-xs text-slate-600 dark:text-slate-300">@L.T("dd.mint.amount.belowMin", Dd.Usd(DigiDollarMintViewModel.MinCents))</p>
                         }
@@ -191,7 +191,13 @@
                     }
                 </div>
                 @NoticeView()
-                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="@(() => Go(Vm.Trial ? MintStep.Review : MintStep.Lock))">@L.T("dd.mint.next")</button>
+                @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
+                {
+                    @* Why it waits, from the price feed itself; the screen asks again once the price is signed. *@
+                    <DdOracleCard Vm="Vm" />
+                }
+                <DdMintPricing Vm="Vm" Open="@(Vm.Quote is { FundsCover: false })" />
+                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="NextFromAmount">@L.T("dd.mint.next")</button>
             }
             else if (step == MintStep.Lock)
             {
@@ -205,6 +211,11 @@
                     @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : "…")
                 </div>
                 @NoticeView()
+                @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
+                {
+                    <DdOracleCard Vm="Vm" />
+                }
+                <DdMintPricing Vm="Vm" />
                 <button type="button" class="btn-primary w-full" disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" @onclick="() => Go(MintStep.Review)">@L.T("dd.mint.next")</button>
             }
             else if (Vm.Quote is { } q)
@@ -290,6 +301,7 @@
                         </p>
                     </div>
                 </div>
+                <DdMintPricing Vm="Vm" />
                 @NoticeView()
                 @if (Vm.QuoteExpired || Vm.Notice?.Action == DdNextAction.FreshPrice)
                 {
@@ -317,6 +329,10 @@
             else
             {
                 @NoticeView()
+                @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
+                {
+                    <DdOracleCard Vm="Vm" />
+                }
                 <button type="button" class="btn-primary w-full" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.mint.freshPrice")</button>
             }
         }
@@ -355,16 +371,26 @@
     /// <summary>The most the DGB covers, from the latest quote; kept when the amount changes (the quote is dropped until the next one).</summary>
     private long? mostAffordable;
 
+    /// <summary>The same with the longest lock: the amount tiles say "More DGB" only past this.</summary>
+    private long? mostAffordableAny;
+
     protected override void OnAfterRender(bool firstRender)
     {
-        if (Vm.MostAffordableCents() is long most && most != mostAffordable)
-        {
-            mostAffordable = most;
-            StateHasChanged();
-        }
+        var changed = false;
+        if (Vm.MostAffordableCents() is long most && most != mostAffordable) { mostAffordable = most; changed = true; }
+        if (Vm.MostAffordableAnyLockCents() is long any && any != mostAffordableAny) { mostAffordableAny = any; changed = true; }
+        if (changed) StateHasChanged();
     }
 
-    private bool AmountOk => Vm.AmountInRange && !Vm.Quoting && Vm.Quote is { FundsCover: true };
+    private bool AmountOk => Vm.AmountCanContinue;
+
+    /// <summary>To the Lock step (Review for a trial), on the shortest lock the DGB covers when the current one isn't covered.</summary>
+    private void NextFromAmount()
+    {
+        if (Vm.Trial) { Go(MintStep.Review); return; }
+        Vm.PickCoveringTierIfShort(); // priced again on the Lock step
+        Go(MintStep.Lock);
+    }
 
     /// <summary>Out of range only. A DGB shortfall is said once, by the notice below the card, which also offers Receive DGB.</summary>
     private string? AmountWhy =>
@@ -664,6 +690,7 @@
     {
         Vm.Changed -= OnChanged;
         Vm.StopTipWatch();
+        Vm.StopOracleWatch();
         debounce?.Cancel();
         sealTimer?.Dispose();
         sealClock?.Dispose();
@@ -675,7 +702,9 @@
         if (Vm.Notice is { } n)
         {
             <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
-                <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n.Key, n.Args)</p>
+                <p class="text-sm text-amber-900 dark:text-amber-100">@(n.Action == DdNextAction.UseLongerLock && Vm.CoveringTier() is { } longer
+                    && DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(Vm.Tier) is { } current
+                    ? L.T(n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
                 @switch (n.Action)
                 {
                     case DdNextAction.Consolidate:
@@ -686,6 +715,13 @@
                         break;
                     case DdNextAction.WaitForNode:
                         <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="RetryQuote">@L.T("dd.retry")</button>
+                        break;
+                    case DdNextAction.UseLongerLock when Vm.CoveringTier() is { } cover:
+                        @* On Amount it goes on to the Lock step with that lock picked; on Lock it just picks it. *@
+                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting"
+                                @onclick="@(async () => { if (step == MintStep.Amount) NextFromAmount(); else await PickTier(cover.Index); })">
+                            @L.T("dd.mint.action.useLock", LengthText(cover))
+                        </button>
                         break;
                     case DdNextAction.ChangeAmount:
                         <a class="btn-secondary btn-sm self-start" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.action.change")</a>

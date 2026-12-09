@@ -99,5 +99,7 @@ public sealed class NodeApiMintReadsDigiDollarApi(IDigiDollarNodeApi inner, IDig
     public Task<DdRead<RedeemNeeds>> GetRedeemNeedsAsync(string txid, int vout, CancellationToken ct) =>
         Pick().GetRedeemNeedsAsync(txid, vout, ct);
 
+    public Task<DdRead<DigiDollarMint.DdOracleStatus>> GetOracleStatusAsync(CancellationToken ct) => Pick().GetOracleStatusAsync(ct);
+
     private IDigiDollarNodeApi Pick() => isMainnet() ? nodeApi : inner;
 }

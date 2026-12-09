@@ -1961,6 +1961,70 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-seal-dot { color: #334155; }
 .dark .dd-seal-step.is-current .dd-seal-dot { color: #60a5fa; }
 
+/* "How this is priced" (DdMintPricing): the quote's figures step by step, folded by default. */
+.dd-pricing { padding: 0.9rem 1.1rem; }
+.dd-pricing-summary { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; cursor: pointer; list-style: none;
+    font-size: 0.875rem; font-weight: 600; color: #0f172a; }
+.dark .dd-pricing-summary { color: #e2e8f0; }
+.dd-pricing-summary::-webkit-details-marker { display: none; }
+.dd-pricing-chevron { width: 0.55rem; height: 0.55rem; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+    transform: rotate(45deg); transition: transform 200ms; margin-right: 0.2rem; opacity: 0.6; }
+.dd-pricing[open] .dd-pricing-chevron { transform: rotate(225deg); }
+.dd-pricing-formula { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.75rem; line-height: 1.5; padding: 0.55rem 0.7rem;
+    border-radius: 0.6rem; background: rgba(0, 102, 255, 0.07); color: #1e3a8a; overflow-wrap: anywhere; }
+.dark .dd-pricing-formula { background: rgba(96, 165, 250, 0.1); color: #bfdbfe; }
+.dd-pricing-rows { display: flex; flex-direction: column; gap: 0.55rem; }
+.dd-pricing-row { display: flex; justify-content: space-between; gap: 0.75rem; font-size: 0.8125rem; }
+.dd-pricing-row dt { color: #334155; display: flex; flex-direction: column; min-width: 0; }
+.dark .dd-pricing-row dt { color: #cbd5e1; }
+.dd-pricing-row dd { font-weight: 600; color: #0f172a; white-space: nowrap; }
+.dark .dd-pricing-row dd { color: #f8fafc; }
+.dd-pricing-note { font-size: 0.6875rem; color: #64748b; }
+.dark .dd-pricing-note { color: #94a3b8; }
+.dd-pricing-total { display: flex; justify-content: space-between; padding-top: 0.6rem; border-top: 1px dashed #cbd5e1; font-size: 0.875rem; font-weight: 700; color: #0f172a; }
+.dark .dd-pricing-total { border-color: #334155; color: #f8fafc; }
+.dd-pricing-have { display: flex; justify-content: space-between; gap: 0.5rem; font-size: 0.8125rem; padding: 0.5rem 0.7rem; border-radius: 0.6rem; }
+.dd-pricing-have.is-ok { background: rgba(16, 185, 129, 0.1); color: #047857; }
+.dd-pricing-have.is-short { background: rgba(245, 158, 11, 0.12); color: #92400e; }
+.dark .dd-pricing-have.is-ok { color: #6ee7b7; }
+.dark .dd-pricing-have.is-short { color: #fcd34d; }
+
+/* The price feed (DdOracleCard). */
+.dd-oracle { display: flex; flex-direction: column; gap: 0.7rem; }
+.dd-oracle.card { padding: 1rem 1.1rem; }
+.dd-oracle.is-compact { padding: 0.75rem; border-radius: 0.75rem; background: rgba(148, 163, 184, 0.08); }
+.dd-oracle-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.6875rem; font-weight: 700; padding: 0.2rem 0.55rem;
+    border-radius: 9999px; background: rgba(148, 163, 184, 0.15); color: #475569; }
+.dark .dd-oracle-chip { color: #cbd5e1; }
+.dd-oracle-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: #94a3b8; }
+.dd-oracle.is-ready .dd-oracle-chip { background: rgba(16, 185, 129, 0.12); color: #047857; }
+.dd-oracle.is-ready .dd-oracle-dot { background: #10b981; }
+.dd-oracle.is-waiting .dd-oracle-chip { background: rgba(245, 158, 11, 0.14); color: #92400e; }
+.dd-oracle.is-waiting .dd-oracle-dot { background: #f59e0b; }
+.dd-oracle.is-restricted .dd-oracle-chip { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+.dd-oracle.is-restricted .dd-oracle-dot { background: #ef4444; }
+.dark .dd-oracle.is-ready .dd-oracle-chip { color: #6ee7b7; }
+.dark .dd-oracle.is-waiting .dd-oracle-chip { color: #fcd34d; }
+.dark .dd-oracle.is-restricted .dd-oracle-chip { color: #fca5a5; }
+.dd-oracle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; }
+.dd-oracle-label { font-size: 0.6875rem; font-weight: 600; color: #64748b; }
+.dark .dd-oracle-label { color: #94a3b8; }
+.dd-oracle-value { font-size: 0.9375rem; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+.dark .dd-oracle-value { color: #f8fafc; }
+.dd-oracle-sub { font-size: 0.6875rem; font-weight: 500; color: #64748b; margin-left: 0.25rem; }
+.dark .dd-oracle-sub { color: #94a3b8; }
+.dd-oracle-meter { height: 4px; margin-top: 0.3rem; border-radius: 9999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
+.dd-oracle-meter > span { display: block; height: 100%; border-radius: inherit; background: #10b981; }
+.dd-oracle.is-restricted .dd-oracle-meter > span { background: #ef4444; }
+.dd-oracle-reason { font-size: 0.75rem; color: #475569; overflow-wrap: anywhere; }
+.dark .dd-oracle-reason { color: #cbd5e1; }
+.dd-oracle-refresh { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; color: #0066ff; }
+.dark .dd-oracle-refresh { color: #60a5fa; }
+.dd-oracle-refresh:disabled { opacity: 0.5; }
+@media (prefers-reduced-motion: no-preference) {
+    .dd-oracle.is-waiting .dd-oracle-dot { animation: dd-quote-blink 1.2s ease-in-out infinite; }
+}
+
 /* A mint quote's wait (DdQuoteSteps): the step list on Review, or one line with three dots on the Amount step. */
 .dd-quote-line { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; color: #64748b; }
 .dark .dd-quote-line { color: #94a3b8; }
