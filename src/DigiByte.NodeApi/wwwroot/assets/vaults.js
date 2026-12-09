@@ -383,10 +383,11 @@ function setTotal(key, t) {
   $(`c-${key}`).textContent = fmtInt(count);
   const cents = (t && t.principalCents) || 0;
   const sats = (t && t.collateralSats) || 0;
+  const burned = t && isNum(t.burnedCents) && t.burnedCents > 0 ? t.burnedCents : cents;
   $(`t-${key}-note`).textContent = count === 0
     ? "none"
     : key === "redeemed"
-      ? `${fmtUsd(cents)} repaid · ${fmtDgb(sats)} DGB released`
+      ? `${fmtUsd(burned)} DigiDollar burned · ${fmtDgb(sats)} DGB released`
       : `${fmtUsd(cents)} against ${fmtDgb(sats)} DGB`;
   return count;
 }
@@ -1234,6 +1235,56 @@ function startCharts() {
   }
 }
 
+/** "e9239ec29a…bc3ddff1c8d:0": an outpoint short enough for a row. */
+const shortOut = (txid, vout) => `${txid.slice(0, 10)}…${txid.slice(-6)}:${vout}`;
+
+/** One DigiDollar output in the repaid lists: its outpoint (linked to the explorer), amount and block, and a tag. */
+function flowItem(o, tag) {
+  const li = el("li", "flow-item");
+  const href = explorerTx(o.txid);
+  const id = href ? el("a", "mono flow-out", shortOut(o.txid, o.vout)) : el("span", "mono flow-out", shortOut(o.txid, o.vout));
+  if (href) { id.href = href; id.target = "_blank"; id.rel = "noopener"; }
+  id.title = `${o.txid}:${o.vout}`;
+  const meta = el("span", "flow-meta", `block ${fmtInt(o.height)}`);
+  if (tag) meta.append(el("span", "flow-tag", tag));
+  const left = el("span", "flow-left");
+  left.append(id, meta);
+  li.append(left, el("span", "flow-amount", fmtUsd(o.amountCents)));
+  return li;
+}
+
+/**
+ * For a redeemed vault: the DigiDollar its redeem spent, the change it got back and so what it burned, checked against
+ * what the vault issued, with every output it spent and made.
+ */
+function renderRepaid(v, repaid) {
+  const box = $("d-repaid");
+  const show = v.state === "redeemed" && repaid && (repaid.spent || []).length > 0;
+  box.classList.toggle("hidden", !show);
+  if (!show) return;
+  const burned = isNum(v.ddBurnedCents) ? v.ddBurnedCents : repaid.spentCents - repaid.changeCents;
+  const n = repaid.spent.length;
+  const eq = $("m-burn-eq");
+  const parts = [term("dd-in", fmtUsd(repaid.spentCents), `spent · ${n} output${n === 1 ? "" : "s"}`)];
+  if (repaid.changeCents > 0) parts.push(op("−", "minus"), term("dd-change", fmtUsd(repaid.changeCents), "back as change"));
+  parts.push(op("=", "equals"), term("dd-burned", fmtUsd(burned), "burned", "is-result"));
+  eq.replaceChildren(...parts);
+  eq.setAttribute("aria-label", `${fmtUsd(repaid.spentCents)} spent${repaid.changeCents > 0 ? `, minus ${fmtUsd(repaid.changeCents)} change` : ""}, is ${fmtUsd(burned)} burned`);
+
+  const check = $("m-burn-check");
+  const issued = v.principalCents;
+  check.className = `eq-check ${burned === issued ? "is-ok" : ""}`;
+  check.textContent = burned === issued
+    ? `Burned exactly the ${fmtUsd(issued)} this vault issued.`
+    : burned > issued
+      ? `Burned ${fmtUsd(burned)}, ${Math.round((burned / issued) * 100)}% of the ${fmtUsd(issued)} it issued: redeeming while the network's health is under 100% costs more.`
+      : `Burned ${fmtUsd(burned)}, less than the ${fmtUsd(issued)} it issued.`;
+
+  $("m-burn-in").replaceChildren(...repaid.spent.map((o) => flowItem(o, o.txid === v.mintTxid ? "minted by this vault" : "")));
+  const out = $("m-burn-out");
+  out.replaceChildren(...(repaid.change.length ? repaid.change.map((o) => flowItem(o, "")) : [el("li", "flow-none small muted", "None: it spent exactly what it burned.")]));
+}
+
 /** The vault's DGB worth from its mint to today (or its redeem), at the oracle price along the way. */
 function renderHeroChart(v, prices, height) {
   const box = $("d-chart");
@@ -1268,7 +1319,7 @@ async function loadDetail() {
     return;
   }
   err.classList.add("hidden");
-  const { height, vault: v, priceMicroUsd, priceHeight, prices } = res.body;
+  const { height, vault: v, priceMicroUsd, priceHeight, prices, repaid } = res.body;
   if (isNum(priceMicroUsd) && priceMicroUsd > 0) ctx.price = priceMicroUsd / 1e6; // the same price the sums below use
   const tier = tierOf(v.principalCents);
   const st = statusOf(v);
@@ -1304,6 +1355,7 @@ async function loadDetail() {
 
   fillFacts(v, height);
   renderHeroChart(v, prices, height);
+  renderRepaid(v, repaid);
   renderMath(v, priceMicroUsd, priceHeight);
 
   $("d-mint-tx").textContent = `${v.mintTxid}:${v.collateralVout}`;

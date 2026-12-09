@@ -289,6 +289,27 @@
           </div>
           <p class="small muted math-note" id="d-math-note"></p>
         </section>
+        <section class="detail-math detail-repaid hidden" id="d-repaid" aria-labelledby="d-repaid-title">
+          <div class="math-head">
+            <h2 id="d-repaid-title">The DigiDollar burned to redeem it</h2>
+            <p class="small muted">A redeem spends DigiDollar outputs into the transaction and destroys them, less any change it sends back.</p>
+          </div>
+          <div class="math-panel">
+            <ol class="eq" id="m-burn-eq"></ol>
+            <p class="eq-check" id="m-burn-check" role="status"></p>
+          </div>
+          <div class="flow">
+            <div class="math-panel flow-col">
+              <h3>Spent into the redeem</h3>
+              <ul class="flow-list" id="m-burn-in"></ul>
+            </div>
+            <div class="math-panel flow-col">
+              <h3>Back as change</h3>
+              <ul class="flow-list" id="m-burn-out"></ul>
+            </div>
+          </div>
+          <p class="small muted math-note">DigiDollar is interchangeable: these are the outputs this redeem spent, which aren't necessarily the ones this vault minted.</p>
+        </section>
         <div class="detail-txs">
           <div class="tx-line">
             <span class="tx-label">Mint</span>

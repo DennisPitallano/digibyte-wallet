@@ -167,6 +167,7 @@ public static partial class DdVaultReadHandlers
                 count = t.Count,
                 principalCents = t.PrincipalCents,
                 collateralSats = t.CollateralSats,
+                burnedCents = t.State == DdVaultState.Redeemed ? t.BurnedCents : (long?)null,
             }),
             vaults = rows.Select(r => ListItem(r, tip, pendingRedeems)),
         });
@@ -188,6 +189,7 @@ public static partial class DdVaultReadHandlers
                 height = tip, priceMicroUsd = latest?.MicroUsd, priceHeight = latest?.Height,
                 vault = ListItem(row, tip, mempool.PendingRedeems),
                 prices = PriceSeries(store, row.MintHeight, row.RedeemHeight ?? tip),
+                repaid = row.RedeemTxid is { } redeem ? Repaid(store.GetRedeemFlows(redeem)) : null,
             })
             : Error(404, "vault_not_found");
     }
@@ -284,6 +286,22 @@ public static partial class DdVaultReadHandlers
         });
     }
 
+    /// <summary>
+    /// The DigiDollar a redeem spent and the change it made. DigiDollar is interchangeable, so these are the outputs the
+    /// redeem spent, not necessarily ones this vault minted.
+    /// </summary>
+    private static object Repaid(DdRedeemFlows f)
+    {
+        static object Out(DdFlowOutput o) => new { txid = o.Txid, vout = o.Vout, amountCents = o.AmountCents, height = o.BlockHeight };
+        return new
+        {
+            spentCents = f.Spent.Sum(o => o.AmountCents),
+            changeCents = f.Change.Sum(o => o.AmountCents),
+            spent = f.Spent.Select(Out),
+            change = f.Change.Select(Out),
+        };
+    }
+
     /// <summary>Points the single vault's price series has at most, from its mint block to the tip (or its redeem block).</summary>
     public const int PriceSeriesPoints = 60;
 
@@ -318,6 +336,8 @@ public static partial class DdVaultReadHandlers
             redeemHeight = r.RedeemHeight,
             redeemTime = Time(r.RedeemTime),
             redeemPriceMicroUsd = Price(r.RedeemPriceMicroUsd),
+            ddBurnedCents = r.RedeemTxid is null ? null : r.DdBurnedCents,
+            ddChangeCents = r.RedeemTxid is null ? null : r.DdChangeCents,
             pendingRedeemTxid = st == DdVaultState.Redeemed ? null
                 : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
         };
