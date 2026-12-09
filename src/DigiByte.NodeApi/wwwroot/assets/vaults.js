@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const isNum = (v) => typeof v === "number" && isFinite(v);
 
 const DETAIL = /^\/vaults\/([0-9a-fA-F]{64})\/(\d+)\/?$/.exec(location.pathname);
-const view = { state: "", page: 1, sort: "newest", q: "", look: "list" }; // look: list rows or a grid of safes
+const view = { state: "", page: 1, sort: "newest", q: "", look: "grid" }; // look: a grid of safes (the default) or list rows
 const ctx = { price: null, supplyCents: null, network: null }; // USD per DGB, from the node
 let inFlight = false;
 let timer = null;
@@ -347,8 +347,47 @@ function renderList(body) {
   $("vaults-count").textContent = total === 0 ? "" : `${fmtInt(first)}–${fmtInt(first + vaults.length - 1)} of ${fmtInt(total)}`;
   $("vault-pager").classList.toggle("hidden", pages <= 1);
   $("vaults-page").textContent = `Page ${fmtInt(body.page)} of ${fmtInt(pages)}`;
+  renderPages(body.page, pages);
   $("vaults-prev").disabled = body.page <= 1;
   $("vaults-next").disabled = body.page >= pages;
+}
+
+/** Page numbers: the first, the last, and the current page with one either side, gaps shown as an ellipsis
+ *  (1 … 4 5 6 … 53). Short runs are written out in full. */
+function pageWindow(page, pages) {
+  const want = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  if (page <= 3) [2, 3, 4].forEach((n) => n <= pages && want.add(n));
+  if (page >= pages - 2) [pages - 3, pages - 2, pages - 1].forEach((n) => n >= 1 && want.add(n));
+  const sorted = [...want].sort((a, b) => a - b);
+  const out = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] === 2) out.push(n - 1);       // a gap of one page: show it, not "…"
+    else if (i > 0 && n - sorted[i - 1] > 2) out.push(null);
+    out.push(n);
+  });
+  return out;
+}
+
+function renderPages(page, pages) {
+  $("vaults-pages").replaceChildren(...pageWindow(page, pages).map((n) => {
+    const li = document.createElement("li");
+    if (n === null) {
+      li.className = "pager-gap";
+      li.setAttribute("aria-hidden", "true");
+      li.textContent = "…";
+      return li;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pager-num";
+    b.textContent = fmtInt(n);
+    b.setAttribute("aria-label", `Page ${fmtInt(n)}`);
+    b.setAttribute("aria-controls", "vault-list");
+    if (n === page) b.setAttribute("aria-current", "page");
+    else b.addEventListener("click", () => show({ page: n }, true));
+    li.append(b);
+    return li;
+  }));
 }
 
 /** Every DigiDollar in circulation against the vaults that issued it. */
@@ -477,7 +516,7 @@ function readUrl() {
   const sort = p.get("sort") || "newest";
   view.sort = ["newest", "largest", "unlocking"].includes(sort) ? sort : "newest";
   view.q = (p.get("q") || "").trim().toLowerCase();
-  view.look = p.get("view") === "grid" ? "grid" : "list";
+  view.look = p.get("view") === "list" ? "list" : "grid";
   document.querySelectorAll(".vault-view button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view.look)));
   const page = parseInt(p.get("page") || "1", 10);
   view.page = Number.isFinite(page) && page > 0 ? page : 1;
@@ -493,7 +532,7 @@ function writeUrl(push) {
   if (view.sort !== "newest") p.set("sort", view.sort);
   if (view.q) p.set("q", view.q);
   if (view.page > 1) p.set("page", String(view.page));
-  if (view.look === "grid") p.set("view", "grid");
+  if (view.look === "list") p.set("view", "list");
   const url = `/vaults${p.toString() ? `?${p}` : ""}`;
   if (url !== location.pathname + location.search) history[push ? "pushState" : "replaceState"](null, "", url);
 }
