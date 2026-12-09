@@ -127,6 +127,18 @@ public class NodeHealthTests
         Assert.Equal(200, health.HttpStatus);
     }
 
+    [Fact]
+    public async Task Starting_CarriesTheNodesOwnStep()
+    {
+        var error = new RpcException(-28, "Reconstructing oracle prices: 37305 of 172800 blocks...");
+
+        var health = await new NodeHealthService(Node(chainError: error), null).GetAsync();
+
+        Assert.Equal("Reconstructing oracle prices: 37305 of 172800 blocks", health.StartupStep);
+        Assert.DoesNotContain("startupStep", System.Text.Json.JsonSerializer.Serialize(health,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web))); // /api/health unchanged
+    }
+
     [Theory]
     [InlineData(-1)]
     [InlineData(401)]

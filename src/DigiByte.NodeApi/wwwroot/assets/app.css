@@ -315,6 +315,17 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 
 .cause { margin: 14px 0 0; }
 
+/* While the node starts: its current step's progress and how long it has been starting. */
+.startup-panel { grid-column: 1 / -1; margin-top: -4px; }
+.startup-panel progress.meter.big { margin-top: 0; }
+.startup-meta { margin: 8px 0 0; color: var(--muted); font-size: 0.88rem; font-variant-numeric: tabular-nums; }
+/* The cards then show the last reading from before the restart: say so, and dim them a little. */
+.before-note {
+  margin: 14px 0 0; padding: 10px 14px; border-radius: var(--radius-sm); font-size: 0.9rem;
+  color: var(--muted); background: var(--surface); border: 1px dashed var(--border);
+}
+body.from-before main .figure .value { opacity: 0.6; }
+
 /* Sync panel: only while the node is catching up. */
 .sync-panel {
   grid-column: 1 / -1;
