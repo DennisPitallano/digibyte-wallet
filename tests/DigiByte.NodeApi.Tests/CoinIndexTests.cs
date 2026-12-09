@@ -130,7 +130,7 @@ public class CoinIndexTests
     }
 
     [Fact]
-    public async Task AReorg_StartsOver_AndACoinOnlyOnTheDeadBranchIsNotServed()
+    public async Task AOneBlockReorg_RollsBack_AndACoinOnlyOnTheDeadBranchIsNotServed()
     {
         var env = WithChain(20);
         var me = NewAddress();
@@ -139,14 +139,91 @@ public class CoinIndexTests
         env.Chain.AddBlock(21, Hash(21), onDeadBranch);
         Assert.Single((await env.Index.GetAsync([me.ToString()], default))!.Coins);
 
-        // Block 21 is replaced by another branch without that payment; the UTXO set has no coin for the address.
+        // Block 21 is replaced by another branch without that payment.
         env.Chain.AddBlock(21, Hash(21, "b"));
         env.Chain.AddBlock(22, Hash(22, "b"));
         env.Utxos.Clear();
 
         var after = await env.Index.GetAsync([me.ToString()], default);
         Assert.Empty(after!.Coins);
-        Assert.Equal(2, env.Scans); // seeded again after the reorg
+        Assert.Equal(22, after.Height);
+        Assert.Equal(1, env.Scans);        // rolled back, not scanned again
+        Assert.Equal(1, env.Index.RolledBack);
+    }
+
+    [Fact]
+    public async Task ACoinSpentOnlyOnTheDeadBranch_ComesBack_AndOneSpentOnTheNewBranchStaysGone()
+    {
+        var env = WithChain(40);
+        var me = NewAddress();
+        var a = Pay(me, 1_000);
+        var b = Pay(me, 2_000);
+        env.Utxos[me.ToString()] = [Coin(me, a, 0, 35), Coin(me, b, 0, 36)];
+        await env.Index.GetAsync([me.ToString()], default);
+
+        // Dead branch: block 41 spends a. New branch: 41' spends b instead, then 42'.
+        env.Chain.AddBlock(41, Hash(41), Pay(NewAddress(), 900, new OutPoint(a.GetHash(), 0)));
+        Assert.Equal(b.GetHash().ToString(), Assert.Single((await env.Index.GetAsync([me.ToString()], default))!.Coins).Coin.Txid);
+        env.Chain.AddBlock(41, Hash(41, "b"), Pay(NewAddress(), 1_900, new OutPoint(b.GetHash(), 0)));
+        env.Chain.AddBlock(42, Hash(42, "b"));
+
+        var after = await env.Index.GetAsync([me.ToString()], default);
+        Assert.Equal(a.GetHash().ToString(), Assert.Single(after!.Coins).Coin.Txid);
+        Assert.Equal(1, env.Scans);
+    }
+
+    [Fact]
+    public async Task ACoinPaidAndSpentInARolledBackBlock_IsNotListedAfterwards()
+    {
+        var env = WithChain(10);
+        var me = NewAddress();
+        var keep = Pay(me, 500);
+        env.Utxos[me.ToString()] = [Coin(me, keep, 0, 9)];
+        await env.Index.GetAsync([me.ToString()], default);
+
+        var pay = Pay(me, 700);
+        env.Chain.AddBlock(11, Hash(11), pay, Pay(NewAddress(), 600, new OutPoint(pay.GetHash(), 0)));
+        await env.Index.GetAsync([me.ToString()], default);
+        env.Chain.AddBlock(11, Hash(11, "b"));
+
+        var after = await env.Index.GetAsync([me.ToString()], default);
+        Assert.Equal(keep.GetHash().ToString(), Assert.Single(after!.Coins).Coin.Txid);
+    }
+
+    [Fact]
+    public async Task AnAddressSeededFromARolledBackBlock_IsScannedAgain()
+    {
+        var env = WithChain(60);
+        var old = NewAddress();
+        await env.Index.GetAsync([old.ToString()], default); // tracked since 60
+        env.Chain.AddBlock(61, Hash(61));
+        var me = NewAddress();
+        var onDeadBranch = Pay(me, 4_000);
+        env.Utxos[me.ToString()] = [Coin(me, onDeadBranch, 0, 61)];
+        await env.Index.GetAsync([me.ToString()], default);   // seeded from block 61's UTXO set
+
+        env.Chain.AddBlock(61, Hash(61, "b"));
+        env.Utxos.Clear();
+        env.Scanned.Clear();
+
+        var after = await env.Index.GetAsync([me.ToString(), old.ToString()], default);
+        Assert.Empty(after!.Coins);
+        Assert.Equal([me.ToString()], env.Scanned);              // the other address was rolled back, not rescanned
+    }
+
+    [Fact]
+    public async Task AReorgDeeperThanTheUndoRecords_StartsOver()
+    {
+        var env = WithChain(10);
+        var me = NewAddress();
+        await env.Index.GetAsync([me.ToString()], default);
+        for (var h = 11; h <= 10 + CoinIndex.MaxUndo + 5; h++) env.Chain.AddBlock(h, Hash(h));
+        await env.Index.GetAsync([me.ToString()], default);
+
+        for (var h = 11; h <= 10 + CoinIndex.MaxUndo + 6; h++) env.Chain.AddBlock(h, Hash(h, "b"));
+        await env.Index.GetAsync([me.ToString()], default);
+
+        Assert.Equal(2, env.Scans);
     }
 
     [Fact]
