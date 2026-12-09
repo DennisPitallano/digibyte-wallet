@@ -128,7 +128,7 @@
 
     @if (s is OracleState.Loading or OracleState.Live or OracleState.Stale or OracleState.Protected)
     {
-        <p class="text-[11px] text-slate-500 dark:text-slate-400">@L.T("dd.oracle.source")</p>
+        <p class="text-[11px] text-slate-500 dark:text-slate-400">@L.T(Health is { OracleFromNode: true } ? "dd.oracle.sourceNode" : "dd.oracle.source")</p>
     }
     </div>
     </div>

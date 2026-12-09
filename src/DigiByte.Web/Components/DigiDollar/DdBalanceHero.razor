@@ -30,20 +30,8 @@
                 <DdIcon Name="unlock" Class="w-3.5 h-3.5" />@(ReadyCount == 1 ? L.T("dd.hub.readyOne") : L.T("dd.hub.readyMany", ReadyCount))<span aria-hidden="true">›</span>
             </a>
         }
-        @if (MintOn && Feed.Status is { NextBlockReady: false })
-        {
-            @* While the next block has no signed price nothing can be minted (or redeemed): "healthy" would say otherwise. *@
-            <a class="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 bg-amber-400/25 text-amber-100" href="/digidollar/mint">
-                <span class="dd-hero-wait" aria-hidden="true">●</span>@L.T("dd.hub.health.oracleWaiting")
-            </a>
-        }
-        else if (MintOn && Feed.Status is { MintingRestricted: true })
-        {
-            <span class="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 bg-amber-400/25 text-amber-100">
-                <span aria-hidden="true">●</span>@L.T("dd.hub.health.mintPaused")
-            </span>
-        }
-        else if (Health is { Available: true } h)
+        @* The price feed's state is said once, in the header's status; "healthy" waits until the next block has a price. *@
+        @if (Health is { Available: true } h && !(MintOn && Feed.Waiting))
         {
             <span class="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 @(h.ErrActive ? "bg-amber-400/25 text-amber-100" : "bg-emerald-400/20 text-emerald-100")">
                 <span aria-hidden="true">●</span>@(h.ErrActive ? L.T("dd.hub.health.low") : L.T("dd.hub.health.ok"))

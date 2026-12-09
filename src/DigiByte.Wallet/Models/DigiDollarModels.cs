@@ -285,6 +285,12 @@ public sealed record NetworkHealth
     /// <summary>Every DigiDollar operation is restricted (informational: a warning, never a block).</summary>
     public bool AllOperationsRestricted { get; init; }
 
+    /// <summary>
+    /// The price, block and restriction are the oracles' signed price read from the wallet's own node (DdOracleFeed), not
+    /// digibyte.io's. The screens say which.
+    /// </summary>
+    public bool OracleFromNode { get; init; }
+
     /// <summary>True only while the oracle's first answer is on its way and there is no reading yet: the screens show "loading", not "unavailable".</summary>
     public bool OracleLoading { get; init; }
 

@@ -1,13 +1,18 @@
 @using DigiByte.Web.Services
 @inject LocalizationService L
 
-@* The node's state, in colour and words (never colour alone). The syncing dot pulses; the pulse stops under reduced motion (app.css). *@
+@* One status for the node and the price (never colour alone): online, syncing or offline, and, once the node is online and
+   the wallet can mint, whether the next block has a signed price ("Waiting for a price") or minting is paused. The syncing
+   and waiting dots pulse; the pulse stops under reduced motion (app.css). Dot-only on a phone (DotOnlyOnPhone): a tap shows
+   the words, as a hover tooltip can't on a touch screen. *@
 @if (State != DdNodeState.Unknown)
 {
-    <span class="dd-node-chip dd-node-@State.ToString().ToLowerInvariant() @(DotOnlyOnPhone ? "is-dot-phone" : "")" role="status" title="@Label">
+    <button type="button" class="dd-node-chip dd-node-@Tone @(DotOnlyOnPhone ? "is-dot-phone" : "") @(open ? "is-open" : "")"
+            title="@Label" aria-label="@Label" aria-expanded="@(DotOnlyOnPhone ? (open ? "true" : "false") : null)"
+            @onclick="() => open = !open">
         <span class="dd-node-dot" aria-hidden="true"></span>
-        <span class="dd-node-label">@Label</span>
-    </span>
+        <span class="dd-node-label" role="status">@Label</span>
+    </button>
 }
 
 @code {
@@ -15,13 +20,32 @@
 
     [Parameter] public DdNodeState State { get; set; }
 
-    /// <summary>Under 640 px show only the dot; the label stays for screen readers (and as the tooltip).</summary>
+    /// <summary>The price feed's state, shown in place of "Node online" while the node is online (null: not asked).</summary>
+    [Parameter] public DdPriceState? Price { get; set; }
+
+    /// <summary>Under 640 px show only the dot; the label stays for screen readers, as the tooltip, and on a tap.</summary>
     [Parameter] public bool DotOnlyOnPhone { get; set; }
 
-    private string Label => State switch
+    private bool open;
+
+    private DdPriceState? PriceShown => State == DdNodeState.Online && Price is DdPriceState.Waiting or DdPriceState.Paused ? Price : null;
+
+    private string Tone => PriceShown switch
     {
-        DdNodeState.Online => L.T("dd.hub.node.online"),
-        DdNodeState.Syncing => L.T("dd.hub.node.syncing"),
-        _ => L.T("dd.hub.node.offline"),
+        DdPriceState.Waiting => "waiting",
+        DdPriceState.Paused => "paused",
+        _ => State.ToString().ToLowerInvariant(),
+    };
+
+    private string Label => PriceShown switch
+    {
+        DdPriceState.Waiting => L.T("dd.hub.health.oracleWaiting"),
+        DdPriceState.Paused => L.T("dd.hub.health.mintPaused"),
+        _ => State switch
+        {
+            DdNodeState.Online => L.T("dd.hub.node.online"),
+            DdNodeState.Syncing => L.T("dd.hub.node.syncing"),
+            _ => L.T("dd.hub.node.offline"),
+        },
     };
 }

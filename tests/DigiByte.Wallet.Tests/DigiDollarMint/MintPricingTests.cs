@@ -284,4 +284,45 @@ public class MintPricingTests
         Assert.Null(feed.Status);
         Assert.False(feed.Waiting);
     }
+
+    [Fact]
+    public async Task TheHubShowsTheNodesSignedPrice_InPlaceOfDigibyteIos()
+    {
+        var api = new FakeDdNodeApi { OracleStatus = DdOracleStatus.Parse(ReadyStats) };
+        var feed = new DdOracleFeed(api);
+        var fromSite = new NetworkHealth { Available = true, NodeHeight = 24_705_211, OraclePriceMicroUsd = 2_500, OracleHeight = 24_705_100, ErrActive = true };
+
+        Assert.Same(fromSite, feed.Prefer(fromSite)); // nothing read yet: digibyte.io's stays
+        await feed.RefreshAsync();
+        var shown = feed.Prefer(fromSite)!;
+
+        Assert.True(shown.OracleFromNode);
+        Assert.Equal(feed.Status!.PriceMicroUsd, shown.OraclePriceMicroUsd);
+        Assert.False(shown.OracleReportedStale);
+        Assert.True(shown.ErrActive); // the node's stats don't carry protection flags: digibyte.io's stay
+        Assert.Null(feed.Prefer(null));
+        var down = new NetworkHealth { Available = false };
+        Assert.Same(down, feed.Prefer(down));
+    }
+
+    [Fact]
+    public async Task WhileTheNextBlockWaits_TheHubsPriceIsTheLastSignedOne_MarkedStale()
+    {
+        var feed = new DdOracleFeed(new FakeDdNodeApi { OracleStatus = DdOracleStatus.Parse(WaitingStats) });
+        await feed.RefreshAsync();
+        var shown = feed.Prefer(new NetworkHealth { Available = true, NodeHeight = 100 })!;
+        Assert.True(shown.OracleReportedStale);
+        Assert.True(shown.OraclePriceMicroUsd > 0);
+    }
+
+    [Theory]
+    // $100 × 200% ÷ $0.002414 = 82,850.04 DGB; +1% = 83,678.54; + 0.1 DGB fee
+    [InlineData(2_414, 191, 8_367_854_183_928L + 10_000_000L)]
+    // under 150% health Core adds 25%: 250% → 103,562.55 DGB; +1% = 104,598.18; + fee
+    [InlineData(2_414, 140, 10_459_817_729_909L + 10_000_000L)]
+    [InlineData(0, 191, 0L)]
+    public void TheSmallestVault_CostsTheLongestLockOnA100DollarMint(long price, int health, long expected)
+    {
+        Assert.Equal(expected, DigiDollarMintViewModel.SmallestVaultSats(price, health));
+    }
 }

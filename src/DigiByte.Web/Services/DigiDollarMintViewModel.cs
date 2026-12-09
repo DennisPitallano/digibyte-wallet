@@ -538,6 +538,18 @@ public sealed class DigiDollarMintViewModel : IDisposable
     private static LockTier? LongestLock => DigiDollarConsensus.TierByIndex(9);
 
     /// <summary>
+    /// What the smallest mint ($100) costs at its cheapest, the longest lock (10 years, 200%), at the oracle price and system
+    /// health: Core's collateral with the wallet's 1% margin, plus the 0.1 DGB fee floor. An estimate for the empty Vaults
+    /// tab ("about"), before any quote; 0 without a price.
+    /// </summary>
+    public static long SmallestVaultSats(long priceMicroUsd, int? healthPercent)
+    {
+        if (priceMicroUsd <= 0 || LongestLock is not { } longest) return 0;
+        var required = CollateralCalculator.RequiredSats(MinCents, longest, healthPercent ?? 150, priceMicroUsd);
+        return required <= 0 ? 0 : CollateralCalculator.WithWalletMargin(required) + DigiDollarConsensus.MinDdTxFee;
+    }
+
+    /// <summary>
     /// When the quote's lock isn't covered: the shortest longer lock whose estimate (collateral scaled by its ratio, 2% over for
     /// price moves, plus the fee) the DGB covers. Null when the quote is covered, it's a trial, or no lock is.
     /// </summary>
