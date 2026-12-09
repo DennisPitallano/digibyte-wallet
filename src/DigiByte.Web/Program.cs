@@ -70,6 +70,11 @@ builder.Services.AddHttpClient("NodeApi")
         o.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(20);
     });
 
+// The node's batched coin scan (POST /api/address/utxos): a scan walks the whole UTXO set, 12 to 27 seconds on mainnet, so the
+// 8-second attempts above always cut it off and the node could never stand in for the explorer when listing a wallet's DGB coins
+// (DigiDollar mint quotes then said the node can't be reached). One attempt, no retries (a retried scan only queues behind itself).
+builder.Services.AddHttpClient("NodeApiScan", client => client.Timeout = TimeSpan.FromSeconds(90));
+
 // ── Storage & Crypto ──
 builder.Services.AddScoped<ISecureStorage, IndexedDbStorage>();
 builder.Services.AddScoped<ICryptoService, JsCryptoService>();
@@ -178,7 +183,8 @@ builder.Services.AddScoped(sp => new SponsorSubmissionClient(
 
 builder.Services.AddScoped(sp =>
     new NodeApiBlockchainService(
-        sp.GetRequiredService<IHttpClientFactory>().CreateClient("NodeApi"), ownNodeApiUrl, strictErrors: nodeSource.Enabled));
+        sp.GetRequiredService<IHttpClientFactory>().CreateClient("NodeApi"), ownNodeApiUrl, strictErrors: nodeSource.Enabled,
+        scanHttp: sp.GetRequiredService<IHttpClientFactory>().CreateClient("NodeApiScan")));
 builder.Services.AddScoped(sp =>
     new BlockchainApiService(
         sp.GetRequiredService<IHttpClientFactory>().CreateClient("Blockchain"),

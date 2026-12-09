@@ -214,6 +214,25 @@ public class NodeApiStrictModeTests
     }
 
     [Fact]
+    public async Task Batch_UsesTheScanClient_EverythingElseTheSharedOne()
+    {
+        // A scan takes 12-27 s on mainnet, past the shared client's 8 s attempts: it goes through the long-timeout scan client.
+        var shared = new List<string>();
+        var scans = new List<string>();
+        var node = new NodeApiBlockchainService(
+            new HttpClient(new Handler(r => { shared.Add(r.RequestUri!.AbsolutePath); return Json(HttpStatusCode.OK, """{"balance":0,"height":5}"""); })),
+            "http://fake-node:5260", strictErrors: true,
+            scanHttp: new HttpClient(new Handler(r => { scans.Add(r.RequestUri!.AbsolutePath); return Json(HttpStatusCode.OK, """{"utxos":[]}"""); })));
+
+        await node.GetVerifiedUtxosBatchAsync(Enumerable.Range(0, 150).Select(i => $"dgb1q{i}").ToList());
+        await node.GetBlockHeightAsync();
+
+        Assert.Equal(["/api/address/utxos", "/api/address/utxos"], scans);
+        Assert.DoesNotContain("/api/address/utxos", shared);
+        Assert.NotEmpty(shared);
+    }
+
+    [Fact]
     public async Task Batch_AnOutputNotTiedToAnAddressAsked_IsUnreadable()
     {
         var node = Node(_ => Json(HttpStatusCode.OK, $$"""{"utxos":[{{Utxo("aa", "dgb1qsomeoneelse", 5)}}]}"""), strict: false);
