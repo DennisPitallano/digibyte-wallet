@@ -2954,7 +2954,7 @@
   "dd.price.ratioNote": "{0}% × {1}",
   "dd.price.collateral": "DGB a bloquear",
   "dd.price.margin": "Con un margen del 1%",
-  "dd.price.marginNote": "+{0}, para que un pequeño cambio de precio no detenga el acuñado",
+  "dd.price.marginNote": "+{0}, para que un pequeño cambio de precio no detenga la acuñación",
   "dd.price.feeRow": "Comisión de red",
   "dd.price.feeNote": "La comisión mínima de DigiDollar",
   "dd.price.total": "Total",

@@ -16,7 +16,7 @@
         <div class="flex flex-col gap-3 pt-3">
             <DdOracleCard Compact="true" Watching="Vm.WatchingOracle" />
             <p class="dd-pricing-formula" aria-label="@L.T("dd.price.formulaLabel")">
-                DGB = @Usd(q.AmountCents) × @(src.EffectiveRatio)% ÷ @Price(src.PriceMicroUsd) × 1.01 + @L.T("dd.price.fee")
+                DGB = @Usd(q.AmountCents) × @(src.EffectiveRatio)% ÷ @Price(src.PriceMicroUsd) × @(1.01m.ToString("0.00", Vm.Culture)) + @L.T("dd.price.fee")
             </p>
             <dl class="dd-pricing-rows">
                 @Row(L.T("dd.price.oracle"), Price(src.PriceMicroUsd), L.T("dd.price.oracleNote", src.Height.ToString("#,##0", Vm.Culture)))
