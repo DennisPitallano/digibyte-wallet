@@ -414,6 +414,109 @@ public class DdVaultReadHandlersTests : IDisposable
         Assert.Equal("invalid_state", body.GetProperty("error").GetString());
     }
 
+    private Task<(int Status, JsonElement Body)> ListBy(string? sort = null, string? q = null, string? state = null) =>
+        Exec(DdVaultReadHandlers.List(state, null, null, _config, _store, _mempool, _status, sort, q));
+
+    [Fact]
+    public async Task List_SortsByLargest_AndBySoonestUnlock()
+    {
+        var v = SixVaults();
+
+        var (status, body) = await ListBy("largest");
+        Assert.Equal(200, status);
+        Assert.Equal("largest", body.GetProperty("sort").GetString());
+        var cents = body.GetProperty("vaults").EnumerateArray().Select(e => e.GetProperty("principalCents").GetInt64()).ToArray();
+        Assert.Equal(cents.OrderByDescending(c => c), cents);
+        Assert.Equal(v[5].MintTxid.ToString(), Txids(body)[0]); // $300
+
+        (_, body) = await ListBy("unlocking", state: "open");
+        Assert.Equal(new[] { v[0], v[2], v[4] }.Select(x => x.MintTxid.ToString()), Txids(body)); // unlocks 1100, 1200, 1500
+        Assert.Equal("newest", (await ListBy()).Body.GetProperty("sort").GetString());
+        Assert.Equal("invalid_sort", (await ListBy("oldest")).Body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task List_FindsAVaultByItsMintTxid_PrefixOrOutpoint()
+    {
+        var v = SixVaults();
+        var txid = v[2].MintTxid.ToString();
+
+        var (status, body) = await ListBy(q: txid[..10].ToUpperInvariant());
+        Assert.Equal(200, status);
+        Assert.Contains(txid, Txids(body));
+        Assert.All(Txids(body), t => Assert.StartsWith(txid[..10], t));
+        Assert.Equal(Txids(body).Length, body.GetProperty("total").GetInt32());
+        Assert.Equal(6, body.GetProperty("totals").EnumerateObject().Sum(t => t.Value.GetProperty("count").GetInt32())); // totals stay whole
+
+        (_, body) = await ListBy(q: $"{txid}:0");
+        Assert.Equal([txid], Txids(body));
+        Assert.Equal($"{txid}:0", body.GetProperty("q").GetString());
+        Assert.Empty(Txids((await ListBy(q: $"{txid}:1")).Body));
+        Assert.Empty(Txids((await ListBy(q: txid, state: "redeemed")).Body));
+
+        foreach (var bad in new[] { "abc", "not-hex-at-all", txid[..10] + ":0", new string('g', 64) })
+            Assert.Equal("invalid_query", (await ListBy(q: bad)).Body.GetProperty("error").GetString());
+    }
+
+    [Fact]
+    public async Task One_GivesAVaultAsTheListDoes_Or404()
+    {
+        var v = SixVaults();
+        var (status, body) = await Exec(DdVaultReadHandlers.One(v[2].MintTxid.ToString().ToUpperInvariant(), 0, _config, _store, _mempool, _status));
+        Assert.Equal(200, status);
+        var one = body.GetProperty("vault");
+        var listed = (await List()).Body.GetProperty("vaults").EnumerateArray().Single(e => e.GetProperty("mintTxid").GetString() == v[2].MintTxid.ToString());
+        Assert.Equal(listed.GetRawText(), one.GetRawText());
+        Assert.DoesNotContain("owner", body.GetRawText(), StringComparison.OrdinalIgnoreCase);
+
+        Assert.Equal(404, (await Exec(DdVaultReadHandlers.One(v[2].MintTxid.ToString(), 1, _config, _store, _mempool, _status))).Status);
+        Assert.Equal(400, (await Exec(DdVaultReadHandlers.One("xyz", 0, _config, _store, _mempool, _status))).Status);
+    }
+
+    [Fact]
+    public async Task Summary_AddsUpTheVaultsStillHoldingDgb()
+    {
+        // Open: $100 (1h, unlock 1100), $100 (30d, unlock 1200), $100 (1h, unlock 1500); ready: $200 (unlock 1000), $100 (990);
+        // redeemed: $300. Plus a $600 silver and a $3,000 obsidian vault unlocking far beyond 90 days.
+        SixVaults();
+        Mined(908, Vault(5, Tip + 200 * DdVaultReadHandlers.BlocksPerDay, 7, cents: 60_000, tier: 9));
+        Mined(909, Vault(6, Tip + 200 * DdVaultReadHandlers.BlocksPerDay, 8, cents: 300_000, tier: 9));
+
+        var (status, body) = await Exec(DdVaultReadHandlers.Summary(_config, _store, _status));
+        Assert.Equal(200, status);
+        var o = body.GetProperty("outstanding");
+        Assert.Equal(7, o.GetProperty("count").GetInt32());
+        Assert.Equal(10_000 * 3 + 20_000 + 10_000 + 60_000 + 300_000, o.GetProperty("principalCents").GetInt64());
+
+        var ready = body.GetProperty("ready");
+        Assert.Equal(2, ready.GetProperty("count").GetInt32());
+        Assert.Equal(30_000, ready.GetProperty("principalCents").GetInt64());
+
+        var windows = body.GetProperty("unlocking").EnumerateArray().ToArray();
+        Assert.Equal([7, 30, 90], windows.Select(w => w.GetProperty("days").GetInt32()));
+        Assert.All(windows, w => Assert.Equal(3, w.GetProperty("count").GetInt32())); // all three open ones unlock within a day
+
+        var levels = body.GetProperty("byLevel").EnumerateArray().ToDictionary(l => l.GetProperty("level").GetString()!, l => l.GetProperty("count").GetInt32());
+        Assert.Equal(new Dictionary<string, int> { ["bronze"] = 5, ["silver"] = 1, ["gold"] = 0, ["obsidian"] = 1 }, levels);
+
+        var locks = body.GetProperty("byLock").EnumerateArray().ToArray();
+        Assert.Equal(10, locks.Length);
+        Assert.Equal(4, locks.Single(l => l.GetProperty("tier").GetInt32() == 0).GetProperty("count").GetInt32());
+        Assert.Equal(240, locks[0].GetProperty("lockBlocks").GetInt32());
+        Assert.DoesNotContain("mintTxid", body.GetRawText());
+    }
+
+    [Fact]
+    public async Task Summary_And_One_Answer503_LikeTheList()
+    {
+        _status.Update(Tip, Tip, Tip - 7);
+        Assert.Equal(503, (await Exec(DdVaultReadHandlers.Summary(_config, _store, _status))).Status);
+        Assert.Equal(503, (await Exec(DdVaultReadHandlers.One(new string('a', 64), 0, _config, _store, _mempool, _status))).Status);
+        _status.Update(Tip, Tip, Tip);
+        _config = new DigiDollarConfig { Enabled = false };
+        Assert.Equal("digidollar_disabled", (await Exec(DdVaultReadHandlers.Summary(_config, _store, _status))).Body.GetProperty("error").GetString());
+    }
+
     [Fact]
     public async Task List_Answers503_LikeTheOtherVaultReads()
     {

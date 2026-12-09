@@ -114,19 +114,19 @@
 /* ── Metals by amount (wallet DdVaultText.Tier): bronze under $500, silver $500, gold $1,000, obsidian $2,500 and up. ─ */
 .dd-metal {
   --steel-hi: #f8fafc; --steel-mid: #cbd5e1; --steel-lo: #64748b; --steel-edge: #475569;
-  --metal-ink: #1e293b; --chip-from: #f8fafc; --chip-to: #cbd5e1;
+  --metal-ink: #1e293b; --metal-accent: #e2e8f0; --chip-from: #f8fafc; --chip-to: #cbd5e1;
 }
 :is(.dd-door, .dd-metal).tier-bronze {
   --steel-hi: #fde7d0; --steel-mid: #cf9566; --steel-lo: #7c4a22; --steel-edge: #4a2c12;
-  --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --chip-from: #f6d2b0; --chip-to: #d9a273;
+  --tick: #4a2c12; --groove: rgb(74 44 18 / 0.25); --metal-ink: #3b1f0a; --metal-accent: #f5b98a; --chip-from: #f6d2b0; --chip-to: #d9a273;
 }
 :is(.dd-door, .dd-metal).tier-gold {
   --steel-hi: #fff6d1; --steel-mid: #e8bd52; --steel-lo: #9a6b12; --steel-edge: #5e410a;
-  --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --chip-from: #fff1c2; --chip-to: #e8bd52;
+  --tick: #5e410a; --groove: rgb(94 65 10 / 0.25); --metal-ink: #3d2a03; --metal-accent: #fcd34d; --chip-from: #fff1c2; --chip-to: #e8bd52;
 }
 :is(.dd-door, .dd-metal).tier-obsidian {
   --steel-hi: #7c8aa5; --steel-mid: #334155; --steel-lo: #0b1220; --steel-edge: #000000;
-  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9;
+  --tick: #e2e8f0; --groove: rgb(0 0 0 / 0.4); --shine: rgb(255 255 255 / 0.3); --metal-ink: #f1f5f9; --metal-accent: #a5b4fc;
   --chip-from: #334155; --chip-to: #0b1220;
 }
 
@@ -184,4 +184,209 @@
 @media (forced-colors: active) {
   .dd-status { border: 1px solid CanvasText; }
   .dd-vault-row.is-ready { outline: 3px solid Highlight; }
+}
+
+/* ── Additions: backing banner, insights, toolbar, grid list, vault page ────────────────────────────────────────── */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Every DigiDollar in circulation against the vaults that issued it. */
+.backing {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 28px;
+  padding: 20px 22px; margin-bottom: 14px; border-radius: 18px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 60%),
+    var(--surface);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border));
+}
+.backing-main { flex: 1 1 420px; min-width: 0; }
+.backing-label { margin: 0; color: var(--muted); font-size: 0.74rem; text-transform: uppercase; letter-spacing: 0.08em; font-weight: 700; }
+.backing-value { margin: 2px 0 6px; font-size: clamp(1.9rem, 4.6vw, 2.7rem); font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.backing-text { margin: 0; color: var(--text); max-width: 62ch; line-height: 1.5; }
+.backing-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.backing-ratio { display: flex; flex-direction: column; align-items: center; justify-content: center; width: 132px; height: 132px; border-radius: 9999px;
+  background: conic-gradient(var(--ok) 0 100%); padding: 6px; position: relative; }
+.backing-ratio::before { content: ""; position: absolute; inset: 7px; border-radius: inherit; background: var(--surface); }
+.backing-ratio > * { position: relative; }
+.backing-ratio-value { font-size: 1.7rem; font-weight: 800; color: var(--ok); font-variant-numeric: tabular-nums; }
+.backing-ratio-label { font-size: 0.7rem; color: var(--muted); text-align: center; max-width: 9ch; line-height: 1.2; }
+.backing-check { margin: 0; font-size: 0.8rem; color: var(--muted); max-width: 34ch; text-align: right; }
+.backing-check.is-ok { color: var(--ok); font-weight: 650; }
+@media (max-width: 640px) {
+  .backing-side { flex-direction: row; align-items: center; width: 100%; }
+  .backing-ratio { width: 104px; height: 104px; flex-shrink: 0; }
+  .backing-ratio-value { font-size: 1.35rem; }
+  .backing-check { text-align: left; }
+}
+
+/* Unlocking soon, by level, by lock period. */
+.insights { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); margin-bottom: 14px; }
+.insights .panel { display: flex; flex-direction: column; }
+.insight-sub { margin: 2px 0 12px; }
+.unlock-tiles { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.unlock-tile { display: flex; flex-direction: column; gap: 1px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); }
+.unlock-tile:first-child { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.unlock-when { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.unlock-tile:first-child .unlock-when { color: var(--ok); }
+.unlock-dgb { font-size: 1.15rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.unlock-note { font-size: 0.75rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.bars-compact { gap: 7px; }
+.bar-head { display: flex; justify-content: space-between; gap: 10px; font-size: 0.8rem; margin-bottom: 4px; }
+.bar-name { color: var(--text); font-weight: 600; min-width: 0; }
+.bar-value { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.bar-track { height: 8px; border-radius: 9999px; background: var(--surface-3); overflow: hidden; }
+.bars-compact .bar-track { height: 6px; }
+.bar-fill { height: 100%; width: calc(var(--w, 0) * 1%); border-radius: inherit; background: var(--accent); transition: width 500ms ease-out; }
+.bar-fill.tier-bronze { background: linear-gradient(90deg, #a8693a, #e0a878); }
+.bar-fill.tier-silver { background: linear-gradient(90deg, #64748b, #cbd5e1); }
+.bar-fill.tier-gold { background: linear-gradient(90deg, #b8860b, #f2cd5c); }
+.bar-fill.tier-obsidian { background: linear-gradient(90deg, #0b1220, #64748b); }
+
+/* The list's toolbar: state, search, sort. */
+.vault-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 0 10px; }
+.vault-toolbar .vault-filter { margin: 0; flex: 1 1 420px; }
+.vault-search { flex: 1 1 220px; margin: 0; }
+.vault-search input { width: 100%; min-height: 44px; font-family: var(--mono); font-size: 0.85rem; }
+.vault-sort { display: flex; align-items: center; gap: 8px; }
+.vault-sort select { min-height: 44px; }
+
+/* Vault levels, folded behind a question. */
+.vault-levels { margin: 0 0 12px; font-size: 0.85rem; line-height: 1.45; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); }
+.vault-levels summary { cursor: pointer; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; color: var(--muted); font-weight: 600; list-style: none; }
+.vault-levels summary::-webkit-details-marker { display: none; }
+.vault-levels summary:hover { color: var(--text); }
+.vault-levels summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--radius-sm); }
+.vault-levels[open] summary { color: var(--text); }
+.vault-levels p { margin: 0; padding: 0 12px 12px 40px; color: var(--text); }
+.info-dot { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 9999px; background: var(--info-bg); color: var(--info); font: 700 0.75rem/1 Georgia, serif; font-style: italic; flex-shrink: 0; }
+
+/* Two columns of vault cards where there's room. */
+@media (min-width: 1000px) {
+  .vault-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.v-open { color: inherit; text-decoration: none; border-radius: 6px; }
+.v-open:hover { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.v-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The whole card opens the vault; the explorer link and copy button stay their own targets. */
+.dd-vault-row { position: relative; }
+.v-open::after { content: ""; position: absolute; inset: 0; border-radius: 16px; }
+.v-tx-wrap { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+a.v-tx[href] { color: var(--accent); text-decoration: none; }
+a.v-tx[href]:hover { text-decoration: underline; }
+.v-worth { font-size: 0.75rem; color: var(--ok); font-variant-numeric: tabular-nums; font-weight: 600; }
+.v-worth:empty { display: none; }
+.copy-btn { min-height: 28px; padding: 2px 8px; font-size: 0.72rem; position: relative; }
+.copy-btn::after { content: ""; position: absolute; inset: -8px -4px; } /* 44 px to touch */
+@media (min-width: 1000px) {
+  .dd-vault-row { flex-wrap: wrap; align-items: flex-start; }
+  .v-main { flex-basis: calc(100% - 70px); }
+  .v-facts { flex-basis: 100%; text-align: left; border-top: 1px solid var(--border); padding-top: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+  .v-facts > div { flex-direction: column; justify-content: flex-start; align-items: stretch; gap: 0; min-width: 0; }
+  .v-facts .v-tx-row { grid-column: 1 / -1; }
+  .v-tx { max-width: 30ch; }
+}
+
+/* ── One vault (/vaults/{mintTxid}/{vout}) ── */
+.detail-back { margin: 4px 0 12px; }
+.detail-back a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 600; }
+.detail-card { padding: 22px; border-radius: 20px; }
+.detail-hero { display: flex; flex-wrap: wrap; align-items: center; gap: 18px 26px; }
+.dd-door.is-large { --door: 168px; }
+.detail-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.detail-amount { margin: 6px 0 0; font-size: clamp(2rem, 6vw, 2.8rem); font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; line-height: 1.05; }
+.detail-issued { margin: 0 0 6px; }
+.progress { margin: 20px 0 4px; }
+.progress-head { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; font-variant-numeric: tabular-nums; }
+.progress-track { height: 10px; border-radius: 9999px; background: var(--surface-3); overflow: hidden; }
+.progress-fill { height: 100%; width: calc(var(--w, 0) * 1%); border-radius: inherit; background: linear-gradient(90deg, var(--accent), #10b981); }
+.detail-facts { margin: 18px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.detail-facts > div { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); min-width: 0; }
+.detail-facts dt { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
+.detail-facts dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.detail-txs { margin-top: 16px; display: grid; gap: 10px; }
+.tx-line { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
+.tx-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
+.tx-id { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.85rem; }
+.tx-actions { display: flex; gap: 6px; }
+.tx-actions :is(a, button) { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; }
+.detail-share { margin-top: 16px; }
+.detail-share button { min-height: 44px; }
+@media (max-width: 600px) {
+  .tx-line { grid-template-columns: 1fr; }
+  .detail-hero { justify-content: center; text-align: center; }
+  .detail-head { align-items: center; }
+}
+@media (prefers-reduced-motion: reduce) { .bar-fill { transition: none; } }
+
+/* ── List or grid. The grid draws each vault as the wallet's small safe (DdVaultCard): brushed metal body with four
+   rivets and two hinges, the door in a recessed bay, an engraved nameplate. Metal by amount, state in words. ── */
+.vault-view { margin: 0; flex: 0 0 auto; }
+.vault-view button { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; min-width: 44px; justify-content: center; padding: 4px 12px; }
+.vault-view svg { width: 16px; height: 16px; }
+@media (max-width: 600px) { .vault-view span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } }
+
+.vault-list.is-grid { grid-template-columns: repeat(auto-fill, minmax(172px, 1fr)); gap: 16px 14px; padding: 4px 4px 6px; }
+.safe-cell { display: flex; }
+.dd-safe {
+  position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px 12px 12px;
+  border-radius: 1.1rem; color: var(--metal-ink); text-decoration: none;
+  background:
+    radial-gradient(circle at 10px 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at calc(100% - 10px) 10px, var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at 10px calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    radial-gradient(circle at calc(100% - 10px) calc(100% - 10px), var(--steel-hi) 0 0.8px, var(--steel-lo) 1.2px 2.4px, transparent 2.9px),
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.07) 0 1px, transparent 1px 3px),
+    linear-gradient(155deg, var(--steel-hi), var(--steel-mid) 55%, var(--steel-lo));
+  border: 1px solid var(--steel-edge);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 10px 20px -12px rgb(15 23 42 / 0.6);
+  transition: transform 160ms ease-out, box-shadow 160ms ease-out;
+}
+.dd-safe::before, .dd-safe::after {
+  content: ""; position: absolute; left: -4px; width: 6px; height: 22px; border-radius: 2px;
+  background: linear-gradient(90deg, var(--steel-lo), var(--steel-hi) 55%, var(--steel-lo)); border: 1px solid var(--steel-edge);
+}
+.dd-safe::before { top: 30px; }
+.dd-safe::after { top: 96px; }
+.dd-safe:hover { transform: translateY(-3px); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 16px 26px -12px rgb(15 23 42 / 0.7); }
+.dd-safe:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.dd-safe-bay {
+  display: flex; padding: 6px; border-radius: 9999px;
+  background: radial-gradient(circle, rgb(0 0 0 / 0.22), rgb(0 0 0 / 0.06) 72%);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-door.is-safe { --door: 104px; }
+.dd-safe-plate {
+  align-self: stretch; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 8px 9px;
+  border-radius: 0.7rem; text-align: center; min-width: 0;
+  background: linear-gradient(180deg, #111827, #1f2937);
+  box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.7), 0 1px 0 rgb(255 255 255 / 0.45);
+}
+.dd-safe-tier { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--metal-accent); }
+.dd-safe-amount { font-size: 1.15rem; font-weight: 800; color: #ffffff; font-variant-numeric: tabular-nums; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.dd-safe-amount.is-lg { font-size: 1rem; }
+.dd-safe-amount.is-xl { font-size: 0.86rem; }
+.dd-safe-dgb { font-size: 0.72rem; color: #cbd5e1; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.dd-safe-plate .dd-status.on-plate { white-space: normal; max-width: 100%; font-size: 10px; text-align: left; }
+.dd-safe-plate .dd-status-icon { flex-shrink: 0; }
+.dd-safe:hover .dd-door { --wheel: 25deg; }
+.dd-safe:hover .dd-door.is-ready { --wheel: 90deg; }
+.dd-safe.is-ready { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+@media (prefers-reduced-motion: no-preference) {
+  .dd-safe.is-ready { animation: dd-ready-glow 2.4s ease-in-out infinite; }
+  @keyframes dd-ready-glow {
+    0%, 100% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 2px #10b981, 0 10px 24px -8px rgb(16 185 129 / 0.55); }
+    50% { box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -3px 0 rgb(0 0 0 / 0.2), 0 0 0 3px #34d399, 0 12px 30px -6px rgb(16 185 129 / 0.8); }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .dd-safe { transition: none; animation: none; } .dd-safe:hover { transform: none; } }
+@media (max-width: 420px) {
+  .vault-list.is-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .dd-door.is-safe { --door: 84px; }
+  .dd-safe { padding: 14px 8px 10px; }
+  .dd-safe::after { top: 80px; }
+}
+@media (forced-colors: active) {
+  .dd-safe, .dd-safe-plate { forced-color-adjust: none; background: Canvas; color: CanvasText; border: 1px solid CanvasText; box-shadow: none; animation: none; }
+  .dd-safe.is-ready { outline: 3px solid Highlight; }
+  .dd-safe-tier, .dd-safe-amount, .dd-safe-dgb { color: CanvasText; }
 }

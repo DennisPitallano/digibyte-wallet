@@ -132,10 +132,13 @@ public static partial class DdVaultReadHandlers
     /// </summary>
     public static IResult List(
         string? state, int? page, int? pageSize, DigiDollarConfig config, [FromServices] DdIndexStore store,
-        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status)
+        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status, string? sort = null, string? q = null)
     {
         if (!config.Enabled) return Disabled();
         if (!TryParseState(state, out var filter)) return Error(400, "invalid_state", "state is one of open, unlockable, redeemed");
+        if (!TryParseSort(sort, out var order)) return Error(400, "invalid_sort", "sort is one of newest, largest, unlocking");
+        if (!TryParseQuery(q, out var prefix, out var vout))
+            return Error(400, "invalid_query", "q is a mint txid, at least 8 of its first hex digits, or txid:vout");
         var p = page ?? 1;
         var size = Math.Min(pageSize ?? DefaultListPageSize, MaxListPageSize);
         if (p < 1 || size < 1) return Error(400, "invalid_request", "page and pageSize start at 1");
@@ -143,15 +146,18 @@ public static partial class DdVaultReadHandlers
 
         var tip = status.TipHeight!.Value;
         var totals = store.GetVaultTotals(tip);
-        var total = filter is { } f ? totals.Single(t => t.State == f).Count : totals.Sum(t => t.Count);
+        var total = prefix is not null ? store.CountVaults(tip, filter, prefix, vout)
+            : filter is { } f ? totals.Single(t => t.State == f).Count : totals.Sum(t => t.Count);
         var offset = (long)(p - 1) * size;
-        var rows = offset >= total ? [] : store.GetVaultsPage(tip, filter, (int)offset, size);
+        var rows = offset >= total ? [] : store.GetVaultsPage(tip, filter, (int)offset, size, order, prefix, vout);
         var pendingRedeems = mempool.PendingRedeems;
 
         return Results.Json(new
         {
             height = tip,
             state = filter is { } sf ? StateWord(sf) : null,
+            sort = SortWord(order),
+            q = prefix is null ? null : vout is { } n ? $"{prefix}:{n}" : prefix,
             page = p,
             pageSize = size,
             total,
@@ -161,28 +167,145 @@ public static partial class DdVaultReadHandlers
                 principalCents = t.PrincipalCents,
                 collateralSats = t.CollateralSats,
             }),
-            vaults = rows.Select(r =>
+            vaults = rows.Select(r => ListItem(r, tip, pendingRedeems)),
+        });
+    }
+
+    /// <summary>One mined vault, as the list gives it (spec 038 vault page), or 404 <c>vault_not_found</c>.</summary>
+    public static IResult One(
+        string mintTxid, int collateralVout, DigiDollarConfig config, [FromServices] DdIndexStore store,
+        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status)
+    {
+        if (!config.Enabled) return Disabled();
+        if (!HexPattern().IsMatch(mintTxid ?? "") || collateralVout < 0) return Error(400, "invalid_outpoint");
+        if (NotReady(status) is { } notReady) return notReady;
+        var tip = status.TipHeight!.Value;
+        return store.GetVault(mintTxid!.ToLowerInvariant(), collateralVout) is { } row
+            ? Results.Json(new { height = tip, vault = ListItem(row, tip, mempool.PendingRedeems) })
+            : Error(404, "vault_not_found");
+    }
+
+    /// <summary>Blocks in a day at DigiByte's 15 s target, for the unlock windows.</summary>
+    public const int BlocksPerDay = 5_760;
+
+    /// <summary>The unlock windows the summary counts, in days from the tip.</summary>
+    public static readonly int[] UnlockWindowDays = [7, 30, 90];
+
+    // The levels the wallet and the page give a vault by the DigiDollar it issued (DdVaultText.Tier).
+    private static readonly string[] LevelNames = ["bronze", "silver", "gold", "obsidian"];
+    private const string LevelSql =
+        "(CASE WHEN principal_cents >= 250000 THEN 3 WHEN principal_cents >= 100000 THEN 2 WHEN principal_cents >= 50000 THEN 1 ELSE 0 END)";
+
+    /// <summary>
+    /// What the vaults still holding DGB add up to (spec 038 vault page): the DigiDollar they issued and the DGB behind it,
+    /// split by level and by lock period, and how much unlocks within 7, 30 and 90 days. Aggregates only, no outpoints.
+    /// </summary>
+    public static IResult Summary(DigiDollarConfig config, [FromServices] DdIndexStore store, DdIndexStatus status)
+    {
+        if (!config.Enabled) return Disabled();
+        if (NotReady(status) is { } notReady) return notReady;
+        var tip = status.TipHeight!.Value;
+
+        static object Sum(int count, long cents, long sats) => new { count, principalCents = cents, collateralSats = sats };
+
+        var levels = store.GetOutstandingGroups(tip, LevelSql).ToDictionary(g => g.Key);
+        var tiers = store.GetOutstandingGroups(tip, "tier").ToDictionary(g => g.Key);
+
+        // Ready now (0), then the first window each still-locked vault falls in (its days), or later (-1).
+        var windowSql = "(CASE WHEN unlock_height <= $tip THEN 0 " +
+            string.Concat(UnlockWindowDays.Select(d => $"WHEN unlock_height <= $tip + {d * BlocksPerDay} THEN {d} ")) + "ELSE -1 END)";
+        var windows = store.GetOutstandingGroups(tip, windowSql).ToDictionary(g => g.Key);
+        var outstanding = (Count: 0, Cents: 0L, Sats: 0L);
+        foreach (var g in windows.Values) outstanding = (outstanding.Count + g.Count, outstanding.Cents + g.PrincipalCents, outstanding.Sats + g.CollateralSats);
+
+        var unlocking = new List<object>();
+        var running = (Count: 0, Cents: 0L, Sats: 0L);
+        foreach (var d in UnlockWindowDays)
+        {
+            if (windows.TryGetValue(d, out var w)) running = (running.Count + w.Count, running.Cents + w.PrincipalCents, running.Sats + w.CollateralSats);
+            unlocking.Add(new { days = d, blocks = d * BlocksPerDay, count = running.Count, principalCents = running.Cents, collateralSats = running.Sats });
+        }
+        var ready = windows.GetValueOrDefault(0);
+
+        return Results.Json(new
+        {
+            height = tip,
+            outstanding = Sum(outstanding.Count, outstanding.Cents, outstanding.Sats),
+            ready = Sum(ready.Count, ready.PrincipalCents, ready.CollateralSats),
+            unlocking,
+            byLevel = LevelNames.Select((name, i) =>
             {
-                var st = DdIndexStore.VaultState(r, tip);
-                return new
-                {
-                    mintTxid = r.MintTxid,
-                    collateralVout = r.CollateralVout,
-                    principalCents = r.PrincipalCents,
-                    collateralSats = r.CollateralSats,
-                    tier = r.Tier,
-                    lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
-                    mintHeight = r.MintHeight,
-                    unlockHeight = r.UnlockHeight,
-                    blocksToUnlock = Math.Max(0, r.UnlockHeight - tip),
-                    state = StateWord(st),
-                    redeemTxid = r.RedeemTxid,
-                    redeemHeight = r.RedeemHeight,
-                    pendingRedeemTxid = st == DdVaultState.Redeemed ? null
-                        : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
-                };
+                var g = levels.GetValueOrDefault(i);
+                return new { level = name, count = g.Count, principalCents = g.PrincipalCents, collateralSats = g.CollateralSats };
+            }),
+            byLock = DigiDollarConsensus.AllTiers.Select(t =>
+            {
+                var g = tiers.GetValueOrDefault(t.Index);
+                return new { tier = t.Index, lockBlocks = t.LockBlocks, count = g.Count, principalCents = g.PrincipalCents, collateralSats = g.CollateralSats };
             }),
         });
+    }
+
+    private static object ListItem(DdVaultRow r, int tip, IReadOnlyDictionary<DdOutpointRef, string> pendingRedeems)
+    {
+        var st = DdIndexStore.VaultState(r, tip);
+        return new
+        {
+            mintTxid = r.MintTxid,
+            collateralVout = r.CollateralVout,
+            principalCents = r.PrincipalCents,
+            collateralSats = r.CollateralSats,
+            tier = r.Tier,
+            lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
+            mintHeight = r.MintHeight,
+            unlockHeight = r.UnlockHeight,
+            blocksToUnlock = Math.Max(0, r.UnlockHeight - tip),
+            state = StateWord(st),
+            redeemTxid = r.RedeemTxid,
+            redeemHeight = r.RedeemHeight,
+            pendingRedeemTxid = st == DdVaultState.Redeemed ? null
+                : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
+        };
+    }
+
+    private static bool TryParseSort(string? text, out DdVaultSort sort)
+    {
+        (var ok, sort) = text?.Trim().ToLowerInvariant() switch
+        {
+            null or "" or "newest" => (true, DdVaultSort.Newest),
+            "largest" => (true, DdVaultSort.Largest),
+            "unlocking" or "soonest" => (true, DdVaultSort.Unlocking),
+            _ => (false, DdVaultSort.Newest),
+        };
+        return ok;
+    }
+
+    private static string SortWord(DdVaultSort sort) => sort switch
+    {
+        DdVaultSort.Largest => "largest",
+        DdVaultSort.Unlocking => "unlocking",
+        _ => "newest",
+    };
+
+    [GeneratedRegex("^(?<hex>[0-9a-f]{8,64})(:(?<vout>[0-9]{1,6}))?$")]
+    private static partial Regex QueryPattern();
+
+    /// <summary>A search: empty (no filter), 8 to 64 leading hex digits of a mint txid, or a whole txid with <c>:vout</c>.</summary>
+    private static bool TryParseQuery(string? text, out string? prefix, out int? vout)
+    {
+        prefix = null;
+        vout = null;
+        var t = text?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(t)) return true;
+        var m = QueryPattern().Match(t);
+        if (!m.Success) return false;
+        if (m.Groups["vout"].Success)
+        {
+            if (m.Groups["hex"].Length != 64) return false;
+            vout = int.Parse(m.Groups["vout"].Value);
+        }
+        prefix = m.Groups["hex"].Value;
+        return true;
     }
 
     private static object View(string mintTxid, int vout, long collateralSats, long principalCents, int tier, int unlockHeight,
