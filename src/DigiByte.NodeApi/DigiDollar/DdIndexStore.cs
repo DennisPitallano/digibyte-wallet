@@ -8,6 +8,10 @@ namespace DigiByte.NodeApi.DigiDollar;
 /// DGB/USD price at the mint and redeem blocks in micro-USD (null: not read yet; 0: the block had none); the times are
 /// those blocks' times (unix seconds).
 /// </summary>
+/// <summary>The vaults at one height (<see cref="DdIndexStore.GetHistory"/>).</summary>
+public sealed record DdHistoryPoint(int Height, int Count, long PrincipalCents, long CollateralSats,
+    int MintedCount, long MintedCents, int RedeemedCount, long RedeemedCents, long? PriceMicroUsd);
+
 public sealed record DdVaultRow(
     string MintTxid,
     int CollateralVout,
@@ -125,6 +129,7 @@ public sealed class DdIndexStore : IDisposable
             CREATE INDEX IF NOT EXISTS ix_dd_vault_owner ON dd_vault(owner_key);
             CREATE INDEX IF NOT EXISTS ix_dd_vault_mint ON dd_vault(mint_height);
             CREATE TABLE IF NOT EXISTS dd_price (height INTEGER PRIMARY KEY, micro_usd INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS dd_price_gap (height INTEGER PRIMARY KEY);
             """);
         AddColumnIfMissing("dd_vault", "mint_price_micro_usd", "INTEGER NULL");
         AddColumnIfMissing("dd_vault", "redeem_price_micro_usd", "INTEGER NULL");
@@ -154,6 +159,7 @@ public sealed class DdIndexStore : IDisposable
             DELETE FROM dd_block;
             DELETE FROM dd_vault;
             DELETE FROM dd_price;
+            DELETE FROM dd_price_gap;
             UPDATE indexer_state SET last_height = NULL, last_hash = NULL WHERE id = 1;
             """, tx);
         Exec($"PRAGMA user_version = {IndexVersion}", tx);
@@ -251,6 +257,7 @@ public sealed class DdIndexStore : IDisposable
             Exec("DELETE FROM dd_tx WHERE block_height > $h", tx, ("$h", height));
             Exec("DELETE FROM dd_vault WHERE mint_height > $h", tx, ("$h", height));
             Exec("DELETE FROM dd_price WHERE height > $h", tx, ("$h", height));
+            Exec("DELETE FROM dd_price_gap WHERE height > $h", tx, ("$h", height));
             Exec("""
                 UPDATE dd_vault SET redeem_txid = NULL, redeem_height = NULL, dd_burned_cents = NULL, dd_change_cents = NULL,
                   redeem_price_micro_usd = NULL
@@ -443,6 +450,61 @@ public sealed class DdIndexStore : IDisposable
         return rows;
     }
 
+    /// <summary>The oracle price in force at each height (the newest recorded at or below it); null before the first.</summary>
+    public IReadOnlyList<(int Height, long? MicroUsd)> GetPricesAt(IReadOnlyList<int> heights)
+    {
+        var points = new List<(int, long?)>(heights.Count);
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"SELECT {PriceAtSql}";
+            var h = cmd.Parameters.Add("$h", SqliteType.Integer);
+            foreach (var height in heights)
+            {
+                h.Value = height;
+                var v = cmd.ExecuteScalar();
+                points.Add((height, v is long l ? l : null));
+            }
+        }
+        return points;
+    }
+
+    /// <summary>
+    /// The vaults as they stood at each height: those minted by then and not yet redeemed (count, DigiDollar, DGB), the
+    /// oracle price in force, and the vaults minted and redeemed in the <paramref name="span"/> blocks up to it.
+    /// </summary>
+    public IReadOnlyList<DdHistoryPoint> GetHistory(IReadOnlyList<int> heights, int span)
+    {
+        var points = new List<DdHistoryPoint>(heights.Count);
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT
+                  COALESCE(SUM(CASE WHEN mint_height <= $h AND (redeem_height IS NULL OR redeem_height > $h) THEN 1 END), 0),
+                  COALESCE(SUM(CASE WHEN mint_height <= $h AND (redeem_height IS NULL OR redeem_height > $h) THEN principal_cents END), 0),
+                  COALESCE(SUM(CASE WHEN mint_height <= $h AND (redeem_height IS NULL OR redeem_height > $h) THEN collateral_sats END), 0),
+                  COALESCE(SUM(CASE WHEN mint_height > $h - $span AND mint_height <= $h THEN 1 END), 0),
+                  COALESCE(SUM(CASE WHEN mint_height > $h - $span AND mint_height <= $h THEN principal_cents END), 0),
+                  COALESCE(SUM(CASE WHEN redeem_height > $h - $span AND redeem_height <= $h THEN 1 END), 0),
+                  COALESCE(SUM(CASE WHEN redeem_height > $h - $span AND redeem_height <= $h THEN principal_cents END), 0),
+                  {PriceAtSql}
+                FROM dd_vault
+                """;
+            var h = cmd.Parameters.Add("$h", SqliteType.Integer);
+            cmd.Parameters.AddWithValue("$span", span);
+            foreach (var height in heights)
+            {
+                h.Value = height;
+                using var r = cmd.ExecuteReader();
+                r.Read();
+                points.Add(new DdHistoryPoint(height, r.GetInt32(0), r.GetInt64(1), r.GetInt64(2), r.GetInt32(3), r.GetInt64(4),
+                    r.GetInt32(5), r.GetInt64(6), r.IsDBNull(7) ? null : r.GetInt64(7)));
+            }
+        }
+        return points;
+    }
+
     /// <summary>Count, principal and collateral of every vault per state at <paramref name="tip"/>; every state is listed.</summary>
     public IReadOnlyList<DdVaultStateTotal> GetVaultTotals(int tip)
     {
@@ -491,6 +553,61 @@ public sealed class DdIndexStore : IDisposable
     }
 
     /// <summary>Up to <paramref name="limit"/> mint and redeem heights whose vaults have no price read yet, oldest first.</summary>
+    /// <summary>
+    /// Put the price each vault was minted and redeemed at into the price history: those are the prices in force at those
+    /// heights. Rows already there are kept. Returns how many were added.
+    /// </summary>
+    public int SeedPricesFromVaults()
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                INSERT OR IGNORE INTO dd_price (height, micro_usd)
+                SELECT mint_height, mint_price_micro_usd FROM dd_vault WHERE mint_price_micro_usd > 0
+                UNION SELECT redeem_height, redeem_price_micro_usd FROM dd_vault WHERE redeem_price_micro_usd > 0
+                """;
+            return cmd.ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>
+    /// The heights on a <paramref name="step"/>-block grid, from the first vault's mint to <paramref name="tip"/>, that the
+    /// price history has no row for and no search has come up empty at, newest first: the charts' recent days fill first.
+    /// </summary>
+    public IReadOnlyList<int> GetPriceSampleHeightsMissing(int step, int tip, int limit)
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "SELECT MIN(mint_height) FROM dd_vault";
+            if (cmd.ExecuteScalar() is not long first) return [];
+            cmd.CommandText = "SELECT height FROM dd_price WHERE height % $s = 0 UNION SELECT height FROM dd_price_gap";
+            cmd.Parameters.AddWithValue("$s", step);
+            var known = new HashSet<int>();
+            using (var r = cmd.ExecuteReader()) while (r.Read()) known.Add(r.GetInt32(0));
+            var heights = new List<int>(limit);
+            for (var h = tip / step * step; h >= (first + step - 1) / step * step && heights.Count < limit; h -= step)
+                if (!known.Contains(h)) heights.Add(h);
+            return heights;
+        }
+    }
+
+    /// <summary>Record the price in force at a sample height, or that none was found there (so it isn't searched again).</summary>
+    public void RecordPriceSample(int height, long? microUsd)
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = microUsd is > 0
+                ? "INSERT OR IGNORE INTO dd_price (height, micro_usd) VALUES ($h, $p)"
+                : "INSERT OR IGNORE INTO dd_price_gap (height) VALUES ($h)";
+            cmd.Parameters.AddWithValue("$h", height);
+            cmd.Parameters.AddWithValue("$p", microUsd ?? 0);
+            cmd.ExecuteNonQuery();
+        }
+    }
+
     public IReadOnlyList<int> GetHeightsMissingPrice(int limit)
     {
         var heights = new List<int>();

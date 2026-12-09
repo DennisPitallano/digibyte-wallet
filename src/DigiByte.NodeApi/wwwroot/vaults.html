@@ -68,6 +68,18 @@
           <p class="backing-label" id="backing-title">DigiDollar in circulation</p>
           <p class="backing-value" id="b-supply">–</p>
           <p class="backing-text" id="b-text"></p>
+          <p class="backing-cushion hidden" id="b-cushion"></p>
+          <div class="trend hidden" id="b-trend">
+            <div class="trend-head">
+              <span class="trend-title">Last 30 days</span>
+              <div class="segmented trend-pick" id="trend-pick" role="group" aria-label="Show over the last 30 days">
+                <button type="button" data-series="backing" aria-pressed="true">Backing</button>
+                <button type="button" data-series="supply" aria-pressed="false">DigiDollar</button>
+                <button type="button" data-series="dgb" aria-pressed="false">DGB locked</button>
+              </div>
+            </div>
+            <div id="b-trend-chart"></div>
+          </div>
         </div>
         <div class="backing-side">
           <div class="backing-ratio" id="b-ratio-box">
@@ -98,20 +110,41 @@
 
       <!-- How the open vaults split, and what opens next. Aggregates from GET /api/digidollar/vaults/summary. -->
       <div class="insights hidden" id="insights">
-        <section class="card panel" aria-labelledby="unlock-title">
+        <section class="card panel span-2" aria-labelledby="unlock-title">
           <h2 id="unlock-title" class="panel-h">Unlocking soon</h2>
-          <p class="small muted insight-sub">DGB that can be redeemed now, and what unlocks next.</p>
+          <p class="small muted insight-sub">DGB that can be redeemed now, and what unlocks in each of the next 13 weeks.</p>
           <ol class="unlock-tiles" id="unlock-tiles"></ol>
+          <div id="unlock-chart"></div>
+        </section>
+        <section class="card panel" aria-labelledby="activity-title">
+          <h2 id="activity-title" class="panel-h">Mints and redeems</h2>
+          <p class="small muted insight-sub">DigiDollar issued and repaid each day, the last 30 days.</p>
+          <dl class="activity-sum" id="activity-sum"></dl>
+          <div id="activity-chart"></div>
         </section>
         <section class="card panel" aria-labelledby="levels-title">
-          <h2 id="levels-title" class="panel-h">By level</h2>
+          <div class="insight-head">
+            <h2 id="levels-title" class="panel-h">By level</h2>
+            <div class="segmented metric-pick" role="group" aria-label="Measure by">
+              <button type="button" data-metric="count" aria-pressed="true">Vaults</button>
+              <button type="button" data-metric="principalCents" aria-pressed="false">DigiDollar</button>
+              <button type="button" data-metric="collateralSats" aria-pressed="false">DGB</button>
+            </div>
+          </div>
           <p class="small muted insight-sub">Vaults still holding DGB, by the DigiDollar each issued.</p>
           <ul class="bars" id="bars-level"></ul>
         </section>
-        <section class="card panel" aria-labelledby="locks-title">
-          <h2 id="locks-title" class="panel-h">By lock period</h2>
-          <p class="small muted insight-sub">How long people chose to lock.</p>
-          <ul class="bars bars-compact" id="bars-lock"></ul>
+        <section class="card panel span-2" aria-labelledby="locks-title">
+          <div class="insight-head">
+            <h2 id="locks-title" class="panel-h">By lock period</h2>
+            <div class="segmented metric-pick" role="group" aria-label="Measure by">
+              <button type="button" data-metric="count" aria-pressed="true">Vaults</button>
+              <button type="button" data-metric="principalCents" aria-pressed="false">DigiDollar</button>
+              <button type="button" data-metric="collateralSats" aria-pressed="false">DGB</button>
+            </div>
+          </div>
+          <p class="small muted insight-sub">How long people chose to lock, and the collateral ratio each lock asks for.</p>
+          <ul class="bars bars-compact bars-two" id="bars-lock"></ul>
         </section>
       </div>
 
@@ -194,6 +227,13 @@
               <span class="dd-status-text"></span>
             </span>
             <p class="small muted" id="d-when"></p>
+          </div>
+          <div class="hero-chart hidden" id="d-chart">
+            <div class="hero-chart-head">
+              <span class="hero-chart-title" id="d-chart-title">DGB worth since mint</span>
+              <span class="change-pill" id="d-chart-change"></span>
+            </div>
+            <div id="d-chart-plot"></div>
           </div>
         </div>
         <p class="notice locked hidden" id="d-error" role="status"></p>
