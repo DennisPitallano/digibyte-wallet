@@ -10,6 +10,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject NotificationService Notifications
+@inject DdOracleFeed Feed
 
 @* One vault (spec 016 US9-2): the door large, what it holds, when it opens, how far along it is, and Redeem only when it can be
    redeemed and the list is current. Reachable whenever the wallet shows vaults. *@
@@ -77,6 +78,29 @@
                     <dt><DdIcon Name="shield" Class="w-4 h-4" />@L.T("dd.vault.locked")</dt>
                     <dd>@Dgb(v.CollateralSats)</dd>
                 </div>
+                @if (v.MintTime is { } mintedAt)
+                {
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="calendar" Class="w-4 h-4" />@L.T("dd.vault.mintedOn")</dt>
+                        <dd>@DdVaultText.MintedText(mintedAt, DateTimeOffset.Now, Dd.Culture)</dd>
+                    </div>
+                }
+                @if (DigiByte.Wallet.Services.DigiDollarMint.VaultWorth.Of(v, PriceMicroUsd) is { } worth)
+                {
+                    @* What the DGB was worth at the mint block's oracle price, and how that has moved: to today, or to the redeem. *@
+                    <div class="dd-stat">
+                        <dt><DdIcon Name="chart" Class="w-4 h-4" />@L.T("dd.vault.worth.atMint")</dt>
+                        <dd>@Dd.Usd(worth.AtMintCents) <span class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.vault.worth.atPrice", DdVaultText.Price(worth.MintPriceMicroUsd, Dd.Culture))</span></dd>
+                    </div>
+                    @if (worth.ChangeCents is not null)
+                    {
+                        <div class="dd-stat">
+                            <dt><DdIcon Name="chart" Class="w-4 h-4" />@L.T(worth.AtRedeem ? "dd.vault.worth.mintToRedeem" : "dd.vault.worth.sinceMint")</dt>
+                            <dd class="@DdVaultText.ChangeClass(worth)">@DdVaultText.Change(L, worth, Dd.Culture)@if (worth.AtRedeem)
+                                {<span class="block text-[11px] font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.vault.worth.atRedeem", Dd.Usd(worth.EndCents!.Value), DdVaultText.Price(worth.EndPriceMicroUsd!.Value, Dd.Culture))</span>}</dd>
+                        </div>
+                    }
+                }
                 <div class="dd-stat">
                     <dt><DdIcon Name="clock" Class="w-4 h-4" />@L.T("dd.vault.period")</dt>
                     <dd>@Period(v.Tier)</dd>
@@ -287,6 +311,8 @@
     }
 
     private static string Short(string txid) => txid.Length > 20 ? $"{txid[..8]}…{txid[^8..]}" : txid;
+
+    private long? PriceMicroUsd => Feed.Prefer(Dd.Dashboard?.Health) is { OraclePriceAvailable: true, OraclePriceMicroUsd: long p } ? p : null;
 
     private string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
 

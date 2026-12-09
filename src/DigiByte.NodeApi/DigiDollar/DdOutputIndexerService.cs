@@ -60,6 +60,8 @@ public sealed class DdOutputIndexerService : BackgroundService
                 var net = await _source.GetNetworkHeightAsync(stoppingToken);
                 _status.Update(tip, net, _store.GetState().LastHeight);
                 behind = applied >= _config.IndexBlocksPerPass;
+                // Older vaults get their mint and redeem prices a batch at a time, once the index is caught up.
+                if (!behind) await sync.BackfillPricesAsync(DdIndexSync.PriceBackfillBatch, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

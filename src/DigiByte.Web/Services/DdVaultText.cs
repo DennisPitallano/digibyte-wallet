@@ -1,5 +1,7 @@
 using System.Globalization;
 using DigiByte.Wallet.Models;
+using DigiByte.Wallet.Services;
+using DigiByte.Wallet.Services.DigiDollarMint;
 
 namespace DigiByte.Web.Services;
 
@@ -76,6 +78,43 @@ public static class DdVaultText
     /// (a 1-hour trial vault would otherwise just say today).</summary>
     public static string UnlockText(DateTimeOffset when, DateTimeOffset now, CultureInfo culture) =>
         when.ToLocalTime().ToString(when - now < TimeSpan.FromDays(2) ? "g" : "d", culture);
+
+    /// <summary>When a vault was minted, in local time: the date, with the time when under two days ago.</summary>
+    public static string MintedText(DateTimeOffset at, DateTimeOffset now, CultureInfo culture) =>
+        at.ToLocalTime().ToString(now - at < TimeSpan.FromDays(2) ? "g" : "d", culture);
+
+    /// <summary>A short date for a row or a nameplate: "Dec 8" ("8 de dic." in Spanish) this year, the short date before.</summary>
+    public static string MintedShort(DateTimeOffset at, DateTimeOffset now, CultureInfo culture)
+    {
+        var local = at.ToLocalTime();
+        if (local.Year != now.ToLocalTime().Year) return local.ToString("d", culture);
+        // The culture's month-day order with the abbreviated month ("MMMM d" → "MMM d").
+        var md = culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
+        return local.ToString(md, culture);
+    }
+
+    /// <summary>A DGB price to the micro-dollar: "$0.002438".</summary>
+    public static string Price(long microUsd, CultureInfo culture) => "$" + (microUsd / 1_000_000m).ToString("#,##0.00####", culture);
+
+    /// <summary>"+7.1%", "−14%" or "±0%" (under half a percent); empty without an end price.</summary>
+    public static string ChangePercent(VaultWorth w, CultureInfo culture)
+    {
+        if (w.ChangePercent is not decimal p) return "";
+        if (w.Direction == 0) return "±0%";
+        var a = Math.Abs(p);
+        return (p > 0 ? "+" : "−") + a.ToString(a < 10 ? "0.0" : "0", culture) + "%";
+    }
+
+    /// <summary>"+$212.40 (+14%)", "−$72.14 (−7.1%)" or "No change"; empty without an end price.</summary>
+    public static string Change(LocalizationService l, VaultWorth w, CultureInfo culture)
+    {
+        if (w.ChangeCents is not long cents) return "";
+        if (w.Direction == 0) return l.T("dd.vault.worth.noChange");
+        return (cents >= 0 ? "+" : "−") + DigiDollarFormat.Usd(Math.Abs(cents), culture) + " (" + ChangePercent(w, culture) + ")";
+    }
+
+    /// <summary>The colour class of a change: green up, red down, none flat or unknown.</summary>
+    public static string ChangeClass(VaultWorth? w) => w?.Direction switch { > 0 => "is-gain", < 0 => "is-loss", _ => "" };
 
     public static string State(LocalizationService l, Vault v) => v.State switch
     {

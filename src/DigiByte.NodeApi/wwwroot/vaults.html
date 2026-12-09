@@ -202,13 +202,53 @@
           <div class="progress-track"><div class="progress-fill" id="d-progress-fill"></div></div>
         </div>
         <dl class="detail-facts">
-          <div><dt>DGB locked</dt><dd id="d-dgb">–</dd></div>
-          <div><dt>Worth today</dt><dd id="d-worth">–</dd></div>
-          <div><dt>Lock period</dt><dd id="d-lock">–</dd></div>
-          <div><dt>Minted at block</dt><dd id="d-mint-height">–</dd></div>
-          <div><dt>Unlock block</dt><dd id="d-unlock">–</dd></div>
-          <div class="hidden" id="d-redeem-height-row"><dt>Redeemed at block</dt><dd id="d-redeem-height">–</dd></div>
+          <div class="fact"><dt>DGB locked</dt><dd><span class="fact-value" id="d-dgb">–</span><span class="fact-sub" id="d-dgb-sub"></span></dd></div>
+          <div class="fact" id="d-worth-tile" data-k="p-end"><dt>Worth today</dt><dd><span class="fact-value" id="d-worth">–</span><span class="fact-sub" id="d-worth-sub"></span></dd></div>
+          <div class="fact hidden" id="d-change-row"><dt id="d-change-label">Since mint</dt><dd><span class="fact-value" id="d-change">–</span><span class="fact-sub" id="d-change-sub"></span></dd></div>
+          <div class="fact" data-k="p-then"><dt>Worth at mint</dt><dd><span class="fact-value" id="d-at-mint">–</span><span class="fact-sub" id="d-at-mint-sub"></span></dd></div>
+          <div class="fact"><dt>Minted</dt><dd><span class="fact-value" id="d-minted">–</span><span class="fact-sub" id="d-minted-sub"></span></dd></div>
+          <div class="fact"><dt id="d-unlock-label">Unlocks</dt><dd><span class="fact-value" id="d-unlock">–</span><span class="fact-sub" id="d-unlock-sub"></span></dd></div>
+          <div class="fact hidden" id="d-redeem-height-row"><dt>Redeemed</dt><dd><span class="fact-value" id="d-redeem-height">–</span><span class="fact-sub" id="d-redeem-height-sub"></span></dd></div>
         </dl>
+        <section class="detail-math hidden" id="d-math" aria-labelledby="d-math-title">
+          <div class="math-head">
+            <h2 id="d-math-title">How the numbers are worked out</h2>
+            <p class="small muted">Prices are the oracle price DigiByte's miners write into each block's coinbase, in <abbr title="micro-dollars: millionths of a US dollar">µUSD</abbr>: millionths of a dollar, so 2,438 µUSD is $0.002438. Hover a figure to see where else it is used.</p>
+          </div>
+          <div class="math-panel">
+            <h3><span class="math-step" aria-hidden="true">1</span>The DGB price</h3>
+            <div class="price-pair">
+              <div class="price-tile" data-k="p-then"><span class="price-label">At mint</span><span class="price-value" id="m-p-then">–</span><span class="price-sub" id="m-p-then-sub"></span></div>
+              <div class="price-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></div>
+              <div class="price-tile" data-k="p-end"><span class="price-label"><span id="m-p-end-label">Today</span> <span class="change-pill" id="m-p-change"></span></span><span class="price-value" id="m-p-end">–</span><span class="price-sub" id="m-p-end-sub"></span></div>
+            </div>
+          </div>
+          <div class="math-panel" id="m-lock-panel">
+            <h3><span class="math-step" aria-hidden="true">2</span>The DGB the mint had to lock</h3>
+            <ol class="eq" id="m-eq"></ol>
+            <p class="eq-check" id="m-check" role="status"></p>
+          </div>
+          <div class="math-panel">
+            <h3><span class="math-step" aria-hidden="true">3</span>What that DGB is worth</h3>
+            <ul class="wbars" id="m-bars"></ul>
+          </div>
+          <div class="math-panel hidden" id="m-whatif">
+            <h3><span class="math-step" aria-hidden="true">4</span>What if the price moves?</h3>
+            <label class="wi-label" for="m-slider">If DGB were <output id="m-wi-price" for="m-slider">–</output></label>
+            <div class="wi-slider">
+              <div class="wi-rail" aria-hidden="true"><div class="wi-rail-fill" id="m-slider-fill"></div><div id="m-ticks"></div></div>
+              <input type="range" id="m-slider" min="0" max="1000" step="1" value="500">
+            </div>
+            <div class="wi-marks" id="m-marks" role="group" aria-label="Jump to a price"></div>
+            <dl class="wi-out" aria-live="polite">
+              <div><dt>The DGB would be worth</dt><dd id="m-wi-worth">–</dd></div>
+              <div><dt>Of what it issued</dt><dd id="m-wi-backing">–</dd></div>
+              <div><dt>Against its worth at mint</dt><dd id="m-wi-vs-mint">–</dd></div>
+            </dl>
+            <p class="small muted" id="m-wi-even"></p>
+          </div>
+          <p class="small muted math-note" id="d-math-note"></p>
+        </section>
         <div class="detail-txs">
           <div class="tx-line">
             <span class="tx-label">Mint</span>
@@ -305,6 +345,8 @@
           </span>
         </div>
         <dl class="v-facts">
+          <div><dt>Minted</dt><dd class="v-minted"></dd></div>
+          <div><dt class="v-change-label">Since mint</dt><dd class="v-change"></dd></div>
           <div><dt>Lock</dt><dd class="v-lock"></dd></div>
           <div><dt>Unlock block</dt><dd class="v-unlock"></dd></div>
           <div class="v-tx-row"><dt>Mint</dt><dd><span class="v-tx-wrap"><a class="mono v-tx" target="_blank" rel="noopener noreferrer"></a><button type="button" class="copy-btn v-copy" aria-label="Copy the mint transaction ID">Copy</button></span></dd></div>

@@ -2512,3 +2512,12 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
     .dd-ready-pill { border: 1px solid LinkText; }
     .dd-why-badge { border: 1px solid ButtonText; }
 }
+
+/* A vault's change in worth since its mint: green up, red down (rows, nameplates, vault page). */
+.dd-change.is-gain, .dd-stat dd.is-gain { color: #047857; }
+.dd-change.is-loss, .dd-stat dd.is-loss { color: #b91c1c; }
+.dark .dd-change.is-gain, .dark .dd-stat dd.is-gain { color: #6ee7b7; }
+.dark .dd-change.is-loss, .dark .dd-stat dd.is-loss { color: #fca5a5; }
+.dd-safe-since { font-size: 10px; color: #cbd5e1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dd-safe-since .is-gain { color: #6ee7b7; font-weight: 700; }
+.dd-safe-since .is-loss { color: #fca5a5; font-weight: 700; }

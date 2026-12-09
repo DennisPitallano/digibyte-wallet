@@ -103,6 +103,50 @@ function worthOf(collateralSats, principalCents) {
   return { usd, percent: principalCents > 0 ? Math.round((usd * 10000) / principalCents) : null };
 }
 
+/** "$0.003215": a DGB price, to the micro-dollar. */
+const fmtPrice = (usd) => `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+
+/** "+$212 (+14%)" or "−$85 (−6%)"; under half a percent either way reads as unchanged. */
+function fmtChange(c) {
+  if (Math.abs(c.percent) < 0.5) return "No change";
+  const sign = c.usd >= 0 ? "+" : "−";
+  const pct = Math.abs(c.percent);
+  return `${sign}${fmtUsdWhole(Math.abs(c.usd))} (${sign}${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%)`;
+}
+
+/** "Minted Dec 3, 2026" from the mint block's time (with the time when under two days ago); null when unknown. */
+function mintedText(v) {
+  if (!v.mintTime) return null;
+  const at = Date.parse(v.mintTime);
+  return isNaN(at) ? null : `Minted ${dateText(at, Date.now())}`;
+}
+
+/**
+ * What the vault's DGB was worth at the mint block's oracle price, against what it is worth now (today's price) or, once
+ * redeemed, at the redeem block's price. Only the DGB moves: the DigiDollar it issued stays the same in dollars.
+ */
+function changeOf(v) {
+  const dgb = v.collateralSats / 1e8;
+  const then = isNum(v.mintPriceMicroUsd) && v.mintPriceMicroUsd > 0 ? v.mintPriceMicroUsd / 1e6 : null;
+  const redeemed = v.state === "redeemed";
+  const now = redeemed
+    ? (isNum(v.redeemPriceMicroUsd) && v.redeemPriceMicroUsd > 0 ? v.redeemPriceMicroUsd / 1e6 : null)
+    : (isNum(ctx.price) && ctx.price > 0 ? ctx.price : null);
+  if (!then) return null;
+  const atMint = dgb * then;
+  if (!now) return { atMint, priceThen: then, end: null };
+  const end = dgb * now;
+  return { atMint, priceThen: then, end, priceNow: now, usd: end - atMint, percent: ((now - then) / then) * 100, redeemed };
+}
+
+/** The change as a tooltip line: "Worth $1,520 at mint ($0.003215 a DGB), $1,732 today ($0.003663)". */
+function changeTitle(c) {
+  const mint = `Worth ${fmtUsdWhole(c.atMint)} at mint (${fmtPrice(c.priceThen)} a DGB)`;
+  return c.end === null ? mint : `${mint}, ${fmtUsdWhole(c.end)} ${c.redeemed ? "at redeem" : "today"} (${fmtPrice(c.priceNow)})`;
+}
+
+const changeClass = (c) => (c && c.end !== null && Math.abs(c.percent) >= 0.5 ? (c.usd >= 0 ? "is-gain" : "is-loss") : "");
+
 const vaultPath = (v) => `/vaults/${v.mintTxid}/${v.collateralVout}`;
 const explorerTx = (txid) => (EXPLORER_TX[ctx.network] ? EXPLORER_TX[ctx.network] + encodeURIComponent(txid) : null);
 
@@ -239,9 +283,18 @@ function vaultRow(v, height) {
   li.querySelector(".v-when").textContent = whenOf(v, height);
   setPill(li.querySelector(".dd-status"), v);
 
+  const minted = li.querySelector(".v-minted");
+  minted.textContent = v.mintTime ? dateText(Date.parse(v.mintTime), Date.now()) : `Block ${fmtInt(v.mintHeight)}`;
+  minted.title = `Minted at block ${fmtInt(v.mintHeight)}`;
+  const c = changeOf(v);
+  const change = li.querySelector(".v-change");
+  change.textContent = !c ? "–" : c.end === null ? `${fmtUsdWhole(c.atMint)} at mint` : fmtChange(c);
+  change.className = `v-change ${changeClass(c)}`.trim();
+  if (c) change.title = changeTitle(c);
+  li.querySelector(".v-change-label").textContent = v.state === "redeemed" ? "Mint to redeem" : "Since mint";
+
   const lock = li.querySelector(".v-lock");
   lock.textContent = fmtLock(v.lockBlocks);
-  if (isNum(v.mintHeight)) lock.title = `Minted at block ${fmtInt(v.mintHeight)}`;
   const unlock = li.querySelector(".v-unlock");
   unlock.textContent = fmtInt(v.unlockHeight);
   if (v.state === "open") unlock.title = `${fmtInt(v.blocksToUnlock)} blocks to go`;
@@ -275,7 +328,8 @@ function vaultSafe(v, height) {
   safe.className = `dd-safe dd-metal tier-${tier}${st.kind === "ready" ? " is-ready" : ""}`;
   safe.href = vaultPath(v);
   safe.setAttribute("aria-label", `${amount} ${TIER_NAMES[tier].toLowerCase()}, ${fmtDgb(v.collateralSats)} DGB, ${st.text}: open this vault`);
-  safe.title = whenOf(v, height);
+  const c = changeOf(v);
+  safe.title = [mintedText(v), c ? changeTitle(c) : null, whenOf(v, height)].filter(Boolean).join("\n");
 
   const bay = document.createElement("span");
   bay.className = "dd-safe-bay";
@@ -300,10 +354,21 @@ function vaultSafe(v, height) {
   const dgb = document.createElement("span");
   dgb.className = "dd-safe-dgb";
   dgb.textContent = `${fmtDgb(v.collateralSats)} DGB`;
+  const since = document.createElement("span");
+  since.className = "dd-safe-since";
+  const date = v.mintTime ? new Date(Date.parse(v.mintTime)).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+  const moved = c && c.end !== null ? document.createElement("span") : null;
+  if (moved) {
+    moved.className = changeClass(c);
+    moved.textContent = Math.abs(c.percent) < 0.5 ? "±0%" : `${c.usd >= 0 ? "+" : "−"}${Math.abs(c.percent) < 10 ? Math.abs(c.percent).toFixed(1) : Math.round(Math.abs(c.percent))}%`;
+  }
+  if (date) since.append(`Minted ${date}`);
+  if (date && moved) since.append(" · ");
+  if (moved) since.append(moved);
   const pill = tpl.querySelector(".dd-status").cloneNode(true);
   setPill(pill, v);
   pill.classList.add("on-plate");
-  plate.append(metal, amt, dgb, pill);
+  plate.append(metal, amt, dgb, ...(since.childNodes.length ? [since] : []), pill);
 
   safe.append(bay, plate);
   li.append(safe);
@@ -593,6 +658,310 @@ function startOverview() {
 
 // ---------------------------------------------------------------- one vault
 
+const COIN = 100000000n;
+/** Core's CalculateRequiredCollateral in sats: ceil(cents × COIN × ratio × 100 / µUSD), in BigInt so nothing rounds. */
+function requiredSats(cents, ratioPercent, micro) {
+  const n = BigInt(cents) * COIN * BigInt(ratioPercent) * 100n;
+  const d = BigInt(micro);
+  return Number((n + d - 1n) / d);
+}
+/** Core's ApplyCollateralSafetyMargin: floor(x × 101 / 100). */
+const withMargin = (sats) => Number((BigInt(sats) * 101n) / 100n);
+/** The health factors Core can raise a lock's ratio by (DCA): 125%, 150%, 200%. */
+const HEALTH_FACTORS = [12500, 15000, 20000];
+
+/** Sats as DGB with two places, for the working: "205,086.13". */
+const dgb2 = (sats) => (sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Dollars to the cent: "$505.00". */
+const usd2 = (dollars) => `$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const signedPct = (p) => `${p >= 0 ? "+" : "−"}${Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0)}%`;
+const toneOf = (pct) => (Math.abs(pct) < 0.5 ? "" : pct > 0 ? "is-gain" : "is-loss");
+
+/** An element with a class and text (textContent only). */
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+/** "block 24,696,135 · 2,438 µUSD", the unit explained on hover. */
+function priceSource(where, micro) {
+  const frag = document.createDocumentFragment();
+  const abbr = el("abbr", "", "µUSD");
+  abbr.title = "micro-dollars: millionths of a US dollar";
+  frag.append(`${where} · ${fmtInt(micro)} `, abbr);
+  return frag;
+}
+
+/** One term of the collateral sum: the figure, what it is, and a key that lights up the same figure elsewhere. */
+function term(key, value, caption, extra = "") {
+  const li = el("li", `eq-term${extra ? ` ${extra}` : ""}`);
+  li.dataset.k = key;
+  li.append(el("span", "eq-value", value), el("span", "eq-caption", caption));
+  return li;
+}
+function op(symbol, words) {
+  const li = el("li", "eq-op", symbol);
+  li.setAttribute("aria-label", words);
+  return li;
+}
+
+/** A bar of the worth chart, as wide as its share of the largest. */
+function worthBar(key, label, usd, working, max, tone) {
+  const li = el("li", `wbar ${tone}`);
+  li.dataset.k = key;
+  const head = el("div", "wbar-head");
+  head.append(el("span", "wbar-label", label), el("span", "wbar-value", usd2(usd)));
+  const track = el("div", "wbar-track");
+  const fill = el("div", "wbar-fill");
+  fill.style.setProperty("--w", String(max > 0 ? Math.max(0.5, (usd / max) * 100) : 0));
+  track.append(fill);
+  li.append(head, track, el("span", "wbar-work", working));
+  return li;
+}
+
+// The what-if slider: a log scale between half the lowest and twice the highest price worth showing.
+const WI_STEPS = 1000;
+const whatIf = { micro: null, lo: 1, hi: 2, v: null, nowMicro: null };
+const wiPrice = (pos) => whatIf.lo * Math.pow(whatIf.hi / whatIf.lo, pos / WI_STEPS);
+const wiPos = (micro) => Math.round((Math.log(micro / whatIf.lo) / Math.log(whatIf.hi / whatIf.lo)) * WI_STEPS);
+
+function renderWhatIf() {
+  const v = whatIf.v;
+  const micro = whatIf.micro;
+  const coins = v.collateralSats / 1e8;
+  const price = micro / 1e6;
+  const worth = coins * price;
+  const principal = v.principalCents / 100;
+  const vsMint = ((micro - v.mintPriceMicroUsd) / v.mintPriceMicroUsd) * 100;
+  $("m-wi-price").textContent = `${fmtPrice(price)} a DGB`;
+  $("m-wi-worth").textContent = usd2(worth);
+  const backing = $("m-wi-backing");
+  backing.textContent = `${fmtInt(Math.round((worth / principal) * 100))}%`;
+  backing.className = worth < principal ? "is-loss" : "";
+  const vs = $("m-wi-vs-mint");
+  vs.textContent = `${worth - coins * (v.mintPriceMicroUsd / 1e6) >= 0 ? "+" : "−"}${usd2(Math.abs(worth - coins * (v.mintPriceMicroUsd / 1e6)))} (${signedPct(vsMint)})`;
+  vs.className = toneOf(vsMint);
+  const slider = $("m-slider");
+  slider.setAttribute("aria-valuetext", `${fmtPrice(price)} a DGB, worth ${usd2(worth)}`);
+  $("m-slider-fill").style.setProperty("--w", String((slider.value / WI_STEPS) * 100));
+  for (const b of $("m-marks").querySelectorAll("button")) b.setAttribute("aria-pressed", String(Number(b.dataset.micro) === micro));
+}
+
+function startWhatIf() {
+  const slider = $("m-slider");
+  slider.max = String(WI_STEPS);
+  slider.addEventListener("input", () => {
+    whatIf.micro = Math.max(1, Math.round(wiPrice(Number(slider.value))));
+    renderWhatIf();
+  });
+  $("m-marks").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-micro]");
+    if (!b) return;
+    whatIf.micro = Number(b.dataset.micro);
+    slider.value = String(wiPos(whatIf.micro));
+    renderWhatIf();
+  });
+  // Hovering a figure lights up the same figure wherever else it is used.
+  const box = $("detail");
+  const light = (key) => box.querySelectorAll("[data-k]").forEach((e) => e.classList.toggle("is-linked", key !== null && e.dataset.k === key));
+  box.addEventListener("pointerover", (ev) => light(ev.target.closest("[data-k]")?.dataset.k ?? null));
+  box.addEventListener("pointerleave", () => light(null));
+}
+
+/**
+ * The page's sums, step by step: the oracle prices, the DGB the mint had to lock (Core's formula, so anyone can check the
+ * collateral), what that DGB was worth at mint and is worth now (or at redeem), and, for a vault still holding DGB, a
+ * slider to try other prices. Hidden when the mint block had no price.
+ */
+function renderMath(v, nowMicro, nowHeight) {
+  const box = $("d-math");
+  const thenMicro = isNum(v.mintPriceMicroUsd) && v.mintPriceMicroUsd > 0 ? v.mintPriceMicroUsd : null;
+  if (!thenMicro) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const redeemed = v.state === "redeemed";
+  const endMicro = redeemed
+    ? (isNum(v.redeemPriceMicroUsd) && v.redeemPriceMicroUsd > 0 ? v.redeemPriceMicroUsd : null)
+    : (isNum(nowMicro) && nowMicro > 0 ? nowMicro : null);
+  const endWord = redeemed ? "At redeem" : "Today";
+  const then = thenMicro / 1e6;
+  const end = endMicro ? endMicro / 1e6 : null;
+  const pricePct = end ? ((end - then) / then) * 100 : null;
+  const principal = v.principalCents / 100;
+  const coins = v.collateralSats / 1e8;
+
+  // 1 · the price
+  $("m-p-then").textContent = fmtPrice(then);
+  $("m-p-then-sub").replaceChildren(priceSource(`block ${fmtInt(v.mintHeight)}`, thenMicro));
+  $("m-p-end-label").textContent = endWord;
+  $("m-p-end").textContent = end ? fmtPrice(end) : "–";
+  $("m-p-end-sub").replaceChildren(end
+    ? priceSource(redeemed ? `block ${fmtInt(v.redeemHeight)}` : isNum(nowHeight) ? `newest, block ${fmtInt(nowHeight)}` : "newest", endMicro)
+    : document.createTextNode(redeemed ? "no oracle price in the redeem block" : "no oracle price right now"));
+  const pc = $("m-p-change");
+  pc.textContent = end ? signedPct(pricePct) : "";
+  pc.className = `change-pill ${end ? toneOf(pricePct) : "hidden"}`;
+  pc.title = end ? `(${fmtPrice(end)} − ${fmtPrice(then)}) ÷ ${fmtPrice(then)}` : "";
+
+  // 2 · the DGB the mint had to lock
+  const ratio = v.lockRatioPercent;
+  const lockPanel = $("m-lock-panel");
+  let note = "";
+  lockPanel.classList.toggle("hidden", !(isNum(ratio) && ratio > 0));
+  if (isNum(ratio) && ratio > 0) {
+    const needed = (principal * ratio) / 100;
+    const min = requiredSats(v.principalCents, ratio, thenMicro);
+    const padded = withMargin(min);
+    const eq = $("m-eq");
+    eq.replaceChildren(
+      term("principal", usd2(principal), "DigiDollar issued"),
+      op("×", "times"),
+      term("ratio", `${fmtInt(ratio)}%`, `ratio for a ${lockAdj(v.lockBlocks)} lock`),
+      op("=", "equals"),
+      term("needed", usd2(needed), "DGB value needed"),
+      op("÷", "divided by"),
+      term("p-then", fmtPrice(then), "price at mint"),
+      op("=", "equals"),
+      term("min", `${dgb2(min)} DGB`, "the minimum"),
+      op("×", "times"),
+      term("margin", "1.01", "1% wallet margin"),
+      op("=", "equals"),
+      term("locked", `${dgb2(padded)} DGB`, "to lock", "is-result"));
+    eq.setAttribute("aria-label",
+      `${usd2(principal)} times ${ratio}% is ${usd2(needed)}; divided by ${fmtPrice(then)} is ${dgb2(min)} DGB; times 1.01 is ${dgb2(padded)} DGB`);
+    const locked = v.collateralSats;
+    const check = $("m-check");
+    let ok = locked === padded;
+    let words = ok ? `Matches the ${dgb2(locked)} DGB locked in the mint's collateral output, to the satoshi.` : "";
+    if (!ok) {
+      const raised = HEALTH_FACTORS.find((f) => withMargin(requiredSats(v.principalCents, Math.ceil((ratio * f) / 10000), thenMicro)) === locked);
+      if (raised) {
+        const r = Math.ceil((ratio * raised) / 10000);
+        ok = true;
+        words = `The ${dgb2(locked)} DGB locked matches a ${fmtInt(r)}% ratio: the network's health was low at mint, so Core raised ${fmtInt(ratio)}% by ×${raised / 10000}.`;
+      } else if (locked >= min) words = `The mint locked ${dgb2(locked)} DGB, ${((locked / min) * 100).toFixed(1)}% of the minimum.`;
+      else words = `The mint locked ${dgb2(locked)} DGB, below this minimum.`;
+    }
+    check.className = `eq-check ${ok ? "is-ok" : ""}`;
+    check.dataset.k = "locked";
+    check.textContent = words;
+  }
+
+  // 3 · what the DGB is worth
+  const atMint = coins * then;
+  const atEnd = end ? coins * end : null;
+  const max = Math.max(principal, atMint, atEnd ?? 0);
+  const share = (usd) => `${fmtInt(Math.round((usd / principal) * 100))}% of what it issued`;
+  const bars = [
+    worthBar("principal", "DigiDollar issued", principal, "stays the same in dollars", max, "is-issued"),
+    worthBar("p-then", "DGB at mint", atMint, `${dgb2(v.collateralSats)} DGB × ${fmtPrice(then)} · ${share(atMint)}`, max, "is-mint"),
+  ];
+  if (atEnd !== null) {
+    const diff = atEnd - atMint;
+    const b = worthBar("p-end", `DGB ${endWord.toLowerCase()}`, atEnd, `${dgb2(v.collateralSats)} DGB × ${fmtPrice(end)} · ${share(atEnd)}`, max, `is-end ${toneOf(pricePct)}`);
+    const pill = el("span", `change-pill ${toneOf(pricePct)}`, `${diff >= 0 ? "+" : "−"}${usd2(Math.abs(diff))} (${signedPct(pricePct)})`);
+    pill.title = `${usd2(atEnd)} − ${usd2(atMint)}`;
+    b.querySelector(".wbar-head").insertBefore(pill, b.querySelector(".wbar-value"));
+    bars.push(b);
+  }
+  $("m-bars").replaceChildren(...bars);
+
+  // 4 · what if (a vault still holding DGB)
+  const wi = $("m-whatif");
+  wi.classList.toggle("hidden", redeemed);
+  if (!redeemed) {
+    const evenMicro = Math.max(1, Math.ceil((principal / coins) * 1e6));
+    const known = [thenMicro, endMicro, evenMicro].filter((m) => isNum(m) && m > 0);
+    whatIf.lo = Math.max(1, Math.min(...known) / 2);
+    whatIf.hi = Math.max(...known) * 2;
+    whatIf.v = v;
+    if (whatIf.micro === null || whatIf.micro === whatIf.nowMicro) whatIf.micro = endMicro ?? thenMicro; // follows today until moved
+    whatIf.nowMicro = endMicro ?? thenMicro;
+    whatIf.micro = Math.min(Math.max(whatIf.micro, Math.ceil(whatIf.lo)), Math.floor(whatIf.hi));
+    $("m-slider").value = String(wiPos(whatIf.micro));
+    const marks = [["Mint price", thenMicro], ["Today", endMicro], ["Worth what it issued", evenMicro]].filter(([, m]) => isNum(m) && m > 0);
+    $("m-marks").replaceChildren(...marks.map(([label, m]) => {
+      const b = el("button", "wi-mark");
+      b.type = "button";
+      b.dataset.micro = String(m);
+      b.append(el("span", "wi-mark-label", label), el("span", "wi-mark-price", fmtPrice(m / 1e6)));
+      return b;
+    }));
+    $("m-ticks").replaceChildren(...marks.map(([label, m]) => {
+      const t = el("span", `wi-tick${label === "Worth what it issued" ? " is-even" : ""}`);
+      t.style.setProperty("--x", String((wiPos(m) / WI_STEPS) * 100));
+      return t;
+    }));
+    $("m-wi-even").textContent = `Below ${fmtPrice(evenMicro / 1e6)} a DGB, the ${dgb2(v.collateralSats)} DGB locked would be worth less than the ${usd2(principal)} it issued.`;
+    renderWhatIf();
+  }
+
+  $("d-math-note").textContent = redeemed
+    ? `The DGB in a vault never changes, so its worth moved only with the DGB price. Redeeming burned the ${usd2(principal)} DigiDollar it issued and released all ${dgb2(v.collateralSats)} DGB.`
+    : `The DGB in a vault never changes, so its worth moves only with the DGB price: the change is the price change. The DigiDollar it issued stays ${usd2(principal)}, and redeeming it releases all ${dgb2(v.collateralSats)} DGB whatever they are worth then.`;
+}
+
+/** "30-day", "1-hour": the lock as a word before a noun. */
+const lockAdj = (blocks) => fmtLock(blocks).replace(/^([\d,]+) (hour|day|year)s?$/, "$1-$2");
+const longDate = (iso) => new Date(Date.parse(iso)).toLocaleDateString("en-US", { dateStyle: "medium" });
+const shortTime = (iso) => new Date(Date.parse(iso)).toLocaleTimeString("en-US", { timeStyle: "short" });
+
+/** A fact tile: its big figure, the line under it, and an optional tone (is-gain, is-loss). */
+function fact(id, value, sub, tone = "") {
+  const v = $(id);
+  v.textContent = value;
+  v.className = `fact-value${tone ? ` ${tone}` : ""}`;
+  $(`${id}-sub`).textContent = sub;
+}
+
+/** The vault's facts: what it holds, its worth and change, when it was minted and when it opens (or opened). */
+function fillFacts(v, height) {
+  const worth = worthOf(v.collateralSats, v.principalCents);
+  const c = changeOf(v);
+  const redeemed = v.state === "redeemed";
+  fact("d-dgb", `${fmtDgb(v.collateralSats)} DGB`, redeemed ? "released when it was redeemed" : `backs ${fmtUsd(v.principalCents)} DigiDollar`);
+
+  $("d-worth-tile").classList.toggle("hidden", redeemed);
+  if (!redeemed) {
+    fact("d-worth", worth ? usd2(worth.usd) : "–",
+      worth && isNum(worth.percent) ? `${worth.percent.toLocaleString("en-US")}% of the ${fmtUsd(v.principalCents)} it issued` : "no oracle price right now",
+      worth && worth.usd < v.principalCents / 100 ? "is-loss" : "");
+  }
+
+  fact("d-at-mint", c ? usd2(c.atMint) : "–", c ? `at ${fmtPrice(c.priceThen)} a DGB` : "no oracle price in the mint block");
+
+  const changeRow = $("d-change-row");
+  changeRow.classList.toggle("hidden", !c || c.end === null);
+  if (c && c.end !== null) {
+    $("d-change-label").textContent = c.redeemed ? "Mint to redeem" : "Since mint";
+    const flat = Math.abs(c.percent) < 0.5;
+    const sign = c.usd >= 0 ? "+" : "−";
+    fact("d-change", flat ? "No change" : `${sign}${usd2(Math.abs(c.usd))}`,
+      `${flat ? "" : `${signedPct(c.percent)} · `}${usd2(c.atMint)} → ${usd2(c.end)}${c.redeemed ? " at redeem" : ""}`, changeClass(c));
+  }
+
+  fact("d-minted", v.mintTime ? longDate(v.mintTime) : `Block ${fmtInt(v.mintHeight)}`,
+    v.mintTime ? `${shortTime(v.mintTime)} · block ${fmtInt(v.mintHeight)}` : "");
+
+  const now = Date.now();
+  if (v.state === "open") {
+    $("d-unlock-label").textContent = "Unlocks";
+    fact("d-unlock", new Date(now + Math.max(0, v.blocksToUnlock) * BLOCK_SECONDS * 1000).toLocaleDateString("en-US", { dateStyle: "medium" }),
+      `estimated · block ${fmtInt(v.unlockHeight)} · ${lockAdj(v.lockBlocks)} lock`);
+  } else {
+    $("d-unlock-label").textContent = "Unlocked";
+    fact("d-unlock", `Block ${fmtInt(v.unlockHeight)}`, `${lockAdj(v.lockBlocks)} lock${v.state === "unlockable" ? " · ready to redeem" : ""}`);
+  }
+
+  const done = redeemed && v.redeemTxid;
+  $("d-redeem-height-row").classList.toggle("hidden", !done);
+  if (done) {
+    fact("d-redeem-height", v.redeemTime ? longDate(v.redeemTime) : `Block ${fmtInt(v.redeemHeight)}`,
+      v.redeemTime ? `${shortTime(v.redeemTime)} · block ${fmtInt(v.redeemHeight)}` : "");
+  }
+}
+
 async function loadDetail() {
   const [txid, vout] = [DETAIL[1].toLowerCase(), DETAIL[2]];
   const [res] = await Promise.all([getJson(`/api/digidollar/vaults/${txid}/${vout}`), loadContext()]);
@@ -603,7 +972,8 @@ async function loadDetail() {
     return;
   }
   err.classList.add("hidden");
-  const { height, vault: v } = res.body;
+  const { height, vault: v, priceMicroUsd, priceHeight } = res.body;
+  if (isNum(priceMicroUsd) && priceMicroUsd > 0) ctx.price = priceMicroUsd / 1e6; // the same price the sums below use
   const tier = tierOf(v.principalCents);
   const st = statusOf(v);
   const amount = fmtUsd(v.principalCents);
@@ -636,17 +1006,8 @@ async function loadDetail() {
     progress.classList.add("hidden");
   }
 
-  $("d-dgb").textContent = `${fmtDgb(v.collateralSats)} DGB`;
-  const worth = worthOf(v.collateralSats, v.principalCents);
-  $("d-worth").textContent = worth
-    ? `${fmtUsdWhole(worth.usd)}${isNum(worth.percent) ? ` (${worth.percent.toLocaleString("en-US")}% of what it issued)` : ""}`
-    : "no oracle price right now";
-  $("d-lock").textContent = fmtLock(v.lockBlocks);
-  $("d-mint-height").textContent = fmtInt(v.mintHeight);
-  $("d-unlock").textContent = fmtInt(v.unlockHeight);
-  const redeemed = v.state === "redeemed" && v.redeemTxid;
-  $("d-redeem-height-row").classList.toggle("hidden", !redeemed);
-  if (redeemed) $("d-redeem-height").textContent = fmtInt(v.redeemHeight);
+  fillFacts(v, height);
+  renderMath(v, priceMicroUsd, priceHeight);
 
   $("d-mint-tx").textContent = `${v.mintTxid}:${v.collateralVout}`;
   txActions($("d-mint-actions"), v.mintTxid, "mint");
@@ -661,6 +1022,7 @@ async function loadDetail() {
 function startDetail() {
   $("overview").classList.add("hidden");
   $("detail").classList.remove("hidden");
+  startWhatIf();
   const share = $("d-share");
   share.addEventListener("click", () => copy(share, location.origin + location.pathname, "Link copied"));
   const run = async () => { await loadDetail(); schedule(run); };

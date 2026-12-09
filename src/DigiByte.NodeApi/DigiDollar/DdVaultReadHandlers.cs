@@ -81,7 +81,7 @@ public static partial class DdVaultReadHandlers
                 var state = StateWord(DdIndexStore.VaultState(r, tip));
                 var pendingRedeem = r.RedeemTxid is not null ? null : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout));
                 list.Add(View(r.MintTxid, r.CollateralVout, r.CollateralSats, r.PrincipalCents, r.Tier, r.UnlockHeight, r.MintHeight,
-                    state, tip, r.RedeemTxid, r.RedeemHeight, pendingRedeem));
+                    state, tip, r.RedeemTxid, r.RedeemHeight, pendingRedeem, r));
             }
 
             // Unmined mints: in the mempool now (pending, or expired once it can no longer be mined), or seen there
@@ -155,6 +155,7 @@ public static partial class DdVaultReadHandlers
         return Results.Json(new
         {
             height = tip,
+            priceMicroUsd = store.GetLatestPrice()?.MicroUsd,
             state = filter is { } sf ? StateWord(sf) : null,
             sort = SortWord(order),
             q = prefix is null ? null : vout is { } n ? $"{prefix}:{n}" : prefix,
@@ -180,8 +181,9 @@ public static partial class DdVaultReadHandlers
         if (!HexPattern().IsMatch(mintTxid ?? "") || collateralVout < 0) return Error(400, "invalid_outpoint");
         if (NotReady(status) is { } notReady) return notReady;
         var tip = status.TipHeight!.Value;
+        var latest = store.GetLatestPrice();
         return store.GetVault(mintTxid!.ToLowerInvariant(), collateralVout) is { } row
-            ? Results.Json(new { height = tip, vault = ListItem(row, tip, mempool.PendingRedeems) })
+            ? Results.Json(new { height = tip, priceMicroUsd = latest?.MicroUsd, priceHeight = latest?.Height, vault = ListItem(row, tip, mempool.PendingRedeems) })
             : Error(404, "vault_not_found");
     }
 
@@ -257,16 +259,26 @@ public static partial class DdVaultReadHandlers
             collateralSats = r.CollateralSats,
             tier = r.Tier,
             lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
+            lockRatioPercent = DigiDollarConsensus.TierByIndex(r.Tier)?.RatioPercent,
             mintHeight = r.MintHeight,
+            mintTime = Time(r.MintTime),
+            mintPriceMicroUsd = Price(r.MintPriceMicroUsd),
             unlockHeight = r.UnlockHeight,
             blocksToUnlock = Math.Max(0, r.UnlockHeight - tip),
             state = StateWord(st),
             redeemTxid = r.RedeemTxid,
             redeemHeight = r.RedeemHeight,
+            redeemTime = Time(r.RedeemTime),
+            redeemPriceMicroUsd = Price(r.RedeemPriceMicroUsd),
             pendingRedeemTxid = st == DdVaultState.Redeemed ? null
                 : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
         };
     }
+
+    private static DateTime? Time(long? unix) => unix is { } t ? DateTimeOffset.FromUnixTimeSeconds(t).UtcDateTime : null;
+
+    // 0 means the block had no oracle price; the API says null for both "none" and "not read yet".
+    private static long? Price(long? microUsd) => microUsd is > 0 ? microUsd : null;
 
     private static bool TryParseSort(string? text, out DdVaultSort sort)
     {
@@ -309,7 +321,8 @@ public static partial class DdVaultReadHandlers
     }
 
     private static object View(string mintTxid, int vout, long collateralSats, long principalCents, int tier, int unlockHeight,
-        int? mintHeight, string state, int tip, string? redeemTxid, int? redeemHeight, string? pendingRedeemTxid) => new
+        int? mintHeight, string state, int tip, string? redeemTxid, int? redeemHeight, string? pendingRedeemTxid,
+        DdVaultRow? row = null) => new
     {
         mintTxid,
         collateralVout = vout,
@@ -318,10 +331,14 @@ public static partial class DdVaultReadHandlers
         tier,
         unlockHeight,
         mintHeight,
+        mintTime = Time(row?.MintTime),
+        mintPriceMicroUsd = Price(row?.MintPriceMicroUsd),
         state,
         blocksToUnlock = Math.Max(0, unlockHeight - tip),
         redeemTxid = state == "redeemed" ? redeemTxid : null,
         redeemHeight = state == "redeemed" ? redeemHeight : null,
+        redeemTime = state == "redeemed" ? Time(row?.RedeemTime) : null,
+        redeemPriceMicroUsd = state == "redeemed" ? Price(row?.RedeemPriceMicroUsd) : null,
         pendingRedeemTxid,
     };
 
