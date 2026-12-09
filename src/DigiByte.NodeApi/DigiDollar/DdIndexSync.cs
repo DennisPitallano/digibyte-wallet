@@ -59,11 +59,36 @@ public sealed class DdIndexSync
                 txs.Add((parsed, chainTx.FeeSats));
                 foreach (var o in parsed.Outputs) blockOutputs[new DdOutpointRef(parsed.Txid, o.Vout)] = o.AmountCents;
             }
-            _store.ApplyBlock(next, block.Hash, block.Time, txs, new DdVaultChanges(mints, redeems));
+            _store.ApplyBlock(next, block.Hash, block.Time, txs, new DdVaultChanges(mints, redeems),
+                DdOraclePrice.FromBlock(block, _network));
             next++;
             applied++;
         }
         return applied;
+    }
+
+    /// <summary>How many blocks back a backfill looks for a price: an oracle price is good for 20 blocks.</summary>
+    public const int PriceLookbackBlocks = 20;
+
+    /// <summary>How many mint or redeem heights one backfill pass prices.</summary>
+    public const int PriceBackfillBatch = 50;
+
+    /// <summary>
+    /// Price vaults indexed before prices were recorded: for each mint or redeem height with no price, the newest oracle price
+    /// in that block or up to <see cref="PriceLookbackBlocks"/> blocks below it (0 when there is none). Returns how many
+    /// heights were priced.
+    /// </summary>
+    public async Task<int> BackfillPricesAsync(int maxHeights, CancellationToken ct)
+    {
+        var heights = _store.GetHeightsMissingPrice(maxHeights);
+        foreach (var height in heights)
+        {
+            DdBlockPrice? found = null;
+            for (var h = height; found is null && h >= 0 && h > height - PriceLookbackBlocks; h--)
+                found = DdOraclePrice.FromBlock(await _source.GetBlockAsync(h, ct), _network);
+            _store.SetPriceAt(height, found?.MicroUsd);
+        }
+        return heights.Count;
     }
 
     private void ReadVault(Transaction tx, int height, Dictionary<DdOutpointRef, long> blockOutputs,

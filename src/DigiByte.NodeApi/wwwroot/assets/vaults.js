@@ -103,6 +103,50 @@ function worthOf(collateralSats, principalCents) {
   return { usd, percent: principalCents > 0 ? Math.round((usd * 10000) / principalCents) : null };
 }
 
+/** "$0.003215": a DGB price, to the micro-dollar. */
+const fmtPrice = (usd) => `$${usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`;
+
+/** "+$212 (+14%)" or "−$85 (−6%)"; under half a percent either way reads as unchanged. */
+function fmtChange(c) {
+  if (Math.abs(c.percent) < 0.5) return "No change";
+  const sign = c.usd >= 0 ? "+" : "−";
+  const pct = Math.abs(c.percent);
+  return `${sign}${fmtUsdWhole(Math.abs(c.usd))} (${sign}${pct < 10 ? pct.toFixed(1) : Math.round(pct)}%)`;
+}
+
+/** "Minted Dec 3, 2026" from the mint block's time (with the time when under two days ago); null when unknown. */
+function mintedText(v) {
+  if (!v.mintTime) return null;
+  const at = Date.parse(v.mintTime);
+  return isNaN(at) ? null : `Minted ${dateText(at, Date.now())}`;
+}
+
+/**
+ * What the vault's DGB was worth at the mint block's oracle price, against what it is worth now (today's price) or, once
+ * redeemed, at the redeem block's price. Only the DGB moves: the DigiDollar it issued stays the same in dollars.
+ */
+function changeOf(v) {
+  const dgb = v.collateralSats / 1e8;
+  const then = isNum(v.mintPriceMicroUsd) && v.mintPriceMicroUsd > 0 ? v.mintPriceMicroUsd / 1e6 : null;
+  const redeemed = v.state === "redeemed";
+  const now = redeemed
+    ? (isNum(v.redeemPriceMicroUsd) && v.redeemPriceMicroUsd > 0 ? v.redeemPriceMicroUsd / 1e6 : null)
+    : (isNum(ctx.price) && ctx.price > 0 ? ctx.price : null);
+  if (!then) return null;
+  const atMint = dgb * then;
+  if (!now) return { atMint, priceThen: then, end: null };
+  const end = dgb * now;
+  return { atMint, priceThen: then, end, priceNow: now, usd: end - atMint, percent: ((now - then) / then) * 100, redeemed };
+}
+
+/** The change as a tooltip line: "Worth $1,520 at mint ($0.003215 a DGB), $1,732 today ($0.003663)". */
+function changeTitle(c) {
+  const mint = `Worth ${fmtUsdWhole(c.atMint)} at mint (${fmtPrice(c.priceThen)} a DGB)`;
+  return c.end === null ? mint : `${mint}, ${fmtUsdWhole(c.end)} ${c.redeemed ? "at redeem" : "today"} (${fmtPrice(c.priceNow)})`;
+}
+
+const changeClass = (c) => (c && c.end !== null && Math.abs(c.percent) >= 0.5 ? (c.usd >= 0 ? "is-gain" : "is-loss") : "");
+
 const vaultPath = (v) => `/vaults/${v.mintTxid}/${v.collateralVout}`;
 const explorerTx = (txid) => (EXPLORER_TX[ctx.network] ? EXPLORER_TX[ctx.network] + encodeURIComponent(txid) : null);
 
@@ -239,9 +283,18 @@ function vaultRow(v, height) {
   li.querySelector(".v-when").textContent = whenOf(v, height);
   setPill(li.querySelector(".dd-status"), v);
 
+  const minted = li.querySelector(".v-minted");
+  minted.textContent = v.mintTime ? dateText(Date.parse(v.mintTime), Date.now()) : `Block ${fmtInt(v.mintHeight)}`;
+  minted.title = `Minted at block ${fmtInt(v.mintHeight)}`;
+  const c = changeOf(v);
+  const change = li.querySelector(".v-change");
+  change.textContent = !c ? "–" : c.end === null ? `${fmtUsdWhole(c.atMint)} at mint` : fmtChange(c);
+  change.className = `v-change ${changeClass(c)}`.trim();
+  if (c) change.title = changeTitle(c);
+  li.querySelector(".v-change-label").textContent = v.state === "redeemed" ? "Mint to redeem" : "Since mint";
+
   const lock = li.querySelector(".v-lock");
   lock.textContent = fmtLock(v.lockBlocks);
-  if (isNum(v.mintHeight)) lock.title = `Minted at block ${fmtInt(v.mintHeight)}`;
   const unlock = li.querySelector(".v-unlock");
   unlock.textContent = fmtInt(v.unlockHeight);
   if (v.state === "open") unlock.title = `${fmtInt(v.blocksToUnlock)} blocks to go`;
@@ -275,7 +328,8 @@ function vaultSafe(v, height) {
   safe.className = `dd-safe dd-metal tier-${tier}${st.kind === "ready" ? " is-ready" : ""}`;
   safe.href = vaultPath(v);
   safe.setAttribute("aria-label", `${amount} ${TIER_NAMES[tier].toLowerCase()}, ${fmtDgb(v.collateralSats)} DGB, ${st.text}: open this vault`);
-  safe.title = whenOf(v, height);
+  const c = changeOf(v);
+  safe.title = [mintedText(v), c ? changeTitle(c) : null, whenOf(v, height)].filter(Boolean).join("\n");
 
   const bay = document.createElement("span");
   bay.className = "dd-safe-bay";
@@ -300,10 +354,21 @@ function vaultSafe(v, height) {
   const dgb = document.createElement("span");
   dgb.className = "dd-safe-dgb";
   dgb.textContent = `${fmtDgb(v.collateralSats)} DGB`;
+  const since = document.createElement("span");
+  since.className = "dd-safe-since";
+  const date = v.mintTime ? new Date(Date.parse(v.mintTime)).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : null;
+  const moved = c && c.end !== null ? document.createElement("span") : null;
+  if (moved) {
+    moved.className = changeClass(c);
+    moved.textContent = Math.abs(c.percent) < 0.5 ? "±0%" : `${c.usd >= 0 ? "+" : "−"}${Math.abs(c.percent) < 10 ? Math.abs(c.percent).toFixed(1) : Math.round(Math.abs(c.percent))}%`;
+  }
+  if (date) since.append(`Minted ${date}`);
+  if (date && moved) since.append(" · ");
+  if (moved) since.append(moved);
   const pill = tpl.querySelector(".dd-status").cloneNode(true);
   setPill(pill, v);
   pill.classList.add("on-plate");
-  plate.append(metal, amt, dgb, pill);
+  plate.append(metal, amt, dgb, ...(since.childNodes.length ? [since] : []), pill);
 
   safe.append(bay, plate);
   li.append(safe);
@@ -643,6 +708,19 @@ async function loadDetail() {
     : "no oracle price right now";
   $("d-lock").textContent = fmtLock(v.lockBlocks);
   $("d-mint-height").textContent = fmtInt(v.mintHeight);
+  $("d-minted").textContent = v.mintTime
+    ? new Date(Date.parse(v.mintTime)).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })
+    : "–";
+  const c = changeOf(v);
+  $("d-at-mint").textContent = c ? `${fmtUsdWhole(c.atMint)} at ${fmtPrice(c.priceThen)} a DGB` : "no oracle price in the mint block";
+  const changeRow = $("d-change-row");
+  changeRow.classList.toggle("hidden", !c || c.end === null);
+  if (c && c.end !== null) {
+    $("d-change-label").textContent = c.redeemed ? "Mint to redeem" : "Since mint";
+    const ch = $("d-change");
+    ch.textContent = c.redeemed ? `${fmtChange(c)} · ${fmtUsdWhole(c.end)} at redeem, ${fmtPrice(c.priceNow)} a DGB` : fmtChange(c);
+    ch.className = changeClass(c);
+  }
   $("d-unlock").textContent = fmtInt(v.unlockHeight);
   const redeemed = v.state === "redeemed" && v.redeemTxid;
   $("d-redeem-height-row").classList.toggle("hidden", !redeemed);

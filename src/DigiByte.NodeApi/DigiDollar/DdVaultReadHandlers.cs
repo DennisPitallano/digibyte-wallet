@@ -155,6 +155,7 @@ public static partial class DdVaultReadHandlers
         return Results.Json(new
         {
             height = tip,
+            priceMicroUsd = store.GetLatestPrice()?.MicroUsd,
             state = filter is { } sf ? StateWord(sf) : null,
             sort = SortWord(order),
             q = prefix is null ? null : vout is { } n ? $"{prefix}:{n}" : prefix,
@@ -181,7 +182,7 @@ public static partial class DdVaultReadHandlers
         if (NotReady(status) is { } notReady) return notReady;
         var tip = status.TipHeight!.Value;
         return store.GetVault(mintTxid!.ToLowerInvariant(), collateralVout) is { } row
-            ? Results.Json(new { height = tip, vault = ListItem(row, tip, mempool.PendingRedeems) })
+            ? Results.Json(new { height = tip, priceMicroUsd = store.GetLatestPrice()?.MicroUsd, vault = ListItem(row, tip, mempool.PendingRedeems) })
             : Error(404, "vault_not_found");
     }
 
@@ -258,15 +259,24 @@ public static partial class DdVaultReadHandlers
             tier = r.Tier,
             lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
             mintHeight = r.MintHeight,
+            mintTime = Time(r.MintTime),
+            mintPriceMicroUsd = Price(r.MintPriceMicroUsd),
             unlockHeight = r.UnlockHeight,
             blocksToUnlock = Math.Max(0, r.UnlockHeight - tip),
             state = StateWord(st),
             redeemTxid = r.RedeemTxid,
             redeemHeight = r.RedeemHeight,
+            redeemTime = Time(r.RedeemTime),
+            redeemPriceMicroUsd = Price(r.RedeemPriceMicroUsd),
             pendingRedeemTxid = st == DdVaultState.Redeemed ? null
                 : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout)),
         };
     }
+
+    private static DateTime? Time(long? unix) => unix is { } t ? DateTimeOffset.FromUnixTimeSeconds(t).UtcDateTime : null;
+
+    // 0 means the block had no oracle price; the API says null for both "none" and "not read yet".
+    private static long? Price(long? microUsd) => microUsd is > 0 ? microUsd : null;
 
     private static bool TryParseSort(string? text, out DdVaultSort sort)
     {

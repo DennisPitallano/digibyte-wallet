@@ -3,7 +3,11 @@ using Microsoft.Data.Sqlite;
 
 namespace DigiByte.NodeApi.DigiDollar;
 
-/// <summary>A vault row (spec 015, data-model.md "Table dd_vault"). Keys are 32-byte x-only owner keys.</summary>
+/// <summary>
+/// A vault row (spec 015, data-model.md "Table dd_vault"). Keys are 32-byte x-only owner keys. The prices are the oracle
+/// DGB/USD price at the mint and redeem blocks in micro-USD (null: not read yet; 0: the block had none); the times are
+/// those blocks' times (unix seconds).
+/// </summary>
 public sealed record DdVaultRow(
     string MintTxid,
     int CollateralVout,
@@ -16,7 +20,11 @@ public sealed record DdVaultRow(
     string? RedeemTxid,
     int? RedeemHeight,
     long? DdBurnedCents,
-    long? DdChangeCents);
+    long? DdChangeCents,
+    long? MintPriceMicroUsd = null,
+    long? RedeemPriceMicroUsd = null,
+    long? MintTime = null,
+    long? RedeemTime = null);
 
 /// <summary>The vault changes one block makes: mints read by <c>VaultReader</c>, and redeems that close a vault.</summary>
 public sealed record DdVaultChanges(IReadOnlyList<VaultFacts> Mints, IReadOnlyList<RedeemFacts> Redeems)
@@ -73,6 +81,14 @@ public sealed class DdIndexStore : IDisposable
         "mint_txid, collateral_vout, owner_key, principal_cents, collateral_sats, tier, unlock_height, mint_height, " +
         "redeem_txid, redeem_height, dd_burned_cents, dd_change_cents";
 
+    // The columns a vault read returns: the stored ones, then the block times of the mint and the redeem.
+    private const string VaultSelectColumns = VaultColumns + ", mint_price_micro_usd, redeem_price_micro_usd, " +
+        "(SELECT block_time FROM dd_tx WHERE dd_tx.txid = dd_vault.mint_txid) AS mint_time, " +
+        "(SELECT block_time FROM dd_tx WHERE dd_tx.txid = dd_vault.redeem_txid) AS redeem_time";
+
+    // The oracle price in force at block $h: the newest one recorded at or below it.
+    private const string PriceAtSql = "(SELECT micro_usd FROM dd_price WHERE height <= $h ORDER BY height DESC LIMIT 1)";
+
     private const string OutputColumns =
         "txid, vout, output_key, amount_cents, script_pubkey, value_sats, block_height, spent_by_txid, spent_height";
 
@@ -108,8 +124,20 @@ public sealed class DdIndexStore : IDisposable
               PRIMARY KEY (mint_txid, collateral_vout));
             CREATE INDEX IF NOT EXISTS ix_dd_vault_owner ON dd_vault(owner_key);
             CREATE INDEX IF NOT EXISTS ix_dd_vault_mint ON dd_vault(mint_height);
+            CREATE TABLE IF NOT EXISTS dd_price (height INTEGER PRIMARY KEY, micro_usd INTEGER NOT NULL);
             """);
+        AddColumnIfMissing("dd_vault", "mint_price_micro_usd", "INTEGER NULL");
+        AddColumnIfMissing("dd_vault", "redeem_price_micro_usd", "INTEGER NULL");
         ResetIfOlderVersion();
+    }
+
+    /// <summary>Add a column an older index lacks; its rows get NULL, which the price backfill fills in.</summary>
+    private void AddColumnIfMissing(string table, string column, string type)
+    {
+        using var cmd = _db.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name = $c";
+        cmd.Parameters.AddWithValue("$c", column);
+        if (Convert.ToInt32(cmd.ExecuteScalar()) == 0) Exec($"ALTER TABLE {table} ADD COLUMN {column} {type}");
     }
 
     /// <summary>Clear an index built by an older parser so the indexer rebuilds it, then record the current version.</summary>
@@ -125,6 +153,7 @@ public sealed class DdIndexStore : IDisposable
             DELETE FROM dd_tx;
             DELETE FROM dd_block;
             DELETE FROM dd_vault;
+            DELETE FROM dd_price;
             UPDATE indexer_state SET last_height = NULL, last_hash = NULL WHERE id = 1;
             """, tx);
         Exec($"PRAGMA user_version = {IndexVersion}", tx);
@@ -162,14 +191,16 @@ public sealed class DdIndexStore : IDisposable
 
     /// <summary>
     /// Apply one block atomically: insert DD outputs, mark spends (transactions are processed in block order so a
-    /// later tx can spend an earlier tx's output in the same block), record the tx rows, and advance the state.
+    /// later tx can spend an earlier tx's output in the same block), record the tx rows, and advance the state. The
+    /// block's oracle <paramref name="price"/>, when it carries one, is recorded first, so its vaults take it.
     /// </summary>
     public void ApplyBlock(int height, string hash, long blockTime, IReadOnlyList<(DdParsedTx Tx, long? FeeSats)> txs,
-        DdVaultChanges? vaults = null)
+        DdVaultChanges? vaults = null, DdBlockPrice? price = null)
     {
         lock (_gate)
         {
             using var tx = _db.BeginTransaction();
+            if (price is not null) RecordPrice(height, price.MicroUsd, tx);
             ApplyVaults(height, vaults ?? DdVaultChanges.None, tx);
             var seq = 0;
             foreach (var (parsed, fee) in txs)
@@ -219,8 +250,10 @@ public sealed class DdIndexStore : IDisposable
             Exec("UPDATE dd_output SET spent_by_txid = NULL, spent_height = NULL WHERE spent_height > $h", tx, ("$h", height));
             Exec("DELETE FROM dd_tx WHERE block_height > $h", tx, ("$h", height));
             Exec("DELETE FROM dd_vault WHERE mint_height > $h", tx, ("$h", height));
+            Exec("DELETE FROM dd_price WHERE height > $h", tx, ("$h", height));
             Exec("""
-                UPDATE dd_vault SET redeem_txid = NULL, redeem_height = NULL, dd_burned_cents = NULL, dd_change_cents = NULL
+                UPDATE dd_vault SET redeem_txid = NULL, redeem_height = NULL, dd_burned_cents = NULL, dd_change_cents = NULL,
+                  redeem_price_micro_usd = NULL
                 WHERE redeem_height > $h
                 """, tx, ("$h", height));
             Exec("DELETE FROM dd_block WHERE height > $h", tx, ("$h", height));
@@ -311,14 +344,16 @@ public sealed class DdIndexStore : IDisposable
     private void InsertVault(VaultFacts m, int height, SqliteTransaction tx) =>
         Exec($"""
             INSERT OR REPLACE INTO dd_vault ({VaultColumns})
-            VALUES ($t, $v, $k, $p, $c, $tier, $u, $h, NULL, NULL, NULL, NULL)
+            VALUES ($t, $v, $k, $p, $c, $tier, $u, $h, NULL, NULL, NULL, NULL);
+            UPDATE dd_vault SET mint_price_micro_usd = {PriceAtSql} WHERE mint_txid = $t AND collateral_vout = $v;
             """, tx,
             ("$t", m.MintTxid.ToString()), ("$v", (int)m.CollateralOutpoint.N), ("$k", Convert.FromHexString(m.OwnerKeyHex)),
             ("$p", m.PrincipalCents), ("$c", m.CollateralSats), ("$tier", m.Tier), ("$u", m.UnlockHeight), ("$h", height));
 
     private void MarkVaultRedeemed(RedeemFacts r, int height, SqliteTransaction tx) =>
-        Exec("""
-            UPDATE dd_vault SET redeem_txid = $r, redeem_height = $h, dd_burned_cents = $b, dd_change_cents = $c
+        Exec($"""
+            UPDATE dd_vault SET redeem_txid = $r, redeem_height = $h, dd_burned_cents = $b, dd_change_cents = $c,
+              redeem_price_micro_usd = {PriceAtSql}
             WHERE mint_txid = $t AND collateral_vout = $v AND redeem_txid IS NULL
             """, tx,
             ("$r", r.RedeemTxid.ToString()), ("$h", height), ("$b", (object?)r.DdBurnedCents ?? DBNull.Value),
@@ -329,7 +364,7 @@ public sealed class DdIndexStore : IDisposable
     {
         var rows = new List<DdVaultRow>();
         foreach (var key in ownerKeys)
-            rows.AddRange(QueryVaults($"SELECT {VaultColumns} FROM dd_vault WHERE owner_key = $k ORDER BY mint_height, mint_txid", ("$k", key)));
+            rows.AddRange(QueryVaults($"SELECT {VaultSelectColumns} FROM dd_vault WHERE owner_key = $k ORDER BY mint_height, mint_txid", ("$k", key)));
         return rows;
     }
 
@@ -349,7 +384,7 @@ public sealed class DdIndexStore : IDisposable
     public IReadOnlyList<DdVaultRow> GetVaultsPage(
         int tip, DdVaultState? state, int offset, int limit, DdVaultSort sort = DdVaultSort.Newest, string? txidPrefix = null, int? vout = null) =>
         QueryVaults($"""
-            SELECT {VaultColumns} FROM dd_vault
+            SELECT {VaultSelectColumns} FROM dd_vault
             WHERE {VaultFilterSql}
             ORDER BY {OrderSql(sort)}
             LIMIT $limit OFFSET $offset
@@ -431,8 +466,67 @@ public sealed class DdIndexStore : IDisposable
     }
 
     public DdVaultRow? GetVault(string mintTxid, int collateralVout) =>
-        QueryVaults($"SELECT {VaultColumns} FROM dd_vault WHERE mint_txid = $t AND collateral_vout = $v",
+        QueryVaults($"SELECT {VaultSelectColumns} FROM dd_vault WHERE mint_txid = $t AND collateral_vout = $v",
             ("$t", mintTxid), ("$v", collateralVout)).FirstOrDefault();
+
+    // ------------------------------------------------------------------ oracle prices
+
+    /// <summary>Record the price at <paramref name="height"/> when it differs from the one already in force there.</summary>
+    private void RecordPrice(int height, long microUsd, SqliteTransaction tx) =>
+        Exec($"""
+            INSERT OR REPLACE INTO dd_price (height, micro_usd) SELECT $h, $p
+            WHERE {PriceAtSql} IS NOT $p
+            """, tx, ("$h", height), ("$p", microUsd));
+
+    /// <summary>The newest recorded oracle price and the height it was recorded at; null before any.</summary>
+    public (int Height, long MicroUsd)? GetLatestPrice()
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = "SELECT height, micro_usd FROM dd_price ORDER BY height DESC LIMIT 1";
+            using var r = cmd.ExecuteReader();
+            return r.Read() ? (r.GetInt32(0), r.GetInt64(1)) : null;
+        }
+    }
+
+    /// <summary>Up to <paramref name="limit"/> mint and redeem heights whose vaults have no price read yet, oldest first.</summary>
+    public IReadOnlyList<int> GetHeightsMissingPrice(int limit)
+    {
+        var heights = new List<int>();
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = """
+                SELECT h FROM (
+                  SELECT mint_height AS h FROM dd_vault WHERE mint_price_micro_usd IS NULL
+                  UNION SELECT redeem_height FROM dd_vault WHERE redeem_height IS NOT NULL AND redeem_price_micro_usd IS NULL)
+                ORDER BY h LIMIT $n
+                """;
+            cmd.Parameters.AddWithValue("$n", limit);
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) heights.Add(r.GetInt32(0));
+        }
+        return heights;
+    }
+
+    /// <summary>
+    /// Give the vaults minted or redeemed at <paramref name="height"/> that have no price yet the price found at or just below
+    /// it (backfill), or 0 when none was found, so they are not looked up again.
+    /// </summary>
+    public void SetPriceAt(int height, long? microUsd)
+    {
+        lock (_gate)
+        {
+            using var tx = _db.BeginTransaction();
+            var p = microUsd ?? 0;
+            Exec("UPDATE dd_vault SET mint_price_micro_usd = $p WHERE mint_height = $h AND mint_price_micro_usd IS NULL", tx,
+                ("$p", p), ("$h", height));
+            Exec("UPDATE dd_vault SET redeem_price_micro_usd = $p WHERE redeem_height = $h AND redeem_price_micro_usd IS NULL", tx,
+                ("$p", p), ("$h", height));
+            tx.Commit();
+        }
+    }
 
     /// <summary>The query plan of an owner lookup, so a test can check it uses the index.</summary>
     public string ExplainOwnerLookup()
@@ -463,7 +557,9 @@ public sealed class DdIndexStore : IDisposable
                 rows.Add(new DdVaultRow(
                     r.GetString(0), r.GetInt32(1), (byte[])r["owner_key"], r.GetInt64(3), r.GetInt64(4), r.GetInt32(5),
                     r.GetInt32(6), r.GetInt32(7), r.IsDBNull(8) ? null : r.GetString(8), r.IsDBNull(9) ? null : r.GetInt32(9),
-                    r.IsDBNull(10) ? null : r.GetInt64(10), r.IsDBNull(11) ? null : r.GetInt64(11)));
+                    r.IsDBNull(10) ? null : r.GetInt64(10), r.IsDBNull(11) ? null : r.GetInt64(11),
+                    r.IsDBNull(12) ? null : r.GetInt64(12), r.IsDBNull(13) ? null : r.GetInt64(13),
+                    r.IsDBNull(14) ? null : r.GetInt64(14), r.IsDBNull(15) ? null : r.GetInt64(15)));
             }
         }
         return rows;

@@ -421,3 +421,11 @@ a.v-tx[href]:hover { text-decoration: underline; }
   .dd-safe.is-ready { outline: 3px solid Highlight; }
   .dd-safe-tier, .dd-safe-amount, .dd-safe-dgb { color: CanvasText; }
 }
+
+/* Mint date and the change in the locked DGB's worth since (green up, red down). */
+.v-change.is-gain, #d-change.is-gain { color: var(--ok); }
+.v-change.is-loss, #d-change.is-loss { color: var(--bad); }
+.dd-safe-since { font-size: 0.66rem; color: #cbd5e1; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
+.dd-safe-since .is-gain { color: #6ee7a0; font-weight: 650; }
+.dd-safe-since .is-loss { color: #fca5a5; font-weight: 650; }
+@media (forced-colors: active) { .dd-safe-since { color: CanvasText; } }
