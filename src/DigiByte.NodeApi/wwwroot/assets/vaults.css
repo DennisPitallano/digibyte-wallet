@@ -334,6 +334,23 @@ a.v-tx[href]:hover { text-decoration: underline; }
 .detail-facts > div { padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border); min-width: 0; }
 .detail-facts dt { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
 .detail-facts dd { margin: 2px 0 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.detail-math { margin-top: 18px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); }
+.detail-math h2 { margin: 0 0 4px; font-size: 1rem; }
+.detail-math h3 { margin: 14px 0 6px; color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
+.math-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.math-table th, .math-table td { padding: 6px 0; border-top: 1px solid var(--border); vertical-align: top; text-align: left; }
+.math-table tr:first-child > * { border-top: 0; }
+.math-table th { width: 30%; padding-right: 12px; font-weight: 600; }
+.math-table td.math-work { color: var(--muted); padding-right: 12px; overflow-wrap: anywhere; }
+.math-table td.math-result { text-align: right; font-weight: 700; white-space: nowrap; }
+.detail-math #d-math-note { margin: 12px 0 0; }
+@media (max-width: 640px) {
+  .math-table th { width: auto; }
+  .math-table tr { display: grid; grid-template-columns: 1fr auto; }
+  .math-table td.math-work { grid-column: 1 / -1; grid-row: 2; padding-top: 0; border-top: 0; }
+  .math-table td.math-result { border-top: 1px solid var(--border); }
+  .math-table tr:first-child td.math-result { border-top: 0; }
+}
 .detail-txs { margin-top: 16px; display: grid; gap: 10px; }
 .tx-line { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); }
 .tx-label { color: var(--muted); font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 650; }
@@ -423,8 +440,8 @@ a.v-tx[href]:hover { text-decoration: underline; }
 }
 
 /* Mint date and the change in the locked DGB's worth since (green up, red down). */
-.v-change.is-gain, #d-change.is-gain { color: var(--ok); }
-.v-change.is-loss, #d-change.is-loss { color: var(--bad); }
+.v-change.is-gain, #d-change.is-gain, .math-result.is-gain { color: var(--ok); }
+.v-change.is-loss, #d-change.is-loss, .math-result.is-loss { color: var(--bad); }
 .dd-safe-since { font-size: 0.66rem; color: #cbd5e1; font-variant-numeric: tabular-nums; margin-bottom: 4px; }
 .dd-safe-since .is-gain { color: #6ee7a0; font-weight: 650; }
 .dd-safe-since .is-loss { color: #fca5a5; font-weight: 650; }

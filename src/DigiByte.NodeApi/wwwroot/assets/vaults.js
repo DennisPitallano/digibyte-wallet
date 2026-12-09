@@ -658,6 +658,114 @@ function startOverview() {
 
 // ---------------------------------------------------------------- one vault
 
+const COIN = 100000000n;
+/** Core's CalculateRequiredCollateral in sats: ceil(cents × COIN × ratio × 100 / µUSD), in BigInt so nothing rounds. */
+function requiredSats(cents, ratioPercent, micro) {
+  const n = BigInt(cents) * COIN * BigInt(ratioPercent) * 100n;
+  const d = BigInt(micro);
+  return Number((n + d - 1n) / d);
+}
+/** Core's ApplyCollateralSafetyMargin: floor(x × 101 / 100). */
+const withMargin = (sats) => Number((BigInt(sats) * 101n) / 100n);
+/** The health factors Core can raise a lock's ratio by (DCA): 125%, 150%, 200%. */
+const HEALTH_FACTORS = [12500, 15000, 20000];
+
+/** Sats as DGB with two places, for the working: "205,086.13". */
+const dgb2 = (sats) => (sats / 1e8).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Dollars to the cent: "$505.00". */
+const usd2 = (dollars) => `$${dollars.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtMicro = (micro) => `${fmtInt(micro)} µUSD`;
+const signedPct = (p) => `${p >= 0 ? "+" : "−"}${Math.abs(p).toFixed(Math.abs(p) < 10 ? 1 : 0)}%`;
+
+function mathRows(body, rows) {
+  body.replaceChildren(...rows.map(([label, work, result, cls]) => {
+    const tr = document.createElement("tr");
+    const th = document.createElement("th");
+    th.scope = "row";
+    th.textContent = label;
+    const w = document.createElement("td");
+    w.className = "math-work";
+    w.textContent = work;
+    const r = document.createElement("td");
+    r.className = cls ? `math-result ${cls}` : "math-result";
+    r.textContent = result;
+    tr.append(th, w, r);
+    return tr;
+  }));
+}
+
+/**
+ * The page's sums, step by step: the oracle prices, the DGB the mint had to lock (Core's formula, so anyone can check the
+ * collateral), and what that DGB was worth at mint and is worth now (or at redeem). Hidden when the mint block had no price.
+ */
+function renderMath(v, nowMicro, nowHeight) {
+  const box = $("d-math");
+  const thenMicro = isNum(v.mintPriceMicroUsd) && v.mintPriceMicroUsd > 0 ? v.mintPriceMicroUsd : null;
+  if (!thenMicro) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const redeemed = v.state === "redeemed";
+  const endMicro = redeemed
+    ? (isNum(v.redeemPriceMicroUsd) && v.redeemPriceMicroUsd > 0 ? v.redeemPriceMicroUsd : null)
+    : (isNum(nowMicro) && nowMicro > 0 ? nowMicro : null);
+  const endWord = redeemed ? "At redeem" : "Today";
+  const then = thenMicro / 1e6;
+  const end = endMicro ? endMicro / 1e6 : null;
+  const pricePct = end ? ((end - then) / then) * 100 : null;
+
+  const prices = [["At mint", `oracle price in block ${fmtInt(v.mintHeight)} · ${fmtMicro(thenMicro)}`, `${fmtPrice(then)} a DGB`]];
+  if (end) {
+    const where = redeemed ? `oracle price in block ${fmtInt(v.redeemHeight)}` : isNum(nowHeight) ? `newest oracle price, block ${fmtInt(nowHeight)}` : "newest oracle price";
+    prices.push([endWord, `${where} · ${fmtMicro(endMicro)}`, `${fmtPrice(end)} a DGB`]);
+    prices.push(["Price change", `(${fmtPrice(end)} − ${fmtPrice(then)}) ÷ ${fmtPrice(then)}`, signedPct(pricePct)]);
+  }
+  mathRows($("d-math-price"), prices);
+
+  const principal = v.principalCents / 100;
+  const ratio = v.lockRatioPercent;
+  const lock = [];
+  let note = "";
+  if (isNum(ratio) && ratio > 0) {
+    const min = requiredSats(v.principalCents, ratio, thenMicro);
+    const padded = withMargin(min);
+    lock.push(["Lock ratio", `for a lock of ${fmtLock(v.lockBlocks)}`, `${fmtInt(ratio)}%`]);
+    lock.push(["DGB value needed", `${usd2(principal)} × ${fmtInt(ratio)}%`, usd2((principal * ratio) / 100)]);
+    lock.push(["Minimum DGB", `${usd2((principal * ratio) / 100)} ÷ ${fmtPrice(then)}`, `${dgb2(min)} DGB`]);
+    lock.push(["With the 1% wallet margin", `${dgb2(min)} × 1.01`, `${dgb2(padded)} DGB`]);
+    const locked = v.collateralSats;
+    let check;
+    if (locked === padded) check = "matches";
+    else {
+      const raised = HEALTH_FACTORS.find((f) => withMargin(requiredSats(v.principalCents, Math.ceil((ratio * f) / 10000), thenMicro)) === locked);
+      if (raised) {
+        const r = Math.ceil((ratio * raised) / 10000);
+        check = `matches a ${fmtInt(r)}% ratio`;
+        note = `The network's health was low when this vault was minted, so Core raised the lock ratio from ${fmtInt(ratio)}% to ${fmtInt(r)}% (×${raised / 10000}).`;
+      } else if (locked >= min) check = `${((locked / min) * 100).toFixed(1)}% of the minimum`;
+      else check = "below the minimum";
+    }
+    lock.push(["Locked in the vault", `the mint's collateral output · ${check}`, `${dgb2(locked)} DGB`]);
+  }
+  mathRows($("d-math-lock"), lock);
+
+  const coins = v.collateralSats / 1e8;
+  const atMint = coins * then;
+  const share = (usd) => (v.principalCents > 0 ? ` · ${fmtInt(Math.round((usd * 10000) / v.principalCents))}% of ${usd2(principal)}` : "");
+  const worth = [["At mint", `${dgb2(v.collateralSats)} DGB × ${fmtPrice(then)}${share(atMint)}`, usd2(atMint)]];
+  if (end) {
+    const atEnd = coins * end;
+    worth.push([endWord, `${dgb2(v.collateralSats)} DGB × ${fmtPrice(end)}${share(atEnd)}`, usd2(atEnd)]);
+    const diff = atEnd - atMint;
+    worth.push(["Change", `${usd2(atEnd)} − ${usd2(atMint)}`, `${diff >= 0 ? "+" : "−"}${usd2(Math.abs(diff))} (${signedPct(pricePct)})`,
+      Math.abs(pricePct) >= 0.5 ? (diff >= 0 ? "is-gain" : "is-loss") : ""]);
+  }
+  mathRows($("d-math-worth"), worth);
+
+  const always = redeemed
+    ? `The DGB in a vault never changes, so its worth moved only with the DGB price. Redeeming burned the ${usd2(principal)} DigiDollar it issued and released all ${dgb2(v.collateralSats)} DGB.`
+    : `The DGB in a vault never changes, so its worth moves only with the DGB price: the change above is the price change. The DigiDollar it issued stays ${usd2(principal)}, and redeeming it releases all ${dgb2(v.collateralSats)} DGB whatever they are worth then.`;
+  $("d-math-note").textContent = note ? `${note} ${always}` : always;
+}
+
 async function loadDetail() {
   const [txid, vout] = [DETAIL[1].toLowerCase(), DETAIL[2]];
   const [res] = await Promise.all([getJson(`/api/digidollar/vaults/${txid}/${vout}`), loadContext()]);
@@ -668,7 +776,8 @@ async function loadDetail() {
     return;
   }
   err.classList.add("hidden");
-  const { height, vault: v } = res.body;
+  const { height, vault: v, priceMicroUsd, priceHeight } = res.body;
+  if (isNum(priceMicroUsd) && priceMicroUsd > 0) ctx.price = priceMicroUsd / 1e6; // the same price the sums below use
   const tier = tierOf(v.principalCents);
   const st = statusOf(v);
   const amount = fmtUsd(v.principalCents);
@@ -722,6 +831,7 @@ async function loadDetail() {
     ch.className = changeClass(c);
   }
   $("d-unlock").textContent = fmtInt(v.unlockHeight);
+  renderMath(v, priceMicroUsd, priceHeight);
   const redeemed = v.state === "redeemed" && v.redeemTxid;
   $("d-redeem-height-row").classList.toggle("hidden", !redeemed);
   if (redeemed) $("d-redeem-height").textContent = fmtInt(v.redeemHeight);

@@ -181,8 +181,9 @@ public static partial class DdVaultReadHandlers
         if (!HexPattern().IsMatch(mintTxid ?? "") || collateralVout < 0) return Error(400, "invalid_outpoint");
         if (NotReady(status) is { } notReady) return notReady;
         var tip = status.TipHeight!.Value;
+        var latest = store.GetLatestPrice();
         return store.GetVault(mintTxid!.ToLowerInvariant(), collateralVout) is { } row
-            ? Results.Json(new { height = tip, priceMicroUsd = store.GetLatestPrice()?.MicroUsd, vault = ListItem(row, tip, mempool.PendingRedeems) })
+            ? Results.Json(new { height = tip, priceMicroUsd = latest?.MicroUsd, priceHeight = latest?.Height, vault = ListItem(row, tip, mempool.PendingRedeems) })
             : Error(404, "vault_not_found");
     }
 
@@ -258,6 +259,7 @@ public static partial class DdVaultReadHandlers
             collateralSats = r.CollateralSats,
             tier = r.Tier,
             lockBlocks = DigiDollarConsensus.TierByIndex(r.Tier)?.LockBlocks,
+            lockRatioPercent = DigiDollarConsensus.TierByIndex(r.Tier)?.RatioPercent,
             mintHeight = r.MintHeight,
             mintTime = Time(r.MintTime),
             mintPriceMicroUsd = Price(r.MintPriceMicroUsd),

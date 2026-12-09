@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using DigiByte.Crypto.DigiDollar;
 using DigiByte.NodeApi.DigiDollar;
 using DigiByte.NodeApi.RpcClient;
 using Microsoft.AspNetCore.Http;
@@ -206,6 +207,8 @@ public class DdVaultPriceTests : IDisposable
         Assert.Equal(3_000, body.GetProperty("priceMicroUsd").GetInt64());
         var v = body.GetProperty("vaults")[0];
         Assert.Equal(2_500, v.GetProperty("mintPriceMicroUsd").GetInt64());
+        var tier = DigiDollarConsensus.TierByIndex(v.GetProperty("tier").GetInt32())!;
+        Assert.Equal(tier.RatioPercent, v.GetProperty("lockRatioPercent").GetInt32());
         Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_700_000_100).UtcDateTime, v.GetProperty("mintTime").GetDateTime());
         Assert.Equal(JsonValueKind.Null, v.GetProperty("redeemPriceMicroUsd").ValueKind);
         Assert.Equal(JsonValueKind.Null, v.GetProperty("redeemTime").ValueKind);
