@@ -377,6 +377,7 @@
     {
         Vm.Changed += OnChanged;
         Vm.Culture = Dd.Culture;
+        Vm.FollowWallet(); // another wallet since the last visit: start clean, not with its DGB and quote
         try { await MintSwitch.RefreshAsync(); } catch { /* treated as off */ }
         if (!MintSwitch.IsMintOn)
         {

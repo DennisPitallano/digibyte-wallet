@@ -35,6 +35,55 @@ public class MintViewModelTests
     }
 
     [Fact]
+    public async Task SwitchingWallets_ForgetsTheLastWalletsDgbAndQuote()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var wallet = "a|mainnet";
+        var vm = new DigiDollarMintViewModel(_env.Service, _env.Api, () => Task.FromResult(MintTestEnv.Whale), () => _now, () => wallet);
+        Assert.False(vm.FollowWallet()); // first visit: nothing to forget
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        Assert.True(await vm.QuoteAsync());
+        Assert.NotNull(vm.AvailableSats);
+
+        Assert.False(vm.FollowWallet()); // same wallet: the amount and quote stay
+
+        wallet = "b|mainnet";
+        Assert.True(vm.FollowWallet());
+        Assert.Null(vm.AvailableSats);
+        Assert.Null(vm.Quote);
+        Assert.Equal(0, vm.AmountCents);
+        Assert.False(vm.AvailableFromQuote);
+    }
+
+    [Fact]
+    public async Task AQuoteStillRunningForTheOldWallet_IsDropped()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var wallet = "a|mainnet";
+        var vm = new DigiDollarMintViewModel(_env.Service, _env.Api, () => Task.FromResult(MintTestEnv.Whale), () => _now, () => wallet);
+        vm.FollowWallet();
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+
+        // Switch while the quote is counting the old wallet's DGB (the fake answers at once, so switch from inside it).
+        vm.Changed += () =>
+        {
+            if (vm.Phase == Wallet.Services.DigiDollarMint.QuotePhase.CountingDgb && wallet == "a|mainnet")
+            {
+                wallet = "b|mainnet";
+                vm.FollowWallet();
+            }
+        };
+        Assert.False(await vm.QuoteAsync());
+        Assert.Equal("b|mainnet", wallet);
+
+        Assert.Null(vm.Quote);
+        Assert.Null(vm.AvailableSats);
+        Assert.False(vm.Quoting);
+    }
+
+    [Fact]
     public async Task AQuoteWalksItsStepsInOrder_AndClearsThemWhenDone()
     {
         _env.Fees.Add(1, MintTestEnv.Whale);

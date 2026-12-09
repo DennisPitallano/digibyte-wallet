@@ -31,13 +31,20 @@ public sealed class DigiDollarMintViewModel : IDisposable
     private readonly Func<DateTimeOffset> _now;
     private CancellationTokenSource? _tipLoop;
     private int _quoteSeq;
+    private readonly Func<string?> _walletKey;
+    private string? _forWallet;
+
+    /// <summary>Bumped when the wallet changes: a probe or balance read still running for the old one is dropped.</summary>
+    private int _walletGen;
 
     /// <param name="availableSats">Confirmed DGB on this wallet (the wallet's balance read).</param>
+    /// <param name="walletKey">The open wallet and its network, e.g. "id|mainnet": the screen's state belongs to one wallet.</param>
     public DigiDollarMintViewModel(IDigiDollarMintService mint, IDigiDollarNodeApi api, Func<Task<long>> availableSats,
-        Func<DateTimeOffset>? now = null)
+        Func<DateTimeOffset>? now = null, Func<string?>? walletKey = null)
     {
         _mint = mint;
         _api = api;
+        _walletKey = walletKey ?? (() => null);
         _available = availableSats;
         _now = now ?? (() => DateTimeOffset.UtcNow);
     }
@@ -150,6 +157,42 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>
+    /// This view model lives as long as the app, across wallet switches. Called when the Mint screen opens: if another wallet (or
+    /// network) is open now than the one this state was built for, forget everything (amount, quote, DGB available, a sent mint)
+    /// and drop answers still on their way for the old wallet, so the screen never shows the last wallet's DGB. True if it reset.
+    /// </summary>
+    public bool FollowWallet()
+    {
+        var key = _walletKey();
+        if (key == _forWallet) return false;
+        var first = _forWallet is null && AmountCents == 0 && Quote is null && AvailableSats is null;
+        _forWallet = key;
+        if (first) return false;
+        _walletGen++;
+        _quoteSeq++; // a quote in flight for the old wallet no longer counts
+        StopTipWatch();
+        Trial = false;
+        Tier = 1;
+        AmountCents = 0;
+        Quote = null;
+        QuotedAt = null;
+        Tip = null;
+        Notice = null;
+        Minted = null;
+        MintedAt = null;
+        AvailableSats = null;
+        HeldSats = 0;
+        _availableFromQuote = false;
+        _probe = null;
+        _base = null;
+        Quoting = false;
+        Probing = false;
+        EndPhases();
+        Changed?.Invoke();
+        return true;
+    }
+
     /// <summary>Pick up a mint sent earlier (the page was reloaded mid-seal): its amount, tier and sealing clock.</summary>
     public void Resume(MintAttempt attempt)
     {
@@ -172,9 +215,11 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     public async Task LoadAvailableAsync()
     {
+        var gen = _walletGen;
         long? balance;
         try { balance = await _available(); }
         catch { balance = null; }
+        if (gen != _walletGen) return; // read for a wallet no longer open
         if (!_availableFromQuote) AvailableSats = balance; // a quote's figure is the better one
         Changed?.Invoke();
     }
@@ -211,14 +256,15 @@ public sealed class DigiDollarMintViewModel : IDisposable
     public async Task ProbeAsync(CancellationToken ct = default)
     {
         if (Trial || Quote is not null || _probe is not null || Probing) return;
+        var gen = _walletGen;
         Probing = true;
         if (!Quoting) StartPhases();
         Changed?.Invoke();
         try
         {
             // The amount's own quote, once asked, owns the steps shown.
-            var phases = new PhaseReporter(this, () => !Quoting);
-            if (await _mint.GetQuoteAsync(MinCents, Tier, ct, phases) is QuoteResult.Quoted q && Quote is null)
+            var phases = new PhaseReporter(this, () => !Quoting && gen == _walletGen);
+            if (await _mint.GetQuoteAsync(MinCents, Tier, ct, phases) is QuoteResult.Quoted q && Quote is null && gen == _walletGen)
             {
                 _probe = q.Quote;
                 if (!_availableFromQuote)
@@ -232,8 +278,12 @@ public sealed class DigiDollarMintViewModel : IDisposable
         catch { /* the amount's own quote says what went wrong */ }
         finally
         {
-            Probing = false;
-            if (!Quoting) EndPhases();
+            // A probe for a wallet no longer open leaves the new wallet's state alone (FollowWallet already cleared it).
+            if (gen == _walletGen)
+            {
+                Probing = false;
+                if (!Quoting) EndPhases();
+            }
             Changed?.Invoke();
         }
     }
