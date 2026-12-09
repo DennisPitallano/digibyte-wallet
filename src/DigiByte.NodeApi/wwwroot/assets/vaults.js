@@ -467,6 +467,9 @@ function renderBacking(summary) {
     (worth ? `, worth about ${fmtUsdWhole(worth.usd)} today.` : ".");
   $("b-ratio").textContent = worth && isNum(worth.percent) ? `${worth.percent.toLocaleString("en-US")}%` : "–";
   $("b-ratio-box").classList.toggle("hidden", !worth);
+  renderCushion(o);
+  lastSummary = summary;
+  renderTrend(summary);
 
   const check = $("b-check");
   if (isNum(ctx.supplyCents)) {
@@ -502,43 +505,6 @@ function bar(label, sub, value, max, tone) {
   track.append(fill);
   li.append(head, track);
   return li;
-}
-
-function renderInsights(summary) {
-  if (!summary || !summary.outstanding) { $("insights").classList.add("hidden"); return; }
-  $("insights").classList.remove("hidden");
-
-  // Unlocking soon: ready now, then still-locked vaults opening within 7, 30 and 90 days (each window includes the shorter).
-  const tile = (title, s, note) => {
-    const li = document.createElement("li");
-    li.className = "unlock-tile";
-    const h = document.createElement("span");
-    h.className = "unlock-when";
-    h.textContent = title;
-    const v = document.createElement("span");
-    v.className = "unlock-dgb";
-    v.textContent = `${fmtCompact((s.collateralSats || 0) / 1e8)} DGB`;
-    const n = document.createElement("span");
-    n.className = "unlock-note";
-    n.textContent = s.count ? `${fmtInt(s.count)} vault${s.count === 1 ? "" : "s"} · ${fmtUsd(s.principalCents)}` : note;
-    li.append(h, v, n);
-    return li;
-  };
-  const tiles = [tile("Ready now", summary.ready || {}, "none waiting")];
-  for (const w of summary.unlocking || []) tiles.push(tile(`Within ${w.days} days`, w, "none due"));
-  $("unlock-tiles").replaceChildren(...tiles);
-
-  const levels = summary.byLevel || [];
-  const maxLevel = Math.max(0, ...levels.map((l) => l.count));
-  $("bars-level").replaceChildren(...levels.map((l) =>
-    bar(`${LEVEL_NAMES[l.level] || l.level} · ${LEVEL_RANGES[l.level] || ""}`,
-      `${fmtInt(l.count)} · ${fmtUsd(l.principalCents)}`, l.count, maxLevel, `tier-${l.level}`)));
-
-  const locks = (summary.byLock || []).filter((l) => l.count > 0);
-  const maxLock = Math.max(0, ...locks.map((l) => l.count));
-  $("bars-lock").replaceChildren(...(locks.length
-    ? locks.map((l) => bar(fmtLock(l.lockBlocks), `${fmtInt(l.count)} · ${fmtUsd(l.principalCents)}`, l.count, maxLock, ""))
-    : [Object.assign(document.createElement("li"), { className: "small muted", textContent: "No vaults hold DGB right now." })]));
 }
 
 async function loadOverview() {
@@ -624,6 +590,7 @@ const validQuery = (q) => q === "" || /^[0-9a-f]{8,64}$/.test(q) || /^[0-9a-f]{6
 
 function startOverview() {
   readUrl();
+  startCharts();
   document.querySelectorAll(".vault-filter button").forEach((b) => b.addEventListener("click", () => show({ state: b.dataset.state, page: 1 }, false)));
   $("vaults-prev").addEventListener("click", () => show({ page: Math.max(1, view.page - 1) }, true));
   $("vaults-next").addEventListener("click", () => show({ page: view.page + 1 }, true));
@@ -962,6 +929,335 @@ function fillFacts(v, height) {
   }
 }
 
+// ---------------------------------------------------------------- charts (SVG and textContent only; no library)
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+let chartCount = 0;
+function svgEl(tag, attrs = {}) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+}
+function div(cls, text) {
+  const e = document.createElement("div");
+  e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+/** The date of a block, at 15 s a block back from the tip: exact enough for a chart. */
+const blockDate = (h, tip) => new Date(Date.now() - Math.max(0, tip - h) * BLOCK_SECONDS * 1000);
+const dayText = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+
+/**
+ * Hover, touch and the arrow keys pick a point: pick(i) is called with the index under the pointer (by its share of the
+ * width, through at(frac)), or the next one; leaving goes back to the resting one (the last unless said). The host is focusable and says what it is.
+ */
+function pickable(host, plot, n, at, pick, rest = n - 1) {
+  let i = rest;
+  const go = (k) => { i = Math.max(0, Math.min(n - 1, k)); pick(i); };
+  plot.addEventListener("pointermove", (ev) => {
+    const r = plot.getBoundingClientRect();
+    if (r.width > 0) go(at((ev.clientX - r.left) / r.width));
+  });
+  plot.addEventListener("pointerleave", () => { if (document.activeElement !== host) go(rest); });
+  host.tabIndex = 0;
+  host.addEventListener("keydown", (ev) => {
+    const k = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: n - 1 }[ev.key];
+    if (k === undefined) return;
+    ev.preventDefault();
+    go(k);
+  });
+  host.addEventListener("blur", () => go(rest));
+  go(rest);
+}
+
+/**
+ * A line chart: pts [{ x, y, when, text }] oldest first, the line and a soft area under it, an optional dashed reference
+ * line ({ y, label }), and a readout above that names the point under the cursor (the newest by default).
+ */
+function lineChart(host, pts, { tone = "", ref = null, label = "", empty = "Not enough history yet." } = {}) {
+  host.replaceChildren();
+  host.className = `lc ${tone}`;
+  if (pts.length < 2) { host.append(div("lc-empty small muted", empty)); return; }
+  const W = 600, H = 160;
+  const ys = pts.map((p) => p.y).concat(ref ? [ref.y] : []);
+  let lo = Math.min(...ys), hi = Math.max(...ys);
+  if (hi === lo) { const d = Math.abs(hi) * 0.05 || 1; hi += d; lo -= d; }
+  const pad = (hi - lo) * 0.14;
+  lo -= pad; hi += pad;
+  const x0 = pts[0].x, x1 = pts[pts.length - 1].x;
+  const X = (x) => (x1 === x0 ? W / 2 : ((x - x0) / (x1 - x0)) * W);
+  const Y = (y) => H - ((y - lo) / (hi - lo)) * H;
+  const line = pts.map((p, i) => `${i ? "L" : "M"}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join("");
+  const gid = `lc-g-${++chartCount}`;
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, preserveAspectRatio: "none", class: "lc-svg", "aria-hidden": "true" });
+  const grad = svgEl("linearGradient", { id: gid, x1: 0, y1: 0, x2: 0, y2: 1 });
+  grad.append(svgEl("stop", { offset: "0%", "stop-color": "currentColor", "stop-opacity": 0.3 }),
+    svgEl("stop", { offset: "100%", "stop-color": "currentColor", "stop-opacity": 0 }));
+  const defs = svgEl("defs");
+  defs.append(grad);
+  svg.append(defs, svgEl("path", { d: `${line}L${W},${H}L0,${H}Z`, fill: `url(#${gid})` }),
+    svgEl("path", { d: line, class: "lc-line", "vector-effect": "non-scaling-stroke" }));
+
+  const plot = div("lc-plot");
+  plot.append(svg);
+  if (ref) {
+    svg.append(svgEl("line", { x1: 0, x2: W, y1: Y(ref.y), y2: Y(ref.y), class: "lc-ref", "vector-effect": "non-scaling-stroke" }));
+    const tag = div("lc-ref-label", ref.label);
+    tag.style.setProperty("--y", String((Y(ref.y) / H) * 100));
+    plot.append(tag);
+  }
+  const cursor = div("lc-cursor");
+  const dot = div("lc-dot");
+  plot.append(cursor, dot);
+  const when = div("lc-when");
+  const text = div("lc-text");
+  const readout = div("lc-readout");
+  readout.append(when, text);
+  const axis = div("lc-axis");
+  axis.append(div("", pts[0].when), div("", pts[pts.length - 1].when));
+  host.append(readout, plot, axis);
+  host.setAttribute("role", "group");
+  host.setAttribute("aria-label", `${label}. Use the arrow keys to move through it.`);
+  readout.setAttribute("aria-live", "polite");
+
+  const xsPct = pts.map((p) => (X(p.x) / W) * 100);
+  pickable(host, plot, pts.length, (f) => {
+    let best = 0;
+    for (let k = 1; k < xsPct.length; k++) if (Math.abs(xsPct[k] - f * 100) < Math.abs(xsPct[best] - f * 100)) best = k;
+    return best;
+  }, (k) => {
+    const p = pts[k];
+    cursor.style.setProperty("--x", String(xsPct[k]));
+    dot.style.setProperty("--x", String(xsPct[k]));
+    dot.style.setProperty("--y", String((Y(p.y) / H) * 100));
+    when.textContent = p.when;
+    text.textContent = p.text;
+  });
+}
+
+/**
+ * A column chart: cols [{ up, down, when, text, tone }] each a column above the axis (and an optional one below it, for
+ * redeems), scaled to the tallest; a readout names the column under the cursor.
+ */
+function columnChart(host, cols, { label = "", empty = "Nothing to show yet.", rest = cols.length - 1 } = {}) {
+  host.replaceChildren();
+  host.className = "cc";
+  const max = Math.max(0, ...cols.map((c) => Math.max(c.up || 0, c.down || 0)));
+  if (!cols.length || max <= 0) { host.append(div("lc-empty small muted", empty)); return; }
+  const hasDown = cols.some((c) => (c.down || 0) > 0);
+  const when = div("lc-when");
+  const text = div("lc-text");
+  const readout = div("lc-readout");
+  readout.append(when, text);
+  const plot = div(`cc-plot${hasDown ? " has-down" : ""}`);
+  const bars = cols.map((c) => {
+    const col = div(`cc-col ${c.tone || ""}`);
+    const up = div("cc-up");
+    up.style.setProperty("--h", String(c.up > 0 ? Math.max(3, (c.up / max) * 100) : 0));
+    if (!hasDown) col.append(up);
+    else {
+      // Two halves around the axis: issued grows up from it, repaid down.
+      const top = div("cc-half is-top");
+      const bottom = div("cc-half is-bottom");
+      const down = div("cc-down");
+      down.style.setProperty("--h", String(c.down > 0 ? Math.max(3, (c.down / max) * 100) : 0));
+      top.append(up);
+      bottom.append(down);
+      col.append(top, bottom);
+    }
+    plot.append(col);
+    return col;
+  });
+  const axis = div("lc-axis");
+  axis.append(div("", cols[0].when), div("", cols[cols.length - 1].when));
+  host.append(readout, plot, axis);
+  host.setAttribute("role", "group");
+  host.setAttribute("aria-label", `${label}. Use the arrow keys to move through it.`);
+  readout.setAttribute("aria-live", "polite");
+  pickable(host, plot, cols.length, (f) => Math.floor(Math.min(0.9999, Math.max(0, f)) * cols.length), (k) => {
+    bars.forEach((b, j) => b.classList.toggle("is-picked", j === k));
+    when.textContent = cols[k].when;
+    text.textContent = cols[k].text;
+  }, rest);
+}
+
+const chartPick = { series: "backing", metric: "count" };
+let lastSummary = null;
+
+/** How far the DGB price can fall before the DGB in vaults is worth less than the DigiDollar they issued. */
+function renderCushion(o) {
+  const el2 = $("b-cushion");
+  if (!isNum(ctx.price) || ctx.price <= 0 || !o.collateralSats) { el2.classList.add("hidden"); return; }
+  const even = (o.principalCents / 100) / (o.collateralSats / 1e8);
+  const drop = (1 - even / ctx.price) * 100;
+  el2.classList.remove("hidden");
+  el2.textContent = drop > 0
+    ? `The DGB price could fall ${drop.toFixed(0)}%, to ${fmtPrice(even)}, before the DGB in vaults is worth less than the DigiDollar they issued.`
+    : `At ${fmtPrice(ctx.price)} a DGB, the DGB in vaults is worth less than the DigiDollar they issued; it would need ${fmtPrice(even)} to cover it.`;
+  el2.classList.toggle("is-short", drop <= 0);
+}
+
+/** The last 30 days of the circulation card: backing, DigiDollar outstanding or DGB locked, one point a day. */
+function renderTrend(summary) {
+  const box = $("b-trend");
+  const tip = summary.height;
+  const pts = (summary.history || []).filter((p) => p.count > 0);
+  box.classList.toggle("hidden", pts.length < 2);
+  if (pts.length < 2) return;
+  const s = chartPick.series;
+  const series = pts.map((p) => {
+    const when = dayText(blockDate(p.height, tip));
+    if (s === "supply") return { x: p.height, y: p.principalCents / 100, when, text: `${fmtUsd(p.principalCents)} DigiDollar out · ${fmtInt(p.count)} vaults` };
+    if (s === "dgb") return { x: p.height, y: p.collateralSats / 1e8, when, text: `${fmtCompact(p.collateralSats / 1e8)} DGB locked · ${fmtInt(p.count)} vaults` };
+    if (!isNum(p.priceMicroUsd) || p.priceMicroUsd <= 0 || p.principalCents <= 0) return null;
+    const pct = ((p.collateralSats / 1e8) * (p.priceMicroUsd / 1e6)) / (p.principalCents / 100) * 100;
+    return { x: p.height, y: pct, when, text: `${fmtInt(Math.round(pct))}% backed · DGB at ${fmtPrice(p.priceMicroUsd / 1e6)}` };
+  }).filter(Boolean);
+  const first = series[0], last = series[series.length - 1];
+  const tone = !first || !last ? "" : last.y >= first.y ? "is-gain" : "is-loss";
+  const names = { backing: "Backing by DGB", supply: "DigiDollar outstanding", dgb: "DGB locked in vaults" };
+  lineChart($("b-trend-chart"), series, {
+    tone: s === "backing" ? tone : "",
+    ref: s === "backing" ? { y: 100, label: "100%" } : null,
+    label: `${names[s]}, one point a day over the last 30 days`,
+  });
+  for (const b of $("trend-pick").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.series === s));
+}
+
+function metricText(m, g) {
+  if (m === "principalCents") return fmtUsd(g.principalCents);
+  if (m === "collateralSats") return `${fmtCompact(g.collateralSats / 1e8)} DGB`;
+  return `${fmtInt(g.count)} vault${g.count === 1 ? "" : "s"}`;
+}
+const allText = (g) => `${fmtInt(g.count)} vaults · ${fmtUsd(g.principalCents)} DigiDollar · ${fmtDgb(g.collateralSats)} DGB`;
+
+function renderInsights(summary) {
+  if (!summary || !summary.outstanding) { $("insights").classList.add("hidden"); return; }
+  lastSummary = summary;
+  $("insights").classList.remove("hidden");
+  const tip = summary.height;
+
+  // Unlocking soon: the totals (each window includes the shorter ones), then each week on its own.
+  const tile = (title, s, note) => {
+    const li = document.createElement("li");
+    li.className = "unlock-tile";
+    li.append(el("span", "unlock-when", title), el("span", "unlock-dgb", `${fmtCompact((s.collateralSats || 0) / 1e8)} DGB`),
+      el("span", "unlock-note", s.count ? `${fmtInt(s.count)} vault${s.count === 1 ? "" : "s"} · ${fmtUsd(s.principalCents)}` : note));
+    return li;
+  };
+  const tiles = [tile("Ready now", summary.ready || {}, "none waiting")];
+  for (const w of summary.unlocking || []) tiles.push(tile(`Within ${w.days} days`, w, "none due"));
+  $("unlock-tiles").replaceChildren(...tiles);
+
+  const ready = summary.ready || { count: 0, principalCents: 0, collateralSats: 0 };
+  const now = Date.now();
+  const cols = [{ up: ready.collateralSats / 1e8, when: "Now", tone: "is-ready",
+    text: ready.count ? `Ready now: ${fmtCompact(ready.collateralSats / 1e8)} DGB · ${fmtInt(ready.count)} vaults · ${fmtUsd(ready.principalCents)}` : "Nothing ready now" }];
+  for (const w of summary.schedule || []) {
+    const from = new Date(now + w.fromBlocks * BLOCK_SECONDS * 1000), to = new Date(now + w.toBlocks * BLOCK_SECONDS * 1000);
+    const range = `${dayText(from)} – ${dayText(to)}`;
+    cols.push({ up: w.collateralSats / 1e8, when: w.week === 0 ? "This week" : dayText(from),
+      text: w.count ? `${range}: ${fmtCompact(w.collateralSats / 1e8)} DGB · ${fmtInt(w.count)} vaults · ${fmtUsd(w.principalCents)}` : `${range}: nothing unlocks` });
+  }
+  columnChart($("unlock-chart"), cols, { label: "DGB ready now and unlocking in each of the next 13 weeks", empty: "Nothing unlocks in the next 13 weeks.", rest: 0 });
+
+  // Mints and redeems a day: issued above the line, repaid below it.
+  const days = (summary.history || []).slice(1);
+  const sum = days.reduce((a, d) => ({ mc: a.mc + d.minted.count, m: a.m + d.minted.principalCents, rc: a.rc + d.redeemed.count, r: a.r + d.redeemed.principalCents }), { mc: 0, m: 0, rc: 0, r: 0 });
+  const dl = $("activity-sum");
+  const pair = (label, value, note, cls) => {
+    const d = el("div", cls);
+    const dd = el("dd", "", value);
+    dd.append(el("span", "activity-note", note));
+    d.append(el("dt", "", label), dd);
+    return d;
+  };
+  const many = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
+  dl.replaceChildren(pair("Issued", fmtUsd(sum.m), many(sum.mc, "mint"), "is-gain"), pair("Repaid", fmtUsd(sum.r), many(sum.rc, "redeem"), "is-loss"),
+    pair("Net", `${sum.m - sum.r >= 0 ? "+" : "−"}${fmtUsd(Math.abs(sum.m - sum.r))}`, "more DigiDollar out", ""));
+  columnChart($("activity-chart"), days.map((d) => ({
+    up: d.minted.principalCents, down: d.redeemed.principalCents, when: dayText(blockDate(d.height, tip)),
+    text: `${dayText(blockDate(d.height, tip))}: ${fmtInt(d.minted.count)} minted (${fmtUsd(d.minted.principalCents)}) · ${fmtInt(d.redeemed.count)} redeemed (${fmtUsd(d.redeemed.principalCents)})`,
+  })), { label: "DigiDollar issued and repaid each day over the last 30 days", empty: "No mints or redeems in the last 30 days." });
+
+  renderBreakdowns();
+}
+
+/** By level and by lock period, measured by vaults, DigiDollar or DGB, with each one's share. */
+function renderBreakdowns() {
+  const summary = lastSummary;
+  if (!summary) return;
+  const m = chartPick.metric;
+  const levels = summary.byLevel || [];
+  const levelTotal = levels.reduce((a, l) => a + l[m], 0);
+  const maxLevel = Math.max(0, ...levels.map((l) => l[m]));
+  $("bars-level").replaceChildren(...levels.map((l) => {
+    const li = bar(`${LEVEL_NAMES[l.level] || l.level} · ${LEVEL_RANGES[l.level] || ""}`,
+      `${metricText(m, l)} · ${levelTotal > 0 ? Math.round((l[m] / levelTotal) * 100) : 0}%`, l[m], maxLevel, `tier-${l.level}`);
+    li.title = allText(l);
+    return li;
+  }));
+
+  const locks = (summary.byLock || []).filter((l) => l.count > 0);
+  const lockTotal = locks.reduce((a, l) => a + l[m], 0);
+  const maxLock = Math.max(0, ...locks.map((l) => l[m]));
+  $("bars-lock").replaceChildren(...(locks.length
+    ? locks.map((l) => {
+      const ratio = RATIO_BY_TIER[l.tier];
+      const li = bar(`${fmtLock(l.lockBlocks)}${ratio ? ` · ${ratio}%` : ""}`,
+        `${metricText(m, l)} · ${lockTotal > 0 ? Math.round((l[m] / lockTotal) * 100) : 0}%`, l[m], maxLock, "");
+      li.title = allText(l);
+      return li;
+    })
+    : [Object.assign(document.createElement("li"), { className: "small muted", textContent: "No vaults hold DGB right now." })]));
+  for (const b of document.querySelectorAll(".metric-pick button")) b.setAttribute("aria-pressed", String(b.dataset.metric === m));
+}
+
+/** Core's collateral ratio for each lock tier (DigiDollarConsensus), shown beside the lock period. */
+const RATIO_BY_TIER = [1000, 500, 400, 350, 300, 275, 250, 225, 212, 200];
+
+function startCharts() {
+  $("trend-pick").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button[data-series]");
+    if (!b || !lastSummary) return;
+    chartPick.series = b.dataset.series;
+    renderTrend(lastSummary);
+  });
+  for (const g of document.querySelectorAll(".metric-pick")) {
+    g.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button[data-metric]");
+      if (!b) return;
+      chartPick.metric = b.dataset.metric;
+      renderBreakdowns();
+    });
+  }
+}
+
+/** The vault's DGB worth from its mint to today (or its redeem), at the oracle price along the way. */
+function renderHeroChart(v, prices, height) {
+  const box = $("d-chart");
+  const coins = v.collateralSats / 1e8;
+  const pts = (prices || []).filter((p) => isNum(p.microUsd) && p.microUsd > 0).map((p) => {
+    const at = p.height === v.mintHeight && v.mintTime ? new Date(Date.parse(v.mintTime)) : blockDate(p.height, height);
+    const worth = coins * (p.microUsd / 1e6);
+    return { x: p.height, y: worth, when: dayText(at), text: `${usd2(worth)} · DGB at ${fmtPrice(p.microUsd / 1e6)}` };
+  });
+  box.classList.toggle("hidden", pts.length < 2);
+  if (pts.length < 2) return;
+  const first = pts[0], last = pts[pts.length - 1];
+  const pct = ((last.y - first.y) / first.y) * 100;
+  $("d-chart-title").textContent = v.state === "redeemed" ? "DGB worth from mint to redeem" : "DGB worth since mint";
+  const pill = $("d-chart-change");
+  pill.textContent = signedPct(pct);
+  pill.className = `change-pill ${toneOf(pct)}`;
+  lineChart($("d-chart-plot"), pts, {
+    tone: toneOf(pct),
+    ref: { y: first.y, label: `at mint ${usd2(first.y)}` },
+    label: `The vault's DGB worth at the oracle price, from its mint${v.state === "redeemed" ? " to its redeem" : " to today"}`,
+  });
+}
+
 async function loadDetail() {
   const [txid, vout] = [DETAIL[1].toLowerCase(), DETAIL[2]];
   const [res] = await Promise.all([getJson(`/api/digidollar/vaults/${txid}/${vout}`), loadContext()]);
@@ -972,7 +1268,7 @@ async function loadDetail() {
     return;
   }
   err.classList.add("hidden");
-  const { height, vault: v, priceMicroUsd, priceHeight } = res.body;
+  const { height, vault: v, priceMicroUsd, priceHeight, prices } = res.body;
   if (isNum(priceMicroUsd) && priceMicroUsd > 0) ctx.price = priceMicroUsd / 1e6; // the same price the sums below use
   const tier = tierOf(v.principalCents);
   const st = statusOf(v);
@@ -1007,6 +1303,7 @@ async function loadDetail() {
   }
 
   fillFacts(v, height);
+  renderHeroChart(v, prices, height);
   renderMath(v, priceMicroUsd, priceHeight);
 
   $("d-mint-tx").textContent = `${v.mintTxid}:${v.collateralVout}`;

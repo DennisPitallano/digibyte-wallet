@@ -70,6 +70,9 @@ public sealed class DdIndexSync
     /// <summary>How many blocks back a backfill looks for a price: an oracle price is good for 20 blocks.</summary>
     public const int PriceLookbackBlocks = 20;
 
+    /// <summary>The price history's grid: one sample an hour (240 blocks at 15 s).</summary>
+    public const int PriceSampleBlocks = 240;
+
     /// <summary>How many mint or redeem heights one backfill pass prices.</summary>
     public const int PriceBackfillBatch = 50;
 
@@ -82,13 +85,24 @@ public sealed class DdIndexSync
     {
         var heights = _store.GetHeightsMissingPrice(maxHeights);
         foreach (var height in heights)
-        {
-            DdBlockPrice? found = null;
-            for (var h = height; found is null && h >= 0 && h > height - PriceLookbackBlocks; h--)
-                found = DdOraclePrice.FromBlock(await _source.GetBlockAsync(h, ct), _network);
-            _store.SetPriceAt(height, found?.MicroUsd);
-        }
-        return heights.Count;
+            _store.SetPriceAt(height, await PriceInForceAsync(height, ct));
+        _store.SeedPricesFromVaults(); // cheap: one INSERT OR IGNORE over the vaults
+
+        // With the vaults priced, the rest of the pass fills the hourly price history the charts read.
+        var left = maxHeights - heights.Count;
+        var samples = left > 0 && _store.GetState().LastHeight is { } tip
+            ? _store.GetPriceSampleHeightsMissing(PriceSampleBlocks, tip, left) : [];
+        foreach (var height in samples)
+            _store.RecordPriceSample(height, await PriceInForceAsync(height, ct));
+        return heights.Count + samples.Count;
+    }
+
+    /// <summary>The newest oracle price at or up to <see cref="PriceLookbackBlocks"/> blocks below a height; null when none.</summary>
+    private async Task<long?> PriceInForceAsync(int height, CancellationToken ct)
+    {
+        for (var h = height; h >= 0 && h > height - PriceLookbackBlocks; h--)
+            if (DdOraclePrice.FromBlock(await _source.GetBlockAsync(h, ct), _network) is { } found) return found.MicroUsd;
+        return null;
     }
 
     private void ReadVault(Transaction tx, int height, Dictionary<DdOutpointRef, long> blockOutputs,

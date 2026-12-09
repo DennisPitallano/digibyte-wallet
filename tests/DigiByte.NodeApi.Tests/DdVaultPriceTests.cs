@@ -146,6 +146,25 @@ public class DdVaultPriceTests : IDisposable
     }
 
     [Fact]
+    public async Task Backfill_SeedsTheHistoryFromVaultPrices_ThenSamplesAnHourAtATime_NewestFirst()
+    {
+        // A vault minted at 100 with the price at 99; the chain runs to 500 with one more bundle at 470.
+        _chain.AddBlock(100, "h100", Coinbase(null, 100), Tier0Mint(1));
+        for (var h = 101; h <= 500; h++) _chain.AddBlock(h, "h" + h, Coinbase(h == 470 ? 2_700 : null, h));
+        await Sync().SyncAsync(1000, default);
+        _chain.AddBlock(99, "h99", Coinbase(2_400, 99));
+
+        // The vault's price, then the grid at 480 (the 470 bundle is in force) and 240 (none within 20 blocks: a gap).
+        Assert.Equal(3, await Sync().BackfillPricesAsync(10, default));
+        var prices = _store.GetPricesAt([100, 240, 480]);
+        Assert.Equal(2_400, prices[0].MicroUsd);   // seeded from the vault's mint price
+        Assert.Equal(2_400, prices[1].MicroUsd);   // still the price in force: 240 had none of its own
+        Assert.Equal(2_700, prices[2].MicroUsd);
+        Assert.Empty(_store.GetPriceSampleHeightsMissing(DdIndexSync.PriceSampleBlocks, 500, 10)); // the gap isn't searched again
+        Assert.Equal(0, await Sync().BackfillPricesAsync(10, default));
+    }
+
+    [Fact]
     public void AnIndexFromBeforePrices_GetsTheNewColumns_AndKeepsItsVaults()
     {
         var path = Path.Combine(Path.GetTempPath(), $"dd-old-{Guid.NewGuid():N}.db");

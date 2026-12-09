@@ -503,6 +503,23 @@ public class DdVaultReadHandlersTests : IDisposable
         Assert.Equal(10, locks.Length);
         Assert.Equal(4, locks.Single(l => l.GetProperty("tier").GetInt32() == 0).GetProperty("count").GetInt32());
         Assert.Equal(240, locks[0].GetProperty("lockBlocks").GetInt32());
+
+        // The schedule counts each week on its own: the three open vaults all unlock in the first one.
+        var weeks = body.GetProperty("schedule").EnumerateArray().ToArray();
+        Assert.Equal(DdVaultReadHandlers.ScheduleWeeks, weeks.Length);
+        Assert.Equal(3, weeks[0].GetProperty("count").GetInt32());
+        Assert.All(weeks.Skip(1), w => Assert.Equal(0, w.GetProperty("count").GetInt32()));
+
+        // The history ends at the tip with what is outstanding there, and every mint and redeem falls in its last day.
+        var history = body.GetProperty("history").EnumerateArray().ToArray();
+        var last = history[^1];
+        Assert.Equal(body.GetProperty("height").GetInt32(), last.GetProperty("height").GetInt32());
+        Assert.Equal(o.GetProperty("count").GetInt32(), last.GetProperty("count").GetInt32());
+        Assert.Equal(o.GetProperty("principalCents").GetInt64(), last.GetProperty("principalCents").GetInt64());
+        Assert.Equal(o.GetProperty("collateralSats").GetInt64(), last.GetProperty("collateralSats").GetInt64());
+        Assert.Equal(8, last.GetProperty("minted").GetProperty("count").GetInt32());
+        Assert.Equal(1, last.GetProperty("redeemed").GetProperty("count").GetInt32());
+        Assert.True(history.Length <= DdVaultReadHandlers.HistoryDays + 1);
         Assert.DoesNotContain("mintTxid", body.GetRawText());
     }
 

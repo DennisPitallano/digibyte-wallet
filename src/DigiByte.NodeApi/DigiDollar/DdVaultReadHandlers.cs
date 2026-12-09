@@ -183,12 +183,23 @@ public static partial class DdVaultReadHandlers
         var tip = status.TipHeight!.Value;
         var latest = store.GetLatestPrice();
         return store.GetVault(mintTxid!.ToLowerInvariant(), collateralVout) is { } row
-            ? Results.Json(new { height = tip, priceMicroUsd = latest?.MicroUsd, priceHeight = latest?.Height, vault = ListItem(row, tip, mempool.PendingRedeems) })
+            ? Results.Json(new
+            {
+                height = tip, priceMicroUsd = latest?.MicroUsd, priceHeight = latest?.Height,
+                vault = ListItem(row, tip, mempool.PendingRedeems),
+                prices = PriceSeries(store, row.MintHeight, row.RedeemHeight ?? tip),
+            })
             : Error(404, "vault_not_found");
     }
 
     /// <summary>Blocks in a day at DigiByte's 15 s target, for the unlock windows.</summary>
     public const int BlocksPerDay = 5_760;
+
+    /// <summary>Weeks of unlocks the summary's schedule covers, from the tip.</summary>
+    public const int ScheduleWeeks = 13;
+
+    /// <summary>Days of daily history the summary gives, ending at the tip.</summary>
+    public const int HistoryDays = 30;
 
     /// <summary>The unlock windows the summary counts, in days from the tip.</summary>
     public static readonly int[] UnlockWindowDays = [7, 30, 90];
@@ -229,12 +240,37 @@ public static partial class DdVaultReadHandlers
         }
         var ready = windows.GetValueOrDefault(0);
 
+        // What unlocks in each of the next weeks (not cumulative), for the schedule chart.
+        var weekBlocks = 7 * BlocksPerDay;
+        var weekSql = $"(CASE WHEN unlock_height <= $tip THEN -1 ELSE (unlock_height - $tip - 1) / {weekBlocks} END)";
+        var weeks = store.GetOutstandingGroups(tip, weekSql).ToDictionary(g => g.Key);
+        var schedule = Enumerable.Range(0, ScheduleWeeks).Select(w =>
+        {
+            var g = weeks.GetValueOrDefault(w);
+            return new { week = w, fromBlocks = w * weekBlocks, toBlocks = (w + 1) * weekBlocks, count = g.Count, principalCents = g.PrincipalCents, collateralSats = g.CollateralSats };
+        });
+
+        // One point a day for the last HistoryDays days, oldest first, ending at the tip.
+        var heights = Enumerable.Range(0, HistoryDays + 1).Select(d => tip - (HistoryDays - d) * BlocksPerDay).Where(h => h >= 0).ToList();
+        var history = store.GetHistory(heights, BlocksPerDay).Select(p => new
+        {
+            height = p.Height,
+            count = p.Count,
+            principalCents = p.PrincipalCents,
+            collateralSats = p.CollateralSats,
+            priceMicroUsd = p.PriceMicroUsd,
+            minted = new { count = p.MintedCount, principalCents = p.MintedCents },
+            redeemed = new { count = p.RedeemedCount, principalCents = p.RedeemedCents },
+        });
+
         return Results.Json(new
         {
             height = tip,
             outstanding = Sum(outstanding.Count, outstanding.Cents, outstanding.Sats),
             ready = Sum(ready.Count, ready.PrincipalCents, ready.CollateralSats),
             unlocking,
+            schedule,
+            history,
             byLevel = LevelNames.Select((name, i) =>
             {
                 var g = levels.GetValueOrDefault(i);
@@ -246,6 +282,18 @@ public static partial class DdVaultReadHandlers
                 return new { tier = t.Index, lockBlocks = t.LockBlocks, count = g.Count, principalCents = g.PrincipalCents, collateralSats = g.CollateralSats };
             }),
         });
+    }
+
+    /// <summary>Points the single vault's price series has at most, from its mint block to the tip (or its redeem block).</summary>
+    public const int PriceSeriesPoints = 60;
+
+    /// <summary>The oracle price at evenly spaced heights from <paramref name="from"/> to <paramref name="to"/>, both included; gaps left out.</summary>
+    private static object[] PriceSeries(DdIndexStore store, int from, int to)
+    {
+        if (to < from) return [];
+        var steps = Math.Min(PriceSeriesPoints - 1, to - from);
+        var heights = Enumerable.Range(0, steps + 1).Select(i => steps == 0 ? from : from + (int)((long)(to - from) * i / steps)).Distinct().ToList();
+        return store.GetPricesAt(heights).Where(p => p.MicroUsd is > 0).Select(p => (object)new { height = p.Height, microUsd = p.MicroUsd }).ToArray();
     }
 
     private static object ListItem(DdVaultRow r, int tip, IReadOnlyDictionary<DdOutpointRef, string> pendingRedeems)
