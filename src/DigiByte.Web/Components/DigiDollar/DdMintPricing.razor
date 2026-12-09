@@ -14,7 +14,7 @@
             <span class="dd-pricing-chevron" aria-hidden="true"></span>
         </summary>
         <div class="flex flex-col gap-3 pt-3">
-            <DdOracleCard Vm="Vm" Compact="true" />
+            <DdOracleCard Compact="true" Watching="Vm.WatchingOracle" />
             <p class="dd-pricing-formula" aria-label="@L.T("dd.price.formulaLabel")">
                 DGB = @Usd(q.AmountCents) × @(src.EffectiveRatio)% ÷ @Price(src.PriceMicroUsd) × 1.01 + @L.T("dd.price.fee")
             </p>

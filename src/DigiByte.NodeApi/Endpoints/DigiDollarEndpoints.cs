@@ -359,6 +359,9 @@ public static class DigiDollarEndpoints
         return Results.Ok(result);
     }
 
+    /// <summary>Core's "no signed oracle price for the next block yet" refusal of <c>estimatecollateral</c>.</summary>
+    internal static bool IsOracleWait(RpcException ex) => ex.Message.Contains("oracle", StringComparison.OrdinalIgnoreCase);
+
     private static async Task<IResult> EstimateCollateral(DigiByteRpcClient rpc, DigiDollarConfig config,
         long amountCents, int tier)
     {
@@ -372,7 +375,18 @@ public static class DigiDollarEndpoints
         // flag and reason, minimum and wallet collateral, price, health, factor, effective ratio). Core gives no height, so
         // the tip is read BEFORE the estimate: a quote never claims to be newer than the state it was computed on.
         var height = await rpc.CallAsync<int>("getblockcount");
-        var result = await rpc.CallAsync<JsonElement>("estimatecollateral", amountCents, tier);
+        JsonElement result;
+        try
+        {
+            result = await rpc.CallAsync<JsonElement>("estimatecollateral", amountCents, tier);
+        }
+        catch (RpcException ex) when (IsOracleWait(ex))
+        {
+            // Core prices nothing until the next block has a valid signed oracle quote ("Waiting for a valid signed oracle
+            // quote for the next block…"). A named code, so a client can say "waiting for a price" instead of matching Core's
+            // wording; Core's message rides along in detail.
+            return Results.Json(new { error = "oracle_quote_pending", detail = new { message = ex.Message }, code = ex.Code }, statusCode: 503);
+        }
         if (result.ValueKind != JsonValueKind.Object || result.TryGetProperty("height", out _))
             return Results.Ok(result);
         var withHeight = System.Text.Json.Nodes.JsonObject.Create(result)!;

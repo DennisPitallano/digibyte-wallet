@@ -135,7 +135,9 @@ public class MintPricingTests
     // ---------- going on from the Amount step ----------
 
     /// <summary>A view model over a wallet holding <paramref name="fraction"/> of what $100 locked for 30 days costs.</summary>
-    private static async Task<DigiDollarMintViewModel> WalletWith(decimal fraction)
+    private static async Task<DigiDollarMintViewModel> WalletWith(decimal fraction) => (await WalletAndEnvWith(fraction)).Vm;
+
+    private static async Task<(DigiDollarMintViewModel Vm, MintTestEnv Env)> WalletAndEnvWith(decimal fraction)
     {
         var probe = new MintTestEnv();
         probe.Fees.Add(1, MintTestEnv.Whale);
@@ -148,7 +150,7 @@ public class MintPricingTests
         vm.Start(trial: false);
         vm.SetAmount(10_000);
         await vm.QuoteAsync();
-        return vm;
+        return (vm, env);
     }
 
     [Fact]
@@ -164,6 +166,35 @@ public class MintPricingTests
         Assert.Equal(2, vm.Tier);
         await vm.QuoteAsync();
         Assert.True(vm.Quote!.FundsCover);
+    }
+
+    [Fact]
+    public async Task ThePickedLockComesBackShort_AfterAPriceDrop_GoesOnToTheNextCoveringLock()
+    {
+        var (vm, env) = await WalletAndEnvWith(0.99m); // 30 days short, 90 days (400%) estimated covered
+        // DGB falls 22% before the Lock step prices 90 days: 400% now needs about 103% of the old 30-day cost; 350% about 90%.
+        env.Api.EstimateFor = (c, t) => DdRead<CollateralEstimate>.Of(MintFixtures.Estimate(c, t, env.Api.Height, priceMicroUsd: MintFixtures.PriceMicroUsd * 78 / 100));
+
+        vm.PickCoveringTierIfShort();
+        Assert.Equal(2, vm.Tier);
+        await vm.QuoteAsync();
+
+        Assert.Equal(3, vm.Tier);
+        Assert.True(vm.Quote!.FundsCover);
+    }
+
+    [Fact]
+    public async Task ALockThePersonPicked_IsNeverChangedForThem()
+    {
+        var (vm, env) = await WalletAndEnvWith(0.99m);
+        env.Api.EstimateFor = (c, t) => DdRead<CollateralEstimate>.Of(MintFixtures.Estimate(c, t, env.Api.Height, priceMicroUsd: MintFixtures.PriceMicroUsd * 78 / 100));
+
+        vm.SetTier(2); // picked on the Lock step
+        await vm.QuoteAsync();
+
+        Assert.Equal(2, vm.Tier);
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.Equal(DdNextAction.UseLongerLock, vm.Notice!.Action); // offered, not done
     }
 
     [Fact]
@@ -221,5 +252,36 @@ public class MintPricingTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
             Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
+    [Fact]
+    public async Task TheFeed_ReadsOnceWhileFresh_AndAgainOnceStale()
+    {
+        var api = new FakeDdNodeApi { OracleStatus = DdOracleStatus.Parse(ReadyStats) };
+        var now = DateTimeOffset.Parse("2026-12-09T10:00:00Z");
+        var feed = new DdOracleFeed(api, () => now);
+
+        await feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(30)); // the Mint card
+        await feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(30)); // the pricing panel's card, same visit
+        Assert.Equal(1, api.OracleReads);
+        Assert.True(feed.Status!.NextBlockReady);
+
+        now = now.AddSeconds(31);
+        await feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(30));
+        Assert.Equal(2, api.OracleReads);
+    }
+
+    [Fact]
+    public async Task TheFeed_WithNoNodeForTheNetwork_ForgetsTheLastNetworksPrice()
+    {
+        var api = new FakeDdNodeApi { OracleStatus = DdOracleStatus.Parse(WaitingStats) };
+        var feed = new DdOracleFeed(api);
+        await feed.RefreshAsync();
+        Assert.True(feed.Waiting);
+
+        api.OracleStatus = null; // switched to a network with no node API
+        await feed.RefreshAsync();
+        Assert.Null(feed.Status);
+        Assert.False(feed.Waiting);
     }
 }

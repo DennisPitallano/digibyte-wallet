@@ -367,11 +367,13 @@ builder.Services.AddScoped<DigiDollarViewModel>();
 builder.Services.AddScoped<DigiDollarMintSwitch>();
 builder.Services.AddScoped<DdReminders>();
 builder.Services.AddScoped<DigiDollarRedeemViewModel>();
+builder.Services.AddScoped(sp => new DdOracleFeed(sp.GetRequiredService<IDigiDollarNodeApi>()));
 builder.Services.AddScoped(sp => new DigiDollarMintViewModel(
     sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
     async () => (await sp.GetRequiredService<WalletService>().GetBalanceAsync()).ConfirmedSatoshis,
     walletKey: () => sp.GetRequiredService<WalletService>().ActiveWallet is { } w
-        ? $"{w.Id}|{sp.GetRequiredService<AppState>().NetworkMode}" : null));
+        ? $"{w.Id}|{sp.GetRequiredService<AppState>().NetworkMode}" : null,
+    oracle: sp.GetRequiredService<DdOracleFeed>()));
 
 // ── App state, theme & UI services ──
 // Locking the app locks the wallet: the decrypted sessions and keys are dropped (resolved lazily, so AppState and WalletService

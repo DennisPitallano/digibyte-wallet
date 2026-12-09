@@ -53,6 +53,37 @@ public class DdCollateralEstimateTests
     }
 
     [Fact]
+    public async Task WaitingForAnOraclePrice_IsA503WithANamedCode()
+    {
+        // Core's refusal on mainnet, 2026-12-09, while the next block had no valid signed oracle quote.
+        const string core = "Waiting for a valid signed oracle quote for the next block. Retry after oracle data is available; see getdigidollarstats.next_block_health.data_error for details.";
+        await using var h = await NodeApiTestHost.StartAsync(digiDollar: true);
+        h.Node.Results["getblockcount"] = 4242;
+        h.Node.Results["estimatecollateral"] = new StubRpcError(-1, core);
+
+        var res = await h.Http.GetAsync("/api/digidollar/collateral/estimate?amountCents=10000&tier=1");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.Equal("oracle_quote_pending", doc.RootElement.GetProperty("error").GetString());
+        Assert.Equal(core, doc.RootElement.GetProperty("detail").GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task AnotherCoreError_StillGoesToTheSharedHandler()
+    {
+        await using var h = await NodeApiTestHost.StartAsync(digiDollar: true);
+        h.Node.Results["getblockcount"] = 4242;
+        h.Node.Results["estimatecollateral"] = new StubRpcError(-1, "Cannot connect to the DigiByte node");
+
+        var res = await h.Http.GetAsync("/api/digidollar/collateral/estimate?amountCents=10000&tier=1");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, res.StatusCode);
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+        Assert.Equal("Cannot connect to the DigiByte node", doc.RootElement.GetProperty("error").GetString());
+    }
+
+    [Fact]
     public async Task ARestrictedAnswer_PassesThroughUnchanged()
     {
         await using var h = await NodeApiTestHost.StartAsync(digiDollar: true);
