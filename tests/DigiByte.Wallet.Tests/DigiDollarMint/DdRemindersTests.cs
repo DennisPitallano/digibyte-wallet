@@ -175,7 +175,7 @@ public class DdRemindersTests
         }
 
         public Task<VaultList> RestoreVaultsAsync(IProgress<VaultRestoreProgress>? progress = null, CancellationToken ct = default) => throw new NotSupportedException();
-        public Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default, IProgress<QuotePhase>? progress = null) => throw new NotSupportedException();
         public Task<MintResult> MintAsync(MintQuote quote, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<RedeemPrepResult> PrepareRedeemAsync(VaultKey vault, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<RedeemResult> RedeemAsync(PreparedRedeem redeem, CancellationToken ct = default) => throw new NotSupportedException();

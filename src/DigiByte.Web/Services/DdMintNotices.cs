@@ -39,6 +39,7 @@ public static class DdMintNotices
         MintUnavailableKind.NodeSyncing => new("dd.mint.err.syncing", DdNextAction.WaitForNode),
         MintUnavailableKind.DigiDollarDisabled => new("dd.mint.err.disabled", DdNextAction.WaitForNode),
         MintUnavailableKind.NoNodeForNetwork => new("dd.mint.err.noNode", DdNextAction.None),
+        MintUnavailableKind.OracleWaiting => new("dd.mint.err.oracleWaiting", DdNextAction.WaitForNode),
         _ => new("dd.mint.err.unreachable", DdNextAction.WaitForNode),
     };
 
@@ -53,6 +54,7 @@ public static class DdMintNotices
         MintUnavailableKind.NodeSyncing => new("dd.redeem.err.syncing", DdNextAction.WaitForNode),
         MintUnavailableKind.DigiDollarDisabled => new("dd.mint.err.disabled", DdNextAction.WaitForNode),
         MintUnavailableKind.NoNodeForNetwork => new("dd.redeem.err.noNode", DdNextAction.None),
+        MintUnavailableKind.OracleWaiting => new("dd.redeem.err.oracleWaiting", DdNextAction.WaitForNode),
         _ => new("dd.redeem.err.unreachable", DdNextAction.WaitForNode),
     };
 
@@ -67,6 +69,7 @@ public static class DdMintNotices
         MintUnavailableKind.NodeSyncing => new("dd.stale.syncing", DdNextAction.WaitForNode),
         MintUnavailableKind.DigiDollarDisabled => new("dd.stale.disabled", DdNextAction.WaitForNode),
         MintUnavailableKind.NoNodeForNetwork => new("dd.stale.noNode", DdNextAction.None),
+        MintUnavailableKind.OracleWaiting => new("dd.stale.oracleWaiting", DdNextAction.WaitForNode),
         _ => new("dd.stale.unreachable", DdNextAction.WaitForNode),
     };
 

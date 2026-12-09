@@ -155,10 +155,7 @@
                     @if (!Vm.AvailableFromQuote && (Vm.Quoting || Vm.Probing || Vm.AmountInRange && Vm.Quote is null && Vm.Notice is null))
                     {
                         @* The figure comes with the quote (it leaves out DGB held by a mint or redeem still waiting): say it's coming. *@
-                        <p class="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5" role="status">
-                            <span class="w-3 h-3 border-2 border-slate-300 dark:border-slate-500 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>
-                            @L.T("dd.mint.amount.checking")
-                        </p>
+                        <DdQuoteSteps Compact="true" Phase="Vm.Phase" StartedAt="Vm.QuoteStartedAt" PhaseSince="Vm.PhaseSince" />
                     }
                     else if (Vm.AvailableSats is long avail)
                     {
@@ -309,13 +306,8 @@
             else if (Vm.Quoting || Vm.Notice is null)
             {
                 @* The first price can take a while right after unlocking (the wallet is still loading): say so, not a bare button. *@
-                <div class="card p-5 flex flex-col gap-3" role="status" aria-live="polite">
-                    <p class="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
-                        <span class="w-3.5 h-3.5 border-2 border-dgb-500 dark:border-dgb-300 border-t-transparent rounded-full animate-spin" aria-hidden="true"></span>@L.T("dd.mint.review.quoting")
-                    </p>
-                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-2/3"></div>
-                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-1/2"></div>
-                    <div class="h-4 rounded bg-slate-200 dark:bg-white/10 animate-pulse w-3/5"></div>
+                <div class="card p-5 overflow-hidden">
+                    <DdQuoteSteps Phase="Vm.Phase" StartedAt="Vm.QuoteStartedAt" PhaseSince="Vm.PhaseSince" />
                 </div>
                 @if (!Vm.Quoting)
                 {

@@ -35,6 +35,23 @@ public class MintViewModelTests
     }
 
     [Fact]
+    public async Task AQuoteWalksItsStepsInOrder_AndClearsThemWhenDone()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(100_000);
+        var seen = new List<Wallet.Services.DigiDollarMint.QuotePhase>();
+        vm.Changed += () => { if (vm.Phase is { } p && (seen.Count == 0 || seen[^1] != p)) seen.Add(p); };
+
+        Assert.True(await vm.QuoteAsync());
+
+        Assert.Equal([Wallet.Services.DigiDollarMint.QuotePhase.AskingNode, Wallet.Services.DigiDollarMint.QuotePhase.CheckingQuote,
+            Wallet.Services.DigiDollarMint.QuotePhase.CountingDgb], seen);
+        Assert.Null(vm.Phase);
+        Assert.Null(vm.QuoteStartedAt);
+    }
+
+    [Fact]
     public async Task AQuoteExpiresWhenTheTipPassesItsUsableUntilHeight()
     {
         _env.Fees.Add(1, MintTestEnv.Whale);
@@ -198,6 +215,14 @@ public class MintViewModelTests
         Assert.Equal([12], DdMintNotices.StaleCause(new MintUnavailable(MintUnavailableKind.IndexBehind, 12)).Args);
         Assert.Equal("dd.stale.indexBehindNoLag", DdMintNotices.StaleCause(new MintUnavailable(MintUnavailableKind.IndexBehind)).Key);
         Assert.Equal("dd.stale.unreachable", DdMintNotices.StaleCause(null).Key);
+    }
+
+    [Fact]
+    public void WaitingForTheOracle_IsNotCalledUnreachable()
+    {
+        Assert.Equal("dd.mint.err.oracleWaiting", DdMintNotices.For(MintUnavailable.OracleWaiting).Key);
+        Assert.Equal("dd.redeem.err.oracleWaiting", DdMintNotices.ForRedeem(MintUnavailable.OracleWaiting).Key);
+        Assert.Equal(DdNextAction.WaitForNode, DdMintNotices.For(MintUnavailable.OracleWaiting).Action);
     }
 
     [Fact]

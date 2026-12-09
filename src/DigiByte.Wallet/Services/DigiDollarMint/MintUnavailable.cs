@@ -20,6 +20,12 @@ public enum MintUnavailableKind
 
     /// <summary>The active network has no node API that serves the vault reads (an explorer backend, or none configured).</summary>
     NoNodeForNetwork,
+
+    /// <summary>
+    /// <c>503</c> naming the oracle: the node is up, but DigiByte Core has no valid signed oracle price for the next block yet,
+    /// so it prices nothing ("Waiting for a valid signed oracle quote for the next block"). Clears when the oracles sign a price.
+    /// </summary>
+    OracleWaiting,
 }
 
 /// <summary>An unavailability cause. <see cref="LagBlocks"/> is set only for <see cref="MintUnavailableKind.IndexBehind"/>.</summary>
@@ -34,6 +40,8 @@ public sealed record MintUnavailable(MintUnavailableKind Kind, int? LagBlocks = 
     public static readonly MintUnavailable Unreachable = new(MintUnavailableKind.Unreachable);
 
     public static readonly MintUnavailable NoNodeForNetwork = new(MintUnavailableKind.NoNodeForNetwork);
+
+    public static readonly MintUnavailable OracleWaiting = new(MintUnavailableKind.OracleWaiting);
 }
 
 /// <summary>

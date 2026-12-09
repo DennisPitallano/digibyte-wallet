@@ -27,7 +27,8 @@ public interface IDdVaultRefresher
 public interface IDigiDollarMintService : IDdVaultRefresher
 {
     /// <summary>A checked quote for <paramref name="amountCents"/> (10,000–10,000,000 ¢) locked in <paramref name="tier"/> (0–9).</summary>
-    Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default);
+    /// <param name="progress">Told each <see cref="QuotePhase"/> as it starts, so a screen can show what the wait is for.</param>
+    Task<QuoteResult> GetQuoteAsync(long amountCents, int tier, CancellationToken ct = default, IProgress<QuotePhase>? progress = null);
 
     /// <summary>Build, sign and broadcast a mint from a quote that is still usable.</summary>
     Task<MintResult> MintAsync(MintQuote quote, CancellationToken ct = default);
@@ -84,4 +85,17 @@ public interface IDigiDollarMintService : IDdVaultRefresher
 
     /// <summary>Raised after any call that changes the saved mint state (labs switch, attempts, vaults).</summary>
     event Action? Changed;
+}
+
+/// <summary>The parts of a quote, in order: the node's estimate, the wallet's own check of it, then counting the wallet's DGB.</summary>
+public enum QuotePhase
+{
+    /// <summary>Asking the node how much DGB the mint must lock.</summary>
+    AskingNode,
+
+    /// <summary>Checking the node's answer against the wallet's own arithmetic.</summary>
+    CheckingQuote,
+
+    /// <summary>Listing the wallet's confirmed DGB coins: the slow part on a wallet with many addresses.</summary>
+    CountingDgb,
 }

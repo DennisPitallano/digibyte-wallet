@@ -60,6 +60,41 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     public bool Quoting { get; private set; }
 
+    /// <summary>Which part of the quote in flight is running (asking the node, checking it, counting DGB); null when none is.</summary>
+    public QuotePhase? Phase { get; private set; }
+
+    /// <summary>When the quote in flight started, for the "0:12" beside its current step.</summary>
+    public DateTimeOffset? QuoteStartedAt { get; private set; }
+
+    /// <summary>When <see cref="Phase"/> last changed: a long count of the DGB gets a word that it can take a while.</summary>
+    public DateTimeOffset? PhaseSince { get; private set; }
+
+    private void StartPhases()
+    {
+        QuoteStartedAt = _now();
+        Phase = null;
+        PhaseSince = QuoteStartedAt;
+    }
+
+    private void EndPhases()
+    {
+        Phase = null;
+        QuoteStartedAt = null;
+        PhaseSince = null;
+    }
+
+    /// <summary>Reports a phase at once (not through a sync context, as <see cref="Progress{T}"/> would), and only while still current.</summary>
+    private sealed class PhaseReporter(DigiDollarMintViewModel vm, Func<bool> current) : IProgress<QuotePhase>
+    {
+        public void Report(QuotePhase value)
+        {
+            if (!current() || vm.Phase == value) return;
+            vm.Phase = value;
+            vm.PhaseSince = vm._now();
+            vm.Changed?.Invoke();
+        }
+    }
+
     public bool Sending { get; private set; }
 
     public DdNotice? Notice { get; private set; }
@@ -177,10 +212,13 @@ public sealed class DigiDollarMintViewModel : IDisposable
     {
         if (Trial || Quote is not null || _probe is not null || Probing) return;
         Probing = true;
+        if (!Quoting) StartPhases();
         Changed?.Invoke();
         try
         {
-            if (await _mint.GetQuoteAsync(MinCents, Tier, ct) is QuoteResult.Quoted q && Quote is null)
+            // The amount's own quote, once asked, owns the steps shown.
+            var phases = new PhaseReporter(this, () => !Quoting);
+            if (await _mint.GetQuoteAsync(MinCents, Tier, ct, phases) is QuoteResult.Quoted q && Quote is null)
             {
                 _probe = q.Quote;
                 if (!_availableFromQuote)
@@ -195,6 +233,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
         finally
         {
             Probing = false;
+            if (!Quoting) EndPhases();
             Changed?.Invoke();
         }
     }
@@ -205,11 +244,12 @@ public sealed class DigiDollarMintViewModel : IDisposable
         if (!AmountInRange) return false;
         var seq = ++_quoteSeq;
         Quoting = true;
+        StartPhases();
         Notice = null;
         Changed?.Invoke();
         try
         {
-            var result = await _mint.GetQuoteAsync(AmountCents, Tier, ct);
+            var result = await _mint.GetQuoteAsync(AmountCents, Tier, ct, new PhaseReporter(this, () => seq == _quoteSeq));
             if (seq != _quoteSeq) return false;
             if (result is QuoteResult.Quoted q)
             {
@@ -237,6 +277,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
             if (seq == _quoteSeq)
             {
                 Quoting = false;
+                EndPhases();
                 Changed?.Invoke();
             }
         }
