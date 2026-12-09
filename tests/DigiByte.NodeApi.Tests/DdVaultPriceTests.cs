@@ -96,6 +96,48 @@ public class DdVaultPriceTests : IDisposable
         Assert.Empty(_store.GetHeightsMissingPrice(10));
     }
 
+    private static async Task<JsonElement> Body(IResult result)
+    {
+        var ctx = new DefaultHttpContext { RequestServices = new ServiceCollection().AddLogging().AddOptions().BuildServiceProvider() };
+        ctx.Response.Body = new MemoryStream();
+        await result.ExecuteAsync(ctx);
+        ctx.Response.Body.Position = 0;
+        return (await JsonDocument.ParseAsync(ctx.Response.Body)).RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task ARedeem_SaysWhatItBurned_TheOutputsItSpent_AndItsChange()
+    {
+        // Two $100 vaults; the first is redeemed with both DigiDollar outputs ($200), so $100 comes back as change.
+        var a = Tier0Mint(1);
+        var b = Tier0Mint(2);
+        _chain.AddBlock(100, "h100", Coinbase(2_500, 100), a, b);
+        var redeem = Redeem(a, [DdOutput(a), DdOutput(b)], change: 10_000);
+        _chain.AddBlock(101, "h101", Coinbase(null, 101), redeem);
+        await Sync().SyncAsync(1000, default);
+        var status = new DdIndexStatus();
+        status.Update(tip: 101, networkHeight: 101, lastIndexed: 101);
+        var config = new DigiDollarConfig { Enabled = true };
+
+        var one = await Body(DdVaultReadHandlers.One(a.GetHash().ToString(), 0, config, _store, new DdMempoolOverlay(Net), status));
+        var v = one.GetProperty("vault");
+        Assert.Equal(10_000, v.GetProperty("ddBurnedCents").GetInt64());
+        Assert.Equal(10_000, v.GetProperty("ddChangeCents").GetInt64());
+        var repaid = one.GetProperty("repaid");
+        Assert.Equal(20_000, repaid.GetProperty("spentCents").GetInt64());
+        Assert.Equal(10_000, repaid.GetProperty("changeCents").GetInt64());
+        var spent = repaid.GetProperty("spent").EnumerateArray().Select(o => o.GetProperty("txid").GetString()).ToHashSet();
+        Assert.Equal(new HashSet<string?> { a.GetHash().ToString(), b.GetHash().ToString() }, spent);
+        Assert.Equal(redeem.GetHash().ToString(), Assert.Single(repaid.GetProperty("change").EnumerateArray()).GetProperty("txid").GetString());
+
+        // The open vault has no repaid block, and the list's redeemed total counts what was burned.
+        var open = await Body(DdVaultReadHandlers.One(b.GetHash().ToString(), 0, config, _store, new DdMempoolOverlay(Net), status));
+        Assert.Equal(JsonValueKind.Null, open.GetProperty("repaid").ValueKind);
+        Assert.Equal(JsonValueKind.Null, open.GetProperty("vault").GetProperty("ddBurnedCents").ValueKind);
+        var list = await Body(DdVaultReadHandlers.List(null, null, null, config, _store, new DdMempoolOverlay(Net), status));
+        Assert.Equal(10_000, list.GetProperty("totals").GetProperty("redeemed").GetProperty("burnedCents").GetInt64());
+    }
+
     [Fact]
     public async Task AnUnchangedPrice_IsNotRecordedAgain()
     {

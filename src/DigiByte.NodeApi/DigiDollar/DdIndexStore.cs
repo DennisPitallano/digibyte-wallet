@@ -59,7 +59,13 @@ public enum DdVaultState { Open, Unlockable, Redeemed }
 public enum DdVaultSort { Newest, Largest, Unlocking }
 
 /// <summary>How many vaults are in one state, with their principal and collateral.</summary>
-public sealed record DdVaultStateTotal(DdVaultState State, int Count, long PrincipalCents, long CollateralSats);
+public sealed record DdVaultStateTotal(DdVaultState State, int Count, long PrincipalCents, long CollateralSats, long BurnedCents = 0);
+
+/// <summary>A DigiDollar output a redeem spent or made: its outpoint, amount and the block it was created in.</summary>
+public sealed record DdFlowOutput(string Txid, int Vout, long AmountCents, int BlockHeight);
+
+/// <summary>What a redeem did with DigiDollar: the outputs it spent (and so burned, less the change) and the change it made.</summary>
+public sealed record DdRedeemFlows(IReadOnlyList<DdFlowOutput> Spent, IReadOnlyList<DdFlowOutput> Change);
 
 public sealed record DdTxRow(string Txid, int BlockHeight, long BlockTime, int TxType, long? FeeSats, int Seq);
 
@@ -487,7 +493,7 @@ public sealed class DdIndexStore : IDisposable
                   COALESCE(SUM(CASE WHEN mint_height > $h - $span AND mint_height <= $h THEN 1 END), 0),
                   COALESCE(SUM(CASE WHEN mint_height > $h - $span AND mint_height <= $h THEN principal_cents END), 0),
                   COALESCE(SUM(CASE WHEN redeem_height > $h - $span AND redeem_height <= $h THEN 1 END), 0),
-                  COALESCE(SUM(CASE WHEN redeem_height > $h - $span AND redeem_height <= $h THEN principal_cents END), 0),
+                  COALESCE(SUM(CASE WHEN redeem_height > $h - $span AND redeem_height <= $h THEN COALESCE(dd_burned_cents, principal_cents) END), 0),
                   {PriceAtSql}
                 FROM dd_vault
                 """;
@@ -513,7 +519,8 @@ public sealed class DdIndexStore : IDisposable
         {
             using var cmd = _db.CreateCommand();
             cmd.CommandText = $"""
-                SELECT {VaultStateSql} AS st, COUNT(*), COALESCE(SUM(principal_cents), 0), COALESCE(SUM(collateral_sats), 0)
+                SELECT {VaultStateSql} AS st, COUNT(*), COALESCE(SUM(principal_cents), 0), COALESCE(SUM(collateral_sats), 0),
+                  COALESCE(SUM(dd_burned_cents), 0)
                 FROM dd_vault GROUP BY st
                 """;
             cmd.Parameters.AddWithValue("$tip", tip);
@@ -521,10 +528,26 @@ public sealed class DdIndexStore : IDisposable
             while (r.Read())
             {
                 var st = (DdVaultState)r.GetInt32(0);
-                found[st] = new DdVaultStateTotal(st, r.GetInt32(1), r.GetInt64(2), r.GetInt64(3));
+                found[st] = new DdVaultStateTotal(st, r.GetInt32(1), r.GetInt64(2), r.GetInt64(3), r.GetInt64(4));
             }
         }
         return Enum.GetValues<DdVaultState>().Select(st => found.GetValueOrDefault(st) ?? new DdVaultStateTotal(st, 0, 0, 0)).ToList();
+    }
+
+    /// <summary>The DigiDollar outputs a transaction spent and the ones it made, oldest first.</summary>
+    public DdRedeemFlows GetRedeemFlows(string txid)
+    {
+        List<DdFlowOutput> Read(string where)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"SELECT txid, vout, amount_cents, block_height FROM dd_output WHERE {where} ORDER BY block_height, txid, vout";
+            cmd.Parameters.AddWithValue("$t", txid);
+            using var r = cmd.ExecuteReader();
+            var list = new List<DdFlowOutput>();
+            while (r.Read()) list.Add(new DdFlowOutput(r.GetString(0), r.GetInt32(1), r.GetInt64(2), r.GetInt32(3)));
+            return list;
+        }
+        lock (_gate) return new DdRedeemFlows(Read("spent_by_txid = $t"), Read("txid = $t"));
     }
 
     public DdVaultRow? GetVault(string mintTxid, int collateralVout) =>

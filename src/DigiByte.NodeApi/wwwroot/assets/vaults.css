@@ -602,3 +602,16 @@ a.v-tx[href]:hover { text-decoration: underline; }
 .activity-sum .is-gain dt { color: var(--ok); }
 .activity-sum .is-loss dt { color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { .lc-dot, .cc-up, .cc-down { transition: none; } }
+
+/* A redeemed vault: the DigiDollar spent into its redeem and the change it made. */
+.flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 640px) { .flow { grid-template-columns: 1fr; } }
+.flow-col h3 { margin: 0 0 8px; font-size: 0.85rem; }
+.flow-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.flow-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--border); min-width: 0; }
+.flow-left { display: grid; gap: 2px; min-width: 0; }
+.flow-out { font-size: 0.8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.flow-meta { color: var(--muted); font-size: 0.72rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.flow-tag { padding: 0 6px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+.flow-amount { font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.flow-none { padding: 8px 2px; }
