@@ -313,7 +313,8 @@ public sealed class DigiDollarNodeApiClient : IDigiDollarNodeApi
                         return false;
                     if (state is not ("pending" or "open" or "unlockable" or "expired" or "redeemed")) return false;
                     list.Add(new NodeVault(txid, vout, sats, cents, tier, unlock, OptInt(v, "mintHeight"), state, blocks,
-                        OptString(v, "redeemTxid"), OptInt(v, "redeemHeight"), OptString(v, "pendingRedeemTxid")));
+                        OptString(v, "redeemTxid"), OptInt(v, "redeemHeight"), OptString(v, "pendingRedeemTxid"),
+                        OptTime(v, "mintTime"), OptPrice(v, "mintPriceMicroUsd"), OptTime(v, "redeemTime"), OptPrice(v, "redeemPriceMicroUsd")));
                 }
                 vaults[key.Name] = list;
             }
@@ -388,6 +389,13 @@ public sealed class DigiDollarNodeApiClient : IDigiDollarNodeApi
 
     private static string? OptString(JsonElement o, string name) =>
         o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
+
+    private static DateTimeOffset? OptTime(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.String && p.TryGetDateTimeOffset(out var t) ? t : null;
+
+    // A price is a positive whole number of micro-USD; anything else reads as unknown.
+    private static long? OptPrice(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetInt64(out var v) && v > 0 ? v : null;
 
     // ------------------------------------------------------------------ plumbing
 

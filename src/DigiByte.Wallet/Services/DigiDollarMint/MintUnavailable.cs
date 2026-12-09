@@ -73,7 +73,14 @@ public sealed record NodeVault(
     int BlocksToUnlock,
     string? RedeemTxid,
     int? RedeemHeight,
-    string? PendingRedeemTxid);
+    string? PendingRedeemTxid,
+    /// <summary>The mint block's time; null while unmined, or from a node API that doesn't give it.</summary>
+    DateTimeOffset? MintTime = null,
+    /// <summary>The oracle DGB price at the mint block, micro-USD (1,000,000 = $1.00); null when unknown.</summary>
+    long? MintPriceMicroUsd = null,
+    DateTimeOffset? RedeemTime = null,
+    /// <summary>The oracle DGB price at the redeem block, micro-USD; null until redeemed, or when unknown.</summary>
+    long? RedeemPriceMicroUsd = null);
 
 /// <summary>The by-owner answer: the tip it was computed at and every key asked for (a key with no vaults has an empty list).</summary>
 public sealed record VaultsByOwner(int Height, IReadOnlyDictionary<string, IReadOnlyList<NodeVault>> Vaults);

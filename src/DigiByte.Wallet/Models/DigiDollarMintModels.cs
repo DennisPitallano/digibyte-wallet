@@ -137,6 +137,15 @@ public sealed record Vault
 
     public string? PendingRedeemTxid { get; init; }
 
+    /// <summary>When the mint block was made; null while unmined or when the node API doesn't say.</summary>
+    public DateTimeOffset? MintTime { get; init; }
+
+    /// <summary>The oracle DGB price at the mint block, micro-USD (1,000,000 = $1.00); null when unknown.</summary>
+    public long? MintPriceMicroUsd { get; init; }
+
+    /// <summary>The oracle DGB price at the redeem block, micro-USD; null until redeemed, or when unknown.</summary>
+    public long? RedeemPriceMicroUsd { get; init; }
+
     public required string OwnerKeyHex { get; init; }
 
     public required int OwnerIndex { get; init; }

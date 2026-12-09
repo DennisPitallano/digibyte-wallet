@@ -210,4 +210,30 @@ public class DdVaultPriceTests : IDisposable
         Assert.Equal(JsonValueKind.Null, v.GetProperty("redeemPriceMicroUsd").ValueKind);
         Assert.Equal(JsonValueKind.Null, v.GetProperty("redeemTime").ValueKind);
     }
+
+    [Fact]
+    public async Task VaultsByOwner_GivesTheWalletTheMintTimeAndPrices()
+    {
+        var mint = Tier0Mint();
+        _chain.AddBlock(100, "h100", Coinbase(2_500, 100), mint);
+        _chain.AddBlock(101, "h101", Coinbase(3_000, 101), Redeem(mint, [DdOutput(mint)]));
+        await Sync().SyncAsync(1000, default);
+        var status = new DdIndexStatus();
+        status.Update(tip: 101, networkHeight: 101, lastIndexed: 101);
+
+        var result = DdVaultReadHandlers.ByOwner(new DdVaultsByOwnerRequest([OwnerHex(1)]), new DigiDollarConfig { Enabled = true },
+            _store, new DdMempoolOverlay(Net), status);
+        var ctx = new DefaultHttpContext { RequestServices = new ServiceCollection().AddLogging().AddOptions().BuildServiceProvider() };
+        ctx.Response.Body = new MemoryStream();
+        await result.ExecuteAsync(ctx);
+        ctx.Response.Body.Position = 0;
+        using var doc = await JsonDocument.ParseAsync(ctx.Response.Body);
+
+        var v = doc.RootElement.GetProperty("vaults").GetProperty(OwnerHex(1))[0];
+        Assert.Equal("redeemed", v.GetProperty("state").GetString());
+        Assert.Equal(2_500, v.GetProperty("mintPriceMicroUsd").GetInt64());
+        Assert.Equal(3_000, v.GetProperty("redeemPriceMicroUsd").GetInt64());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_700_000_100).UtcDateTime, v.GetProperty("mintTime").GetDateTime());
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1_700_000_101).UtcDateTime, v.GetProperty("redeemTime").GetDateTime());
+    }
 }

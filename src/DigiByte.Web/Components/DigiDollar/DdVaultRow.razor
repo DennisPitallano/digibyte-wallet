@@ -1,5 +1,6 @@
 @using DigiByte.Wallet.Models
 @using DigiByte.Web.Services
+@using DigiByte.Wallet.Services.DigiDollarMint
 @inject LocalizationService L
 @inject DigiDollarViewModel Dd
 @inject DdOracleFeed Feed
@@ -39,6 +40,13 @@ else
         <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@(PriceMicroUsd is long price
             ? L.T("dd.hub.vault.lockedWorth", Dgb, Dd.Usd(DigiDollarFormat.DgbValueCents(Vault.CollateralSats, price)))
             : L.T("dd.hub.vault.locked", Dgb))</span>
+        @if (Vault.MintTime is { } mintedAt)
+        {
+            @* When it was minted, and how its DGB's worth has moved since: at today's price, or the redeem block's once redeemed. *@
+            var worth = VaultWorth.Of(Vault, PriceMicroUsd);
+            <span class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums" title="@WorthTitle(worth)">@L.T("dd.vault.row.minted", DdVaultText.MintedShort(mintedAt, DateTimeOffset.Now, Dd.Culture))@if (worth is { ChangeCents: not null })
+                {<text> · </text><span class="dd-change @DdVaultText.ChangeClass(worth)">@DdVaultText.Change(L, worth, Dd.Culture)</span>}</span>
+        }
         @if (DdVaultText.RowWhen(Vault, Height, DateTimeOffset.Now) is { } when)
         {
             @* Rows of the same amount and metal are told apart by when they open (or opened, or were redeemed). *@
@@ -63,6 +71,12 @@ else
     </text>;
 
     private long? PriceMicroUsd => Feed.Prefer(Dd.Dashboard?.Health) is { OraclePriceAvailable: true, OraclePriceMicroUsd: long p } ? p : null;
+
+    private string? WorthTitle(VaultWorth? w) => w is null ? null
+        : w.EndCents is long end
+            ? L.T(w.AtRedeem ? "dd.vault.worth.titleRedeem" : "dd.vault.worth.titleToday", Dd.Usd(w.AtMintCents), DdVaultText.Price(w.MintPriceMicroUsd, Dd.Culture),
+                Dd.Usd(end), DdVaultText.Price(w.EndPriceMicroUsd!.Value, Dd.Culture))
+            : L.T("dd.vault.worth.titleMint", Dd.Usd(w.AtMintCents), DdVaultText.Price(w.MintPriceMicroUsd, Dd.Culture));
 
     private string Dgb => (Vault.CollateralSats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
 }

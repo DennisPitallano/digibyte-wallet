@@ -81,7 +81,7 @@ public static partial class DdVaultReadHandlers
                 var state = StateWord(DdIndexStore.VaultState(r, tip));
                 var pendingRedeem = r.RedeemTxid is not null ? null : pendingRedeems.GetValueOrDefault(new DdOutpointRef(r.MintTxid, r.CollateralVout));
                 list.Add(View(r.MintTxid, r.CollateralVout, r.CollateralSats, r.PrincipalCents, r.Tier, r.UnlockHeight, r.MintHeight,
-                    state, tip, r.RedeemTxid, r.RedeemHeight, pendingRedeem));
+                    state, tip, r.RedeemTxid, r.RedeemHeight, pendingRedeem, r));
             }
 
             // Unmined mints: in the mempool now (pending, or expired once it can no longer be mined), or seen there
@@ -319,7 +319,8 @@ public static partial class DdVaultReadHandlers
     }
 
     private static object View(string mintTxid, int vout, long collateralSats, long principalCents, int tier, int unlockHeight,
-        int? mintHeight, string state, int tip, string? redeemTxid, int? redeemHeight, string? pendingRedeemTxid) => new
+        int? mintHeight, string state, int tip, string? redeemTxid, int? redeemHeight, string? pendingRedeemTxid,
+        DdVaultRow? row = null) => new
     {
         mintTxid,
         collateralVout = vout,
@@ -328,10 +329,14 @@ public static partial class DdVaultReadHandlers
         tier,
         unlockHeight,
         mintHeight,
+        mintTime = Time(row?.MintTime),
+        mintPriceMicroUsd = Price(row?.MintPriceMicroUsd),
         state,
         blocksToUnlock = Math.Max(0, unlockHeight - tip),
         redeemTxid = state == "redeemed" ? redeemTxid : null,
         redeemHeight = state == "redeemed" ? redeemHeight : null,
+        redeemTime = state == "redeemed" ? Time(row?.RedeemTime) : null,
+        redeemPriceMicroUsd = state == "redeemed" ? Price(row?.RedeemPriceMicroUsd) : null,
         pendingRedeemTxid,
     };
 

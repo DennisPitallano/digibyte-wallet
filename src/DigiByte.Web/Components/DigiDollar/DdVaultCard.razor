@@ -1,7 +1,9 @@
 @using DigiByte.Wallet.Models
 @using DigiByte.Web.Services
+@using DigiByte.Wallet.Services.DigiDollarMint
 @inject LocalizationService L
 @inject DigiDollarViewModel Dd
+@inject DdOracleFeed Feed
 
 @* One vault in the hub's card row, drawn as a small safe in its metal (bronze, silver, gold, obsidian by the amount held):
    riveted body with hinges, the door in its bay, and an engraved nameplate with the metal, the amount and the state in words. *@
@@ -18,6 +20,12 @@
         <span class="dd-safe-plate">
             <span class="dd-safe-tier">@DdVaultText.MetalName(L, tier)</span>
             <span class="dd-safe-amount @AmountSize">@Dd.Usd(Vault.PrincipalCents)</span>
+            @if (Vault.MintTime is { } mintedAt)
+            {
+                var worth = VaultWorth.Of(Vault, PriceMicroUsd);
+                <span class="dd-safe-since">@DdVaultText.MintedShort(mintedAt, DateTimeOffset.Now, Dd.Culture)@if (worth is { ChangePercent: not null })
+                    {<text> · </text><span class="@DdVaultText.ChangeClass(worth)">@DdVaultText.ChangePercent(worth, Dd.Culture)</span>}</span>
+            }
             <DdVaultStatus Vault="Vault" OnDark="true" Compact="true" Class="mt-1" />
         </span>
     </a>
@@ -34,6 +42,8 @@
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     [Parameter, EditorRequired] public Vault Vault { get; set; } = null!;
+
+    private long? PriceMicroUsd => Feed.Prefer(Dd.Dashboard?.Health) is { OraclePriceAvailable: true, OraclePriceMicroUsd: long p } ? p : null;
 
     /// <summary>Long amounts ($100,000.00 and up) step the nameplate figure down so it stays on one line.</summary>
     private string AmountSize => Dd.Usd(Vault.PrincipalCents).Length switch { > 12 => "is-xl", > 10 => "is-lg", _ => "" };
