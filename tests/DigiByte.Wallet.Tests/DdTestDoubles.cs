@@ -285,14 +285,15 @@ internal static class MintFixtures
     /// An estimate that passes <c>CollateralCalculator.CheckQuote</c>: at 100% health the factor is 1.0, the minimum is
     /// principal × ratio / price, and the wallet figure is that plus Core's 1% margin.
     /// </summary>
-    public static DigiByte.Crypto.DigiDollar.Models.CollateralEstimate Estimate(long cents, int tier, int height, int health = 300)
+    public static DigiByte.Crypto.DigiDollar.Models.CollateralEstimate Estimate(long cents, int tier, int height, int health = 300,
+        long priceMicroUsd = PriceMicroUsd)
     {
         var lockTier = DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(tier)
                        ?? DigiByte.Crypto.DigiDollar.DigiDollarConsensus.AllTiers[0];
-        var required = DigiByte.Crypto.DigiDollar.CollateralCalculator.RequiredSats(cents, lockTier, health, PriceMicroUsd);
+        var required = DigiByte.Crypto.DigiDollar.CollateralCalculator.RequiredSats(cents, lockTier, health, priceMicroUsd);
         var wallet = DigiByte.Crypto.DigiDollar.CollateralCalculator.WithWalletMargin(required);
         return new DigiByte.Crypto.DigiDollar.Models.CollateralEstimate(
-            cents, tier, PriceMicroUsd, health,
+            cents, tier, priceMicroUsd, health,
             DigiByte.Crypto.DigiDollar.CollateralCalculator.FactorBps(health),
             DigiByte.Crypto.DigiDollar.CollateralCalculator.EffectiveRatio(lockTier, health), required, wallet, false, null, height);
     }

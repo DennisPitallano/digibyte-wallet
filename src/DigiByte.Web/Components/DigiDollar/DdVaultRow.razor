@@ -2,6 +2,7 @@
 @using DigiByte.Web.Services
 @inject LocalizationService L
 @inject DigiDollarViewModel Dd
+@inject DdOracleFeed Feed
 
 @* One vault in the Vaults tab: door, amount, DGB locked, state, and when the list is stale, when it was last confirmed. *@
 @* A Core vault is only watched here: no detail page and no redeem, so the row is not a link. *@
@@ -34,7 +35,10 @@ else
     <DdVaultDoor Size="56" Tier="DdVaultText.Tier(Vault.PrincipalCents)" State="Vault.State" Progress="Vault.ProgressPercent" Label="@DdVaultText.Door(L, Vault, Dd.Usd)" />
     <span class="flex-1 min-w-0 flex flex-col gap-0.5">
         <span class="flex items-center gap-2 flex-wrap"><span class="text-base font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vault.PrincipalCents)</span><span class="dd-tier-chip dd-metal @DdVaultText.TierClass(DdVaultText.Tier(Vault.PrincipalCents))">@DdVaultText.TierName(L, DdVaultText.Tier(Vault.PrincipalCents))</span></span>
-        <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@L.T("dd.hub.vault.locked", Dgb)</span>
+        @* All of it comes back at redeem: what it is worth today, at the price the hub shows (the node's signed one first). *@
+        <span class="text-xs text-slate-500 dark:text-slate-400 tabular-nums">@(PriceMicroUsd is long price
+            ? L.T("dd.hub.vault.lockedWorth", Dgb, Dd.Usd(DigiDollarFormat.DgbValueCents(Vault.CollateralSats, price)))
+            : L.T("dd.hub.vault.locked", Dgb))</span>
         @if (DdVaultText.RowWhen(Vault, Height, DateTimeOffset.Now) is { } when)
         {
             @* Rows of the same amount and metal are told apart by when they open (or opened, or were redeemed). *@
@@ -57,6 +61,8 @@ else
         }
     </span>
     </text>;
+
+    private long? PriceMicroUsd => Feed.Prefer(Dd.Dashboard?.Health) is { OraclePriceAvailable: true, OraclePriceMicroUsd: long p } ? p : null;
 
     private string Dgb => (Vault.CollateralSats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
 }

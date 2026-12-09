@@ -6,6 +6,7 @@
 @inject IDigiDollarMintService Mint
 @inject DigiDollarMintSwitch MintSwitch
 @inject DigiDollarViewModel Dd
+@inject DdOracleFeed Feed
 @inject LocalizationService L
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -152,6 +153,7 @@
                         @(why == "health" ? L.T("dd.mint.review.healthWhy", p.Health) : why == "price" ? L.T("dd.redeem.priceWhy") : "")
                     </p>
                 </div>
+                <DdRedeemPricing Prepared="p" PrincipalCents="vault.PrincipalCents" />
                 @if (p.Emergency || p.Health < 100)
                 {
                     <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="note">
@@ -188,6 +190,11 @@
                 {
                     <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
                         <p class="text-sm text-amber-900 dark:text-amber-100">@L.T(n2.Key, n2.Args)</p>
+                        @if (n2.Key == "dd.redeem.err.oracleWaiting")
+                        {
+                            @* Redeems wait for the same signed price as mints: the feed, and a check as soon as it has one. *@
+                            <DdOracleCard Watching="true" WatchEvery="RecheckEvery" />
+                        }
                         @if (n2.Action is DdNextAction.WaitForNode)
                         {
                             <p class="text-xs text-amber-800 dark:text-amber-200" aria-live="polite">@L.T(Vm.Rechecking ? "dd.redeem.recheck.now" : "dd.redeem.recheck.auto")</p>
@@ -268,6 +275,7 @@
     protected override async Task OnInitializedAsync()
     {
         Vm.Changed += OnChanged;
+        Feed.Changed += OnFeedChanged;
         Vm.Culture = Dd.Culture;
         try { await MintSwitch.RefreshAsync(); } catch { }
         if (!MintSwitch.ShowVaults)
@@ -346,6 +354,12 @@
     {
         if (phase != Phase.Review || !Vm.WaitingForNode) return;
         try { vault ??= await FindVaultAsync(); } catch { }
+        if (Vm.Notice?.Key == "dd.redeem.err.oracleWaiting")
+        {
+            // Read the feed rather than prepare the whole redeem again; a signed price starts the check (OnFeedChanged).
+            await Feed.RefreshAsync();
+            if (Feed.Waiting) return;
+        }
         await Vm.RecheckAsync();
     }
 
@@ -480,9 +494,17 @@
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>The price feed has a signed price again while the review waits for one: check now, not at the next 20 s tick.</summary>
+    private void OnFeedChanged()
+    {
+        if (Feed.Status is { NextBlockReady: true } && !Feed.Loading && Vm.Notice?.Key == "dd.redeem.err.oracleWaiting")
+            _ = InvokeAsync(RecheckAsync);
+    }
+
     public void Dispose()
     {
         Vm.Changed -= OnChanged;
+        Feed.Changed -= OnFeedChanged;
         watch?.Dispose();
         recheck?.Dispose();
     }

@@ -194,7 +194,7 @@
                 @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
                 {
                     @* Why it waits, from the price feed itself; the screen asks again once the price is signed. *@
-                    <DdOracleCard Vm="Vm" />
+                    <DdOracleCard Watching="Vm.WatchingOracle" />
                 }
                 <DdMintPricing Vm="Vm" Open="@(Vm.Quote is { FundsCover: false })" />
                 <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="NextFromAmount">@L.T("dd.mint.next")</button>
@@ -213,7 +213,7 @@
                 @NoticeView()
                 @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
                 {
-                    <DdOracleCard Vm="Vm" />
+                    <DdOracleCard Watching="Vm.WatchingOracle" />
                 }
                 <DdMintPricing Vm="Vm" />
                 <button type="button" class="btn-primary w-full" disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" @onclick="() => Go(MintStep.Review)">@L.T("dd.mint.next")</button>
@@ -331,7 +331,7 @@
                 @NoticeView()
                 @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
                 {
-                    <DdOracleCard Vm="Vm" />
+                    <DdOracleCard Watching="Vm.WatchingOracle" />
                 }
                 <button type="button" class="btn-primary w-full" disabled="@Vm.Quoting" @onclick="FreshPrice">@L.T("dd.mint.freshPrice")</button>
             }

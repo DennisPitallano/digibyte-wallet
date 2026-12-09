@@ -1,6 +1,8 @@
 @using DigiByte.Wallet.Models
 @inject LocalizationService L
 @inject DigiDollarViewModel Dd
+@inject DdOracleFeed Feed
+@implements IDisposable
 
 @* The hub's balance card: spendable DigiDollar, DigiDollar in open vaults (hidden when zero and minting is off), the network's
    health, and any pending amount. *@
@@ -28,7 +30,8 @@
                 <DdIcon Name="unlock" Class="w-3.5 h-3.5" />@(ReadyCount == 1 ? L.T("dd.hub.readyOne") : L.T("dd.hub.readyMany", ReadyCount))<span aria-hidden="true">›</span>
             </a>
         }
-        @if (Health is { Available: true } h)
+        @* The price feed's state is said once, in the header's status; "healthy" waits until the next block has a price. *@
+        @if (Health is { Available: true } h && !(MintOn && Feed.Waiting))
         {
             <span class="inline-flex items-center gap-1.5 text-xs font-semibold rounded-full px-2.5 py-1 @(h.ErrActive ? "bg-amber-400/25 text-amber-100" : "bg-emerald-400/20 text-emerald-100")">
                 <span aria-hidden="true">●</span>@(h.ErrActive ? L.T("dd.hub.health.low") : L.T("dd.hub.health.ok"))
@@ -50,4 +53,20 @@
     [Parameter] public int ReadyCount { get; set; }
     [Parameter] public string? ReadyHref { get; set; }
     [Parameter] public NetworkHealth? Health { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        Feed.Changed += OnFeedChanged;
+        // Only for a wallet that can mint: the price feed doesn't change what sending or receiving DigiDollar does.
+        if (MintOn) await Feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(60));
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (MintOn) await Feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(60));
+    }
+
+    private void OnFeedChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Feed.Changed -= OnFeedChanged;
 }

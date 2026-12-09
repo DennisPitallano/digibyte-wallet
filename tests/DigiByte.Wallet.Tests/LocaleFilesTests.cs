@@ -38,6 +38,25 @@ public partial class LocaleFilesTests
         Assert.True(empty.Count == 0, $"{code}.json has empty values: {string.Join(", ", empty)}");
     }
 
+    /// <summary>
+    /// A key written twice loads silently with the later value, so a new screen reusing a name changes an old one's text
+    /// (dd.oracle.title, 2026-12-09). Every key appears once.
+    /// </summary>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    public void NoKeyIsWrittenTwice(string code)
+    {
+        var seen = new HashSet<string>();
+        var twice = new List<string>();
+        var reader = new Utf8JsonReader(File.ReadAllBytes(Path.Combine(LocalesDir, code + ".json")),
+            new JsonReaderOptions { CommentHandling = JsonCommentHandling.Skip });
+        while (reader.Read())
+            if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1 && !seen.Add(reader.GetString()!))
+                twice.Add(reader.GetString()!);
+        Assert.True(twice.Count == 0, $"{code}.json has keys written twice: {string.Join(", ", twice)}");
+    }
+
     [Fact]
     public void PlaceholdersMatchBetweenEnglishAndSpanish()
     {

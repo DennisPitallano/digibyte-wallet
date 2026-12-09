@@ -1,0 +1,71 @@
+@using DigiByte.Crypto.DigiDollar
+@using DigiByte.Wallet.Models
+@inject LocalizationService L
+@inject DigiDollarViewModel Dd
+
+@* "How this is worked out" for a redeem: the DigiDollar burned (the amount minted, or more below 100% health, at most 125%),
+   the DGB back and the fee, as DigiByte Core computes them (the wallet builds with the same rule, EmergencyBurnCalculator).
+   Folded by default; unfolded when health is under 100%, where the burn is more than was minted. *@
+@{
+    var bps = EmergencyBurnCalculator.RatioBps(Prepared.Health);
+    var ratio = bps / 100m;
+    var emergency = bps < 10_000;
+}
+<details class="card dd-pricing" open="@emergency">
+    <summary class="dd-pricing-summary">
+        <span class="flex items-center gap-2"><DdIcon Name="info" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.rprice.title")</span>
+        <span class="dd-pricing-chevron" aria-hidden="true"></span>
+    </summary>
+    <div class="flex flex-col gap-3 pt-3">
+        <p class="dd-pricing-formula" aria-label="@L.T("dd.price.formulaLabel")">
+            @if (emergency)
+            {
+                @($"DD = {Dd.Usd(PrincipalCents)} ÷ {ratio.ToString("0", Dd.Culture)}%")
+            }
+            else
+            {
+                @($"DD = {Dd.Usd(PrincipalCents)}")
+            }
+        </p>
+        <dl class="dd-pricing-rows">
+            @Row(L.T("dd.rprice.minted"), Dd.Usd(PrincipalCents), L.T("dd.rprice.mintedNote"))
+            @Row(L.T("dd.rprice.health"), $"{Prepared.Health}%",
+                 L.T(emergency ? "dd.rprice.healthLow" : "dd.rprice.healthOk", ratio.ToString("0", Dd.Culture)))
+            @Row(L.T("dd.rprice.required"), Dd.Usd(Prepared.RequiredBurnCents),
+                 emergency ? L.T("dd.rprice.requiredLow", Dd.Usd(PrincipalCents), ratio.ToString("0", Dd.Culture)) : L.T("dd.rprice.requiredOk"))
+            @if (Prepared.ExtraBurnCents > 0)
+            {
+                @Row(L.T("dd.rprice.extra"), Dd.Usd(Prepared.ExtraBurnCents), L.T("dd.rprice.extraNote", Dd.Usd(MinChangeCents)))
+            }
+        </dl>
+        <div class="dd-pricing-total">
+            <span>@L.T("dd.rprice.burned")</span><span class="tabular-nums">@Dd.Usd(Prepared.BurnCents)</span>
+        </div>
+        <dl class="dd-pricing-rows">
+            @Row(L.T("dd.rprice.back"), Dgb(Prepared.CollateralReturnSats), L.T("dd.rprice.backNote"))
+            @Row(L.T("dd.price.feeRow"), Dgb(Prepared.FeeSats), L.T("dd.rprice.feeNote"))
+        </dl>
+        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.rprice.checked")</p>
+    </div>
+</details>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public PreparedRedeem Prepared { get; set; } = default!;
+
+    /// <summary>The DigiDollar the vault minted.</summary>
+    [Parameter, EditorRequired] public long PrincipalCents { get; set; }
+
+    private static long MinChangeCents => DigiDollarConsensus.Mainnet.MinOutputCents;
+
+    private string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Dd.Culture) + " DGB";
+
+    private static RenderFragment Row(string label, string value, string note) => __builder =>
+    {
+        <div class="dd-pricing-row">
+            <dt>@label<span class="dd-pricing-note">@note</span></dt>
+            <dd class="tabular-nums">@value</dd>
+        </div>
+    };
+}

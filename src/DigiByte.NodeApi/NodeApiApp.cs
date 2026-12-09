@@ -68,6 +68,17 @@ public static class NodeApiApp
         builder.Services.AddSingleton<IDdIndex, DdIndex>();
         builder.Services.AddHostedService<DdOutputIndexerService>();
 
+        // Coin listings for /api/address: tracked addresses are kept current block by block, so a request doesn't walk
+        // the whole UTXO set (scantxoutset) every time. Testnet nodes also take regtest addresses.
+        builder.Services.AddSingleton(sp => new DigiByte.NodeApi.Coins.CoinIndex(
+            sp.GetRequiredService<IDdChainSource>(),
+            (addresses, ct) => DigiByte.NodeApi.Coins.CoinScanRpc.ScanAsync(sp.GetRequiredService<DigiByteRpcClient>(), addresses),
+            nodeConfig.IsTestnet
+                ? [DigiByte.Crypto.Networks.DigiByteNetwork.Testnet, DigiByte.Crypto.Networks.DigiByteNetwork.Regtest]
+                : [DigiByte.Crypto.Networks.DigiByteNetwork.Mainnet],
+            logger: sp.GetRequiredService<ILogger<DigiByte.NodeApi.Coins.CoinIndex>>()));
+        builder.Services.AddHostedService<DigiByte.NodeApi.Coins.CoinIndexFollower>();
+
         // Anonymous aggregate usage counters (research R17): per-day counts only, no identifiers.
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<MetricsRateLimiter>();

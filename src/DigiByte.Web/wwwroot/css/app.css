@@ -1683,10 +1683,26 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-node-online { color: #047857; background: #ecfdf5; }
 .dd-node-syncing { color: #b45309; background: #fffbeb; }
 .dd-node-offline { color: #b91c1c; background: #fef2f2; }
+.dd-node-waiting, .dd-node-paused { color: #b45309; background: #fffbeb; }
+.dd-core-link { display: flex; align-items: center; gap: 0.5rem; min-height: 2.75rem; padding: 0 0.25rem;
+    font-size: 0.8125rem; font-weight: 600; color: #475569; }
+.dd-core-link > span:nth-child(2) { flex: 1; }
+.dd-core-link:hover { color: #0066ff; }
+.dark .dd-core-link { color: #94a3b8; }
+.dark .dd-core-link:hover { color: #60a5fa; }
+button.dd-node-chip { cursor: default; }
+button.dd-node-chip.is-dot-phone { cursor: pointer; }
 .dark .dd-node-chip { color: #cbd5e1; background: rgb(255 255 255 / 0.06); }
 .dark .dd-node-online { color: #6ee7b7; background: rgb(16 185 129 / 0.15); }
 .dark .dd-node-syncing { color: #fcd34d; background: rgb(245 158 11 / 0.15); }
 .dark .dd-node-offline { color: #fca5a5; background: rgb(239 68 68 / 0.15); }
+.dark .dd-node-waiting, .dark .dd-node-paused { color: #fcd34d; background: rgb(245 158 11 / 0.15); }
+@media (max-width: 639.98px) {
+    .dd-node-chip.is-dot-phone { padding: 0.4rem; }
+    .dd-node-chip.is-dot-phone:not(.is-open) .dd-node-label {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+    }
+}
 
 .dd-skel { background: #e2e8f0; }
 .dark .dd-skel { background: rgb(255 255 255 / 0.1); }
@@ -1713,7 +1729,7 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
         background-size: 200% 100%; }
     @keyframes dd-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
 
-    .dd-node-syncing .dd-node-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor;
+    .dd-node-syncing .dd-node-dot::after, .dd-node-waiting .dd-node-dot::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: currentColor;
         animation: waiting-pulse 1.6s ease-out infinite; }
 }
 
@@ -1827,8 +1843,13 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-term[aria-pressed="true"] .dd-term-meter > span { background: #60a5fa; }
 /* A lock the DGB available won't cover (estimated): still pickable, but marked. */
 .dd-term.is-short:not([aria-pressed="true"]) { border-style: dashed; opacity: 0.7; }
-.dd-term.is-short .dd-term-dgb { color: #b45309; }
-.dark .dd-term.is-short .dd-term-dgb { color: #fbbf24; }
+.dd-term-fit { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 10px; font-weight: 700; }
+.dd-term-fit.is-ok { color: #047857; }
+.dd-term-fit.is-short { color: #b45309; }
+.dark .dd-term-fit.is-ok { color: #6ee7b7; }
+.dark .dd-term-fit.is-short { color: #fbbf24; }
+.dd-term-have { font-size: 12px; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; margin-top: -0.5rem; }
+.dark .dd-term-have { color: #cbd5e1; }
 .dd-trial-chip {
     align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; min-height: 2.25rem; padding: 0 0.8rem;
     border-radius: 9999px; font-size: 12px; font-weight: 700; color: #0052cc; border: 1px dashed #93c5fd; background: transparent;
@@ -1990,39 +2011,39 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dark .dd-pricing-have.is-short { color: #fcd34d; }
 
 /* The price feed (DdOracleCard). */
-.dd-oracle { display: flex; flex-direction: column; gap: 0.7rem; }
-.dd-oracle.card { padding: 1rem 1.1rem; }
-.dd-oracle.is-compact { padding: 0.75rem; border-radius: 0.75rem; background: rgba(148, 163, 184, 0.08); }
-.dd-oracle-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.6875rem; font-weight: 700; padding: 0.2rem 0.55rem;
+.dd-feed { display: flex; flex-direction: column; gap: 0.7rem; }
+.dd-feed.card { padding: 1rem 1.1rem; }
+.dd-feed.is-compact { padding: 0.75rem; border-radius: 0.75rem; background: rgba(148, 163, 184, 0.08); }
+.dd-feed-chip { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.6875rem; font-weight: 700; padding: 0.2rem 0.55rem;
     border-radius: 9999px; background: rgba(148, 163, 184, 0.15); color: #475569; }
-.dark .dd-oracle-chip { color: #cbd5e1; }
-.dd-oracle-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: #94a3b8; }
-.dd-oracle.is-ready .dd-oracle-chip { background: rgba(16, 185, 129, 0.12); color: #047857; }
-.dd-oracle.is-ready .dd-oracle-dot { background: #10b981; }
-.dd-oracle.is-waiting .dd-oracle-chip { background: rgba(245, 158, 11, 0.14); color: #92400e; }
-.dd-oracle.is-waiting .dd-oracle-dot { background: #f59e0b; }
-.dd-oracle.is-restricted .dd-oracle-chip { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
-.dd-oracle.is-restricted .dd-oracle-dot { background: #ef4444; }
-.dark .dd-oracle.is-ready .dd-oracle-chip { color: #6ee7b7; }
-.dark .dd-oracle.is-waiting .dd-oracle-chip { color: #fcd34d; }
-.dark .dd-oracle.is-restricted .dd-oracle-chip { color: #fca5a5; }
-.dd-oracle-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; }
-.dd-oracle-label { font-size: 0.6875rem; font-weight: 600; color: #64748b; }
-.dark .dd-oracle-label { color: #94a3b8; }
-.dd-oracle-value { font-size: 0.9375rem; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
-.dark .dd-oracle-value { color: #f8fafc; }
-.dd-oracle-sub { font-size: 0.6875rem; font-weight: 500; color: #64748b; margin-left: 0.25rem; }
-.dark .dd-oracle-sub { color: #94a3b8; }
-.dd-oracle-meter { height: 4px; margin-top: 0.3rem; border-radius: 9999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
-.dd-oracle-meter > span { display: block; height: 100%; border-radius: inherit; background: #10b981; }
-.dd-oracle.is-restricted .dd-oracle-meter > span { background: #ef4444; }
-.dd-oracle-reason { font-size: 0.75rem; color: #475569; overflow-wrap: anywhere; }
-.dark .dd-oracle-reason { color: #cbd5e1; }
-.dd-oracle-refresh { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; color: #0066ff; }
-.dark .dd-oracle-refresh { color: #60a5fa; }
-.dd-oracle-refresh:disabled { opacity: 0.5; }
+.dark .dd-feed-chip { color: #cbd5e1; }
+.dd-feed-dot { width: 0.45rem; height: 0.45rem; border-radius: 9999px; background: #94a3b8; }
+.dd-feed.is-ready .dd-feed-chip { background: rgba(16, 185, 129, 0.12); color: #047857; }
+.dd-feed.is-ready .dd-feed-dot { background: #10b981; }
+.dd-feed.is-waiting .dd-feed-chip { background: rgba(245, 158, 11, 0.14); color: #92400e; }
+.dd-feed.is-waiting .dd-feed-dot { background: #f59e0b; }
+.dd-feed.is-restricted .dd-feed-chip { background: rgba(239, 68, 68, 0.12); color: #b91c1c; }
+.dd-feed.is-restricted .dd-feed-dot { background: #ef4444; }
+.dark .dd-feed.is-ready .dd-feed-chip { color: #6ee7b7; }
+.dark .dd-feed.is-waiting .dd-feed-chip { color: #fcd34d; }
+.dark .dd-feed.is-restricted .dd-feed-chip { color: #fca5a5; }
+.dd-feed-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem 1rem; }
+.dd-feed-label { font-size: 0.6875rem; font-weight: 600; color: #64748b; }
+.dark .dd-feed-label { color: #94a3b8; }
+.dd-feed-value { font-size: 0.9375rem; font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+.dark .dd-feed-value { color: #f8fafc; }
+.dd-feed-sub { font-size: 0.6875rem; font-weight: 500; color: #64748b; margin-left: 0.25rem; }
+.dark .dd-feed-sub { color: #94a3b8; }
+.dd-feed-meter { height: 4px; margin-top: 0.3rem; border-radius: 9999px; background: rgba(148, 163, 184, 0.25); overflow: hidden; }
+.dd-feed-meter > span { display: block; height: 100%; border-radius: inherit; background: #10b981; }
+.dd-feed.is-restricted .dd-feed-meter > span { background: #ef4444; }
+.dd-feed-reason { font-size: 0.75rem; color: #475569; overflow-wrap: anywhere; }
+.dark .dd-feed-reason { color: #cbd5e1; }
+.dd-feed-refresh { display: inline-flex; align-items: center; gap: 0.3rem; font-weight: 600; color: #0066ff; }
+.dark .dd-feed-refresh { color: #60a5fa; }
+.dd-feed-refresh:disabled { opacity: 0.5; }
 @media (prefers-reduced-motion: no-preference) {
-    .dd-oracle.is-waiting .dd-oracle-dot { animation: dd-quote-blink 1.2s ease-in-out infinite; }
+    .dd-feed.is-waiting .dd-feed-dot { animation: dd-quote-blink 1.2s ease-in-out infinite; }
 }
 
 /* A mint quote's wait (DdQuoteSteps): the step list on Review, or one line with three dots on the Amount step. */

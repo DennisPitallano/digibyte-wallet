@@ -15,7 +15,10 @@
     @* Layer 1 (backdrop): always-visible fallback. *@
     <span class="absolute inset-0 flex items-center justify-center bg-emerald-500 text-white font-bold select-none"
           style="font-size: @($"{Size * 0.55:0.##}")px; line-height: 1;">$</span>
-    @* Layer 2 (foreground): the logo — covers the fallback when it loads. *@
+    @* Layer 2 (foreground): the logo — covers the fallback when it loads. A failed load removes it through Blazor (an inline
+       onerror attribute is blocked by the site's Content Security Policy, and logged on every render). *@
+    @if (!failed)
+    {
     <img src="@BestFallbackSrc"
          srcset="/images/digidollar-logo-64.png 64w,
                  /images/digidollar-logo-96.png 96w,
@@ -27,12 +30,15 @@
          alt="" decoding="async" loading="lazy"
          class="relative block w-full h-full object-cover"
          style="image-rendering: auto;"
-         onerror="this.style.display='none'" />
+         @onerror="() => failed = true" />
+    }
 </span>
 
 @code {
     /// <summary>Diameter in pixels. Default sizes: 20 (inline), 36 (nav tiles), 96 (page headers).</summary>
     [Parameter] public int Size { get; set; } = 36;
+
+    private bool failed;
 
     /// <summary>Additional CSS classes forwarded to the wrapping span.</summary>
     [Parameter] public string Class { get; set; } = "";

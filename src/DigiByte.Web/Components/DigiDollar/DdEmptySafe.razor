@@ -1,6 +1,13 @@
 @inject LocalizationService L
+@inject DdOracleFeed Feed
+@inject DigiDollarViewModel Dd
+@inject WalletService Wallets
+@inject WalletSnapshotCache Snapshots
+@implements IDisposable
 
-@* No vaults yet (spec 016 polish): an empty silver safe with its door swung open, inviting the first mint. *@
+@* No vaults yet (spec 016 polish): an empty silver safe with its door swung open, inviting the first mint. Says up front what
+   the smallest vault costs at its cheapest (the longest lock) against the DGB this wallet last showed, so nobody finds out
+   on the Amount step. *@
 <a class="dd-rise dd-safe dd-metal tier-silver dd-safe-empty p-4 flex items-center gap-4" href="/digidollar/mint">
     <span class="dd-safe-bay shrink-0">
         <DdVaultDoor Size="64" Tier="DdVaultTier.Silver" State="DigiByte.Wallet.Models.VaultState.Redeemed" Progress="100" Label="@L.T("dd.hub.invite.title")" />
@@ -8,9 +15,41 @@
     <span class="dd-safe-plate flex-1 min-w-0 items-start text-left gap-0.5 py-2.5 px-3">
         <span class="text-sm font-bold text-white">@L.T("dd.hub.invite.title")</span>
         <span class="text-xs text-slate-300">@L.T("dd.hub.invite.body")</span>
+        @if (SmallestSats is long need and > 0)
+        {
+            <span class="text-xs text-slate-200 mt-1">@L.T("dd.hub.invite.cost", Dgb(need))</span>
+            @if (haveSats is long have)
+            {
+                <span class="text-xs font-semibold @(have >= need ? "text-emerald-300" : "text-amber-200")">
+                    @L.T(have >= need ? "dd.hub.invite.covered" : "dd.hub.invite.short", Dgb(have))
+                </span>
+            }
+        }
     </span>
 </a>
 
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    private long? haveSats;
+
+    /// <summary>The node's signed price first, else the hub's (digibyte.io); health from the node when it has it.</summary>
+    private long? SmallestSats =>
+        (Feed.Status?.PriceMicroUsd is > 0 ? Feed.Status.PriceMicroUsd : Dd.Dashboard?.Health?.OraclePriceMicroUsd) is long price
+            ? DigiDollarMintViewModel.SmallestVaultSats(price, Feed.Status?.HealthPercent)
+            : null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Feed.Changed += OnFeedChanged;
+        _ = Feed.RefreshIfStaleAsync(TimeSpan.FromSeconds(60));
+        if (Wallets.ActiveWallet is { } w && (await Snapshots.LoadAsync(w.Id)).Balance is { } b)
+            haveSats = b.ConfirmedSatoshis; // what Home last showed: an "about" figure, no scan
+    }
+
+    private string Dgb(long sats) => DdVaultText.DgbTotal(sats, Dd.Culture) + " DGB";
+
+    private void OnFeedChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => Feed.Changed -= OnFeedChanged;
 }

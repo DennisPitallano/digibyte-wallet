@@ -10,6 +10,11 @@
     <p class="dd-term-hint">
         <DdIcon Name="clock" Class="w-3.5 h-3.5 shrink-0" />@L.T("dd.mint.lock.hint")
     </p>
+    @if (Vm.AvailableSats is long have && !Vm.Trial)
+    {
+        @* What each tile is measured against: ✓ under the locks this covers, "More DGB" under the rest. *@
+        <p class="dd-term-have">@L.T("dd.mint.lock.have", Vm.Dgb(have))</p>
+    }
     <div class="dd-terms" role="group" aria-label="@L.T("dd.mint.lock.title")">
         @foreach (var t in DigiDollarMintViewModel.Tiers.Where(t => t.Index > 0))
         {
@@ -24,11 +29,7 @@
                 <span class="dd-term-check" aria-hidden="true"><DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" /></span>
                 <span class="dd-term-len">@length</span>
                 <span class="dd-term-dgb">
-                    @if (isShort)
-                    {
-                        @L.T("dd.mint.amount.needsMoreShort")
-                    }
-                    else if (sats is long s)
+                    @if (sats is long s)
                     {
                         @($"{(exact ? "" : "≈")}{DigiDollarMintViewModel.CompactDgb(s, Vm.Culture)} DGB")
                     }
@@ -37,6 +38,20 @@
                         <span class="dd-term-wait">…</span>
                     }
                 </span>
+                @if (sats is not null && Vm.AvailableSats is not null)
+                {
+                    @* The amount stays readable on every tile; whether it fits is said under it, in words and a mark. *@
+                    <span class="dd-term-fit @(isShort ? "is-short" : "is-ok")" aria-hidden="true">
+                        @if (isShort)
+                        {
+                            @L.T("dd.mint.amount.needsMoreShort")
+                        }
+                        else
+                        {
+                            <DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" />@L.T("dd.mint.lock.fits")
+                        }
+                    </span>
+                }
                 <span class="dd-term-foot" aria-hidden="true">
                     <span class="dd-term-meter"><span style="width: @Meter(tier)%"></span></span>
                     <span class="dd-term-ratio">@($"{tier.RatioPercent}%")</span>

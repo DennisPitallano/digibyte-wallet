@@ -6,6 +6,7 @@
 @inject IConfiguration Config
 @inject IDigiDollarNodeApi DdApi
 @inject DigiByte.Wallet.Services.IOracleFeed OracleFeed
+@inject DdOracleFeed NodeFeed
 @implements IDisposable
 @inject FiatRateProvider Fx
 @inject DigiDollarFeatureFlag DdFlag
@@ -39,7 +40,7 @@
             <h3 class="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
                 <DigiDollarLogo Size="16" />@L.T("dd.title")
             </h3>
-            <OracleStatusPanel Health="oracleHealth" Loading="oracleLoading" Culture="System.Globalization.CultureInfo.CurrentCulture" />
+            <OracleStatusPanel Health="NodeFeed.Prefer(oracleHealth)" Loading="oracleLoading" Culture="System.Globalization.CultureInfo.CurrentCulture" />
             <p class="text-[11px] text-slate-400 dark:text-slate-500 text-center mt-1">@L.T("dd.oracle.analytics.hint")</p>
         </div>
     }
@@ -207,11 +208,18 @@
         _ = InvokeAsync(StateHasChanged);
     }
 
-    public void Dispose() => OracleFeed.Changed -= OnOracleChanged;
+    private void OnNodeFeedChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        OracleFeed.Changed -= OnOracleChanged;
+        NodeFeed.Changed -= OnNodeFeedChanged;
+    }
 
     private async Task LoadOracle()
     {
-        if (!oracleSubscribed) { oracleSubscribed = true; OracleFeed.Changed += OnOracleChanged; }
+        if (!oracleSubscribed) { oracleSubscribed = true; OracleFeed.Changed += OnOracleChanged; NodeFeed.Changed += OnNodeFeedChanged; }
+        _ = NodeFeed.RefreshIfStaleAsync(TimeSpan.FromSeconds(60)); // the node's signed price, preferred over digibyte.io's
         try { oracleHealth = await DdApi.GetHealthAsync(CancellationToken.None); }
         catch { oracleHealth = null; } // unreachable: the panel says "Unavailable", the rest of the page is unaffected
         // The reading may have arrived while the health was being fetched: merge once more so "loading" does not stay.

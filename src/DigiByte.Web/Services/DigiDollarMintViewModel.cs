@@ -40,14 +40,19 @@ public sealed class DigiDollarMintViewModel : IDisposable
     /// <param name="availableSats">Confirmed DGB on this wallet (the wallet's balance read).</param>
     /// <param name="walletKey">The open wallet and its network, e.g. "id|mainnet": the screen's state belongs to one wallet.</param>
     public DigiDollarMintViewModel(IDigiDollarMintService mint, IDigiDollarNodeApi api, Func<Task<long>> availableSats,
-        Func<DateTimeOffset>? now = null, Func<string?>? walletKey = null)
+        Func<DateTimeOffset>? now = null, Func<string?>? walletKey = null, DdOracleFeed? oracle = null)
     {
         _mint = mint;
         _api = api;
         _walletKey = walletKey ?? (() => null);
         _available = availableSats;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        OracleFeed = oracle ?? new DdOracleFeed(api, _now);
+        OracleFeed.Changed += () => Changed?.Invoke();
     }
+
+    /// <summary>The shared price feed (one per app: the hub and the Redeem screen read the same).</summary>
+    public DdOracleFeed OracleFeed { get; }
 
     public event Action? Changed;
 
@@ -234,7 +239,14 @@ public sealed class DigiDollarMintViewModel : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>A lock picked by the person: the wallet stops choosing one for them (<see cref="PickCoveringTierIfShort"/>).</summary>
     public void SetTier(int tier)
+    {
+        _autoCover = false;
+        SetTierCore(tier);
+    }
+
+    private void SetTierCore(int tier)
     {
         if (Trial || tier is < 1 or > 9 || tier == Tier) return;
         Tier = tier;
@@ -292,6 +304,23 @@ public sealed class DigiDollarMintViewModel : IDisposable
     /// <summary>Ask for a quote for the current amount and tier. Later calls win over earlier ones still in flight.</summary>
     public async Task<bool> QuoteAsync(CancellationToken ct = default)
     {
+        var ok = await QuoteOnceAsync(ct);
+        // The lock the wallet picked came from an estimate (2% over). If the price moved and its own quote is short, go on to
+        // the next lock the DGB covers, rather than leave the person a lock that can't be minted. Never past one they picked.
+        while (_autoCover && Quote is { FundsCover: false } && CoveringTier() is { } longer && longer.Index > Tier)
+        {
+            SetTierCore(longer.Index);
+            ok = await QuoteOnceAsync(ct);
+        }
+        if (Quote is { FundsCover: true }) _autoCover = false;
+        return ok;
+    }
+
+    /// <summary>Set by <see cref="PickCoveringTierIfShort"/>: the lock is the wallet's choice until the person picks one.</summary>
+    private bool _autoCover;
+
+    private async Task<bool> QuoteOnceAsync(CancellationToken ct)
+    {
         if (!AmountInRange) return false;
         var seq = ++_quoteSeq;
         Quoting = true;
@@ -344,12 +373,12 @@ public sealed class DigiDollarMintViewModel : IDisposable
     }
 
     /// <summary>The network's price feed (price, next-block readiness, volatility, health); null until read.</summary>
-    public DdOracleStatus? Oracle { get; private set; }
+    public DdOracleStatus? Oracle => OracleFeed.Status;
 
     /// <summary>When <see cref="Oracle"/> was read.</summary>
-    public DateTimeOffset? OracleReadAt { get; private set; }
+    public DateTimeOffset? OracleReadAt => OracleFeed.ReadAt;
 
-    public bool OracleLoading { get; private set; }
+    public bool OracleLoading => OracleFeed.Loading;
 
     /// <summary>True while the screen waits for the oracles and will quote again by itself.</summary>
     public bool WatchingOracle => _oracleLoop is not null;
@@ -359,26 +388,7 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     private CancellationTokenSource? _oracleLoop;
 
-    public async Task RefreshOracleAsync(CancellationToken ct = default)
-    {
-        OracleLoading = true;
-        Changed?.Invoke();
-        try
-        {
-            if ((await _api.GetOracleStatusAsync(ct)).Value is { } status)
-            {
-                Oracle = status;
-                OracleReadAt = _now();
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { /* the card keeps the last reading */ }
-        finally
-        {
-            OracleLoading = false;
-            Changed?.Invoke();
-        }
-    }
+    public Task RefreshOracleAsync(CancellationToken ct = default) => OracleFeed.RefreshAsync(ct);
 
     /// <summary>
     /// One check while waiting for the oracles: read the price feed, and once the next block has a signed price, quote again.
@@ -528,6 +538,18 @@ public sealed class DigiDollarMintViewModel : IDisposable
     private static LockTier? LongestLock => DigiDollarConsensus.TierByIndex(9);
 
     /// <summary>
+    /// What the smallest mint ($100) costs at its cheapest, the longest lock (10 years, 200%), at the oracle price and system
+    /// health: Core's collateral with the wallet's 1% margin, plus the 0.1 DGB fee floor. An estimate for the empty Vaults
+    /// tab ("about"), before any quote; 0 without a price.
+    /// </summary>
+    public static long SmallestVaultSats(long priceMicroUsd, int? healthPercent)
+    {
+        if (priceMicroUsd <= 0 || LongestLock is not { } longest) return 0;
+        var required = CollateralCalculator.RequiredSats(MinCents, longest, healthPercent ?? 150, priceMicroUsd);
+        return required <= 0 ? 0 : CollateralCalculator.WithWalletMargin(required) + DigiDollarConsensus.MinDdTxFee;
+    }
+
+    /// <summary>
     /// When the quote's lock isn't covered: the shortest longer lock whose estimate (collateral scaled by its ratio, 2% over for
     /// price moves, plus the fee) the DGB covers. Null when the quote is covered, it's a trial, or no lock is.
     /// </summary>
@@ -544,7 +566,9 @@ public sealed class DigiDollarMintViewModel : IDisposable
     /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
     public void PickCoveringTierIfShort()
     {
-        if (Quote is { FundsCover: false } && CoveringTier() is { } cover) SetTier(cover.Index);
+        if (Quote is not { FundsCover: false } || CoveringTier() is not { } cover) return;
+        SetTierCore(cover.Index);
+        _autoCover = true;
     }
 
     public static LockTier? CoveringTier(MintQuote q, long availableSats)

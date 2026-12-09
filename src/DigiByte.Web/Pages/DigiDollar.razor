@@ -14,6 +14,7 @@
 @inject ClipboardService Clipboard
 @inject NavigationManager Nav
 @inject AppState AppState
+@inject DdOracleFeed Feed
 
 @* The DigiDollar hub (spec 016 US7): Overview, Vaults and Activity, each its own URL. Every feature of the old page is here
    within two taps: receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off
@@ -39,11 +40,12 @@
                 {
                     <span class="shrink-0 text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20 px-1.5 py-0.5 rounded-full uppercase">@AppState.NetworkMode</span>
                 }
+                @* Beside the title at every width. With a network badge as well, a phone shows only the dot (the words stay
+                   for screen readers and as a tooltip), so the title keeps its room. *@
+                <span class="shrink-0 inline-flex"><DdNodeChip State="node" Price="@(MintSwitch.IsMintOn ? Feed.PriceState : null)" DotOnlyOnPhone="@(AppState.NetworkMode != "mainnet")" /></span>
             </div>
             </TitleContent>
             <ChildContent>
-            @* Beside the title from 640 px up; on a phone it has its own line below, so the network badge keeps its room. *@
-            <span class="hidden sm:inline-flex"><DdNodeChip State="node" /></span>
             <button class="icon-btn"
                     aria-label="@L.T("dd.refresh")" title="@L.T("dd.refresh")" disabled="@Dd.IsRefreshing"
                     @onclick="RefreshAsync">
@@ -51,10 +53,6 @@
             </button>
             </ChildContent>
         </PageHeader>
-        @if (node != DdNodeState.Unknown)
-        {
-            <div class="sm:hidden -mt-2"><DdNodeChip State="node" /></div>
-        }
 
         <DdUnlockReminder />
         <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@(vis.SendVisible && d?.State != DdViewState.UnavailableCached)" />
@@ -115,7 +113,7 @@
             @if (tab == "overview")
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
-                               VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="d.Health"
+                               VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="Feed.Prefer(d.Health)"
                                ReadyCount="ready.Count" ReadyHref="@(Reminders.Due.Count > 1 ? null : DdHubRoutes.Ready(ready))" />
                 <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
 
@@ -154,7 +152,7 @@
                     <a class="text-xs font-semibold text-dgb-600 dark:text-dgb-300 self-start min-h-11 inline-flex items-center" href="/digidollar/core-vaults">@L.T("dd.core.overviewLink")</a>
                 }
 
-                <OracleStatusPanel Health="d.Health" Culture="Dd.Culture" Collapsible="true" />
+                <OracleStatusPanel Health="Feed.Prefer(d.Health)" Culture="Dd.Culture" Collapsible="true" />
 
                 @if (d.State == DdViewState.Empty)
                 {
@@ -178,6 +176,10 @@
             }
             else if (tab == "vaults")
             {
+                var anyVault = shown.Count > 0 || failed.Count > 0 || coreWatches > 0;
+                @* The totals say nothing until there is a vault: the empty safe below says what one costs instead. *@
+                @if (anyVault)
+                {
                 <div class="grid grid-cols-2 gap-2.5">
                     <div class="card p-3.5">
                         <p class="text-xs font-semibold text-slate-500 dark:text-slate-400">@L.T("dd.hub.dgbLocked")</p>
@@ -189,6 +191,7 @@
                         <p class="text-xl font-extrabold tabular-nums text-slate-900 dark:text-white mt-1">@Dd.Usd(totals.DdMintedCents)</p>
                     </div>
                 </div>
+                }
                 @if (metals.Count > 0)
                 {
                     <div class="flex flex-col gap-1.5">
@@ -280,22 +283,26 @@
                         </details>
                     }
                 }
-                @if (MintSwitch.IsMintOn)
+                @if (MintSwitch.IsMintOn && shown.Count > 0)
                 {
+                    @* With no vaults the empty safe is the way in: one button, not two. *@
                     <a class="btn-secondary w-full" href="/digidollar/mint">@L.T("dd.hub.newVault")</a>
                 }
 
-                @* Vaults minted in DigiByte Core: watched by public key, listed apart, never in the totals above. *@
+                @* Vaults minted in DigiByte Core: watched by public key, listed apart, never in the totals above. Until one is
+                   watched it is a single line, so a new wallet's tab leads with its own first vault. *@
+                @if (coreWatches == 0)
+                {
+                    <a class="dd-core-link mt-1" href="/digidollar/core-vaults">
+                        <DdIcon Name="link" Class="w-4 h-4 shrink-0" StrokeWidth="2" /><span>@L.T("dd.core.section.link")</span><span aria-hidden="true">›</span>
+                    </a>
+                }
+                else
+                {
                 <div class="flex items-center justify-between gap-2 mt-2">
                     <h3 class="section-label">@L.T("dd.core.section")</h3>
                     <a class="btn-ghost btn-sm" href="/digidollar/core-vaults">@L.T(coreWatches > 0 ? "dd.core.manage" : "dd.core.add")</a>
                 </div>
-                @if (coreWatches == 0)
-                {
-                    <p class="text-xs text-slate-500 dark:text-slate-400 -mt-2">@L.T("dd.core.section.hint")</p>
-                }
-                else
-                {
                     var coreActive = vaultList.CoreVaults.Count(v => v.State != VaultState.Redeemed);
                     @if (coreActive > 0)
                     {
@@ -465,6 +472,8 @@
     protected override async Task OnInitializedAsync()
     {
         Dd.Changed += OnDashboardChanged;
+        Feed.Changed += OnChanged;
+        _ = Feed.RefreshIfStaleAsync(FeedMaxAge); // the node's signed price, shown in place of digibyte.io's
         MintSwitch.Changed += OnChanged;
         Reminders.Changed += OnChanged;
         Mint.Changed += OnVaultsChanged;
@@ -533,6 +542,9 @@
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
+    /// <summary>How old the node's price may be before the hub reads it again (on its next dashboard refresh).</summary>
+    private static readonly TimeSpan FeedMaxAge = TimeSpan.FromSeconds(60);
+
     /// <summary>The tip the vault list was last read from the node at.</summary>
     private int vaultsReadAt;
 
@@ -543,6 +555,7 @@
     private void OnDashboardChanged()
     {
         _ = InvokeAsync(StateHasChanged);
+        _ = Feed.RefreshIfStaleAsync(FeedMaxAge); // keep the node's price as fresh as the dashboard
         var tip = Dd.Dashboard?.Health?.NodeHeight ?? 0;
         if (!MintSwitch.ShowVaults || refreshingVaults || !DdHubView.VaultsDueForRefresh(vaults.Concat(vaultList.CoreVaults), tip, vaultsReadAt, vaultList.Stale || vaultList.CoreStale)) return;
         vaultsReadAt = tip;
@@ -590,6 +603,7 @@
     public void Dispose()
     {
         Dd.Changed -= OnDashboardChanged;
+        Feed.Changed -= OnChanged;
         MintSwitch.Changed -= OnChanged;
         Reminders.Changed -= OnChanged;
         Mint.Changed -= OnVaultsChanged;
