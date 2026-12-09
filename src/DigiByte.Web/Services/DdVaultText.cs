@@ -83,12 +83,14 @@ public static class DdVaultText
     public static string MintedText(DateTimeOffset at, DateTimeOffset now, CultureInfo culture) =>
         at.ToLocalTime().ToString(now - at < TimeSpan.FromDays(2) ? "g" : "d", culture);
 
-    /// <summary>A short date for a row: "Dec 8" this year, "Dec 8, 2025" before.</summary>
+    /// <summary>A short date for a row or a nameplate: "Dec 8" ("8 de dic." in Spanish) this year, the short date before.</summary>
     public static string MintedShort(DateTimeOffset at, DateTimeOffset now, CultureInfo culture)
     {
         var local = at.ToLocalTime();
-        var md = culture.DateTimeFormat.MonthDayPattern;
-        return local.Year == now.ToLocalTime().Year ? local.ToString(md, culture) : local.ToString("d", culture);
+        if (local.Year != now.ToLocalTime().Year) return local.ToString("d", culture);
+        // The culture's month-day order with the abbreviated month ("MMMM d" → "MMM d").
+        var md = culture.DateTimeFormat.MonthDayPattern.Replace("MMMM", "MMM");
+        return local.ToString(md, culture);
     }
 
     /// <summary>A DGB price to the micro-dollar: "$0.002438".</summary>

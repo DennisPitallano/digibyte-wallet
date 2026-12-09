@@ -142,4 +142,14 @@ public class VaultWorthTests
         Assert.Equal("$0.25", DdVaultText.Price(250_000, En));
         Assert.Equal("$1,234.50", DdVaultText.Price(1_234_500_000, En));
     }
+
+    [Fact]
+    public void TheMintDate_IsShortOnARow_WithTheYearOnlyWhenItIsNotThisYear()
+    {
+        var now = new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
+        var at = new DateTimeOffset(2026, 11, 8, 12, 0, 0, TimeSpan.Zero);
+        Assert.Equal("Nov 8", DdVaultText.MintedShort(at, now, En));
+        Assert.Contains("2025", DdVaultText.MintedShort(at.AddYears(-1), now, En));
+        Assert.DoesNotContain("noviembre", DdVaultText.MintedShort(at, now, CultureInfo.GetCultureInfo("es")));
+    }
 }
