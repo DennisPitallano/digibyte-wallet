@@ -1,0 +1,85 @@
+@using DigiByte.Wallet.Services.DigiDollarMint
+@implements IDisposable
+@inject LocalizationService L
+
+@* What a mint quote is waiting on: asking the network for the price → checking the numbers → counting your DGB. The current step
+   pulses (only ticks under reduced motion) and shows how long the wait has run, so a slow count reads as progress, not a hang.
+   Compact: one line for the Amount step, with three small dots for the steps. *@
+@if (Compact)
+{
+    <p class="dd-quote-line" role="status" aria-live="polite">
+        <span class="dd-quote-dots" aria-hidden="true">
+            @for (var i = 0; i < Keys.Length; i++)
+            {
+                <span class="@(i < Index ? "is-done" : i == Index ? "is-current" : "")"></span>
+            }
+        </span>
+        <span>@L.T(Keys[Index])</span>
+        @if (Clock is { } c)
+        {
+            <span class="dd-seal-note tabular-nums" aria-hidden="true">@c</span>
+        }
+    </p>
+    @if (Slow)
+    {
+        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.quote.slow")</p>
+    }
+}
+else
+{
+    <div class="dd-quote-steps flex flex-col gap-3" role="status" aria-live="polite">
+        <div class="dd-quote-bar" aria-hidden="true"><span></span></div>
+        <p class="section-label">@L.T("dd.mint.quote.title")</p>
+        <ol class="dd-seal flex flex-col gap-3" aria-label="@L.T("dd.mint.quote.title")">
+            @for (var i = 0; i < Keys.Length; i++)
+            {
+                var state = i < Index ? "is-done" : i == Index ? "is-current" : "";
+                <li class="dd-seal-step @state" aria-current="@(i == Index ? "step" : null)">
+                    <span class="dd-seal-dot" aria-hidden="true">@if (i < Index){<DdIcon Name="check" Class="w-3.5 h-3.5" StrokeWidth="3" />}</span>
+                    <span>@L.T(Keys[i])@if (i < Index){<span class="sr-only">, @L.T("dd.mint.stepDone")</span>}</span>
+                    @if (i == Index && Clock is { } c)
+                    {
+                        <span class="dd-seal-note tabular-nums" aria-hidden="true">@c</span>
+                    }
+                </li>
+            }
+        </ol>
+        @if (Slow)
+        {
+            <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("dd.mint.quote.slow")</p>
+        }
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The part running; null before the first is reported (shown as the first).</summary>
+    [Parameter] public QuotePhase? Phase { get; set; }
+
+    /// <summary>When the quote started: the clock beside the current step.</summary>
+    [Parameter] public DateTimeOffset? StartedAt { get; set; }
+
+    /// <summary>When the current part started: counting DGB for more than <see cref="SlowAfter"/> gets a word that it can take a while.</summary>
+    [Parameter] public DateTimeOffset? PhaseSince { get; set; }
+
+    [Parameter] public bool Compact { get; set; }
+
+    public static readonly TimeSpan SlowAfter = TimeSpan.FromSeconds(6);
+
+    private static readonly string[] Keys = ["dd.mint.quote.asking", "dd.mint.quote.checking", "dd.mint.quote.counting"];
+
+    private int Index => Phase is { } p ? (int)p : 0;
+
+    /// <summary>"0:04" once the wait has run two seconds: a quick quote shows no clock.</summary>
+    private string? Clock => StartedAt is { } at && DateTimeOffset.UtcNow - at is { TotalSeconds: >= 2 } t ? DigiByte.Web.Services.DdHubView.Elapsed(t) : null;
+
+    private bool Slow => Phase == QuotePhase.CountingDgb && PhaseSince is { } since && DateTimeOffset.UtcNow - since >= SlowAfter;
+
+    private Timer? _tick;
+
+    protected override void OnInitialized() =>
+        _tick = new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+
+    public void Dispose() => _tick?.Dispose();
+}

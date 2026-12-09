@@ -11,6 +11,7 @@ namespace DigiByte.Wallet.Services;
 public class NodeApiBlockchainService : IBlockchainService
 {
     private readonly HttpClient _http;
+    private readonly HttpClient _scanHttp;
     private string _baseUrl;
     private readonly bool _strict;
 
@@ -20,9 +21,15 @@ public class NodeApiBlockchainService : IBlockchainService
     /// fallback service can answer from an explorer and count the failure. Used when our own node is a primary source
     /// (specs/005-wallet-own-node-source, research R14).
     /// </param>
-    public NodeApiBlockchainService(HttpClient http, string baseUrl = "http://localhost:5260", bool strictErrors = false)
+    /// <param name="scanHttp">
+    /// For the batched coin scan only (<see cref="GetVerifiedUtxosBatchAsync"/>): a scan walks the node's whole UTXO set and takes 12 to
+    /// 27 seconds on mainnet (measured 2026-12-09), past the 8-second attempt timeout of the shared client, so it needs a client with a
+    /// long timeout and no retries (a retried scan only queues behind itself). Defaults to <paramref name="http"/>.
+    /// </param>
+    public NodeApiBlockchainService(HttpClient http, string baseUrl = "http://localhost:5260", bool strictErrors = false, HttpClient? scanHttp = null)
     {
         _http = http;
+        _scanHttp = scanHttp ?? http;
         _baseUrl = baseUrl.TrimEnd('/');
         _strict = strictErrors;
     }
@@ -95,7 +102,7 @@ public class NodeApiBlockchainService : IBlockchainService
         foreach (var chunk in result.Keys.ToList().Chunk(BatchSize))
         {
             ct.ThrowIfCancellationRequested();
-            var answer = await StrictPostAsync("/api/address/utxos", chunk);
+            var answer = await StrictPostAsync("/api/address/utxos", chunk, _scanHttp);
             var utxos = StrictUtxos(answer);
             var items = answer.GetProperty("utxos");
             for (var i = 0; i < utxos.Count; i++)
@@ -315,9 +322,9 @@ public class NodeApiBlockchainService : IBlockchainService
         return ParseStrictJson(body, path);
     }
 
-    private async Task<JsonElement> StrictPostAsync(string path, object payload)
+    private async Task<JsonElement> StrictPostAsync(string path, object payload, HttpClient? http = null)
     {
-        using var response = await _http.PostAsJsonAsync($"{_baseUrl}{path}", payload);
+        using var response = await (http ?? _http).PostAsJsonAsync($"{_baseUrl}{path}", payload);
         var body = await response.Content.ReadAsStringAsync();
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"Node API {path} answered {(int)response.StatusCode}");

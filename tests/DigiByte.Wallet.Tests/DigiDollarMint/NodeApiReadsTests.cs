@@ -237,6 +237,8 @@ public class NodeApiReadsTests
         { 503, """{ "error": "node_not_synced" }""", MintUnavailableKind.NodeSyncing, null },
         { 503, """{ "error": "digidollar_disabled" }""", MintUnavailableKind.DigiDollarDisabled, null },
         { 503, """{ "error": "digidollar_not_enabled" }""", MintUnavailableKind.DigiDollarDisabled, null },
+        // Core's own message, passed through by the node API while no signed oracle price is ready (seen on mainnet 2026-12-09).
+        { 503, """{"error":"Waiting for a valid signed oracle quote for the next block. Retry after oracle data is available; see getdigidollarstats.next_block_health.data_error for details.","code":-1}""", MintUnavailableKind.OracleWaiting, null },
         { 503, """{ "error": "something_else" }""", MintUnavailableKind.Unreachable, null },
         { 503, "", MintUnavailableKind.Unreachable, null },
         { 502, """{ "error": "node_error" }""", MintUnavailableKind.Unreachable, null },

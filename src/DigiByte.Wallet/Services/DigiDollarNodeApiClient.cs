@@ -244,6 +244,9 @@ public sealed class DigiDollarNodeApiClient : IDigiDollarNodeApi
                     "indexer_behind" => new RawRead(null, MintUnavailable.IndexBehind(LagOf(detail))),
                     "node_not_synced" => new RawRead(null, MintUnavailable.NodeSyncing),
                     "digidollar_disabled" or "digidollar_not_enabled" => new RawRead(null, MintUnavailable.DigiDollarDisabled),
+                    // The node API passes Core's own message through: "Waiting for a valid signed oracle quote for the next block…".
+                    // The node answered, so it is not unreachable: no fresh oracle price yet.
+                    { } c when c.Contains("oracle", StringComparison.OrdinalIgnoreCase) => new RawRead(null, MintUnavailable.OracleWaiting),
                     _ => new RawRead(null, MintUnavailable.Unreachable),
                 };
             }
