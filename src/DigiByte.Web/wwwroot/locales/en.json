@@ -1784,7 +1784,7 @@
   "dd.mint.action.getDgb": "Receive DGB",
   "dd.mint.action.change": "Change amount",
   "dd.mint.err.insufficientDgb": "You need {0} more for this.",
-  "dd.mint.err.longerLock": "You need {0} more to lock for {1}. Locking for {2} or longer needs less DGB, and yours covers it.",
+  "dd.mint.err.longerLock": "You need {0} more to lock for {1}. Locking for {2} or longer needs less DGB, and yours covers it. You choose the lock on the next step.",
   "dd.mint.action.useLock": "Lock for {0}",
   "dd.mint.err.insufficientDgbNoAmount": "There isn't enough DGB for this.",
   "dd.mint.err.amountRange": "That amount can't be minted. Choose between $100 and $100,000.",

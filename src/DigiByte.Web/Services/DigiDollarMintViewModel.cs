@@ -534,6 +534,19 @@ public sealed class DigiDollarMintViewModel : IDisposable
     public LockTier? CoveringTier() =>
         Trial || Quote is not { FundsCover: false } q || AvailableSats is not long avail ? null : CoveringTier(q, avail);
 
+    /// <summary>
+    /// The Amount step may go on: the quote's lock (30 days by default) is covered, or a longer lock is. The lock is chosen on the
+    /// next step, so a shortfall at 30 days alone must not stop a wallet that covers 90 days or longer from getting there.
+    /// </summary>
+    public bool AmountCanContinue => AmountInRange && !Quoting
+        && (Quote is { FundsCover: true } || !Trial && CoveringTier() is not null);
+
+    /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
+    public void PickCoveringTierIfShort()
+    {
+        if (Quote is { FundsCover: false } && CoveringTier() is { } cover) SetTier(cover.Index);
+    }
+
     public static LockTier? CoveringTier(MintQuote q, long availableSats)
     {
         if (DigiDollarConsensus.TierByIndex(q.Tier) is not { } quoted) return null;

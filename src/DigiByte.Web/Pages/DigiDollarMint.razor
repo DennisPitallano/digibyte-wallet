@@ -197,7 +197,7 @@
                     <DdOracleCard Vm="Vm" />
                 }
                 <DdMintPricing Vm="Vm" Open="@(Vm.Quote is { FundsCover: false })" />
-                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="@(() => Go(Vm.Trial ? MintStep.Review : MintStep.Lock))">@L.T("dd.mint.next")</button>
+                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="NextFromAmount">@L.T("dd.mint.next")</button>
             }
             else if (step == MintStep.Lock)
             {
@@ -382,7 +382,15 @@
         if (changed) StateHasChanged();
     }
 
-    private bool AmountOk => Vm.AmountInRange && !Vm.Quoting && Vm.Quote is { FundsCover: true };
+    private bool AmountOk => Vm.AmountCanContinue;
+
+    /// <summary>To the Lock step (Review for a trial), on the shortest lock the DGB covers when the current one isn't covered.</summary>
+    private void NextFromAmount()
+    {
+        if (Vm.Trial) { Go(MintStep.Review); return; }
+        Vm.PickCoveringTierIfShort(); // priced again on the Lock step
+        Go(MintStep.Lock);
+    }
 
     /// <summary>Out of range only. A DGB shortfall is said once, by the notice below the card, which also offers Receive DGB.</summary>
     private string? AmountWhy =>
@@ -709,7 +717,9 @@
                         <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="RetryQuote">@L.T("dd.retry")</button>
                         break;
                     case DdNextAction.UseLongerLock when Vm.CoveringTier() is { } cover:
-                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="() => PickTier(cover.Index)">
+                        @* On Amount it goes on to the Lock step with that lock picked; on Lock it just picks it. *@
+                        <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting"
+                                @onclick="@(async () => { if (step == MintStep.Amount) NextFromAmount(); else await PickTier(cover.Index); })">
                             @L.T("dd.mint.action.useLock", LengthText(cover))
                         </button>
                         break;

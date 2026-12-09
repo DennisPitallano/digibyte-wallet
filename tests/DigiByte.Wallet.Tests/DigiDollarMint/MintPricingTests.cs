@@ -132,6 +132,60 @@ public class MintPricingTests
         Assert.True(at10Years >= 24_000, $"{at10Years}");
     }
 
+    // ---------- going on from the Amount step ----------
+
+    /// <summary>A view model over a wallet holding <paramref name="fraction"/> of what $100 locked for 30 days costs.</summary>
+    private static async Task<DigiDollarMintViewModel> WalletWith(decimal fraction)
+    {
+        var probe = new MintTestEnv();
+        probe.Fees.Add(1, MintTestEnv.Whale);
+        var full = Assert.IsType<QuoteResult.Quoted>(await probe.Service.GetQuoteAsync(10_000, 1)).Quote.TotalSats;
+
+        var env = new MintTestEnv();
+        var have = (long)(full * fraction);
+        env.Fees.Add(1, have);
+        var vm = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(have));
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        return vm;
+    }
+
+    [Fact]
+    public async Task ShortForThirtyDays_ButCoveredLonger_CanGoOn_AndStartsOnTheCoveringLock()
+    {
+        // About 99% of the 30-day cost: short at 500%, covered at 400% (90 days).
+        var vm = await WalletWith(0.99m);
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.True(vm.AmountCanContinue);
+        Assert.Equal(DdNextAction.UseLongerLock, vm.Notice!.Action);
+
+        vm.PickCoveringTierIfShort();
+        Assert.Equal(2, vm.Tier);
+        await vm.QuoteAsync();
+        Assert.True(vm.Quote!.FundsCover);
+    }
+
+    [Fact]
+    public async Task ShortForEveryLock_CannotGoOn()
+    {
+        // 30% of the 30-day cost: even 10 years (200%, 40%) is out of reach.
+        var vm = await WalletWith(0.30m);
+        Assert.False(vm.AmountCanContinue);
+        Assert.Equal(DdNextAction.GetMoreDgb, vm.Notice!.Action);
+        vm.PickCoveringTierIfShort();
+        Assert.Equal(1, vm.Tier);
+    }
+
+    [Fact]
+    public async Task Covered_GoesOnWithTheLockUnchanged()
+    {
+        var vm = await WalletWith(1.5m);
+        Assert.True(vm.AmountCanContinue);
+        vm.PickCoveringTierIfShort();
+        Assert.Equal(1, vm.Tier);
+    }
+
     // ---------- the oracle wait ----------
 
     [Fact]

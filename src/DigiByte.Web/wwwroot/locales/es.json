@@ -1784,7 +1784,7 @@
   "dd.mint.action.getDgb": "Recibir DGB",
   "dd.mint.action.change": "Cambiar monto",
   "dd.mint.err.insufficientDgb": "Te faltan {0} para esto.",
-  "dd.mint.err.longerLock": "Te faltan {0} para bloquear {1}. Bloquear {2} o más necesita menos DGB, y el tuyo alcanza.",
+  "dd.mint.err.longerLock": "Te faltan {0} para bloquear {1}. Bloquear {2} o más necesita menos DGB, y el tuyo alcanza. Eliges el bloqueo en el siguiente paso.",
   "dd.mint.action.useLock": "Bloquear {0}",
   "dd.mint.err.insufficientDgbNoAmount": "No hay suficiente DGB para esto.",
   "dd.mint.err.amountRange": "Ese monto no se puede acuñar. Elige entre $100 y $100.000.",
