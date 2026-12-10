@@ -57,8 +57,11 @@ public sealed partial class DigiDollarMintService
                 return new MintResult.Refused(new MintRefusal(MintRefusalReason.InsufficientDgb, ShortfallSats: i.ShortfallSats));
         }
 
-        // 3. The owner key, saved before anything is signed.
-        if (OwnerKeyAllocator.NextIndex(state, c.Hd.CoinType) is not int index)
+        // 3. The owner key, saved before anything is signed. Never one that already owns a vault (owner keys are never reused).
+        var owner = await FreeOwnerIndexAsync(c, state, ct);
+        state = owner.State;
+        if (owner.Unavailable is { } ownerDown) return new MintResult.Unavailable(ownerDown);
+        if (owner.Index is not int index)
             return new MintResult.Refused(new MintRefusal(MintRefusalReason.OwnerKeyGap));
         // The mint needs only the public owner key; the private one signs the redeem later.
         var (_, ownerXOnly) = c.Hd.DeriveOwnerKey(index);
@@ -156,5 +159,39 @@ public sealed partial class DigiDollarMintService
         await SaveAsync(c, state with { MintAttempts = state.MintAttempts.Append(attempt).ToList() });
         if (built.DgbChangeSats is not null) await _fees.MarkDgbChangeUsedAsync();
         return new MintResult.Minted(attempt);
+    }
+
+    /// <summary>
+    /// The next owner index whose key the node knows no vault for. This device's records alone can't tell: another device on
+    /// the same seed may have minted with that key since this one last looked. A key that does own a vault is recorded as an
+    /// owner key and counted as used, so the vault refresh lists its vaults, and the next index is tried. Null with no cause
+    /// is the gap limit; a cause means the node could not answer, and then no key is chosen.
+    /// </summary>
+    private async Task<(int? Index, MintUnavailable? Unavailable, DigiDollarState State)> FreeOwnerIndexAsync(
+        Ctx c, DigiDollarState state, CancellationToken ct)
+    {
+        var coin = c.Hd.CoinType;
+        // Bounded: each found key raises the last used index, so the gap never closes; the bound only stops a node that
+        // answers "owned" for every key.
+        for (var tries = 0; tries <= OwnerKeyAllocator.Gap; tries++)
+        {
+            if (OwnerKeyAllocator.NextIndex(state, coin) is not int index) return (null, null, state);
+
+            var key = OwnerKeyHex(c, index, coin);
+            var read = await _api.GetVaultsByOwnerAsync([key], ct);
+            if (read.Value is not { } answer) return (null, read.Unavailable ?? MintUnavailable.Unreachable, state);
+            if (!answer.Vaults.TryGetValue(key, out var vaults) || vaults.Count == 0) return (index, null, state);
+
+            state = RecordOwners(c, state, [(coin, index)]);
+            state = state with
+            {
+                Account = state.Account with
+                {
+                    HighestUsedReceiveIndex = Math.Max(state.Account.HighestUsedReceiveIndex, index),
+                },
+            };
+            await SaveAsync(c, state);
+        }
+        return (null, null, state);
     }
 }

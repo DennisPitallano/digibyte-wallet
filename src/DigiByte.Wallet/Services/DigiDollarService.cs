@@ -171,7 +171,13 @@ public sealed class DigiDollarService : IDigiDollarService
                 {
                     // Quietly look again: DD may have arrived on addresses this device has not recorded, e.g. the seed was
                     // restored here before another wallet on it was paid. A failed look keeps the addresses already known.
-                    try { state = await ScanAsync(c, state, null, ct); }
+                    // The vaults are looked for again too: one minted on another device on this seed has an owner key this
+                    // device never recorded, so the plain vault refresh, which asks only about known keys, never finds it.
+                    try
+                    {
+                        state = await ScanAsync(c, state, null, ct);
+                        restoreScanRan = true;
+                    }
                     catch (DdBackendUnavailableException) { }
                 }
 

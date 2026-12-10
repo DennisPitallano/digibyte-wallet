@@ -59,6 +59,22 @@ public class VaultRefreshHookTests
     }
 
     [Fact]
+    public async Task ARefreshAfterTheRescanInterval_RestoresTheVaults_SoAVaultMintedOnAnotherDeviceShows()
+    {
+        var vaults = new RecordingRefresher();
+        var clock = MintTestEnv.Start;
+        var service = new DigiDollarService(FakeSessionProvider.Fresh(), new FakeDdNodeApi(),
+            new DigiDollarStore(new TestMemoryStorage(), new TestAesCrypto()), new FakeDdFeeSource(), () => clock, vaults);
+        await service.RefreshAsync();
+
+        clock += DigiDollarService.RescanInterval;
+        await service.RefreshAsync();
+
+        Assert.Equal(2, vaults.Restores);
+        Assert.Equal(0, vaults.Refreshes);
+    }
+
+    [Fact]
     public async Task AnExplicitRestoreScan_AlsoRestoresTheVaults()
     {
         var (service, vaults, _) = Make();
