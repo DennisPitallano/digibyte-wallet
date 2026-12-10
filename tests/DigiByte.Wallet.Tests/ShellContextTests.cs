@@ -111,6 +111,58 @@ public class ShellContextTests
     {
         Assert.Equal(ShellContext.Personal, ShellContext.Resolve("transactions"));
     }
+
+    // ----- DigiDollar (spec 039, FR-001 to FR-003, FR-006; research R2) -----
+
+    private const string Txid = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Theory]
+    [InlineData("digidollar", DdSection.Overview)]
+    [InlineData("/digidollar/", DdSection.Overview)]
+    [InlineData("digidollar/activity", DdSection.Activity)]
+    [InlineData("digidollar/vaults", DdSection.Vaults)]
+    [InlineData("digidollar/vaults?filter=ready", DdSection.Vaults)]
+    [InlineData("digidollar/vaults/" + Txid + "/0?from=overview", DdSection.Vaults)]
+    [InlineData("digidollar/vaults/" + Txid + "/0/redeem?from=overview", DdSection.Vaults)]
+    [InlineData("digidollar/core-vaults", DdSection.Vaults)]
+    [InlineData("digidollar/receive?from=vaults", DdSection.Receive)]
+    [InlineData("digidollar/mint", DdSection.None)]
+    [InlineData("digidollar/send?scan=1", DdSection.None)]
+    [InlineData("DigiDollar/Activity", DdSection.Activity)]
+    [InlineData("digidollar/activity#top", DdSection.Activity)]
+    public void DigiDollar_pages_get_the_DigiDollar_menu(string path, DdSection section)
+    {
+        var context = ShellContext.Resolve(path);
+
+        Assert.Equal(ShellKind.DigiDollar, context.Kind);
+        Assert.True(context.IsDigiDollar);
+        Assert.False(context.IsShared);
+        Assert.Null(context.SharedWalletId);
+        Assert.Equal(SharedSection.None, context.Section);
+        Assert.Equal(section, context.DdSection);
+    }
+
+    [Theory]
+    [InlineData("settings/digidollar-key")]
+    [InlineData("digidollars")]
+    [InlineData("help/digidollar")]
+    public void The_DigiDollar_key_export_and_look_alike_addresses_stay_personal(string path)
+    {
+        var context = ShellContext.Resolve(path);
+
+        Assert.Equal(ShellKind.Personal, context.Kind);
+        Assert.False(context.IsDigiDollar);
+        Assert.Equal(DdSection.None, context.DdSection);
+    }
+
+    [Fact]
+    public void Shared_wallet_pages_have_no_DigiDollar_section()
+    {
+        var context = ShellContext.Resolve("multisig/abc123/activity");
+
+        Assert.False(context.IsDigiDollar);
+        Assert.Equal(DdSection.None, context.DdSection);
+    }
 }
 
 /// <summary>The shared-wallet menu's own words exist in every language the menu is offered in (spec 026, FR-037).</summary>
@@ -165,5 +217,48 @@ public class SharedMenuTextTests
         var es = Load("es");
         Assert.NotEqual(en["nav.overview"], es["nav.overview"]);
         Assert.NotEqual(en["nav.pending"], es["nav.pending"]);
+    }
+}
+
+/// <summary>The DigiDollar menu's own words exist in every language the menu is offered in (spec 039, FR-020).</summary>
+public class DigiDollarMenuTextTests
+{
+    private static readonly string[] Keys =
+    [
+        "nav.dd.label", "nav.dd.name", "nav.dd.leave", "nav.dd.overview.aria", "nav.dd.activity.aria",
+        "nav.dd.vaults", "nav.dd.vaults.aria", "nav.dd.count.ready.one", "nav.dd.count.ready.other",
+        "nav.dd.receive", "nav.dd.receive.aria", "nav.dd.leaving_dgb",
+    ];
+
+    private static Dictionary<string, string> Load(string locale)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var file = Path.Combine(dir.FullName, "src", "DigiByte.Web", "wwwroot", "locales", locale + ".json");
+            if (File.Exists(file))
+                return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(file))!;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException("Could not find the locale file for " + locale);
+    }
+
+    [Theory]
+    [InlineData("en")]
+    [InlineData("es")]
+    public void Every_DigiDollar_menu_string_is_translated(string locale)
+    {
+        var strings = Load(locale);
+        foreach (var key in Keys)
+            Assert.True(strings.TryGetValue(key, out var text) && !string.IsNullOrWhiteSpace(text), $"{locale} has no text for '{key}'");
+    }
+
+    [Fact]
+    public void Both_languages_keep_the_same_placeholders()
+    {
+        var en = Load("en");
+        var es = Load("es");
+        foreach (var key in Keys)
+            Assert.Equal(en[key].Contains("{0}"), es[key].Contains("{0}"));
     }
 }

@@ -68,23 +68,4 @@ public static class DdHubRoutes
             : (pageType.FullName ?? pageType.Name) + "?" + string.Join("&",
                 routeValues.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
                     .Select(kv => kv.Key.ToLowerInvariant() + "=" + Convert.ToString(kv.Value, System.Globalization.CultureInfo.InvariantCulture)));
-
-    /// <summary>
-    /// The tab a key moves to in the hub's tab list (WAI-ARIA tabs): Left and Right wrap, Home and End go to the ends. Null when
-    /// the key doesn't move, or would stay on the current tab.
-    /// </summary>
-    public static string? TabAfterKey(IReadOnlyList<string> tabs, string current, string key)
-    {
-        if (tabs.Count == 0) return null;
-        var at = Math.Max(0, tabs.ToList().IndexOf(current));
-        var to = key switch
-        {
-            "ArrowRight" => (at + 1) % tabs.Count,
-            "ArrowLeft" => (at - 1 + tabs.Count) % tabs.Count,
-            "Home" => 0,
-            "End" => tabs.Count - 1,
-            _ => -1,
-        };
-        return to < 0 || to == at ? null : tabs[to];
-    }
 }

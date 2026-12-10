@@ -110,28 +110,4 @@ public class DdHubRoutesTests
         Assert.NotEqual(DdHubRoutes.PageKey(page, a), DdHubRoutes.PageKey(page, b));
         Assert.Equal(DdHubRoutes.PageKey(page, a), DdHubRoutes.PageKey(page, new Dictionary<string, object?> { ["Vout"] = 0, ["Txid"] = new string('a', 64) }));
     }
-
-    private static readonly string[] AllTabs = ["overview", "vaults", "activity"];
-
-    [Theory]
-    [InlineData("overview", "ArrowRight", "vaults")]
-    [InlineData("vaults", "ArrowRight", "activity")]
-    [InlineData("activity", "ArrowRight", "overview")] // wraps
-    [InlineData("overview", "ArrowLeft", "activity")]  // wraps
-    [InlineData("activity", "Home", "overview")]
-    [InlineData("overview", "End", "activity")]
-    public void ArrowsHomeAndEndMoveBetweenTabs(string current, string key, string expected) =>
-        Assert.Equal(expected, DdHubRoutes.TabAfterKey(AllTabs, current, key));
-
-    [Theory]
-    [InlineData("overview", "Home")] // already there
-    [InlineData("activity", "End")]
-    [InlineData("vaults", "Enter")]  // not a moving key
-    [InlineData("vaults", "ArrowDown")]
-    public void KeysThatDontMoveReturnNull(string current, string key) =>
-        Assert.Null(DdHubRoutes.TabAfterKey(AllTabs, current, key));
-
-    [Fact]
-    public void WithoutAVaultsTabRightGoesStraightToActivity() =>
-        Assert.Equal("activity", DdHubRoutes.TabAfterKey(["overview", "activity"], "overview", "ArrowRight"));
 }

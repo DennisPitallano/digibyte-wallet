@@ -13,6 +13,8 @@
 @inject PaymentHandoff PayHandoff
 @inject MultisigAttentionState Attention
 @inject RequestAttentionState RequestAttention
+@inject DigiDollarViewModel Dd
+@inject DigiDollarMintSwitch MintSwitch
 @implements IDisposable
 
 @* The floating menu (variant C in docs/UI_STYLE.md): Wallet, Activity, a raised Scan button, Request, More.
@@ -21,8 +23,11 @@
 
    Inside a shared wallet (specs/026-multisig-wallet-experience) the five places stay where they are but act on that
    shared wallet: Overview, Activity, Scan, Pending, More. The name tab on top of the bar says which shared wallet
-   it is and opens the switcher, which is the way out. Layout/ShellContext decides the mode from the address. *@
-<nav class="nav-float nav-float-live" aria-label="@NavLabel" data-shell="@(Shared ? "shared" : "personal")"
+   it is and opens the switcher, which is the way out. Layout/ShellContext decides the mode from the address.
+
+   On DigiDollar (specs/039-digidollar-shell-menu) the same five places act on DigiDollar: Overview, Activity, Scan,
+   Vaults (Receive while Vaults is hidden), More. A "DigiDollar" name tab on top of the bar leads back to the wallet. *@
+<nav class="nav-float nav-float-live" aria-label="@NavLabel" data-shell="@(Shared ? "shared" : DigiDollar ? "digidollar" : "personal")"
      style="--nav-accent: @Accent; --nav-index: @Math.Max(ActiveIndex, 0); --nav-after-scan: @(ActiveIndex > 2 ? 1 : 0);">
     @* No pill on pages that belong to no tab (Send, Receive and so on). *@
     @if (ActiveIndex >= 0)
@@ -49,6 +54,27 @@
         </a>
         <a class="nav-float-tab" href="@SharedHref("/activity")" aria-label="@T("nav.shared.activity.aria", "Activity of this shared wallet")"
            aria-current="@Current(ActivityIndex)">
+            <span class="nav-float-icon">@Icon("activity", ActiveIndex == ActivityIndex)</span>
+            <span>@T("nav.activity", "Activity")</span>
+        </a>
+    }
+    else if (DigiDollar)
+    {
+        @* The way out: one tap back to the wallet's home (FR-013). The mark and the word tell the mode apart without colour (FR-014). *@
+        <button type="button" class="nav-shared-tab nav-dd-tab" data-testid="nav-dd-tab"
+                aria-label="@string.Format(T("nav.dd.leave", "DigiDollar. Back to {0}"), WalletService.ActiveWallet?.Name ?? "")"
+                @onclick="LeaveDigiDollar">
+            <DigiDollarLogo Size="14" Class="nav-dd-tab-mark" />
+            <span class="nav-shared-tab-name">@T("nav.dd.name", "DigiDollar")</span>
+        </button>
+
+        <a class="nav-float-tab" href="digidollar" aria-label="@T("nav.dd.overview.aria", "DigiDollar overview")"
+           aria-current="@Current(WalletIndex)" data-testid="nav-dd-overview">
+            <span class="nav-float-icon">@Icon("overview", ActiveIndex == WalletIndex)</span>
+            <span>@T("nav.overview", "Overview")</span>
+        </a>
+        <a class="nav-float-tab" href="digidollar/activity" aria-label="@T("nav.dd.activity.aria", "DigiDollar activity")"
+           aria-current="@Current(ActivityIndex)" data-testid="nav-dd-activity">
             <span class="nav-float-icon">@Icon("activity", ActiveIndex == ActivityIndex)</span>
             <span>@T("nav.activity", "Activity")</span>
         </a>
@@ -83,6 +109,23 @@
             <span>@T("nav.pending", "Pending")</span>
         </a>
     }
+    else if (DigiDollar && MintSwitch.ShowVaults)
+    {
+        <a class="nav-float-tab" href="digidollar/vaults" aria-label="@VaultsLabel"
+           aria-current="@Current(RequestIndex)" data-testid="nav-dd-vaults">
+            <span class="nav-float-icon">@Icon("vaults", ActiveIndex == RequestIndex)</span>
+            <span>@T("nav.dd.vaults", "Vaults")</span>
+        </a>
+    }
+    else if (DigiDollar)
+    {
+        @* Minting off and no vaults: Receive, as Request in the personal menu (FR-005, clarification Q2). *@
+        <a class="nav-float-tab" href="digidollar/receive?from=overview" aria-label="@T("nav.dd.receive.aria", "Receive DigiDollar")"
+           aria-current="@Current(RequestIndex)" data-testid="nav-dd-receive">
+            <span class="nav-float-icon">@Icon("receive", ActiveIndex == RequestIndex)</span>
+            <span>@T("nav.dd.receive", "Receive")</span>
+        </a>
+    }
     else
     {
         var paidUnopened = RequestAttention.Count;
@@ -113,7 +156,7 @@
     </button>
 
     @* Shown once to people who used the old menu, where Digi-ID and Settings were tabs. *@
-    @if (showMovedTip && !Shared)
+    @if (showMovedTip && !Shared && !DigiDollar)
     {
         <div class="nav-moved-tip" role="status" data-testid="nav-moved-tip">
             <p><strong>@T("nav.moved.title", "Digi-ID and Settings moved.")</strong> @T("nav.moved.body", "They are under More now.")</p>
@@ -206,7 +249,8 @@
     private bool showMovedTip;
 
     // The pill behind the active tab takes the current wallet's colour.
-    private string Accent => WalletService.ActiveWallet?.Color ?? "#0066FF";
+    // On DigiDollar it takes DigiDollar's own blue, the colour of its screens' main actions.
+    private string Accent => DigiDollar ? "#0066FF" : WalletService.ActiveWallet?.Color ?? "#0066FF";
     private bool IsWatchOnly => WalletService.ActiveWallet?.WalletType == "xpub";
     private string CurrentPath => Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
 
@@ -216,9 +260,15 @@
     private string SharedScheme => sharedConfig is null ? "" : $"{sharedConfig.RequiredSignatures}-of-{sharedConfig.TotalSigners}";
     private string SharedHref(string page) => $"multisig/{Uri.EscapeDataString(Context.SharedWalletId ?? "")}{page}";
 
+    // DigiDollar mode, only while DigiDollar is shown to the active wallet (spec 039, FR-004): never a DigiDollar menu
+    // over the screen that turns a watch-only wallet away.
+    private bool DigiDollar => !Shared && Context.IsDigiDollar && Dd.Visibility.Visible;
+
     private string NavLabel => Shared
         ? string.Format(T("nav.shared.label", "{0} shared wallet navigation"), sharedConfig!.DisplayName)
-        : T("nav.label", "Main navigation");
+        : DigiDollar ? T("nav.dd.label", "DigiDollar navigation") : T("nav.label", "Main navigation");
+
+    private string VaultsLabel => T("nav.dd.vaults.aria", "Your DigiDollar vaults");
 
     // Every multisig payment that needs the person, across the active wallet's shared wallets.
     private int NeedsYouTotal => Attention.Current.NeedsYouTotal;
@@ -269,6 +319,18 @@
                     SharedSection.Overview => WalletIndex,
                     SharedSection.Activity => ActivityIndex,
                     SharedSection.Pending => RequestIndex,
+                    _ => -1,
+                };
+            }
+            if (DigiDollar)
+            {
+                // Position 4 is Vaults or Receive, and only the one it holds can be current (FR-006). Mint and Send mark none.
+                return Context.DdSection switch
+                {
+                    DdSection.Overview => WalletIndex,
+                    DdSection.Activity => ActivityIndex,
+                    DdSection.Vaults when MintSwitch.ShowVaults => RequestIndex,
+                    DdSection.Receive when !MintSwitch.ShowVaults => RequestIndex,
                     _ => -1,
                 };
             }
@@ -328,6 +390,7 @@
         Attention.Changed += OnAttentionChanged;
         RequestAttention.Changed += OnAttentionChanged;
         Shell.SwitcherRequested += OnSwitcherRequested;
+        MintSwitch.Changed += OnDigiDollarChanged;
         lastWalletId = ActiveWallet.WalletId;
         ReadPointerNow();
     }
@@ -336,7 +399,26 @@
     {
         await LoadSharedAsync();
         _ = Attention.EnsureLoadedAsync();
+        ReadDigiDollarSwitch();
     }
+
+    // Whether position 4 is Vaults or Receive comes from the same switch the hub uses (research R4). It reads local
+    // state only, so it is read again on every DigiDollar page, as the DigiDollar pages themselves do.
+    private void ReadDigiDollarSwitch()
+    {
+        if (!Context.IsDigiDollar) return;
+        _ = RefreshSwitchAsync();
+
+        async Task RefreshSwitchAsync()
+        {
+            try { await MintSwitch.RefreshAsync(); } catch { /* Receive stays in position 4 */ }
+        }
+    }
+
+    // The name tab: back to the active wallet's home, where the personal menu returns (FR-013).
+    private void LeaveDigiDollar() => Nav.NavigateTo("/");
+
+    private void OnDigiDollarChanged() => InvokeAsync(StateHasChanged);
 
     // Reads the shared wallet the address points at. The same checks the pages make: it must be one the active
     // wallet owns. The key includes the wallet and the unlock state, so it is read again when either changes.
@@ -567,7 +649,8 @@
         var now = ActiveWallet.WalletId;
         var switched = now.Length > 0 && lastWalletId.Length > 0 && now != lastWalletId;
         if (now.Length > 0) lastWalletId = now;
-        if (switched && Context.IsShared)
+        // The same on DigiDollar: the next wallet starts on its own home (spec 039, FR-015).
+        if (switched && (Context.IsShared || Context.IsDigiDollar))
         {
             Nav.NavigateTo("/");
             return;
@@ -589,6 +672,7 @@
             StateHasChanged();
             await LoadSharedAsync();
             _ = Attention.EnsureLoadedAsync();
+            ReadDigiDollarSwitch();
             StateHasChanged();
         });
 
@@ -600,6 +684,7 @@
         Attention.Changed -= OnAttentionChanged;
         RequestAttention.Changed -= OnAttentionChanged;
         Shell.SwitcherRequested -= OnSwitcherRequested;
+        MintSwitch.Changed -= OnDigiDollarChanged;
         FirstReceive.ShellDialogOpen = false;
     }
 }

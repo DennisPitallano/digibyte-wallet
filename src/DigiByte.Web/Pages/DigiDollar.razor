@@ -107,9 +107,11 @@
             var balance = d.Balance!;
             var canSend = vis.SendVisible && d.State != DdViewState.UnavailableCached;
 
-            <DdHubTabs Current="@tab" ShowVaults="MintSwitch.ShowVaults" />
 
-            <div id="dd-tabpanel" role="tabpanel" aria-labelledby="@($"dd-tab-{tab}")" class="flex flex-col gap-4" @key="tab">
+            @* The menu carries Overview, Vaults and Activity now (spec 039, FR-007): no tab strip here. A hidden heading still
+               names the section for screen readers (the page title is the h2). *@
+            <section class="flex flex-col gap-4" aria-labelledby="dd-section-title" @key="tab">
+            <h3 id="dd-section-title" class="sr-only">@L.T(tab switch { "vaults" => "dd.hub.tab.vaults", "activity" => "dd.hub.tab.activity", _ => "dd.hub.tab.overview" })</h3>
             @if (tab == "overview")
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
@@ -356,7 +358,7 @@
                     }
                 }
             }
-            </div>
+            </section>
         }
     </div>
     <DigiByte.Web.Components.Export.ExportCsvSheet IsOpen="exportOpen" Asset="DigiByte.Wallet.Services.Export.ExportAsset.Dd"
