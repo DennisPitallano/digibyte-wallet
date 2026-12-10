@@ -55,7 +55,7 @@
         </PageHeader>
 
         <DdUnlockReminder />
-        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@(vis.SendVisible && d?.State != DdViewState.UnavailableCached)" />
+        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@Dd.CanSend" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
 
@@ -105,7 +105,7 @@
         else
         {
             var balance = d.Balance!;
-            var canSend = vis.SendVisible && d.State != DdViewState.UnavailableCached;
+            var canSend = Dd.CanSend;
 
 
             @* The menu carries Overview, Vaults and Activity now (spec 039, FR-007): no tab strip here. A hidden heading still

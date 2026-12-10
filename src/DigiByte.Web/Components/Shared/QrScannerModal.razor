@@ -29,7 +29,7 @@
                 <label for="qr-field" class="sr-only">@L.T("scan.field_label")</label>
                 <textarea id="qr-field" class="input scan-field" rows="3" data-autofocus data-testid="scan-field"
                           @bind="fieldText" @bind:event="oninput"
-                          placeholder="@L.T("scan.field_placeholder")"
+                          placeholder="@L.T(DigiDollarNetwork is null ? "scan.field_placeholder" : "scan.field_placeholder_dd")"
                           autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea>
 
                 <div class="scan-paste-row">
@@ -448,7 +448,8 @@
             case HandOffOutcome.Unknown:
                 // Nothing opens; the text stays to be corrected (User Story 1, scenario 6).
                 fieldText = decision.Value ?? "";
-                SetStatus("scan.unknown");
+                var (unknownKey, unknownArg) = ScanHandOff.UnknownMessage(decision.Value, DigiDollarNetwork);
+                SetStatus(unknownKey, unknownArg);
                 focusField = true;
                 StateHasChanged();
                 return;

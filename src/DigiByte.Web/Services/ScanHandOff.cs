@@ -56,4 +56,18 @@ public static class ScanHandOff
 
         return new(HandOffOutcome.HandOver, value);
     }
+
+    /// <summary>
+    /// The message for a code nothing opens, and its argument. In DigiDollar mode it names DigiDollar addresses too, and a
+    /// DigiDollar address for another network says so instead of "can't open" (specs/039-digidollar-shell-menu).
+    /// </summary>
+    public static (string Key, string? Arg) UnknownMessage(string? value, string? digiDollarNetwork)
+    {
+        if (digiDollarNetwork is null) return ("scan.unknown", null);
+        var text = ScanRouter.DigiDollarAddressText(value);
+        return DigiByte.Crypto.Addresses.DigiDollarAddressValidator.DetectNetwork(text) is { } network
+               && !network.Equals(digiDollarNetwork, StringComparison.OrdinalIgnoreCase)
+            ? ("scan.dd_other_network", digiDollarNetwork)
+            : ("scan.unknown_dd", null);
+    }
 }

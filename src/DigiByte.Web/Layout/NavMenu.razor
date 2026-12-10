@@ -543,6 +543,13 @@
         var onDigiDollar = DigiDollar;
         if (onDigiDollar && ScanRouter.TryDigiDollarAddress(data, AppState.NetworkMode, out var ddAddress))
         {
+            // Send can be off (switched off, or DigiDollar out of reach): say so, rather than open a page that turns
+            // away to Home and leave the address waiting for a later Send.
+            if (!Dd.CanSend)
+            {
+                Notifications.Warning(T("nav.dd.send_off", "Sending DigiDollar isn't available right now."));
+                return;
+            }
             DdRecipient.Set(ddAddress);
             Nav.NavigateTo($"/digidollar/send?from=overview&scanned={++scanCount}");
             return;
@@ -593,8 +600,11 @@
                 break;
 
             default:
-                // Never guess: a code the wallet does not understand opens nothing.
-                Notifications.Warning(T("scan.unknown", "This wallet can't open that code. Scan a DigiByte address, a payment request, a Digi-ID login or a multisig code."));
+                // Never guess: a code the wallet does not understand opens nothing. On DigiDollar the message names
+                // DigiDollar too, and a DigiDollar address for another network says so.
+                var (unknownKey, unknownArg) = ScanHandOff.UnknownMessage(data, onDigiDollar ? AppState.NetworkMode : null);
+                var unknownText = T(unknownKey, "This wallet can't open that code. Scan a DigiByte address, a payment request, a Digi-ID login or a multisig code.");
+                Notifications.Warning(unknownArg is null ? unknownText : string.Format(unknownText, unknownArg));
                 break;
         }
     }

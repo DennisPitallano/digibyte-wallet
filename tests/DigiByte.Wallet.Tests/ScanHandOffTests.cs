@@ -154,4 +154,25 @@ public class ScanHandOffTests
     {
         Assert.Equal(HandOffOutcome.Unknown, ScanHandOff.Decide(DdMainnet, true, true, App, digiDollarNetwork: "testnet").Outcome);
     }
+
+    [Fact]
+    public void Off_DigiDollar_the_message_for_an_unknown_code_is_unchanged()
+    {
+        Assert.Equal(("scan.unknown", (string?)null), ScanHandOff.UnknownMessage("hello", null));
+    }
+
+    [Fact]
+    public void On_DigiDollar_the_message_for_an_unknown_code_names_DigiDollar()
+    {
+        Assert.Equal(("scan.unknown_dd", (string?)null), ScanHandOff.UnknownMessage("hello", "mainnet"));
+    }
+
+    [Theory]
+    [InlineData("{0}")]
+    [InlineData("digidollar:{0}?amount=5")]
+    public void On_DigiDollar_an_address_for_another_network_says_so(string format)
+    {
+        Assert.Equal(("scan.dd_other_network", (string?)"testnet"),
+            ScanHandOff.UnknownMessage(string.Format(format, DdMainnet), "testnet"));
+    }
 }
