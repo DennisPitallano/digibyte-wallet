@@ -996,7 +996,12 @@ End: lifetime over / creator closes / broadcast + 60 s → RoomEnded; proposals 
 ### DigiDollar: mint, vaults and redeem (spec 016)
 
 ```
-/digidollar hub: Overview | Vaults | Activity (one page; tabs change the URL, not the page)
+Home → DigiDollar card → /digidollar: the menu turns to DigiDollar (spec 039)
+  Menu: Overview | Activity | Scan | Vaults (Receive while Vaults is hidden) | More; "DigiDollar" name tab → Home
+  Scan: DigiDollar address → /digidollar/send with the recipient filled in (in memory, never in the URL)
+        DGB address or request → DGB Send, with a note that it leaves DigiDollar
+  Switching wallet → that wallet's Home, personal menu
+/digidollar hub: Overview | Vaults | Activity (one page; the menu changes the URL, not the page)
   Mint shows only when DigiDollar:MintEnabled or the wallet's labs toggle is on, and is disabled while the node isn't online
 /digidollar/mint → Amount → Lock period → Review (?trial=1: $100 for about an hour, no lock step)
   Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)

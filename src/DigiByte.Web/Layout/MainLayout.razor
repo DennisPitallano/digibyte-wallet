@@ -25,7 +25,7 @@
 <div class="season-shell flex flex-col h-dvh max-w-[480px] mx-auto relative bg-slate-50 dark:bg-dgb-950">
     <SeasonalBackdrop />
     <NodeSourceIndicator />
-    <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 safe-area-top @(ShowNav ? (InSharedWallet ? "main-with-nav main-with-shared-nav" : "main-with-nav") : "pb-4") scroll-smooth thin-scrollbar"
+    <main id="main-content" class="flex-1 overflow-y-auto px-4 pt-4 safe-area-top @(ShowNav ? (HasNameTab ? "main-with-nav main-with-shared-nav" : "main-with-nav") : "pb-4") scroll-smooth thin-scrollbar"
           role="main" @onclick="AppState.ResetLockTimer" @ontouchstart="AppState.ResetLockTimer">
         <OfflineBanner />
         <NodeDegradedBanner />
@@ -222,8 +222,9 @@
     /// <summary>The routed page's key (App.razor, from the router's RouteData; see DdHubRoutes.PageKey).</summary>
     [CascadingParameter(Name = "PageKey")] public string? PageKey { get; set; }
 
-    // Inside a shared wallet the menu carries a name tab on top, so the page needs a little more room under it.
-    private bool InSharedWallet => ShellContext.Resolve(Nav.ToBaseRelativePath(Nav.Uri)).IsShared;
+    // Inside a shared wallet, and on DigiDollar (spec 039), the menu carries a name tab on top, so the page needs a
+    // little more room under it.
+    private bool HasNameTab => ShellContext.Resolve(Nav.ToBaseRelativePath(Nav.Uri)) is { IsShared: true } or { IsDigiDollar: true };
 
     private bool ShowNav
     {

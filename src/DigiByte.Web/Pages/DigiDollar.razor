@@ -15,6 +15,7 @@
 @inject NavigationManager Nav
 @inject AppState AppState
 @inject DdOracleFeed Feed
+@inject IJSRuntime JS
 
 @* The DigiDollar hub (spec 016 US7): Overview, Vaults and Activity, each its own URL. Every feature of the old page is here
    within two taps: receive, send, scan, CSV export, oracle status, health banner, explorer links, the network badge off
@@ -31,7 +32,8 @@
         var tab = Tab == "vaults" && !MintSwitch.ShowVaults ? "overview" : Tab;
     }
     <div class="flex flex-col gap-4">
-        <PageHeader BackLabel="@L.T("dd.back")">
+        @* No Back here: the menu's DigiDollar tab is the way out (spec 039). *@
+        <PageHeader ShowBack="false">
             <TitleContent>
             <div class="flex items-center gap-2.5 min-w-0">
                 <DigiDollarLogo Size="30" />
@@ -55,7 +57,7 @@
         </PageHeader>
 
         <DdUnlockReminder />
-        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@(vis.SendVisible && d?.State != DdViewState.UnavailableCached)" />
+        <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@Dd.CanSend" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
 
@@ -105,17 +107,19 @@
         else
         {
             var balance = d.Balance!;
-            var canSend = vis.SendVisible && d.State != DdViewState.UnavailableCached;
+            var canSend = Dd.CanSend;
 
-            <DdHubTabs Current="@tab" ShowVaults="MintSwitch.ShowVaults" />
 
-            <div id="dd-tabpanel" role="tabpanel" aria-labelledby="@($"dd-tab-{tab}")" class="flex flex-col gap-4" @key="tab">
+            @* The menu carries Overview, Vaults and Activity now (spec 039, FR-007): no tab strip here. A hidden heading still
+               names the section for screen readers (the page title is the h2). *@
+            <section class="flex flex-col gap-4 dd-section-in" aria-labelledby="dd-section-title" @key="tab">
+            <h3 id="dd-section-title" class="sr-only" tabindex="-1">@L.T(tab switch { "vaults" => "dd.hub.tab.vaults", "activity" => "dd.hub.tab.activity", _ => "dd.hub.tab.overview" })</h3>
             @if (tab == "overview")
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
                                VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="Feed.Prefer(d.Health)"
                                ReadyCount="ready.Count" ReadyHref="@(Reminders.Due.Count > 1 ? null : DdHubRoutes.Ready(ready))" />
-                <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
+                <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" HideReceive="!MintSwitch.ShowVaults" />
 
                 @if (MintSwitch.ShowVaults)
                 {
@@ -356,7 +360,7 @@
                     }
                 }
             }
-            </div>
+            </section>
         }
     </div>
     <DigiByte.Web.Components.Export.ExportCsvSheet IsOpen="exportOpen" Asset="DigiByte.Wallet.Services.Export.ExportAsset.Dd"
@@ -466,6 +470,21 @@
             return path.EndsWith("/vaults", StringComparison.OrdinalIgnoreCase) ? "vaults"
                 : path.EndsWith("/activity", StringComparison.OrdinalIgnoreCase) ? "activity"
                 : "overview";
+        }
+    }
+
+    // The section last drawn. When the menu changes it, focus moves to the new section's heading, so a screen reader says
+    // where you are, as the tabs used to (spec 039). Not on first load, where the app's own focus handling applies.
+    private string? drawnSection;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var section = Tab == "vaults" && !MintSwitch.ShowVaults ? "overview" : Tab;
+        var changed = drawnSection is not null && drawnSection != section;
+        drawnSection = section;
+        if (changed)
+        {
+            try { await JS.InvokeVoidAsync("domHelpers.focusElement", "dd-section-title"); } catch (JSException) { }
         }
     }
 

@@ -301,6 +301,13 @@ How to review:
 | ms.ui.recipient.not_address | That doesn't look like a DigiByte address or payment link. | Eso no parece una dirección ni un enlace de pago de DigiByte. | | |
 | scan.secret_cleared | This looks like a recovery phrase or private key. It was cleared and not used. | Esto parece una frase de recuperación o una clave privada. Se borró y no se usó. | | |
 | pay.any_wallet | Pay from any DigiByte wallet: copy the address and the amount, or scan the QR code. | Paga desde cualquier billetera DigiByte: copia la dirección y el monto, o escanea el código QR. | | |
+| nav.dd.leaving_dgb | Paying in DGB, so you are leaving DigiDollar. | Pagas en DGB, así que sales de DigiDollar. | | |
+| nav.dd.leave | DigiDollar. Back to {0} | DigiDollar. Volver a {0} | | |
+| nav.dd.count.ready.one | 1 vault is ready to redeem | 1 bóveda lista para canjear | | |
+| nav.dd.count.ready.other | {0} vaults are ready to redeem | {0} bóvedas listas para canjear | | |
+| nav.dd.receive.aria | Receive DigiDollar | Recibir DigiDollar | | |
+| nav.dd.send_off | Sending DigiDollar isn't available right now. | Enviar DigiDollar no está disponible en este momento. | | |
+| scan.dd_other_network | That DigiDollar address is for another network. This wallet is on {0}. | Esa dirección DigiDollar es de otra red. Esta billetera está en {0}. | | |
 
 When every row is approved: add "The Spanish recovery-phrase, PIN and send warnings were reviewed by a native speaker." to the **Spanish** entry under Unreleased in `CHANGELOG.md`, then mark T055 done in `tasks.md`.
 
