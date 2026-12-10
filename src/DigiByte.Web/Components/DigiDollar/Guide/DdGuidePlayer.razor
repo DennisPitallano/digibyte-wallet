@@ -1,0 +1,174 @@
+@implements IAsyncDisposable
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+@* The shared shell for a guide demonstration (spec 040 FR-006, FR-007, FR-007a, FR-021): the step on its stage, the real screen's
+   name, the caption (read out as the step changes), and Play/Pause, Back, Next, Replay and step dots. Touching or scrolling the
+   caption pauses it. Under reduced motion each step shows its end state and only Next moves on. Every demonstration carries the
+   "Demo — nothing is sent" label. *@
+<div class="dd-guide-player" role="group" aria-label="@Label">
+    <p class="dd-guide-demo-label">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-3.5 h-3.5 shrink-0"><circle cx="12" cy="12" r="9" /><path stroke-linecap="round" d="M10 9l5 3-5 3z" /></svg>
+        @L.T("dd.guide.demo.label")
+    </p>
+
+    <p class="dd-guide-screen">
+        <span class="dd-guide-screen-step tabular-nums">@L.T("dd.guide.stepOf", player.Index + 1, Script.Steps.Count)</span>
+        <span class="dd-guide-screen-name">@L.T(player.Step.ScreenNameKey)</span>
+    </p>
+
+    <div class="dd-guide-stage @(player.State == DemoState.Playing && !player.ReducedMotion ? "" : "is-held")" data-step="@player.Step.Id">
+        <div @key="entry" class="dd-guide-stage-in">
+            @StepContent(new DemoFrame(player.Step, player.Progress, player.State, player.ReducedMotion))
+        </div>
+    </div>
+
+    <div class="dd-guide-caption" @ref="caption" tabindex="0" aria-live="polite" aria-atomic="true">
+        <span class="dd-guide-progress" aria-hidden="true"><span style="transform: scaleX(@Scale)"></span></span>
+        <p>@L.T(player.Step.CaptionKey)</p>
+    </div>
+
+    <div class="dd-guide-controls">
+        <button type="button" class="dd-guide-ctl" @onclick="() => player.Back()" disabled="@(player.IsFirst && player.State != DemoState.Ended)"
+                aria-label="@L.T("dd.guide.back.step")" title="@L.T("dd.guide.back.step")">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+        </button>
+        @if (player.State == DemoState.Ended)
+        {
+            <button type="button" class="dd-guide-ctl is-main" @onclick="() => player.Replay()" aria-label="@L.T("dd.guide.replay")">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992V4.356M2.985 19.644v-4.992h4.992m0 0 3.181 3.183a8.25 8.25 0 0 0 13.803-3.7M4.031 9.865a8.25 8.25 0 0 1 13.803-3.7l3.181 3.182" /></svg>
+                <span>@L.T("dd.guide.replay")</span>
+            </button>
+        }
+        else if (player.State == DemoState.Playing)
+        {
+            <button type="button" class="dd-guide-ctl is-main" @onclick="() => player.Pause()" aria-label="@L.T("dd.guide.pause")">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1" /><rect x="14" y="5" width="4" height="14" rx="1" /></svg>
+                <span>@L.T("dd.guide.pause")</span>
+            </button>
+        }
+        else
+        {
+            <button type="button" class="dd-guide-ctl is-main" @onclick="() => player.Play()" aria-label="@L.T("dd.guide.play")">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" /></svg>
+                <span>@L.T("dd.guide.play")</span>
+            </button>
+        }
+        <button type="button" class="dd-guide-ctl" @onclick="() => player.Next()" disabled="@player.IsLast"
+                aria-label="@L.T("dd.guide.next")" title="@L.T("dd.guide.next")">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+        </button>
+    </div>
+
+    <ol class="dd-guide-dots" aria-label="@L.T("dd.guide.steps")">
+        @for (var i = 0; i < Script.Steps.Count; i++)
+        {
+            var index = i;
+            var s = Script.Steps[i];
+            <li>
+                <button type="button" class="dd-guide-dot @(index < player.Index ? "is-done" : "") @(index == player.Index ? "is-current" : "")"
+                        aria-current="@(index == player.Index ? "step" : null)" @onclick="() => player.JumpTo(s.Id)"
+                        aria-label="@L.T("dd.guide.stepOf", index + 1, Script.Steps.Count): @L.T(s.ScreenNameKey)">
+                    <span aria-hidden="true"></span>
+                </button>
+            </li>
+        }
+    </ol>
+
+    @if (player.IsLast && EndContent is not null)
+    {
+        <div class="dd-guide-end">@EndContent</div>
+    }
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter, EditorRequired] public DemoScript Script { get; set; } = default!;
+
+    /// <summary>A step to open on, paused there (a deep link).</summary>
+    [Parameter] public string? StartStep { get; set; }
+
+    [Parameter, EditorRequired] public RenderFragment<DemoFrame> StepContent { get; set; } = default!;
+
+    /// <summary>The real actions, shown on the last step.</summary>
+    [Parameter] public RenderFragment? EndContent { get; set; }
+
+    /// <summary>The demonstration's name, for screen readers.</summary>
+    [Parameter] public string Label { get; set; } = "";
+
+    /// <summary>Raised when the step on stage changes (or the demonstration starts again).</summary>
+    [Parameter] public EventCallback<DemoStep> OnStep { get; set; }
+
+    private DemoPlayer player = default!;
+    private ElementReference caption;
+    private DotNetObjectReference<DdGuidePlayer>? self;
+    private Timer? ticker;
+    private int entry;
+    private int lastIndex = -1;
+    private DemoState lastState;
+    private DemoScript? builtFor;
+
+    public DemoPlayer Player => player;
+
+    private string Scale => (player.State == DemoState.Idle ? 0 : player.Progress)
+        .ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(builtFor, Script)) return;
+        builtFor = Script;
+        player?.Dispose();
+        player = new DemoPlayer(Script);
+        player.Changed += OnPlayerChanged;
+        if (StartStep is not null) player.JumpTo(StartStep);
+        lastIndex = player.Index;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            player.ReducedMotion = await JS.InvokeAsync<bool>("domHelpers.prefersReducedMotion");
+            self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("domHelpers.guideCaptionPause", caption, self);
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        StateHasChanged();
+    }
+
+    private void OnPlayerChanged()
+    {
+        var moved = player.Index != lastIndex
+            || (player.State == DemoState.Playing && lastState == DemoState.Ended);
+        if (moved) entry++;
+        lastIndex = player.Index;
+        lastState = player.State;
+        // A light re-render while a step plays, for figures that follow its progress (the quote ring, the sealing steps).
+        if (player.State == DemoState.Playing && !player.ReducedMotion)
+            ticker ??= new Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250));
+        else
+        {
+            ticker?.Dispose();
+            ticker = null;
+        }
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            if (moved) await OnStep.InvokeAsync(player.Step);
+        });
+    }
+
+    [JSInvokable]
+    public void OnCaptionInteract() => player.Pause();
+
+    public async ValueTask DisposeAsync()
+    {
+        ticker?.Dispose();
+        player?.Dispose();
+        self?.Dispose();
+        await ValueTask.CompletedTask;
+    }
+}

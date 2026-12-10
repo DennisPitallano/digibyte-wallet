@@ -231,12 +231,28 @@
                         </svg>
                     </button>
                 }
+                @if (DigiDollar)
+                {
+                    @* Spec 040: the DigiDollar guide, returning to the screen the menu was opened from. *@
+                    <button type="button" class="more-sheet-row" data-testid="more-dd-guide" @onclick="() => GoAsync(GuideHref)">
+                        <span class="more-sheet-icon" aria-hidden="true"><DdIcon Name="info" Class="w-5 h-5" /></span>
+                        <span class="flex-1 min-w-0 text-left">
+                            <span class="block text-sm font-semibold text-slate-900 dark:text-white">@T("dd.guide.entry", "How DigiDollar works")</span>
+                            <span class="block text-xs text-slate-600 dark:text-slate-400">@T("dd.guide.entryDesc", "Watch a mint and a redeem, step by step")</span>
+                        </span>
+                        <svg class="w-4 h-4 text-slate-400 dark:text-slate-500 flex-shrink-0" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" />
+                        </svg>
+                    </button>
+                }
             </div>
         </div>
     </div>
 }
 
 @code {
+    private string GuideHref => "/help/digidollar?from=" + Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri));
+
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 

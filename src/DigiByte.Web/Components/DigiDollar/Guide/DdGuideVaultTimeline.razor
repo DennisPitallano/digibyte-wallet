@@ -1,0 +1,50 @@
+@inject LocalizationService L
+
+@* One vault's whole life (spec 040 US5, FR-011, T039): confirming, locked (the ring filling), ready, opening, redeemed, and the
+   mint that never went through. Each stage shows the real vault door in that state, its name in words (never colour alone) and
+   one sentence on what to do. Stage markers can be tapped; the slider scrubs with the keyboard too and says the stage. *@
+<div class="card dd-guide-vt">
+    <p class="dd-guide-chapter-lead">@L.T("dd.guide.vault.lead")</p>
+    <div @key="stage" class="dd-guide-vt-scene dd-guide-timeline-scene-in">
+        <DdVaultDoor Size="96" State="VaultTimeline.DoorState(stage)" Progress="@(stage == VaultTimelineStage.Locked ? progress : stage == VaultTimelineStage.Confirming ? 0 : 100)"
+                     Label="@L.T(VaultTimeline.NameKey(stage))" />
+        <div class="min-w-0">
+            <p class="dd-guide-vt-state">@L.T(VaultTimeline.NameKey(stage))@if (stage == VaultTimelineStage.Locked){<span class="tabular-nums text-sm font-semibold text-slate-500 dark:text-slate-400"> · @(progress)%</span>}</p>
+            <p class="dd-guide-vt-guide">@L.T($"dd.guide.vault.tip.{stage.ToString().ToLowerInvariant()}")</p>
+        </div>
+    </div>
+    <input class="dd-guide-timeline-range" type="range" min="0" max="@Max" step="1" value="@position"
+           aria-label="@L.T("dd.guide.vault.scrub")" aria-valuetext="@ValueText" @oninput="OnScrub" />
+    <div class="dd-guide-timeline-marks" role="group" aria-label="@L.T("dd.guide.vault.stages")">
+        @foreach (var s in Enum.GetValues<VaultTimelineStage>())
+        {
+            var st = s;
+            <button type="button" class="dd-guide-timeline-mark @(st < stage ? "is-past" : "")" aria-current="@(st == stage ? "step" : null)"
+                    @onclick="() => Jump(st)">@L.T(VaultTimeline.NameKey(st))</button>
+        }
+    </div>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    private const int Max = (int)VaultTimelineStage.Expired * VaultTimeline.PerStage;
+
+    private int position = VaultTimeline.PerStage + 4;
+
+    private VaultTimelineStage stage => VaultTimeline.StageAt(position);
+
+    private int progress => VaultTimeline.ProgressAt(position);
+
+    private string ValueText => stage == VaultTimelineStage.Locked
+        ? $"{L.T(VaultTimeline.NameKey(stage))}, {progress}%"
+        : L.T(VaultTimeline.NameKey(stage));
+
+    private void OnScrub(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var p)) position = Math.Clamp(p, 0, Max);
+    }
+
+    private void Jump(VaultTimelineStage s) =>
+        position = (int)s * VaultTimeline.PerStage + (s == VaultTimelineStage.Locked ? VaultTimeline.PerStage / 2 : 0);
+}

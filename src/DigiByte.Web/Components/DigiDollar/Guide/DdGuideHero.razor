@@ -1,0 +1,25 @@
+@inject LocalizationService L
+
+@* The guide's opening picture (spec 040 FR-019, T020): DGB coins drop into a vault, the door shuts, and a DigiDollar rises out.
+   It plays once per page view (about 2.5 s) and is decoration only; under reduced motion it shows the end picture. *@
+<div class="dd-guide-hero is-once">
+    <div class="dd-guide-hero-scene" aria-hidden="true">
+        @for (var i = 0; i < 3; i++)
+        {
+            <span class="dd-guide-hero-coin" style="--x: @((i - 1) * 26)px; --d: @(i * 0.22)s">D</span>
+        }
+        <span class="dd-guide-hero-dd"><DigiDollarLogo Size="48" /></span>
+        <div class="dd-guide-hero-vault"><DdVaultDoor Size="96" State="VaultState.Open" Closing="true" Label="" /></div>
+    </div>
+    <p class="dd-guide-hero-summary">@L.T("dd.guide.hero.summary")</p>
+    <button type="button" class="btn-primary mt-3" @onclick="Start">@L.T("dd.guide.hero.start")</button>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>"Start the tour": the page scrolls to the basics and focuses their heading.</summary>
+    [Parameter] public EventCallback OnStart { get; set; }
+
+    private Task Start() => OnStart.InvokeAsync();
+}

@@ -154,6 +154,10 @@
                     </p>
                 </div>
                 <DdRedeemPricing Prepared="p" PrincipalCents="vault.PrincipalCents" />
+                @* Spec 040 FR-005: the redeem demonstration, paused on Review (the emergency variant when this redeem is one). *@
+                <a class="dd-guide-howlink self-end" href="@DigiDollarGuideRoutes.ForRedeemReview(p.Emergency, "/" + Nav.ToBaseRelativePath(Nav.Uri))" data-testid="dd-guide-how">
+                    <DdIcon Name="info" Class="w-4 h-4" />@L.T("dd.guide.howCalculated")
+                </a>
                 @if (p.Emergency || p.Health < 100)
                 {
                     <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5" role="note">

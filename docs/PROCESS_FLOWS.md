@@ -1059,3 +1059,27 @@ InvoiceMonitor, every 10 s, for each watched DD address
 DD lands in the merchant's own wallet. DigiPay never holds DD or any private key.
 Remove the key → DigiDollar off for the store; open DD payments still complete
 ```
+
+## DigiDollar guide and in-context help (spec 040)
+
+**Route**: `/help/digidollar` (`Pages/DigiDollarGuide.razor`), with `?ch=basics|mint|numbers|vault|redeem|questions`,
+`&step=` (a demo step, or a Numbers part: `formula|tiers|health|unlock|fees`), `&emergency=1` and `&from=` (a safe,
+base-relative return path; Back goes there, else to `/help`). Links are built only by `DigiDollarGuideRoutes`.
+
+**Entry points**:
+- Help → the DigiDollar topic (first answer links to the guide).
+- DigiDollar hub → "How DigiDollar works", and the mascot tip.
+- The More sheet in DigiDollar mode → "How DigiDollar works", returning to the screen it was opened from.
+- Mint: "How is this calculated?" on Amount (→ formula), Lock (→ lock-period table) and Review (→ mint demo paused on Review);
+  a one-time "New to DigiDollar?" card on the first real (non-trial) mint, remembered in localStorage `dgb-dd-guide-offer`.
+- Redeem review: "How is this calculated?" (→ redeem demo paused on Review, the emergency variant when the redeem is one).
+
+**Demo isolation**: the demos reuse the real mint components (`DdTierPicker`, `DdQuoteRing`, `DdMintPricing`) through
+`IDdMintDisplay`, fed by `DemoMintDisplay`; the redeem demo shows `DdRedeemPricing` a sample `PreparedRedeem`. Guide components
+never inject the mint/node/DigiDollar services, `WalletService` or `HttpClient`, and never render `SlideToConfirm` (the slide is
+a look-alike); `GuideIsolationTests` enforces this. The guide reads only whether a wallet is unlocked and its kind
+(`IGuideWalletPresence`) to choose between "Mint for real", a paused note and a needs-a-recovery-phrase note.
+
+**Figures**: every figure comes from `DigiDollarGuideMath`, which calls the consensus code (`CollateralCalculator`,
+`EmergencyBurnCalculator`, `DigiDollarConsensus`). The guide uses one fixed sample price (`SamplePriceMicroUsd`) and labels it
+with its month (`dd.guide.sample.month`); both are updated together at release, never fetched live.

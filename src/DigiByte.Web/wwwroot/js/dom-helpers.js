@@ -189,6 +189,177 @@ window.domHelpers = {
         };
         requestAnimationFrame(step);
     },
+    // The DigiDollar guide (spec 040): only the chapter on screen animates. Marks the visible .dd-guide-chapter with .is-playing
+    // (app.css pauses every animation elsewhere) and tells the page which chapter that is, for the chapter bar.
+    guideObserve: function (root, dotnetRef) {
+        if (!root || root._ddGuideObserver || !('IntersectionObserver' in window)) return;
+        var current = null;
+        // Any chapter on screen animates.
+        var obs = new IntersectionObserver(function (entries) {
+            entries.forEach(function (e) { e.target.classList.toggle('is-playing', e.isIntersecting); });
+        }, { threshold: 0 });
+        // The chapter bar follows the chapter crossing a line a quarter of the way down the screen (below the sticky bar).
+        var line = new IntersectionObserver(function (entries) {
+            entries.forEach(function (e) {
+                if (!e.isIntersecting || e.target.id === current) return;
+                current = e.target.id;
+                dotnetRef.invokeMethodAsync('OnChapterVisible', current).catch(function () { });
+            });
+        }, { rootMargin: '-25% 0px -74% 0px', threshold: 0 });
+        root.querySelectorAll('.dd-guide-chapter').forEach(function (el) { obs.observe(el); line.observe(el); });
+        root._ddGuideObserver = obs;
+        root._ddGuideLine = line;
+    },
+    // Touching, scrolling or wheeling over a demonstration's caption pauses it (FR-007a): once per gesture.
+    guideCaptionPause: function (el, dotnetRef) {
+        if (!el || el._ddGuidePause) return;
+        var armed = true;
+        var fire = function () {
+            if (!armed) return;
+            armed = false;
+            dotnetRef.invokeMethodAsync('OnCaptionInteract').catch(function () { });
+            setTimeout(function () { armed = true; }, 600);
+        };
+        var opts = { passive: true };
+        el.addEventListener('pointerdown', fire, opts);
+        el.addEventListener('wheel', fire, opts);
+        el.addEventListener('scroll', fire, opts);
+        el._ddGuidePause = { fire: fire, opts: opts };
+    },
+    guideDispose: function (root) {
+        if (!root) return;
+        if (root._ddGuideObserver) { root._ddGuideObserver.disconnect(); delete root._ddGuideObserver; }
+        if (root._ddGuideLine) { root._ddGuideLine.disconnect(); delete root._ddGuideLine; }
+        root.querySelectorAll('.dd-guide-caption').forEach(function (el) {
+            var p = el._ddGuidePause;
+            if (!p) return;
+            el.removeEventListener('pointerdown', p.fire, p.opts);
+            el.removeEventListener('wheel', p.fire, p.opts);
+            el.removeEventListener('scroll', p.fire, p.opts);
+            delete el._ddGuidePause;
+        });
+    },
+    // The guide's calculator: count a result line up to its new value (countUp, by element id).
+    guideCountUp: function (id, to, decimals, locale, suffix) {
+        window.domHelpers.countUp(document.getElementById(id), to, decimals, locale, suffix);
+    },
+    // Scroll a guide chapter (or a part of one) into view and move focus to its heading, for the chapter bar and deep links.
+    // The guide's chapter bar: wheel, drag and edge arrows scroll it sideways on desktop; the edges fade (and their arrow shows)
+    // only while there is more that way.
+    guideBar: function (nav) {
+        if (!nav || nav._ddBar) return;
+        var list = nav.querySelector('ol');
+        if (!list) return;
+        var still = function () { return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
+        var update = function () {
+            var max = list.scrollWidth - list.clientWidth;
+            nav.classList.toggle('can-prev', list.scrollLeft > 2);
+            nav.classList.toggle('can-next', list.scrollLeft < max - 2);
+        };
+        var wheel = function (e) {
+            if (list.scrollWidth <= list.clientWidth) return;
+            var d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+            if (!d) return;
+            var max = list.scrollWidth - list.clientWidth;
+            if ((d < 0 && list.scrollLeft <= 0) || (d > 0 && list.scrollLeft >= max)) return; // at the end: let the page scroll
+            e.preventDefault();
+            list.scrollLeft += d;
+        };
+        // Drag with a mouse; a short press is still a click.
+        var drag = null;
+        var down = function (e) {
+            if (e.pointerType !== 'mouse' || e.button !== 0) return;
+            drag = { x: e.clientX, left: list.scrollLeft, moved: false, id: e.pointerId };
+        };
+        var move = function (e) {
+            if (!drag || e.pointerId !== drag.id) return;
+            var dx = e.clientX - drag.x;
+            if (!drag.moved && Math.abs(dx) < 5) return;
+            if (!drag.moved) { drag.moved = true; try { list.setPointerCapture(drag.id); } catch (x) { } list.classList.add('is-dragging'); }
+            list.scrollLeft = drag.left - dx;
+        };
+        var up = function () {
+            if (!drag) return;
+            if (drag.moved) {
+                list.classList.remove('is-dragging');
+                // Swallow the click that ends a drag, so it doesn't jump to a chapter.
+                list.addEventListener('click', function stop(ev) { ev.stopPropagation(); ev.preventDefault(); }, { capture: true, once: true });
+            }
+            drag = null;
+        };
+        var arrow = function (e) {
+            var b = e.target.closest('.dd-guide-bar-arrow');
+            if (!b) return;
+            list.scrollBy({ left: Number(b.getAttribute('data-dir')) * list.clientWidth * 0.7, behavior: still() ? 'auto' : 'smooth' });
+        };
+        list.addEventListener('scroll', update, { passive: true });
+        list.addEventListener('wheel', wheel, { passive: false });
+        list.addEventListener('pointerdown', down);
+        list.addEventListener('pointermove', move);
+        list.addEventListener('pointerup', up);
+        list.addEventListener('pointercancel', up);
+        nav.addEventListener('click', arrow);
+        var ro = 'ResizeObserver' in window ? new ResizeObserver(update) : null;
+        if (ro) ro.observe(list); else window.addEventListener('resize', update);
+        nav._ddBar = { list: list, update: update, wheel: wheel, down: down, move: move, up: up, arrow: arrow, ro: ro };
+        update();
+    },
+    // Keep the current chapter's tab in view (centred when it can be).
+    guideBarReveal: function (nav) {
+        var s = nav && nav._ddBar;
+        if (!s) return;
+        var tab = s.list.querySelector('[aria-current="true"]');
+        if (!tab) { s.update(); return; }
+        var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var left = tab.offsetLeft - (s.list.clientWidth - tab.offsetWidth) / 2;
+        s.list.scrollTo({ left: Math.max(0, left), behavior: still ? 'auto' : 'smooth' });
+    },
+    guideBarDispose: function (nav) {
+        var s = nav && nav._ddBar;
+        if (!s) return;
+        s.list.removeEventListener('scroll', s.update);
+        s.list.removeEventListener('wheel', s.wheel);
+        s.list.removeEventListener('pointerdown', s.down);
+        s.list.removeEventListener('pointermove', s.move);
+        s.list.removeEventListener('pointerup', s.up);
+        s.list.removeEventListener('pointercancel', s.up);
+        nav.removeEventListener('click', s.arrow);
+        if (s.ro) s.ro.disconnect(); else window.removeEventListener('resize', s.update);
+        delete nav._ddBar;
+    },
+    guideGoTo: function (id, focusId, smooth) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        var still = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        // Scroll the page's own scroller so the target sits just below the sticky chapter bar (scroll-margin alone left the
+        // heading tucked under it).
+        var scroller = document.getElementById('main-content');
+        var bar = document.querySelector('.dd-guide-bar');
+        if (scroller && scroller.contains(el)) {
+            var target = function () {
+                var below = bar ? bar.getBoundingClientRect().bottom : scroller.getBoundingClientRect().top;
+                return Math.max(0, scroller.scrollTop + el.getBoundingClientRect().top - below - 12);
+            };
+            scroller.scrollTo({ top: target(), behavior: smooth && !still ? 'smooth' : 'auto' });
+            // Chapters above may still be growing (demos render after the first paint): check the landing spot again, unless
+            // the person has started scrolling themselves.
+            var moved = false;
+            var mine = function () { moved = true; };
+            ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (n) { scroller.addEventListener(n, mine, { once: true, passive: true }); });
+            [900, 1800].forEach(function (ms) {
+                setTimeout(function () {
+                    if (moved) return;
+                    var want = target();
+                    if (Math.abs(want - scroller.scrollTop) > 24) scroller.scrollTo({ top: want, behavior: 'auto' });
+                }, ms);
+            });
+            setTimeout(function () { ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (n) { scroller.removeEventListener(n, mine); }); }, 2000);
+        } else {
+            el.scrollIntoView({ behavior: smooth && !still ? 'smooth' : 'auto', block: 'start' });
+        }
+        var f = document.getElementById(focusId || id);
+        if (f) f.focus({ preventScroll: true });
+    },
     // Slide to confirm: keep the drag on the thumb even when the pointer leaves it (pointer capture),
     // and return how far the thumb can travel in px (track width minus the thumb and its 4px insets).
     beginSlide: function (thumb, pointerId) {

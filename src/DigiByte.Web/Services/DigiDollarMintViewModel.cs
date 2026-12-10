@@ -12,7 +12,7 @@ public enum MintStep { Amount, Lock, Review, Sealing, Done }
 /// The three-step mint (spec 016 US8): amount, tier, quote, confirm, and the plain-language answer for anything that stops it.
 /// Holds no keys: signing happens inside <see cref="IDigiDollarMintService"/>. Leaving before confirm sends nothing.
 /// </summary>
-public sealed class DigiDollarMintViewModel : IDisposable
+public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
 {
     public const long MinCents = 10_000;
     public const long MaxCents = 10_000_000;
@@ -618,6 +618,9 @@ public sealed class DigiDollarMintViewModel : IDisposable
 
     /// <summary>The culture amounts in messages are written in (the page sets the app's).</summary>
     public CultureInfo Culture { get; set; } = CultureInfo.InvariantCulture;
+
+    /// <summary>The real mint (spec 040 IDdMintDisplay): never the guide's sample.</summary>
+    public bool IsDemo => false;
 
     public string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Culture) + " DGB";
 

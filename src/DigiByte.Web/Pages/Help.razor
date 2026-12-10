@@ -211,7 +211,7 @@
         {
             var href = m.Groups[2].Value;
             var external = href.StartsWith("https://", StringComparison.Ordinal);
-            var color = href.StartsWith("/help/multisig", StringComparison.Ordinal) ? "text-purple-500"
+            var color = href.StartsWith("/help/multisig", StringComparison.Ordinal) || href.StartsWith("/help/digidollar", StringComparison.Ordinal) ? "text-purple-500"
                 : href.StartsWith("/identity", StringComparison.Ordinal) ? "text-blue-500" : "text-dgb-500";
             return $"<a href='{href}'{(external ? " target='_blank' rel='noopener'" : "")} class='{color} underline'>{m.Groups[1].Value}</a>";
         });
@@ -369,6 +369,18 @@
                 new(L.T("help.multisig.21.q"), L.T("help.multisig.21.a")),
                 new(L.T("help.multisig.22.q"), L.T("help.multisig.22.a")),
                 new(L.T("help.multisig.23.q"), L.T("help.multisig.23.a")),
+            ]),
+
+        // Spec 040: the DigiDollar topic; its first answer opens the guide (/help/digidollar).
+        new("digidollar", L.T("help.digidollar.title"), L.T("help.digidollar.subtitle"), "bg-purple-50 dark:bg-purple-900/20",
+            "<svg class=\"w-5 h-5 text-purple-500\" fill=\"none\" viewBox=\"0 0 24 24\" stroke-width=\"1.5\" stroke=\"currentColor\"><circle cx=\"12\" cy=\"12\" r=\"9\" /><path stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M14.5 9.25c-.4-.9-1.4-1.5-2.5-1.5-1.5 0-2.5.8-2.5 2s1 1.7 2.5 2 2.5.8 2.5 2-1 2-2.5 2c-1.1 0-2.1-.6-2.5-1.5M12 6.25v1.5m0 8.5v1.5\" /></svg>",
+            [
+                new(L.T("help.digidollar.1.q"), L.T("help.digidollar.1.a")),
+                new(L.T("help.digidollar.2.q"), L.T("help.digidollar.2.a")),
+                new(L.T("help.digidollar.3.q"), L.T("help.digidollar.3.a")),
+                new(L.T("help.digidollar.4.q"), L.T("help.digidollar.4.a")),
+                new(L.T("help.digidollar.5.q"), L.T("help.digidollar.5.a")),
+                new(L.T("help.digidollar.6.q"), L.T("help.digidollar.6.a")),
             ]),
 
         new("recovery", L.T("help.recovery.title"), L.T("help.recovery.subtitle"), "bg-cyan-50 dark:bg-cyan-900/20",

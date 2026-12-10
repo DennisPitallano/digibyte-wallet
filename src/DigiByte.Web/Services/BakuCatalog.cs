@@ -59,7 +59,7 @@ public static class BakuCatalog
         new("home.empty", BakuSeverity.Tip, "no-funds", "Get your first DGB", "Share this address or QR code to receive."),
         new("home.tip", BakuSeverity.Tip, "idea", "Tip: back up first", "Keep your recovery phrase safe before adding funds."),
         new("receive.tip", BakuSeverity.Tip, "idea", "Share your address", "Each address can be reused, but a fresh one improves privacy."),
-        new("dd.tip", BakuSeverity.Tip, "idea", "About DigiDollar", "DigiDollar is a stable-value asset on DigiByte. Send and receive it like DGB."),
+        new("dd.tip", BakuSeverity.Tip, "idea", "About DigiDollar", "DigiDollar is a stable-value asset on DigiByte. Send and receive it like DGB. New to minting? \"How DigiDollar works\" shows a mint and a redeem, step by step."),
         new("help.intro", BakuSeverity.Info, "support", "How can I help?", "Search or pick a topic below. I will guide you through it."),
         new("help.no-results", BakuSeverity.Info, "thinking", "Nothing found", "Try different words, or browse the topics below."),
         new("digiid.intro", BakuSeverity.Info, "idea", "Log in without a password", "Digi-ID proves it is you with a signature. No funds move and your main keys stay private."),

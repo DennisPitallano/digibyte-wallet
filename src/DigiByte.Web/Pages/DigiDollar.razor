@@ -60,6 +60,10 @@
         <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@Dd.CanSend" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
+        @* Spec 040: the guide, for first-time users (T026, T046). *@
+        <a class="dd-guide-entry" href="/help/digidollar?from=%2Fdigidollar" data-testid="dd-guide-entry">
+            <DdIcon Name="info" Class="w-4 h-4 shrink-0" /><span class="flex-1">@L.T("dd.guide.entry")</span><DdIcon Name="chevron" Class="w-4 h-4 shrink-0" />
+        </a>
 
         @if (d is null && Dd.Scan is null && Dd.LoadFailed && !Dd.IsRefreshing)
         {
