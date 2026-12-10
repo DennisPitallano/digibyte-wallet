@@ -37,7 +37,12 @@ else if (WalletService.IsUnlocked)
         var wallets = await WalletService.GetAllWalletsAsync();
         if (UnlockGate.RedirectFor(UnlockGate.Decide(wallets.Count > 0, WalletService.IsUnlocked)) is { } to)
         {
-            if (to == UnlockGate.UnlockPath) AppState.IsWalletUnlocked = false;
+            if (to == UnlockGate.UnlockPath)
+            {
+                AppState.IsWalletUnlocked = false;
+                // Keep the page that was asked for (a deep link, a reload) so the unlock can come back to it.
+                to = UnlockGate.UnlockUrlFor(Nav.ToBaseRelativePath(Nav.Uri));
+            }
             Nav.NavigateTo(to);
             return;
         }
@@ -57,7 +62,7 @@ else if (WalletService.IsUnlocked)
             if (WalletService.IsUnlocked || !AppState.IsWalletCreated) return;
             AppState.IsWalletUnlocked = false;
             if (!Nav.Uri.Contains(UnlockGate.UnlockPath, StringComparison.OrdinalIgnoreCase))
-                Nav.NavigateTo(UnlockGate.UnlockPath);
+                Nav.NavigateTo(UnlockGate.UnlockUrlFor(Nav.ToBaseRelativePath(Nav.Uri)));
             StateHasChanged();
         });
     }

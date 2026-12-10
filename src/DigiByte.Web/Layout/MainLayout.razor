@@ -262,7 +262,9 @@
     {
         InvokeAsync(() =>
         {
-            Nav.NavigateTo("/unlock", forceLoad: false);
+            // Come back to this page after the unlock (UnlockGate.SafeReturnPath decides what may be returned to).
+            if (!Nav.ToBaseRelativePath(Nav.Uri).StartsWith("unlock", StringComparison.OrdinalIgnoreCase))
+                Nav.NavigateTo(UnlockGate.UnlockUrlFor(Nav.ToBaseRelativePath(Nav.Uri)), forceLoad: false);
             StateHasChanged();
         });
     }
