@@ -177,6 +177,82 @@ public class MintTests
         Assert.Empty((await env.SavedAsync()).Addresses);
     }
 
+    private static NodeVault OtherDevicesVault(int n) =>
+        new($"{n:x4}".PadLeft(64, '6'), 0, 1_000_000_000, 10_000, 0, 2000, 900, "open", 100, null, null, null);
+
+    [Fact]
+    public async Task AnOwnerKeyAnotherDeviceMintedWith_IsSkipped_AndRecordedAsAnOwnerKey()
+    {
+        // Another device on this seed minted with indexes 0 and 1 since this one last looked.
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        env.Api.VaultsByKey[env.OwnerKeyHex(0)] = [OtherDevicesVault(0)];
+        env.Api.VaultsByKey[env.OwnerKeyHex(1)] = [OtherDevicesVault(1)];
+
+        var minted = Assert.IsType<MintResult.Minted>(await env.Service.MintAsync(await env.QuoteAsync()));
+
+        Assert.Equal(2, minted.Attempt.OwnerIndex);
+        Assert.Equal(env.OwnerKeyHex(2), minted.Attempt.OwnerKeyHex);
+        Assert.Equal([env.OwnerKeyHex(0), env.OwnerKeyHex(1), env.OwnerKeyHex(2)], env.Api.OwnerKeysAsked);
+        var saved = await env.SavedAsync();
+        Assert.All(new[] { 0, 1, 2 }, i => Assert.Contains(saved.Addresses,
+            a => a.Index == i && a.CoinType is null && a.Role == DigiDollarAddressRole.Owner));
+        Assert.Equal(1, saved.Account.HighestUsedReceiveIndex);
+        Assert.Equal(3, saved.Account.NextReceiveIndex);
+    }
+
+    [Fact]
+    public async Task AFreeOwnerKey_CostsOneRead()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+
+        var minted = Assert.IsType<MintResult.Minted>(await env.Service.MintAsync(await env.QuoteAsync()));
+
+        Assert.Equal(0, minted.Attempt.OwnerIndex);
+        Assert.Equal([env.OwnerKeyHex(0)], env.Api.OwnerKeysAsked);
+    }
+
+    [Fact]
+    public async Task ALongRunOfTakenOwnerKeys_NeverHitsTheGap_BecauseEachCountsAsUsed()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        for (var i = 0; i < OwnerKeyAllocator.Gap; i++) env.Api.VaultsByKey[env.OwnerKeyHex(i)] = [OtherDevicesVault(i)];
+
+        var minted = Assert.IsType<MintResult.Minted>(await env.Service.MintAsync(await env.QuoteAsync()));
+
+        Assert.Equal(OwnerKeyAllocator.Gap, minted.Attempt.OwnerIndex);
+    }
+
+    [Fact]
+    public async Task ANodeThatSaysEveryOwnerKeyIsTaken_IsRefusedAtTheGap_AndSendsNothing()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        for (var i = 0; i <= 2 * OwnerKeyAllocator.Gap + 1; i++) env.Api.VaultsByKey[env.OwnerKeyHex(i)] = [OtherDevicesVault(i)];
+
+        var refused = Assert.IsType<MintResult.Refused>(await env.Service.MintAsync(await env.QuoteAsync()));
+
+        Assert.Equal(MintRefusalReason.OwnerKeyGap, refused.Refusal.Reason);
+        Assert.Empty(env.Api.Broadcasts);
+    }
+
+    [Fact]
+    public async Task AnOwnerKeyCheckTheNodeCannotAnswer_IsUnavailable_AndChoosesNoKey()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        var quote = await env.QuoteAsync();
+        env.Api.VaultReadsDown = MintUnavailable.Unreachable; // the estimate still answers; the by-owner read does not
+
+        var down = Assert.IsType<MintResult.Unavailable>(await env.Service.MintAsync(quote));
+
+        Assert.Equal(MintUnavailable.Unreachable, down.Cause);
+        Assert.Empty(env.Api.Broadcasts);
+        Assert.Empty((await env.SavedAsync()).Addresses);
+    }
+
     [Fact]
     public async Task ACoinHeldByAPendingAttempt_IsNotUsedTwice()
     {

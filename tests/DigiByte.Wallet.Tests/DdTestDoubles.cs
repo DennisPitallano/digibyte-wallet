@@ -241,6 +241,9 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
 
     public List<IReadOnlyList<string>> VaultCalls { get; } = [];
 
+    /// <summary>When set, only the by-owner read answers with this cause (the other mint reads still answer).</summary>
+    public MintUnavailable? VaultReadsDown { get; set; }
+
     /// <summary>Every owner key asked for, in order.</summary>
     public IEnumerable<string> OwnerKeysAsked => VaultCalls.SelectMany(c => c);
 
@@ -261,7 +264,7 @@ internal sealed class FakeDdNodeApi : IDigiDollarNodeApi
     public Task<DdRead<VaultsByOwner>> GetVaultsByOwnerAsync(IReadOnlyList<string> ownerKeys, CancellationToken ct)
     {
         VaultCalls.Add(ownerKeys.ToList());
-        if ((ReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<VaultsByOwner>.Down(down));
+        if ((ReadsDown ?? VaultReadsDown ?? (Down ? MintUnavailable.Unreachable : null)) is { } down) return Task.FromResult(DdRead<VaultsByOwner>.Down(down));
         var map = ownerKeys.ToDictionary(k => k, k => (IReadOnlyList<NodeVault>)(VaultsByKey.TryGetValue(k, out var l) ? l.ToList() : []),
             StringComparer.OrdinalIgnoreCase);
         return Task.FromResult(DdRead<VaultsByOwner>.Of(new VaultsByOwner(Height, map)));
