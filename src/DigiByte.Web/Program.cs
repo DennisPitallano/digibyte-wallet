@@ -353,10 +353,16 @@ builder.Services.AddScoped<IPsbtKeyProvider>(sp => sp.GetRequiredService<WalletS
 builder.Services.AddScoped<PsbtSigningService>();
 // Mint and redeem (spec 016). Shares the DigiDollar store, and its gate, with the send service, which refreshes the vaults
 // after its own refresh and restore scan.
+// In Development only, DigiDollar:DevSampleVaults=true adds sample vaults to the list (DevSampleVaults), so the vault screens
+// can be checked without minting. Never in a published build: ShouldUse is false outside Development.
+var devSampleVaults = DevSampleVaults.ShouldUse(builder.HostEnvironment.IsDevelopment(), builder.Configuration[DevSampleVaults.ConfigKey]);
 builder.Services.AddScoped<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>(sp =>
-    new DigiByte.Wallet.Services.DigiDollarMint.DigiDollarMintService(
+{
+    DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService mint = new DigiByte.Wallet.Services.DigiDollarMint.DigiDollarMintService(
         sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(),
-        sp.GetRequiredService<DigiDollarStore>(), sp.GetRequiredService<IDdFeeSource>()));
+        sp.GetRequiredService<DigiDollarStore>(), sp.GetRequiredService<IDdFeeSource>());
+    return devSampleVaults ? new DevSampleVaults(mint) : mint;
+});
 builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
     sp.GetRequiredService<IDdSessionProvider>(), sp.GetRequiredService<IDigiDollarNodeApi>(), sp.GetRequiredService<DigiDollarStore>(),
     sp.GetRequiredService<IDdFeeSource>(), vaults: sp.GetRequiredService<DigiByte.Wallet.Services.DigiDollarMint.IDigiDollarMintService>()));
