@@ -484,6 +484,8 @@ the same way (spec 039), but only while DigiDollar is shown to the active wallet
 - **Always one place lit.** A screen under a place lights the place it was opened from (`from`),
   else Overview (`DdMenuPlaces.Current`). Until Vaults-or-Receive is known, position 4 is an
   empty, inert slot, so it never flips from Receive to Vaults.
+  The place's own screen carries `aria-current="page"`; a screen under it carries
+  `aria-current="true"`, styled the same. Changing section moves focus to the section's heading.
 - **Seasons.** A seasonal theme does not recolour the lit pill on DigiDollar: it stays blue.
 - **Ready vaults from Home.** Home's DigiDollar card shows "*n* ready" when vaults are ready to
   redeem, the same number as Vaults.

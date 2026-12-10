@@ -33,6 +33,19 @@ public static class DdMenuPlaces
         _ => From(from, showVaults),
     };
 
+    /// <summary>
+    /// True when the screen is the lit place's own screen (<c>aria-current="page"</c>); false for a screen under it, such
+    /// as Send or a vault's page (<c>aria-current="true"</c>), so a screen reader never calls Send "the overview page".
+    /// </summary>
+    /// <param name="depth">How many parts the address has after the domain: 1 for /digidollar, 2 for /digidollar/activity.</param>
+    public static bool IsOwnScreen(DdSection section, int depth, bool showVaults) => depth <= 2 && section switch
+    {
+        DdSection.Overview or DdSection.Activity => true,
+        DdSection.Vaults => showVaults,
+        DdSection.Receive => !showVaults,
+        _ => false,
+    };
+
     private static DdPlace From(string? from, bool showVaults) => from?.ToLowerInvariant() switch
     {
         "activity" => DdPlace.Activity,

@@ -783,7 +783,9 @@ textarea.input { min-height: 96px; resize: vertical; }
     -webkit-tap-highlight-color: transparent;
     transition: color var(--motion-base) var(--ease-out);
 }
-.nav-float-tab[aria-current="page"] { color: var(--ui-nav-active); }
+/* "true": a screen under the place (spec 039), lit the same as its own page. */
+.nav-float-tab[aria-current="page"],
+.nav-float-tab[aria-current="true"] { color: var(--ui-nav-active); }
 .nav-float-tab:focus-visible,
 .nav-float-scan:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -2px; }
 /* A fixed 56x30 box, the same size as the pill, so the pill lines up with the icon exactly. */
@@ -990,7 +992,8 @@ textarea.input { min-height: 96px; resize: vertical; }
     @media (hover: hover) {
         .nav-float-live .nav-float-tab:hover { color: var(--ui-nav-active); }
         .nav-float-live .nav-float-tab:hover .nav-float-icon { border-radius: 9999px; background: var(--ui-ghost-hover); }
-        .nav-float-live .nav-float-tab[aria-current="page"]:hover .nav-float-icon { background: none; }
+        .nav-float-live .nav-float-tab[aria-current="page"]:hover .nav-float-icon,
+        .nav-float-live .nav-float-tab[aria-current="true"]:hover .nav-float-icon { background: none; }
         .nav-float-live .nav-float-scan:hover .nav-float-scan-disc { background: var(--ui-primary-hover); box-shadow: var(--ui-primary-shadow-hover); }
     }
     .nav-float-live .nav-moved-tip { right: auto; left: calc(100% + 14px); bottom: 6px; }

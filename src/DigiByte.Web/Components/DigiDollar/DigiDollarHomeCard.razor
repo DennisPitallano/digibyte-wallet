@@ -34,7 +34,7 @@ else if (vis.Visible)
                     {
                         @* Vaults ready to redeem, the number the DigiDollar menu's Vaults shows (spec 039). *@
                         <span class="text-[11px] font-bold text-white bg-emerald-600 px-1.5 py-0.5 rounded-full" aria-hidden="true"
-                              data-testid="dd-home-ready">@string.Format(L.T("dd.home.ready"), CountBadge.Text(DdMenu.Ready))</span>
+                              data-testid="dd-home-ready">@(DdMenu.Ready == 1 ? L.T("dd.home.ready.one") : string.Format(L.T("dd.home.ready.other"), CountBadge.Text(DdMenu.Ready)))</span>
                     }
                 </p>
                 @if (d?.Balance is { } b && d.State is DdViewState.Ready or DdViewState.Empty or DdViewState.UnavailableCached)

@@ -229,7 +229,7 @@ public class DigiDollarMenuTextTests
         "nav.dd.vaults", "nav.dd.vaults.aria", "nav.dd.count.ready.one", "nav.dd.count.ready.other",
         "nav.dd.receive", "nav.dd.receive.aria", "nav.dd.leaving_dgb",
         "nav.dd.send_off", "scan.unknown_dd", "scan.dd_other_network", "scan.field_placeholder_dd",
-        "nav.dd.paste_scan.aria", "nav.dd.scan.aria", "dd.home.ready",
+        "nav.dd.paste_scan.aria", "nav.dd.scan.aria", "dd.home.ready.one", "dd.home.ready.other",
     ];
 
     private static Dictionary<string, string> Load(string locale)

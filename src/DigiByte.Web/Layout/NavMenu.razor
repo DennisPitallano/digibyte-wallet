@@ -373,7 +373,12 @@
     }
 
     private static bool Under(string path, string root) => path == root || path.StartsWith(root + "/", StringComparison.Ordinal);
-    private string? Current(int index) => ActiveIndex == index ? "page" : null;
+    // "page" on a place's own screen; "true" on a screen under it (Send, Mint, a vault), which is not that page (spec 039).
+    private string? Current(int index) => ActiveIndex != index ? null
+        : DigiDollar && !DdMenuPlaces.IsOwnScreen(Context.DdSection, DdDepth, MintSwitch.ShowVaults) ? "true"
+        : "page";
+
+    private int DdDepth => CurrentPath.Split('/', StringSplitOptions.RemoveEmptyEntries).Length;
 
     private RenderFragment Icon(string name, bool solid) => builder =>
     {

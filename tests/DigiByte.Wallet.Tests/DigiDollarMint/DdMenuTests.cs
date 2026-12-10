@@ -117,4 +117,32 @@ public class DdMenuTests
         // The hub shows Overview there.
         Assert.Equal(DdPlace.Overview, DdMenuPlaces.Current(DdSection.Vaults, null, showVaults: false));
     }
+
+    // ----- "Current page" or only "current" (aria-current="page" / "true") -----
+
+    [Theory]
+    [InlineData(DdSection.Overview, 1, true)]
+    [InlineData(DdSection.Activity, 2, true)]
+    [InlineData(DdSection.Vaults, 2, true)]
+    public void A_place_s_own_screen_is_the_current_page(DdSection section, int depth, bool showVaults)
+    {
+        Assert.True(DdMenuPlaces.IsOwnScreen(section, depth, showVaults));
+    }
+
+    [Theory]
+    [InlineData(DdSection.None, 2, true)]       // Send, Mint
+    [InlineData(DdSection.Vaults, 4, true)]     // a vault's page
+    [InlineData(DdSection.Vaults, 5, true)]     // its redeem
+    [InlineData(DdSection.Receive, 2, true)]    // Receive while Vaults holds position 4
+    [InlineData(DdSection.Vaults, 2, false)]    // the Vaults list while Overview is lit
+    public void A_screen_under_a_place_is_not_its_page(DdSection section, int depth, bool showVaults)
+    {
+        Assert.False(DdMenuPlaces.IsOwnScreen(section, depth, showVaults));
+    }
+
+    [Fact]
+    public void Receive_is_its_own_page_while_it_holds_position_4()
+    {
+        Assert.True(DdMenuPlaces.IsOwnScreen(DdSection.Receive, 2, showVaults: false));
+    }
 }
