@@ -3,7 +3,7 @@
 @inject NavigationManager Nav
 @inject NotificationService Notifications
 
-@* Receive, Send, Scan, and Mint when this wallet shows minting, drawn like the DGB wallet's buttons on Home: a 48 px tile
+@* Receive, Send, and Mint when this wallet shows minting (Scan is the menu's, spec 039 FR-012), drawn like the DGB wallet's buttons on Home: a 48 px tile
    with the label under it. Mint is disabled while the node is not online, with the reason on tap and focus and to screen
    readers. *@
 <div class="dd-rise dd-actions" style="animation-delay: 60ms">
@@ -16,10 +16,6 @@
         <a class="dd-action" href="@($"/digidollar/send?from={From}")">
             <span class="dd-action-tile"><DdIcon Name="send" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" /></span>
             <span class="dd-action-label">@L.T("dd.send")</span>
-        </a>
-        <a class="dd-action" href="@($"/digidollar/send?scan=1&from={From}")">
-            <span class="dd-action-tile"><DdIcon Name="qr" Class="w-5 h-5 text-dgb-500" StrokeWidth="2" /></span>
-            <span class="dd-action-label">@L.T("dd.scan")</span>
         </a>
     }
     @if (MintOn)

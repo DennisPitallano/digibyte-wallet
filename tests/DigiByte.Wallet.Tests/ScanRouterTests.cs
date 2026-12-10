@@ -539,4 +539,62 @@ public class MoreMenuTests
         Assert.NotNull(payment.PriceExpiresAt);
         Assert.Null(payment.Label);
     }
+
+    // ----- DigiDollar (spec 039, FR-010; research R6): an address only, any parameter ignored -----
+
+    private static string DdAddress(string network) =>
+        DigiByte.Crypto.Addresses.DigiDollarAddressValidator.Encode(new Key().PubKey.GetTaprootFullPubKey().ToBytes(), network);
+
+    private static readonly string TestnetDd = DdAddress("testnet");
+
+    [Fact]
+    public void A_DigiDollar_address_for_this_network_is_recognised()
+    {
+        Assert.True(ScanRouter.TryDigiDollarAddress(TestnetDd, "testnet", out var address));
+        Assert.Equal(TestnetDd, address);
+    }
+
+    [Fact]
+    public void A_DigiDollar_address_for_another_network_is_not()
+    {
+        Assert.False(ScanRouter.TryDigiDollarAddress(TestnetDd, "mainnet", out var address));
+        Assert.Equal("", address);
+    }
+
+    [Theory]
+    [InlineData("digidollar:{0}")]
+    [InlineData("digidollar:{0}?amount=5&label=Rent")]
+    [InlineData("DigiDollar://{0}?amount=5")]
+    [InlineData("  {0}  ")]
+    public void A_digidollar_code_gives_its_address_and_nothing_else(string format)
+    {
+        Assert.True(ScanRouter.TryDigiDollarAddress(string.Format(format, TestnetDd), "testnet", out var address));
+        Assert.Equal(TestnetDd, address);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)]
+    [InlineData("hello")]
+    public void Anything_that_is_not_a_DigiDollar_address_is_refused(string? scanned)
+    {
+        Assert.False(ScanRouter.TryDigiDollarAddress(scanned, "testnet", out _));
+    }
+
+    [Fact]
+    public void A_DigiByte_address_or_request_is_not_a_DigiDollar_address()
+    {
+        var dgb = new Key().PubKey.GetAddress(ScriptPubKeyType.Segwit, DigiByteNetwork.Mainnet).ToString();
+        Assert.False(ScanRouter.TryDigiDollarAddress(dgb, "mainnet", out _));
+        Assert.False(ScanRouter.TryDigiDollarAddress("digibyte:" + dgb + "?amount=1", "mainnet", out _));
+    }
+
+    [Fact]
+    public void The_address_text_is_taken_out_of_a_code_without_judging_it()
+    {
+        // DigiDollar Send's paste box uses this and then shows its own error for a bad address.
+        Assert.Equal("not-an-address", ScanRouter.DigiDollarAddressText("digidollar:not-an-address?amount=1"));
+        Assert.Equal(TestnetDd, ScanRouter.DigiDollarAddressText(TestnetDd));
+    }
 }

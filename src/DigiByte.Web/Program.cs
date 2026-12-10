@@ -136,6 +136,7 @@ builder.Services.AddScoped<DigiByte.Web.Services.ShellChrome>();
 // One-shot, in-memory hand-off of a scanned proposal to the multisig it belongs to (specs/022-multisig-proposal-scan-import).
 builder.Services.AddScoped<DigiByte.Web.Services.ProposalHandoff>();
 builder.Services.AddScoped<DigiByte.Web.Services.PaymentHandoff>();
+builder.Services.AddScoped<DigiByte.Web.Services.DdRecipientHandoff>(); // spec 039: the menu's Scan hands a DigiDollar address to Send
 // Online multisig signing rooms (specs/017-multisig-online-signing): connects only when a room is opened or joined.
 builder.Services.AddScoped<DigiByte.Web.Services.SigningRoomClient>();
 builder.Services.AddScoped<BiometricService>();

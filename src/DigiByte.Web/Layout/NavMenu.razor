@@ -15,6 +15,7 @@
 @inject RequestAttentionState RequestAttention
 @inject DigiDollarViewModel Dd
 @inject DigiDollarMintSwitch MintSwitch
+@inject DdRecipientHandoff DdRecipient
 @implements IDisposable
 
 @* The floating menu (variant C in docs/UI_STYLE.md): Wallet, Activity, a raised Scan button, Request, More.
@@ -513,8 +514,22 @@
         // wallet it goes to that shared wallet's Send (spec 026, FR-002a). The counter only makes the address new when
         // that Send is already open; it carries nothing.
         var sharedId = Shared ? Context.SharedWalletId : null;
+
+        // On DigiDollar a DigiDollar address pays in DigiDollar: its Send opens with the recipient filled in, the
+        // address handed over in memory (spec 039, FR-010). Every other code goes where it goes from the personal menu.
+        var onDigiDollar = DigiDollar;
+        if (onDigiDollar && ScanRouter.TryDigiDollarAddress(data, AppState.NetworkMode, out var ddAddress))
+        {
+            DdRecipient.Set(ddAddress);
+            Nav.NavigateTo($"/digidollar/send?from=overview&scanned={++scanCount}");
+            return;
+        }
+
         if (ScanRouter.TryPayment(data, Nav.BaseUri, out var payment))
         {
+            // Paying in DGB leaves DigiDollar: say so (FR-011).
+            if (onDigiDollar)
+                Notifications.Info(T("nav.dd.leaving_dgb", "Paying in DGB, so you are leaving DigiDollar."));
             PayHandoff.Set(payment, sharedId);
             Nav.NavigateTo(ScanRouter.SendPagePath(sharedId, ++scanCount));
             return;

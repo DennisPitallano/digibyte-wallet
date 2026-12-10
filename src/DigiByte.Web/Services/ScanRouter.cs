@@ -72,6 +72,32 @@ public static class ScanRouter
     private static readonly ScanRoute Unknown = new(ScanTarget.Unknown, null);
 
     /// <summary>
+    /// The address inside a DigiDollar code: a bare address, or a <c>digidollar:</c> style URI, whose parameters (an
+    /// amount, a label) are dropped. It does not check the address: DigiDollar Send's paste box shows its own error.
+    /// The one rule for reading a DigiDollar code, shared by Send and the menu (specs/039-digidollar-shell-menu, research R6).
+    /// </summary>
+    public static string DigiDollarAddressText(string? data)
+    {
+        var text = (data ?? "").Trim();
+        var colon = text.IndexOf(':');
+        if (colon > 0 && colon < 16 && !DigiDollarAddressValidator.IsValid(text)) text = text[(colon + 1)..].TrimStart('/');
+        var query = text.IndexOfAny(['?', '&', '#']);
+        return query >= 0 ? text[..query] : text;
+    }
+
+    /// <summary>
+    /// True when <paramref name="scanned"/> is a DigiDollar address valid on <paramref name="network"/>, bare or inside
+    /// a <c>digidollar:</c> code. Only the address is given: the wallet has no DigiDollar payment request format, so an
+    /// amount in the code is ignored and the person enters it (spec 039, FR-010).
+    /// </summary>
+    public static bool TryDigiDollarAddress(string? scanned, string? network, out string address)
+    {
+        var text = DigiDollarAddressText(scanned);
+        address = text.Length > 0 && DigiDollarAddressValidator.IsValid(text, network) ? text : "";
+        return address.Length > 0;
+    }
+
+    /// <summary>
     /// True when <paramref name="scanned"/> is a code <see cref="Route"/> sends to Send: a bare address, a
     /// <c>digibyte:</c> request, or this wallet's payment link. <paramref name="payment"/> then holds the address and
     /// the amount (null unless more than 0) the route would have put in Send's address, and never a label or message,
