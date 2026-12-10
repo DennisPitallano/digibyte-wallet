@@ -1,5 +1,6 @@
 using DigiByte.Wallet.Models;
 using DigiByte.Wallet.Services.DigiDollarMint;
+using DigiByte.Web.Layout;
 
 namespace DigiByte.Web.Services;
 
@@ -11,6 +12,33 @@ public static class DdMenuCount
     /// DigiByte Core are left out, as they are there: they cannot be redeemed here.
     /// </summary>
     public static int Ready(VaultList list) => list.Vaults.Count(v => v.State == VaultState.Unlockable);
+}
+
+/// <summary>A place in the DigiDollar menu that can be lit.</summary>
+public enum DdPlace { None, Overview, Activity, Vaults, Receive }
+
+/// <summary>
+/// Which place the DigiDollar menu lights (specs/039-digidollar-shell-menu, FR-006): a place's own screen lights it, and
+/// a screen under a place (Send, Mint, Receive while Vaults holds position 4) lights the place it was opened from, given
+/// by its <c>from</c> parameter, and Overview otherwise. So there is always one lit place to say where you are.
+/// </summary>
+public static class DdMenuPlaces
+{
+    public static DdPlace Current(DdSection section, string? from, bool showVaults) => section switch
+    {
+        DdSection.Overview => DdPlace.Overview,
+        DdSection.Activity => DdPlace.Activity,
+        DdSection.Vaults => showVaults ? DdPlace.Vaults : DdPlace.Overview,
+        DdSection.Receive when !showVaults => DdPlace.Receive,
+        _ => From(from, showVaults),
+    };
+
+    private static DdPlace From(string? from, bool showVaults) => from?.ToLowerInvariant() switch
+    {
+        "activity" => DdPlace.Activity,
+        "vaults" when showVaults => DdPlace.Vaults,
+        _ => DdPlace.Overview,
+    };
 }
 
 /// <summary>

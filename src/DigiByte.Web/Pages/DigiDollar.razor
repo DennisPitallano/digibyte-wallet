@@ -31,7 +31,8 @@
         var tab = Tab == "vaults" && !MintSwitch.ShowVaults ? "overview" : Tab;
     }
     <div class="flex flex-col gap-4">
-        <PageHeader BackLabel="@L.T("dd.back")">
+        @* No Back here: the menu's DigiDollar tab is the way out (spec 039). *@
+        <PageHeader ShowBack="false">
             <TitleContent>
             <div class="flex items-center gap-2.5 min-w-0">
                 <DigiDollarLogo Size="30" />
@@ -110,14 +111,14 @@
 
             @* The menu carries Overview, Vaults and Activity now (spec 039, FR-007): no tab strip here. A hidden heading still
                names the section for screen readers (the page title is the h2). *@
-            <section class="flex flex-col gap-4" aria-labelledby="dd-section-title" @key="tab">
+            <section class="flex flex-col gap-4 dd-section-in" aria-labelledby="dd-section-title" @key="tab">
             <h3 id="dd-section-title" class="sr-only">@L.T(tab switch { "vaults" => "dd.hub.tab.vaults", "activity" => "dd.hub.tab.activity", _ => "dd.hub.tab.overview" })</h3>
             @if (tab == "overview")
             {
                 <DdBalanceHero SpendableCents="balance.ConfirmedCents" PendingCents="balance.PendingCents"
                                VaultCents="totals.DdMintedCents" VaultCount="openVaults" MintOn="MintSwitch.IsMintOn" Health="Feed.Prefer(d.Health)"
                                ReadyCount="ready.Count" ReadyHref="@(Reminders.Due.Count > 1 ? null : DdHubRoutes.Ready(ready))" />
-                <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" />
+                <DdActionRow MintOn="MintSwitch.IsMintOn" CanSend="canSend" Node="node" From="overview" HideReceive="!MintSwitch.ShowVaults" />
 
                 @if (MintSwitch.ShowVaults)
                 {

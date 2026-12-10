@@ -1,4 +1,5 @@
 using DigiByte.Wallet.Models;
+using DigiByte.Web.Layout;
 using DigiByte.Web.Services;
 
 namespace DigiByte.Wallet.Tests.DigiDollarMint;
@@ -67,5 +68,53 @@ public class DdMenuTests
     public void An_empty_list_counts_nothing()
     {
         Assert.Equal(0, DdMenuCount.Ready(VaultList.Empty));
+    }
+
+    // ----- Which place is lit (spec 039, FR-006 as revised): a screen under a place lights that place -----
+
+    [Theory]
+    [InlineData(DdSection.Overview, null, true, DdPlace.Overview)]
+    [InlineData(DdSection.Activity, null, true, DdPlace.Activity)]
+    [InlineData(DdSection.Vaults, null, true, DdPlace.Vaults)]
+    [InlineData(DdSection.Receive, "overview", false, DdPlace.Receive)]
+    public void A_place_s_own_screen_lights_it(DdSection section, string? from, bool showVaults, DdPlace expected)
+    {
+        Assert.Equal(expected, DdMenuPlaces.Current(section, from, showVaults));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("overview")]
+    [InlineData("something-else")]
+    public void Send_and_Mint_light_Overview_where_they_are_opened(string? from)
+    {
+        Assert.Equal(DdPlace.Overview, DdMenuPlaces.Current(DdSection.None, from, showVaults: true));
+    }
+
+    [Fact]
+    public void A_screen_opened_from_Activity_lights_Activity()
+    {
+        Assert.Equal(DdPlace.Activity, DdMenuPlaces.Current(DdSection.None, "activity", true));
+        Assert.Equal(DdPlace.Activity, DdMenuPlaces.Current(DdSection.Receive, "activity", true));
+    }
+
+    [Fact]
+    public void A_screen_opened_from_Vaults_lights_Vaults_while_it_is_in_the_menu()
+    {
+        Assert.Equal(DdPlace.Vaults, DdMenuPlaces.Current(DdSection.Receive, "vaults", showVaults: true));
+        Assert.Equal(DdPlace.Overview, DdMenuPlaces.Current(DdSection.None, "vaults", showVaults: false));
+    }
+
+    [Fact]
+    public void Receive_lights_Overview_while_Vaults_holds_position_4()
+    {
+        Assert.Equal(DdPlace.Overview, DdMenuPlaces.Current(DdSection.Receive, "overview", showVaults: true));
+    }
+
+    [Fact]
+    public void The_Vaults_page_lights_Overview_when_Vaults_is_not_in_the_menu()
+    {
+        // The hub shows Overview there.
+        Assert.Equal(DdPlace.Overview, DdMenuPlaces.Current(DdSection.Vaults, null, showVaults: false));
     }
 }

@@ -67,6 +67,10 @@ html[data-season-calm][data-season] .btn-primary:not(.is-loading):not([aria-busy
 html[data-season] .nav-float-pill {
     background: color-mix(in srgb, var(--season-nav-accent) 26%, transparent);
 }
+/* On DigiDollar the pill keeps DigiDollar's blue in every season (spec 039): the mode's colour stays one colour. */
+html[data-season] .nav-float[data-shell="digidollar"] .nav-float-pill {
+    background: color-mix(in srgb, #0066ff 18%, transparent);
+}
 
 /* ---------- The moving layer behind the page ---------- */
 

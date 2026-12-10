@@ -477,7 +477,16 @@ the same way (spec 039), but only while DigiDollar is shown to the active wallet
 - **A DGB code leaves DigiDollar.** Scanning a DGB address or request opens DGB Send, with a
   short note that it leaves DigiDollar.
 - **No repeats.** The hub has no Overview / Vaults / Activity tab strip and no Scan tile: the
-  menu has them. Its section heading stays for screen readers only.
+  menu has them, and its Receive tile hides while the menu holds Receive. Its section heading
+  stays for screen readers only, and a new section fades in (not with reduced motion).
+- **One way out.** The hub has no Back link (`PageHeader ShowBack="false"`): the name tab is
+  the way out. Screens below the hub keep Back.
+- **Always one place lit.** A screen under a place lights the place it was opened from (`from`),
+  else Overview (`DdMenuPlaces.Current`). Until Vaults-or-Receive is known, position 4 is an
+  empty, inert slot, so it never flips from Receive to Vaults.
+- **Seasons.** A seasonal theme does not recolour the lit pill on DigiDollar: it stays blue.
+- **Ready vaults from Home.** Home's DigiDollar card shows "*n* ready" when vaults are ready to
+  redeem, the same number as Vaults.
 - `/settings/digidollar-key` and the help pages keep the personal menu.
 
 ### Counts

@@ -3,6 +3,7 @@
 @inject DigiDollarViewModel Dd
 @inject LocalizationService L
 @inject NavigationManager Nav
+@inject DdMenuState DdMenu
 
 @* DigiDollar section on the home screen (FR-001, FR-004). Never blocks DGB content (Principle V): it loads on its own and
    every state, including failure, renders inside this tile. Hidden unless the effective visibility says so (FR-002). *@
@@ -21,7 +22,7 @@
 else if (vis.Visible)
 {
     <button class="w-full mt-1 flex items-center justify-between gap-3 px-4 py-3 rounded-2xl bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 dark:from-emerald-500/15 dark:to-emerald-700/10 border border-emerald-200 dark:border-emerald-800/40 hover:border-emerald-400 dark:hover:border-emerald-500/60 transition-colors press-effect text-left"
-            aria-label="@L.T("dd.title")"
+            aria-label="@CardLabel"
             @onclick="@(() => Nav.NavigateTo("/digidollar"))">
         <div class="flex items-center gap-3 min-w-0">
             <DigiDollarLogo Size="36" />
@@ -29,6 +30,12 @@ else if (vis.Visible)
                 <p class="text-xs font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     @L.T("dd.title")
                     <span class="text-[11px] font-bold text-amber-700 dark:text-amber-300 bg-amber-500/20 px-1 py-0.5 rounded uppercase">@L.T("dd.beta")</span>
+                    @if (DdMenu.Ready > 0)
+                    {
+                        @* Vaults ready to redeem, the number the DigiDollar menu's Vaults shows (spec 039). *@
+                        <span class="text-[11px] font-bold text-white bg-emerald-600 px-1.5 py-0.5 rounded-full" aria-hidden="true"
+                              data-testid="dd-home-ready">@string.Format(L.T("dd.home.ready"), CountBadge.Text(DdMenu.Ready))</span>
+                    }
                 </p>
                 @if (d?.Balance is { } b && d.State is DdViewState.Ready or DdViewState.Empty or DdViewState.UnavailableCached)
                 {
@@ -93,9 +100,23 @@ else if (vis.Visible)
     /// <summary>The user's DGB balance in satoshis; shown as a USD value at the oracle price while the price is available (FR-021).</summary>
     [Parameter] public long DgbSatoshis { get; set; }
 
+    // The card's name, plus the vaults ready to redeem when there are any, for screen readers.
+    private string CardLabel
+    {
+        get
+        {
+            var ready = DdMenu.Ready;
+            if (ready <= 0) return L.T("dd.title");
+            var count = ready == 1 ? L.T("nav.dd.count.ready.one") : string.Format(L.T("nav.dd.count.ready.other"), CountBadge.Text(ready));
+            return $"{L.T("dd.title")}. {count}";
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         Dd.Changed += OnChanged;
+        DdMenu.Changed += OnChanged;
+        _ = DdMenu.LoadAsync();
         // Fire and forget: the DGB home screen must never wait on DigiDollar.
         _ = LoadAsync();
         await Task.CompletedTask;
@@ -109,5 +130,9 @@ else if (vis.Visible)
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
-    public void Dispose() => Dd.Changed -= OnChanged;
+    public void Dispose()
+    {
+        Dd.Changed -= OnChanged;
+        DdMenu.Changed -= OnChanged;
+    }
 }

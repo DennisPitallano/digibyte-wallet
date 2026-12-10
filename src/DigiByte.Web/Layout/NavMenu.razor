@@ -111,6 +111,14 @@
             <span>@T("nav.pending", "Pending")</span>
         </a>
     }
+    else if (DigiDollar && !MintSwitch.Known)
+    {
+        @* Vaults or Receive is not known yet: hold the place, so it never shows Receive and then turns into Vaults. *@
+        <span class="nav-float-tab nav-float-tab-pending" aria-hidden="true" data-testid="nav-dd-pending">
+            <span class="nav-float-icon"></span>
+            <span>&nbsp;</span>
+        </span>
+    }
     else if (DigiDollar && MintSwitch.ShowVaults)
     {
         <a class="nav-float-tab" href="digidollar/vaults" aria-label="@VaultsLabel"
@@ -346,13 +354,13 @@
             }
             if (DigiDollar)
             {
-                // Position 4 is Vaults or Receive, and only the one it holds can be current (FR-006). Mint and Send mark none.
-                return Context.DdSection switch
+                // A place's own screen lights it; a screen under a place lights the place it was opened from (FR-006).
+                var from = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["from"];
+                return DdMenuPlaces.Current(Context.DdSection, from, MintSwitch.ShowVaults) switch
                 {
-                    DdSection.Overview => WalletIndex,
-                    DdSection.Activity => ActivityIndex,
-                    DdSection.Vaults when MintSwitch.ShowVaults => RequestIndex,
-                    DdSection.Receive when !MintSwitch.ShowVaults => RequestIndex,
+                    DdPlace.Overview => WalletIndex,
+                    DdPlace.Activity => ActivityIndex,
+                    DdPlace.Vaults or DdPlace.Receive when MintSwitch.Known => RequestIndex,
                     _ => -1,
                 };
             }
@@ -487,9 +495,14 @@
     private bool pasteFirst;
 
     private string ScanLabel => pasteFirst ? T("nav.paste_scan", "Paste\u00a0/ Scan") : T("nav.scan", "Scan");
-    private string ScanAria => pasteFirst
-        ? T("nav.paste_scan.aria", "Paste or scan a code to pay, sign in or open a shared wallet item")
-        : T("nav.scan.aria", "Scan a QR code to pay or sign in");
+    // On DigiDollar the label says what Scan pays in there (spec 039).
+    private string ScanAria => (pasteFirst, DigiDollar) switch
+    {
+        (true, true) => T("nav.dd.paste_scan.aria", "Paste or scan a DigiDollar or DigiByte code to pay"),
+        (true, false) => T("nav.paste_scan.aria", "Paste or scan a code to pay, sign in or open a shared wallet item"),
+        (false, true) => T("nav.dd.scan.aria", "Scan a DigiDollar or DigiByte code to pay"),
+        _ => T("nav.scan.aria", "Scan a QR code to pay or sign in"),
+    };
 
     // Read synchronously before the first render, so a desktop never shows "Scan" first.
     private void ReadPointerNow()

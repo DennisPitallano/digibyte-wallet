@@ -27,7 +27,7 @@ Screens that hide the menu (`MainLayout.HiddenNavPaths`, `ShellChrome.HideNav`) 
 | 4b | Receive (when Vaults is hidden) | link | `/digidollar/receive?from=overview` | `digidollar/receive` | none |
 | 5 | More | button | opens the More list (unchanged, multisig count included) | never | as personal mode |
 
-Mint and Send mark no position. Receive marks none while position 4 is Vaults.
+A screen under a place marks the place it was opened from: Mint, Send, and Receive while position 4 is Vaults mark Activity or Vaults when `from` says so, and Overview otherwise (`DdMenuPlaces.Current`). Until it is known whether position 4 is Vaults or Receive, position 4 is an empty, inert slot.
 
 **Name tab** (above the bar; above the rail at ≥ 1024 px, as the shared wallet's):
 - Content: DigiDollar mark + "DigiDollar".

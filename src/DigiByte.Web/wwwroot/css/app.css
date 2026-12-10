@@ -994,6 +994,8 @@ body:has(.modal-overlay) nav {
 .nav-dd-tab { color: #0052cc; }
 .dark .nav-dd-tab { color: #93c5fd; }
 .nav-dd-tab .nav-dd-tab-mark { flex: none; }
+/* Position 4 while Vaults or Receive is not known yet: an empty, inert slot. */
+.nav-float-tab-pending { pointer-events: none; }
 /* Room under the page for the bar plus the name tab above it. */
 .main-with-nav.main-with-shared-nav { padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)); }
 
@@ -1691,6 +1693,9 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
     .dd-rise { animation: dd-rise 320ms cubic-bezier(.2,.8,.2,1) both; }
+    /* Moving between Overview, Activity and Vaults in the menu (spec 039): the new section fades in. */
+    .dd-section-in { animation: dd-section-in 200ms ease-out both; }
+    @keyframes dd-section-in { from { opacity: 0; } to { opacity: 1; } }
     @keyframes dd-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
     .dd-skel { background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%); background-size: 200% 100%;
