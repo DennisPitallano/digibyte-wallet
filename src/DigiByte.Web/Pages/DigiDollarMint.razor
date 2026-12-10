@@ -11,6 +11,7 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 @inject NotificationService Notifications
+@inject DigiDollarGuideOffer GuideOffer
 
 @* Mint in three steps (spec 016 US8): Amount → Lock → Review, then sealing and done. The step is in the URL so back moves one
    step; sealing replaces the history entry so back cannot send again. Nothing is sent before the slide on Review. *@
@@ -105,6 +106,14 @@
         else
         {
             <DdStepBar Current="@((int)step)" SkipLock="Vm.Trial" />
+            @* Spec 040 FR-005/FR-019: the guide, opened on what this step shows, and the one-time demo offer. *@
+            @if (step == MintStep.Amount && GuideOffer.ShouldShowFor(Vm.Trial))
+            {
+                <DdGuideOfferCard OnDone="StateHasChanged" />
+            }
+            <a class="dd-guide-howlink self-end" href="@DigiDollarGuideRoutes.ForMintStep(step, Vm.Trial)" data-testid="dd-guide-how">
+                <DdIcon Name="info" Class="w-4 h-4" />@L.T("dd.guide.howCalculated")
+            </a>
 
             @if (step == MintStep.Amount)
             {
@@ -405,6 +414,7 @@
         Vm.Culture = Dd.Culture;
         Vm.FollowWallet(); // another wallet since the last visit: start clean, not with its DGB and quote
         try { await MintSwitch.RefreshAsync(); } catch { /* treated as off */ }
+        await GuideOffer.LoadAsync();
         if (!MintSwitch.IsMintOn)
         {
             Nav.NavigateTo("/digidollar", replace: true);

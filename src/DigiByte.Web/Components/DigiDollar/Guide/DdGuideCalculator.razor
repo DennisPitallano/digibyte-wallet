@@ -1,0 +1,211 @@
+@using System.Globalization
+@using DigiByte.Crypto.DigiDollar
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+@* "How the numbers work" (spec 040 US3, FR-013–FR-018, T033): the mint formula built up line by line, with the lines recounting
+   when an input changes and the changed one marked; then the lock periods, the health factor, the unlock day, the fees and
+   why figures move. Every figure comes from DigiDollarGuideMath, i.e. Core's own arithmetic, at the guide's one sample price. *@
+<div class="flex flex-col gap-3">
+    <p class="dd-guide-chapter-lead">@L.T("dd.guide.numbers.lead")</p>
+
+    @* (a) the formula, and (b) its inputs *@
+    <section class="card dd-guide-sub @TargetClass("formula")" id="dd-guide-numbers-formula" aria-labelledby="dd-guide-numbers-formula-h">
+        <h4 id="dd-guide-numbers-formula-h" tabindex="-1">@L.T("dd.guide.numbers.formula.title")</h4>
+        <p class="dd-guide-sample-price"><DdIcon Name="info" Class="w-3.5 h-3.5 shrink-0" />@L.T("dd.guide.sample.price", L.T("dd.guide.sample.month"))</p>
+
+        <div class="dd-guide-controls-grid">
+            <div class="dd-guide-field">
+                <label for="dd-guide-calc-amount">@L.T("dd.guide.numbers.amount")</label>
+                <input id="dd-guide-calc-amount" type="number" inputmode="numeric" min="100" max="100000" step="1"
+                       value="@(state.AmountCents / 100)" @onchange="OnAmount" />
+                <div class="dd-guide-picks" role="group" aria-label="@L.T("dd.guide.numbers.amount")">
+                    @foreach (var cents in DigiDollarMintViewModel.QuickPicksCents)
+                    {
+                        var c = cents;
+                        <button type="button" class="dd-guide-pick @(state.AmountCents == c ? "is-on" : "")" aria-pressed="@(state.AmountCents == c ? "true" : "false")"
+                                @onclick="() => Set(() => state.SetAmount(c))">@GuideFormat.UsdShort(c, Culture)</button>
+                    }
+                </div>
+            </div>
+            <div class="dd-guide-field">
+                <label for="dd-guide-calc-tier">@L.T("dd.guide.numbers.lock")</label>
+                <select id="dd-guide-calc-tier" value="@state.Tier" @onchange="OnTier">
+                    @foreach (var t in DigiDollarGuideMath.StandardTiers())
+                    {
+                        <option value="@t.Index">@LengthText(t) · @t.RatioPercent%</option>
+                    }
+                </select>
+            </div>
+            <div class="dd-guide-field">
+                <span id="dd-guide-calc-price-l">@L.T("dd.guide.numbers.price")</span>
+                <div class="dd-guide-stepper" role="group" aria-labelledby="dd-guide-calc-price-l">
+                    <button type="button" class="dd-guide-ctl" aria-label="@L.T("dd.guide.numbers.lower")" disabled="@(state.PriceIndex == 0)" @onclick="() => Set(state.PriceDown)">−</button>
+                    <output aria-live="polite">@GuideFormat.Price(state.PriceMicroUsd, Culture)</output>
+                    <button type="button" class="dd-guide-ctl" aria-label="@L.T("dd.guide.numbers.higher")" disabled="@(state.PriceIndex == GuideCalculatorState.PriceSteps.Length - 1)" @onclick="() => Set(state.PriceUp)">+</button>
+                </div>
+            </div>
+            <div class="dd-guide-field">
+                <span id="dd-guide-calc-health-l">@L.T("dd.guide.numbers.healthInput")</span>
+                <div class="dd-guide-stepper" role="group" aria-labelledby="dd-guide-calc-health-l">
+                    <button type="button" class="dd-guide-ctl" aria-label="@L.T("dd.guide.numbers.lower")" disabled="@(state.Health == GuideCalculatorState.HealthSteps[0])" @onclick="() => Set(state.HealthDown)">−</button>
+                    <output aria-live="polite">@($"{state.Health}%")</output>
+                    <button type="button" class="dd-guide-ctl" aria-label="@L.T("dd.guide.numbers.higher")" disabled="@(state.Health == GuideCalculatorState.HealthSteps[^1])" @onclick="() => Set(state.HealthUp)">+</button>
+                </div>
+            </div>
+        </div>
+
+        @{ var ex = state.Example; }
+        <ol class="dd-guide-formula" aria-describedby="dd-guide-calc-sr">
+            @Line(0, "", L.T("dd.guide.numbers.l.amount"), null, GuideFormat.Usd(ex.AmountCents, Culture), state.Changed == CalculatorField.Amount)
+            @Line(1, "×", L.T("dd.guide.numbers.l.ratio"), LengthText(DigiDollarConsensus.TierByIndex(ex.Tier)!), $"{ex.RatioPercent}%", state.Changed == CalculatorField.Tier)
+            @Line(2, "×", L.T("dd.guide.numbers.l.factor"), L.T("dd.guide.numbers.l.factorNote", ex.Health), "×" + (ex.FactorBps / 10_000m).ToString("0.##", Culture), state.Changed == CalculatorField.Health)
+            @Line(3, "=", L.T("dd.guide.numbers.l.effective"), null, $"{ex.EffectiveRatioPercent}%", false)
+            @Line(4, "÷", L.T("dd.guide.numbers.l.price"), L.T("dd.guide.numbers.l.priceNote"), GuideFormat.Price(ex.PriceMicroUsd, Culture), state.Changed == CalculatorField.Price)
+            @Line(5, "=", L.T("dd.guide.numbers.l.minimum"), null, GuideFormat.Dgb(ex.MinimumSats, Culture), false, "dd-guide-calc-min")
+            @Line(6, "=", L.T("dd.guide.numbers.l.margin"), L.T("dd.guide.numbers.l.marginNote", GuideFormat.Dgb(ex.WalletSats - ex.MinimumSats, Culture)), GuideFormat.Dgb(ex.WalletSats, Culture), false, "dd-guide-calc-lock")
+            @Line(7, "+", L.T("dd.guide.numbers.l.fee"), null, GuideFormat.Dgb(ex.FeeSats, Culture), false)
+            @Line(8, "=", L.T("dd.guide.numbers.l.total"), null, GuideFormat.Dgb(ex.TotalSats, Culture), false, "dd-guide-calc-total", total: true)
+        </ol>
+        <p id="dd-guide-calc-sr" class="sr-only" aria-live="polite">
+            @L.T("dd.guide.numbers.sr", GuideFormat.Usd(ex.AmountCents, Culture), LengthText(DigiDollarConsensus.TierByIndex(ex.Tier)!), ex.Health,
+                GuideFormat.Price(ex.PriceMicroUsd, Culture), GuideFormat.Dgb(ex.WalletSats, Culture), GuideFormat.Dgb(ex.FeeSats, Culture), GuideFormat.Dgb(ex.TotalSats, Culture))
+        </p>
+    </section>
+
+    @* (c) the lock periods *@
+    <section class="card dd-guide-sub @TargetClass("tiers")" id="dd-guide-numbers-tiers" aria-labelledby="dd-guide-numbers-tiers-h">
+        <h4 id="dd-guide-numbers-tiers-h" tabindex="-1">@L.T("dd.guide.numbers.tiers.title")</h4>
+        <p>@L.T("dd.guide.numbers.tiers.body")</p>
+        <table class="dd-guide-table">
+            <thead><tr><th scope="col">@L.T("dd.guide.numbers.tiers.length")</th><th scope="col">@L.T("dd.guide.numbers.tiers.ratio")</th><th scope="col" class="text-right">@L.T("dd.guide.numbers.tiers.locks", GuideFormat.UsdShort(state.AmountCents, Culture))</th></tr></thead>
+            <tbody>
+                @foreach (var t in DigiDollarGuideMath.StandardTiers())
+                {
+                    var row = DigiDollarGuideMath.Mint(state.AmountCents, t.Index, state.Health, state.PriceMicroUsd);
+                    var picked = t.Index == state.Tier;
+                    <tr class="@(picked ? "is-picked" : "")">
+                        <td>@LengthText(t)@if (picked){<span class="sr-only">, @L.T("dd.guide.numbers.tiers.picked")</span>}</td>
+                        <td>@($"{t.RatioPercent}%")</td>
+                        <td class="text-right">@GuideFormat.Dgb(row.WalletSats, Culture)</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        <p>@L.T("dd.guide.numbers.tiers.trial", $"{DigiDollarGuideMath.TrialTier().RatioPercent}%")</p>
+    </section>
+
+    @* (d) the health factor *@
+    <section class="card dd-guide-sub @TargetClass("health")" id="dd-guide-numbers-health" aria-labelledby="dd-guide-numbers-health-h">
+        <h4 id="dd-guide-numbers-health-h" tabindex="-1">@L.T("dd.guide.numbers.health.title")</h4>
+        <p>@L.T("dd.guide.numbers.health.body")</p>
+        @{
+            var bands = DigiDollarGuideMath.HealthFactorBands().Reverse().ToList();
+            var on = bands.FindIndex(b => state.Health >= b.FromHealth && state.Health <= b.ToHealth);
+        }
+        <div class="dd-guide-gauge" role="img" aria-label="@L.T("dd.guide.numbers.health.now", state.Health, (bands[on].FactorBps / 10_000m).ToString("0.##", Culture))">
+            <span class="dd-guide-gauge-needle" style="--i: @on" aria-hidden="true"></span>
+            @for (var i = 0; i < bands.Count; i++)
+            {
+                var b = bands[i];
+                <span class="dd-guide-gauge-band b@(i) @(i == on ? "is-on" : "")" aria-hidden="true">
+                    @BandName(b.FromHealth, b.ToHealth)<small>×@((b.FactorBps / 10_000m).ToString("0.##", Culture))</small>
+                </span>
+            }
+        </div>
+        <p>@L.T("dd.guide.numbers.health.now", state.Health, (bands[on].FactorBps / 10_000m).ToString("0.##", Culture))</p>
+        <p>@L.T("dd.guide.numbers.health.emergency")</p>
+    </section>
+
+    @* (e) the unlock day *@
+    <section class="card dd-guide-sub @TargetClass("unlock")" id="dd-guide-numbers-unlock" aria-labelledby="dd-guide-numbers-unlock-h">
+        <h4 id="dd-guide-numbers-unlock-h" tabindex="-1">@L.T("dd.guide.numbers.unlock.title")</h4>
+        <ol class="dd-guide-timeline">
+            <li class="dd-guide-tl-item"><strong>@L.T("dd.guide.numbers.unlock.today")</strong>@L.T("dd.guide.numbers.unlock.todayNote")</li>
+            <li class="dd-guide-tl-item"><strong>@L.T("dd.guide.numbers.unlock.window", ex.BufferBlocks)</strong>@L.T("dd.guide.numbers.unlock.windowNote", Minutes(ex.BufferBlocks))</li>
+            <li class="dd-guide-tl-item"><strong>@L.T("dd.guide.numbers.unlock.lock", LengthText(DigiDollarConsensus.TierByIndex(ex.Tier)!))</strong>@L.T("dd.guide.numbers.unlock.lockNote", ex.LockBlocks.ToString("N0", Culture))</li>
+            <li class="dd-guide-tl-item"><strong>@L.T("dd.guide.numbers.unlock.day", UnlockDay(ex.Tier))</strong>@L.T("dd.guide.numbers.unlock.dayNote", DigiDollarGuideMath.SampleTipHeight.ToString("N0", Culture), ex.LockBlocks.ToString("N0", Culture), ex.BufferBlocks, ex.UnlockHeight.ToString("N0", Culture))</li>
+        </ol>
+    </section>
+
+    @* (f) the fees, and (g) why figures change *@
+    <section class="card dd-guide-sub @TargetClass("fees")" id="dd-guide-numbers-fees" aria-labelledby="dd-guide-numbers-fees-h">
+        <h4 id="dd-guide-numbers-fees-h" tabindex="-1">@L.T("dd.guide.numbers.fees.title")</h4>
+        <p>@L.T("dd.guide.numbers.fees.mint", GuideFormat.Dgb(DigiDollarConsensus.MinDdTxFee, Culture))</p>
+        <p>@L.T("dd.guide.numbers.fees.redeem", GuideFormat.Dgb(DigiDollarConsensus.MinDdFeeRate, Culture), GuideFormat.Dgb(DigiDollarConsensus.MinDdTxFee, Culture))</p>
+        <h4 class="pt-1">@L.T("dd.guide.numbers.why.title")</h4>
+        <p>@L.T("dd.guide.numbers.why.body")</p>
+    </section>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The part named by a deep link (<c>?ch=numbers&amp;step=…</c>), marked so it stands out.</summary>
+    [Parameter] public string? Target { get; set; }
+
+    private readonly GuideCalculatorState state = new();
+    private bool recount;
+
+    private CultureInfo Culture => DigiDollarFormat.CultureFor(L.CurrentLocale);
+
+    private string TargetClass(string part) => Target == part ? "is-target" : "";
+
+    private void Set(Action change)
+    {
+        change();
+        recount = true;
+    }
+
+    private void OnAmount(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var dollars))
+            Set(() => state.SetAmount((long)Math.Min(Math.Round(dollars * 100), long.MaxValue / 2)));
+    }
+
+    private void OnTier(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var tier))
+            Set(() => state.SetTier(tier));
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!recount) return;
+        recount = false;
+        var ex = state.Example;
+        try
+        {
+            // The results count up to their new values (the text already holds the final figure, so reduced motion just shows it).
+            foreach (var (id, sats) in new[] { ("dd-guide-calc-min", ex.MinimumSats), ("dd-guide-calc-lock", ex.WalletSats), ("dd-guide-calc-total", ex.TotalSats) })
+                await JS.InvokeVoidAsync("domHelpers.guideCountUp", id, sats / 100_000_000m, 2, L.CurrentLocale, " DGB");
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+
+    private RenderFragment Line(int index, string op, string label, string? note, string value, bool changed, string? valueId = null, bool total = false) => __builder =>
+    {
+        <li class="dd-guide-line dd-guide-line-in @(total ? "is-total" : "") @(changed ? "dd-guide-changed" : "")" style="--d: @((index * 0.08).ToString("0.##", CultureInfo.InvariantCulture))s">
+            <span class="dd-guide-line-op" aria-hidden="true">@op</span>
+            <span class="dd-guide-line-label">@label@if (note is not null){<small>@note</small>}@if (changed){<span class="sr-only">, @L.T("dd.guide.numbers.changed")</span>}</span>
+            <span class="dd-guide-line-value" id="@valueId">@value</span>
+        </li>
+    };
+
+    private string LengthText(LockTier tier)
+    {
+        var (count, unit) = DigiDollarMintViewModel.Length(tier);
+        return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
+    }
+
+    private string BandName(int from, int to) =>
+        from == 0 ? L.T("dd.guide.numbers.health.under", to + 1)
+        : to >= 30_000 ? L.T("dd.guide.numbers.health.over", from)
+        : $"{from}–{to}%";
+
+    private string Minutes(int blocks) => ((int)Math.Round(blocks * DigiDollarGuideMath.SecondsPerBlock / 60)).ToString(Culture);
+
+    private string UnlockDay(int tier) => (DateTimeOffset.Now + DigiDollarGuideMath.UnlockAfter(tier)).ToString("D", Culture);
+}

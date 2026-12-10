@@ -1,0 +1,68 @@
+@implements IAsyncDisposable
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+@* The guide's chapter bar (spec 040 FR-002, T021): six chapters in one sticky row that scrolls sideways by itself (never the
+   page, down to 360 px). Touch swipes it; a mouse uses the wheel, a drag or the edge arrows, which show only while there is
+   more to that side. The chapter on screen is marked aria-current and kept in view; a tap goes to the chapter and focuses
+   its heading. The arrows are a pointer convenience: keyboard users Tab through the chapters, which scrolls them in. *@
+<nav class="dd-guide-bar bg-slate-50 dark:bg-dgb-950" aria-label="@L.T("dd.guide.chapters")" @ref="bar">
+    <button type="button" class="dd-guide-bar-arrow is-prev" tabindex="-1" aria-hidden="true" data-dir="-1">
+        <DdIcon Name="chevron" Class="w-4 h-4" StrokeWidth="2.5" />
+    </button>
+    <ol>
+        @foreach (var ch in Enum.GetValues<GuideChapter>())
+        {
+            var chapter = ch;
+            <li>
+                <button type="button" class="dd-guide-tab" aria-current="@(Current == chapter ? "true" : null)"
+                        aria-controls="@DigiDollarGuideRoutes.AnchorId(chapter)" @onclick="() => OnPick.InvokeAsync(chapter)">
+                    <span class="dd-guide-tab-num" aria-hidden="true">@((int)chapter + 1)</span>@L.T($"dd.guide.ch.{DigiDollarGuideRoutes.Key(chapter)}")
+                </button>
+            </li>
+        }
+    </ol>
+    <button type="button" class="dd-guide-bar-arrow is-next" tabindex="-1" aria-hidden="true" data-dir="1">
+        <DdIcon Name="chevron" Class="w-4 h-4" StrokeWidth="2.5" />
+    </button>
+</nav>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public GuideChapter? Current { get; set; }
+
+    [Parameter] public EventCallback<GuideChapter> OnPick { get; set; }
+
+    private ElementReference bar;
+    private GuideChapter? shown;
+    private bool wired;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (!wired)
+            {
+                wired = true;
+                await JS.InvokeVoidAsync("domHelpers.guideBar", bar);
+            }
+            if (shown != Current)
+            {
+                shown = Current;
+                await JS.InvokeVoidAsync("domHelpers.guideBarReveal", bar);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.guideBarDispose", bar); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+}

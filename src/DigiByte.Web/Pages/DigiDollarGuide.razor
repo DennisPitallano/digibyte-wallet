@@ -1,0 +1,211 @@
+@page "/help/digidollar"
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject LocalizationService L
+@inject DigiDollarFeatureFlag Flag
+@inject AppState App
+@inject IGuideWalletPresence Presence
+
+@* The DigiDollar guide (spec 040): what DigiDollar is, a mint and a redeem played step by step on the real screens with sample
+   figures, how every number is worked out, a vault's life, and the questions people hit. Like Help, it needs no wallet, no
+   unlock and no connection, and opens even when DigiDollar is off (FR-003a, FR-012a). Nothing on it can transact (FR-008): it
+   reads only whether a wallet is unlocked and its kind, to choose which real actions to offer. *@
+<PageTitle>@L.T("dd.guide.page_title")</PageTitle>
+
+<div class="dd-guide flex flex-col gap-5" @ref="root">
+    <button type="button" class="back-btn" @onclick="GoBack">
+        <svg aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2.25" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
+        <span>@L.T("dd.guide.back")</span>
+    </button>
+
+    <header class="slide-up flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-purple-50 dark:bg-purple-900/20 flex items-center justify-center shrink-0">
+            <DigiDollarLogo Size="28" />
+        </div>
+        <div>
+            <h2 class="page-title">@L.T("dd.guide.title")</h2>
+            <p class="text-sm text-slate-500 dark:text-slate-400">@L.T("dd.guide.subtitle")</p>
+        </div>
+    </header>
+
+    <DdGuideHero OnStart="() => GoTo(GuideChapter.Basics)" />
+
+    @switch (availability)
+    {
+        case GuideAvailability.Off:
+            <p class="dd-guide-note is-warn" role="status"><DdIcon Name="info" Class="w-4 h-4 mt-0.5 shrink-0" />@L.T("dd.guide.off.banner")</p>
+            break;
+        case GuideAvailability.MintPaused:
+            <p class="dd-guide-note" role="status"><DdIcon Name="info" Class="w-4 h-4 mt-0.5 shrink-0" />@L.T("dd.guide.mintPaused")</p>
+            break;
+        case GuideAvailability.NeedsSeedWallet:
+            <p class="dd-guide-note" role="status"><DdIcon Name="info" Class="w-4 h-4 mt-0.5 shrink-0" />@L.T("dd.guide.needsSeed")</p>
+            break;
+    }
+
+    <DdGuideChapterBar Current="visible" OnPick="GoTo" />
+
+    <CascadingValue Value="availability" Name="GuideAvailability">
+        @foreach (var ch in Enum.GetValues<GuideChapter>())
+        {
+            var chapter = ch;
+            <section class="dd-guide-chapter" id="@DigiDollarGuideRoutes.AnchorId(chapter)" aria-labelledby="@HeadingId(chapter)">
+                <h3 class="dd-guide-chapter-title" id="@HeadingId(chapter)" tabindex="-1">@L.T($"dd.guide.ch.{DigiDollarGuideRoutes.Key(chapter)}")</h3>
+                @ChapterBody(chapter)
+            </section>
+        }
+    </CascadingValue>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    private ElementReference root;
+    private DotNetObjectReference<DigiDollarGuide>? self;
+    private GuideLink link = GuideLink.Top;
+    private GuideChapter? visible;
+    private GuideAvailability availability;
+
+    private static readonly string[] Basics = ["what", "vault", "keys", "early", "liquidation", "fee"];
+    private static readonly string[] Questions = ["short", "expired", "paused", "notIncluded", "redeemShort", "changed", "wallets", "figures"];
+
+    private static string HeadingId(GuideChapter chapter) => DigiDollarGuideRoutes.AnchorId(chapter) + "-title";
+
+    protected override void OnInitialized()
+    {
+        link = DigiDollarGuideRoutes.Parse(new Uri(Nav.Uri).Query);
+        // The switches and the network are read once, when the app starts; a change shows after the next reload (spec edge case).
+        availability = DigiDollarGuideAvailability.Evaluate(Flag, App.NetworkMode, Presence.IsUnlocked, Presence.Kind);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            self = DotNetObjectReference.Create(this);
+            await JS.InvokeVoidAsync("domHelpers.guideObserve", root, self);
+            if (link.Chapter is { } ch)
+            {
+                var target = ch == GuideChapter.Numbers && link.Step is { } part ? "dd-guide-numbers-" + part : DigiDollarGuideRoutes.AnchorId(ch);
+                await JS.InvokeVoidAsync("domHelpers.guideGoTo", target, HeadingId(ch), false);
+            }
+        }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private string? StepFor(GuideChapter chapter) => link.Chapter == chapter ? link.Step : null;
+
+    private RenderFragment ChapterBody(GuideChapter chapter) => __builder =>
+    {
+        switch (chapter)
+        {
+            case GuideChapter.Basics:
+                <p class="dd-guide-chapter-lead">@L.T("dd.guide.basics.lead")</p>
+                <ol class="dd-guide-basics">
+                    @for (var i = 0; i < Basics.Length; i++)
+                    {
+                        var key = Basics[i];
+                        <li class="card dd-guide-basic is-@key" style="--i: @i">
+                            <div class="dd-guide-basic-art" aria-hidden="true">@BasicArt(key)</div>
+                            <div class="min-w-0 flex-1">
+                                <div class="dd-guide-basic-head">
+                                    <h4>@L.T($"dd.guide.basics.{key}.title")</h4>
+                                    <span class="dd-guide-basic-num" aria-hidden="true">@(i + 1)/@Basics.Length</span>
+                                </div>
+                                <p>@L.T($"dd.guide.basics.{key}.body")</p>
+                                <span class="dd-guide-basic-fact">@L.T($"dd.guide.basics.{key}.fact")</span>
+                            </div>
+                        </li>
+                    }
+                </ol>
+                break;
+            case GuideChapter.Mint:
+                <DdGuideMintDemo StartStep="@StepFor(GuideChapter.Mint)" OnNext="() => GoTo(GuideChapter.Numbers)" />
+                break;
+            case GuideChapter.Numbers:
+                <DdGuideCalculator Target="@StepFor(GuideChapter.Numbers)" />
+                break;
+            case GuideChapter.Vault:
+                <DdGuideVaultTimeline />
+                break;
+            case GuideChapter.Redeem:
+                <DdGuideRedeemDemo StartStep="@StepFor(GuideChapter.Redeem)" Emergency="link.Chapter == GuideChapter.Redeem && link.Emergency" />
+                break;
+            case GuideChapter.Questions:
+                <p class="dd-guide-chapter-lead">@L.T("dd.guide.q.lead")</p>
+                <div class="flex flex-col gap-2">
+                    @foreach (var key in Questions)
+                    {
+                        <details class="card dd-guide-q">
+                            <summary>@L.T($"dd.guide.q.{key}.title")</summary>
+                            <div>@QuestionBody(key)</div>
+                        </details>
+                    }
+                </div>
+                break;
+        }
+    };
+
+    private string QuestionBody(string key) => key == "figures"
+        ? L.T("dd.guide.q.figures.body", GuideFormat.Price(DigiDollarGuideMath.SamplePriceMicroUsd, DigiDollarFormat.CultureFor(L.CurrentLocale))
+            + " · " + L.T("dd.guide.sample.month"))
+        : L.T($"dd.guide.q.{key}.body");
+
+    private static RenderFragment BasicArt(string key) => __builder =>
+    {
+        switch (key)
+        {
+            case "what":
+                <DigiDollarLogo Size="44" />
+                break;
+            case "vault":
+                <DdVaultDoor Size="52" State="VaultState.Open" Progress="40" Label="" />
+                break;
+            case "keys":
+                <DdIcon Name="shield" Class="w-10 h-10 text-emerald-600 dark:text-emerald-400" StrokeWidth="1.5" />
+                break;
+            case "early":
+                <DdIcon Name="clock" Class="w-10 h-10 text-amber-600 dark:text-amber-400" StrokeWidth="1.5" />
+                break;
+            case "liquidation":
+                <DdVaultDoor Size="52" State="VaultState.Unlockable" Label="" />
+                break;
+            default:
+                <DdIcon Name="check" Class="w-10 h-10 text-blue-600 dark:text-blue-400" StrokeWidth="1.5" />
+                break;
+        }
+    };
+
+    private async Task GoTo(GuideChapter chapter)
+    {
+        visible = chapter;
+        try { await JS.InvokeVoidAsync("domHelpers.guideGoTo", DigiDollarGuideRoutes.AnchorId(chapter), HeadingId(chapter), true); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public void OnChapterVisible(string id)
+    {
+        foreach (var c in Enum.GetValues<GuideChapter>())
+            if (DigiDollarGuideRoutes.AnchorId(c) == id && visible != c)
+            {
+                visible = c;
+                StateHasChanged();
+            }
+    }
+
+    private void GoBack() => Nav.NavigateTo(link.ReturnPath ?? "/help");
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.guideDispose", root); }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+        catch (TaskCanceledException) { }
+        self?.Dispose();
+    }
+}

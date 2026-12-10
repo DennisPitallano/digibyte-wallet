@@ -1,0 +1,38 @@
+@inject DigiDollarGuideOffer Offer
+@inject NavigationManager Nav
+@inject LocalizationService L
+
+@* The one-time offer on a first mint (spec 040 FR-019, T043): not a dialog, it never covers the amount field, and either answer
+   is remembered on this device. *@
+<aside class="card dd-guide-offer" aria-labelledby="dd-guide-offer-h" data-testid="dd-guide-offer">
+    <div class="flex items-start gap-3">
+        <span class="w-9 h-9 rounded-full bg-purple-50 dark:bg-purple-900/30 text-purple-600 dark:text-purple-300 flex items-center justify-center shrink-0"><DdIcon Name="info" Class="w-5 h-5" /></span>
+        <div class="min-w-0">
+            <p id="dd-guide-offer-h" class="text-sm font-bold text-slate-900 dark:text-white">@L.T("dd.guide.offer.title")</p>
+            <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.guide.offer.body")</p>
+        </div>
+    </div>
+    <div class="flex gap-2">
+        <button type="button" class="btn-primary btn-sm flex-1" @onclick="WatchAsync">@L.T("dd.guide.offer.watch")</button>
+        <button type="button" class="btn-ghost btn-sm flex-1" @onclick="SkipAsync">@L.T("dd.guide.offer.skip")</button>
+    </div>
+</aside>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>Called after Skip so the page drops the card.</summary>
+    [Parameter] public EventCallback OnDone { get; set; }
+
+    private async Task WatchAsync()
+    {
+        await Offer.MarkWatchedAsync();
+        Nav.NavigateTo(DigiDollarGuideRoutes.For(GuideChapter.Mint, from: "/digidollar/mint?step=amount"));
+    }
+
+    private async Task SkipAsync()
+    {
+        await Offer.MarkSkippedAsync();
+        await OnDone.InvokeAsync();
+    }
+}

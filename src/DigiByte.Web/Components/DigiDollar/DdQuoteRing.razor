@@ -17,7 +17,7 @@
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
-    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = null!;
+    [Parameter, EditorRequired] public IDdMintDisplay Vm { get; set; } = null!;
 
     /// <summary>Called once when the quote runs out.</summary>
     [Parameter] public EventCallback OnExpired { get; set; }

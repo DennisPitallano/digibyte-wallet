@@ -59,9 +59,19 @@
             </button>
         }
     </div>
-    <a class="dd-trial-chip" href="/digidollar/mint?trial=1&step=amount">
-        <DdIcon Name="clock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.trial.link")
-    </a>
+    @if (Vm.IsDemo)
+    {
+        @* The DigiDollar guide's demonstration (spec 040 FR-008): shown as it looks, but it leads nowhere. *@
+        <span class="dd-trial-chip">
+            <DdIcon Name="clock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.trial.link")
+        </span>
+    }
+    else
+    {
+        <a class="dd-trial-chip" href="/digidollar/mint?trial=1&step=amount">
+            <DdIcon Name="clock" Class="w-4 h-4" StrokeWidth="2" />@L.T("dd.mint.trial.link")
+        </a>
+    }
     <p class="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
         <DdIcon Name="shield" Class="w-3.5 h-3.5 mt-0.5 shrink-0" />@L.T("dd.mint.noLiquidation")
     </p>
@@ -70,7 +80,7 @@
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
-    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = default!;
+    [Parameter, EditorRequired] public IDdMintDisplay Vm { get; set; } = default!;
 
     [Parameter] public int Selected { get; set; }
 

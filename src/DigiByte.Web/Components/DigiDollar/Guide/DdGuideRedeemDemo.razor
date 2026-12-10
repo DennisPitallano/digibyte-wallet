@@ -1,0 +1,171 @@
+@using System.Globalization
+@inject LocalizationService L
+@inject NavigationManager Nav
+
+@* The redeem, played on the real redeem screens with the guide's sample (spec 040 US4, FR-010, T036–T037): the vault ready, the
+   review with the real pricing, the slide, the door opening as the DigiDollar is burned and the DGB flows back, and the DGB in the
+   balance. The "Emergency rule" switch replays it at 80% system health, with the rule's bands and two worked examples. Nothing
+   here can transact: the pricing is shown a sample redeem with no inputs, and the slide is a look-alike. *@
+<div class="card p-0 overflow-hidden">
+    <div class="px-4 pt-4">
+        <div class="dd-guide-switch">
+            <span id="dd-guide-emergency-l">@L.T("dd.guide.redeem.emergency.switch")<span class="block text-xs font-normal text-slate-500 dark:text-slate-400">@L.T("dd.guide.redeem.emergency.switchNote")</span></span>
+            <button type="button" role="switch" aria-checked="@(emergency ? "true" : "false")" aria-labelledby="dd-guide-emergency-l"
+                    class="relative shrink-0 w-12 h-7 rounded-full transition-colors duration-200 @(emergency ? "bg-dgb-500" : "bg-slate-300 dark:bg-dgb-700")"
+                    @onclick="Toggle">
+                <span class="absolute top-1 left-1 h-5 w-5 bg-white rounded-full shadow transition-transform duration-200 @(emergency ? "translate-x-5" : "translate-x-0")"></span>
+            </button>
+        </div>
+    </div>
+    <DdGuidePlayer @ref="player" Script="DemoScripts.Redeem" StartStep="@StartStep" Label="@L.T("dd.guide.redeem.label")">
+        <StepContent Context="f">
+            @switch (f.Step.Id)
+            {
+                case "ready":
+                    <div class="flex flex-col items-center gap-3">
+                        <DdVaultDoor Size="120" State="VaultState.Unlockable" Progress="100" Label="@L.T("dd.vault.state.ready")" />
+                        <span class="dd-ready-pill">@L.T("dd.vault.state.ready")</span>
+                    </div>
+                    <DdTimeLockBar Ready="true" Percent="100" CurrentHeight="@(mint.UnlockHeight + 12)" UnlockHeight="mint.UnlockHeight" />
+                    break;
+                case "review":
+                    <DdRedeemPricing Prepared="sample" PrincipalCents="Principal" />
+                    @if (emergency)
+                    {
+                        @EmergencyTable
+                    }
+                    break;
+                case "confirm":
+                    var slid = f.ReducedMotion || f.State == DemoState.Ended;
+                    var cls = slid ? "is-slid" : f.State == DemoState.Playing || f.Progress > 0 ? "is-sliding" : "";
+                    <p class="text-sm text-slate-600 dark:text-slate-300 text-center">
+                        @L.T("dd.redeem.slideDescription", GuideFormat.Usd(sample.BurnCents, Culture), GuideFormat.Dgb(sample.CollateralReturnSats, Culture))
+                    </p>
+                    <div class="confirm-slide dd-guide-slide @cls" aria-hidden="true">
+                        <span class="confirm-slide-fill"></span>
+                        <span class="confirm-slide-label">@L.T(slid ? "dd.redeem.sending" : "dd.redeem.slide")</span>
+                        <span class="dd-guide-slide-rail">
+                            <span class="confirm-slide-thumb">
+                                <svg fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                            </span>
+                        </span>
+                    </div>
+                    break;
+                case "opening":
+                    <div class="dd-guide-redeem-scene" aria-hidden="true">
+                        <span class="dd-guide-burn-chip dd-guide-burn"><DigiDollarLogo Size="18" />@GuideFormat.Usd(sample.BurnCents, Culture)</span>
+                        <span class="dd-guide-door-open"><DdVaultDoor Size="110" State="VaultState.RedeemPending" Label="" /></span>
+                        <span class="dd-guide-flow flex flex-col gap-1">
+                            @for (var i = 0; i < 3; i++)
+                            {
+                                <span class="dd-guide-flow-coin" style="--d: @((i * 0.25).ToString("0.##", CultureInfo.InvariantCulture))s">D</span>
+                            }
+                        </span>
+                    </div>
+                    <div class="self-stretch"><DdSealingSteps Reached="@(1 + f.Part(3))" Redeem="true" /></div>
+                    <p class="text-sm text-slate-600 dark:text-slate-300 text-center">@L.T("dd.guide.redeem.opening.what", GuideFormat.Usd(sample.BurnCents, Culture), GuideFormat.Dgb(sample.CollateralReturnSats, Culture))</p>
+                    break;
+                default:
+                    <div class="dd-guide-success" role="status">
+                        <span class="relative w-16 h-16 rounded-full bg-emerald-500 text-white flex items-center justify-center"><DdIcon Name="check" Class="w-8 h-8" StrokeWidth="3" /></span>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.redeem.back")</p>
+                        <p class="dd-countup">@GuideFormat.Dgb(sample.CollateralReturnSats, Culture)</p>
+                        <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.guide.redeem.done.what", GuideFormat.Usd(sample.BurnCents, Culture), GuideFormat.Dgb(sample.FeeSats, Culture))</p>
+                    </div>
+                    break;
+            }
+        </StepContent>
+        <EndContent>
+            @switch (Availability)
+            {
+                case GuideAvailability.Available or GuideAvailability.MintPaused:
+                    <button type="button" class="btn-primary w-full" @onclick="SeeVaults">@L.T("dd.guide.redeem.vaults")</button>
+                    break;
+                case GuideAvailability.NeedsSeedWallet:
+                    <p class="dd-guide-note"><DdIcon Name="info" Class="w-4 h-4 mt-0.5 shrink-0" />@L.T("dd.guide.needsSeed")</p>
+                    break;
+            }
+        </EndContent>
+    </DdGuidePlayer>
+</div>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [CascadingParameter(Name = "GuideAvailability")] public GuideAvailability Availability { get; set; }
+
+    [Parameter] public string? StartStep { get; set; }
+
+    /// <summary>Open on the emergency variant (<c>?emergency=1</c>).</summary>
+    [Parameter] public bool Emergency { get; set; }
+
+    private const long Principal = DigiDollarGuideMath.DefaultAmountCents;
+    private const int NormalHealth = DigiDollarGuideMath.DefaultHealth;
+    private const int EmergencyHealth = 80;
+
+    private DdGuidePlayer? player;
+    private bool emergency;
+    private bool started;
+    private MintWorkedExample mint = default!;
+    private PreparedRedeem sample = default!;
+
+    private CultureInfo Culture => DigiDollarFormat.CultureFor(L.CurrentLocale);
+
+    protected override void OnParametersSet()
+    {
+        if (!started)
+        {
+            started = true;
+            emergency = Emergency;
+        }
+        Build();
+    }
+
+    private void Build()
+    {
+        mint = DigiDollarGuideMath.Mint(Principal, DigiDollarGuideMath.DefaultTier, DigiDollarGuideMath.DefaultHealth, DigiDollarGuideMath.SamplePriceMicroUsd);
+        sample = DigiDollarGuideMath.ToSampleRedeem(DigiDollarGuideMath.Redeem(Principal, emergency ? EmergencyHealth : NormalHealth), mint);
+    }
+
+    private void Toggle()
+    {
+        emergency = !emergency;
+        Build();
+        player?.Player.Replay();
+    }
+
+    private RenderFragment EmergencyTable => __builder =>
+    {
+        <div class="dd-guide-sub card">
+            <h4>@L.T("dd.guide.redeem.emergency.title")</h4>
+            <p>@L.T("dd.guide.redeem.emergency.body")</p>
+            <table class="dd-guide-table">
+                <thead><tr><th scope="col">@L.T("dd.guide.numbers.healthInput")</th><th scope="col">@L.T("dd.guide.redeem.emergency.divide")</th><th scope="col" class="text-right">@L.T("dd.guide.redeem.emergency.return", GuideFormat.UsdShort(Principal, Culture))</th></tr></thead>
+                <tbody>
+                    @foreach (var b in DigiDollarGuideMath.EmergencyBands())
+                    {
+                        var r = DigiDollarGuideMath.Redeem(Principal, b.FromHealth);
+                        var on = sample.Health >= b.FromHealth && sample.Health <= b.ToHealth;
+                        <tr class="@(on ? "is-picked" : "")">
+                            <td>@BandName(b.FromHealth, b.ToHealth)@if (on){<span class="sr-only">, @L.T("dd.guide.numbers.tiers.picked")</span>}</td>
+                            <td>@((b.RatioBps / 100m).ToString("0", Culture))%</td>
+                            <td class="text-right">@GuideFormat.Usd(r.RequiredBurnCents, Culture)</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <ul class="list-disc pl-5">
+                <li>@L.T("dd.guide.redeem.emergency.example", GuideFormat.Usd(Principal, Culture), 97, GuideFormat.Usd(DigiDollarGuideMath.Redeem(Principal, 97).RequiredBurnCents, Culture))</li>
+                <li>@L.T("dd.guide.redeem.emergency.example", GuideFormat.Usd(Principal, Culture), EmergencyHealth, GuideFormat.Usd(DigiDollarGuideMath.Redeem(Principal, EmergencyHealth).RequiredBurnCents, Culture))</li>
+            </ul>
+            <p>@L.T("dd.guide.redeem.emergency.cap", GuideFormat.Usd(DigiDollarGuideMath.Redeem(Principal, 0).CapCents, Culture))</p>
+        </div>
+    };
+
+    private string BandName(int from, int to) =>
+        from == 0 ? L.T("dd.guide.numbers.health.under", to + 1)
+        : to >= 30_000 ? L.T("dd.guide.numbers.health.over", from)
+        : $"{from}–{to}%";
+
+    private void SeeVaults() => Nav.NavigateTo("/digidollar/vaults");
+}

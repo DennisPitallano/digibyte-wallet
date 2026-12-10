@@ -14,7 +14,17 @@
             <span class="dd-pricing-chevron" aria-hidden="true"></span>
         </summary>
         <div class="flex flex-col gap-3 pt-3">
-            <DdOracleCard Compact="true" Watching="Vm.WatchingOracle" />
+            @if (Vm.IsDemo)
+            {
+                @* The DigiDollar guide (spec 040 FR-016a): one sample price, never the live oracle. *@
+                <p class="dd-guide-sample-price">
+                    <DdIcon Name="info" Class="w-3.5 h-3.5 shrink-0" />@L.T("dd.guide.sample.price", L.T("dd.guide.sample.month"))
+                </p>
+            }
+            else
+            {
+                <DdOracleCard Compact="true" Watching="Vm.WatchingOracle" />
+            }
             <p class="dd-pricing-formula" aria-label="@L.T("dd.price.formulaLabel")">
                 DGB = @Usd(q.AmountCents) × @(src.EffectiveRatio)% ÷ @Price(src.PriceMicroUsd) × @(1.01m.ToString("0.00", Vm.Culture)) + @L.T("dd.price.fee")
             </p>
@@ -47,7 +57,7 @@
 @code {
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
-    [Parameter, EditorRequired] public DigiDollarMintViewModel Vm { get; set; } = default!;
+    [Parameter, EditorRequired] public IDdMintDisplay Vm { get; set; } = default!;
 
     /// <summary>Unfolded from the start (the Amount step folds it; a shortfall is easier to read with it open).</summary>
     [Parameter] public bool Open { get; set; }

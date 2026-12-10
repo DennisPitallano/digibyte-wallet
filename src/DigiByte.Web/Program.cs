@@ -372,6 +372,9 @@ builder.Services.AddScoped<IDigiDollarService>(sp => new DigiDollarService(
 builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, () => ddView && !ddUseExplorer));
 builder.Services.AddScoped<DigiDollarViewModel>();
 builder.Services.AddScoped<DigiDollarMintSwitch>();
+// The DigiDollar guide (spec 040): reads only whether a wallet is unlocked and its kind.
+builder.Services.AddScoped<IGuideWalletPresence, GuideWalletPresence>();
+builder.Services.AddScoped<DigiDollarGuideOffer>();
 builder.Services.AddScoped<DdReminders>();
 builder.Services.AddScoped<DdMenuState>(); // spec 039: vaults ready to redeem, on the DigiDollar menu
 builder.Services.AddScoped<DigiDollarRedeemViewModel>();
