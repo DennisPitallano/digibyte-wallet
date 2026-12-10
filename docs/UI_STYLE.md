@@ -458,6 +458,28 @@ multisig (spec 026):
 - **No repeats.** A multisig's dashboard does not offer a button for a place the menu already
   has under the same name, so it keeps Send and Receive only.
 
+### On DigiDollar
+
+On every DigiDollar screen (`/digidollar` and the pages under it) the menu acts on DigiDollar
+the same way (spec 039), but only while DigiDollar is shown to the active wallet:
+
+| Place | Personal wallet | On DigiDollar |
+|-------|-----------------|---------------|
+| 1 | Wallet | **Overview** (the hub) |
+| 2 | Activity | Activity (DigiDollar's) |
+| 3 | Scan | Scan (a DigiDollar address opens DigiDollar Send with it filled in; any amount in the code is ignored) |
+| 4 | Request | **Vaults** (with the ready-to-redeem count), or **Receive** while Vaults is hidden |
+| 5 | More | More |
+
+- **Name tab.** A "DigiDollar" tab with the DigiDollar mark (`nav-shared-tab nav-dd-tab`) sits
+  where the multisig's name tab sits and goes straight back to the wallet's home. Switching
+  wallet also ends the mode. The bar takes DigiDollar's blue as its accent.
+- **A DGB code leaves DigiDollar.** Scanning a DGB address or request opens DGB Send, with a
+  short note that it leaves DigiDollar.
+- **No repeats.** The hub has no Overview / Vaults / Activity tab strip and no Scan tile: the
+  menu has them. Its section heading stays for screen readers only.
+- `/settings/digidollar-key` and the help pages keep the personal menu.
+
 ### Counts
 
 `nav-badge-count` is live for multisig: `Services/MultisigAttentionState.cs` is the one owner of
@@ -466,7 +488,8 @@ out from payments saved on the device with no network call. A payment whose coin
 spent cannot go through and is left out, once the Pending list or the payment's own screen has
 found that out; those pages report it to the service, which remembers it until the app is closed. In the personal menu the count
 sits on **More** and on the Multisig row of its list, and on Home's Multisig shortcut; inside a
-multisig it sits on **Pending** for that multisig only. `CountBadge.Text` caps it at "99+", and
+multisig it sits on **Pending** for that multisig only. On DigiDollar, **Vaults** carries the number of
+the wallet's own vaults ready to redeem (`Services/DdMenuState.cs`, read from the saved vault list). `CountBadge.Text` caps it at "99+", and
 the count is always in the control's accessible label. `nav-badge-dot` is still unused.
 
 ### When the menu steps aside

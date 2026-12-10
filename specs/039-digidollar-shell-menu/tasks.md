@@ -113,11 +113,12 @@ Single client project: `src/DigiByte.Web/`, tests in `tests/DigiByte.Wallet.Test
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [ ] T028 [P] Document the three menu modes (personal, shared wallet, DigiDollar) and the name-tab rule in `docs/UI_STYLE.md`, and DigiDollar navigation (enter from Home card, menu positions, leave by name tab) in `docs/PROCESS_FLOWS.md`
-- [ ] T029 [P] Add an Unreleased entry for the DigiDollar menu mode to `CHANGELOG.md`
-- [ ] T030 Run `dotnet build` and `dotnet test tests/DigiByte.Wallet.Tests` (including `LocaleFilesTests` for en/es parity) and fix any failure introduced by this feature
+- [X] T028 [P] Document the three menu modes (personal, shared wallet, DigiDollar) and the name-tab rule in `docs/UI_STYLE.md`, and DigiDollar navigation (enter from Home card, menu positions, leave by name tab) in `docs/PROCESS_FLOWS.md`
+- [X] T029 [P] Add an Unreleased entry for the DigiDollar menu mode to `CHANGELOG.md`
+- [X] T030 Run `dotnet build` and `dotnet test tests/DigiByte.Wallet.Tests` (including `LocaleFilesTests` for en/es parity) and fix any failure introduced by this feature
 - [ ] T031 Run quickstart.md checks 1–17 with the `digibyte-web` launch configuration at 375 px and at ≥ 1024 px, in light and dark, and with a screen reader for check 17; record anything that fails against spec.md before calling the feature done
-- [ ] T032 Mark the new Spanish strings for native-speaker review in `specs/028-spanish-language-option/translation-review.md` (money-related wording rule in `docs/ARCHITECTURE.md`)
+  - Partly run 2026-12-10 without a node API (DigiDollar data did not load): menu mode, labels, current place, Receive in position 4, name tab back to Home and the personal menu checked at 375 px and on the wide rail. Still to run: hub body without the tab strip, Vaults and its count, Scan of a DigiDollar and a DGB code, wallet switch, dark/light, screen reader.
+- [X] T032 Mark the new Spanish strings for native-speaker review in `specs/028-spanish-language-option/translation-review.md` (money-related wording rule in `docs/ARCHITECTURE.md`)
 
 ---
 
