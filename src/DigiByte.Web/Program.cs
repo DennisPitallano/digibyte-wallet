@@ -367,6 +367,7 @@ builder.Services.AddScoped(sp => new UsageCounter(new HttpClient(), nodeApiUrl, 
 builder.Services.AddScoped<DigiDollarViewModel>();
 builder.Services.AddScoped<DigiDollarMintSwitch>();
 builder.Services.AddScoped<DdReminders>();
+builder.Services.AddScoped<DdMenuState>(); // spec 039: vaults ready to redeem, on the DigiDollar menu
 builder.Services.AddScoped<DigiDollarRedeemViewModel>();
 builder.Services.AddScoped(sp => new DdOracleFeed(sp.GetRequiredService<IDigiDollarNodeApi>()));
 builder.Services.AddScoped(sp => new DigiDollarMintViewModel(

@@ -102,10 +102,10 @@ Single client project: `src/DigiByte.Web/`, tests in `tests/DigiByte.Wallet.Test
 
 **Independent Test**: quickstart.md manual check 11; `DdMenuTests` count cases.
 
-- [ ] T024 [P] [US4] Add count tests to `tests/DigiByte.Wallet.Tests/DigiDollarMint/DdMenuTests.cs` for `DdMenuCount.Ready(VaultList)`: counts own vaults with `VaultState.Unlockable` only; Open, Pending, RedeemPending, Redeemed, Expired not counted; Core-watched vaults excluded; empty list → 0. See them fail
-- [ ] T025 [US4] Create `src/DigiByte.Web/Services/DdMenuState.cs` with static `DdMenuCount.Ready(VaultList)` and a scoped `DdMenuState` that reads `IDigiDollarMintService.GetVaultsAsync` (the saved list; "Never triggers a network call"), re-reads on `IDigiDollarMintService.Changed`, exposes `Ready` and a `Changed` event; register it in `src/DigiByte.Web/Program.cs`. Make T024 pass
-- [ ] T026 [P] [US4] Add `nav.dd.count.ready.one` ("1 vault is ready to redeem") and `nav.dd.count.ready.other` ("{0} vaults are ready to redeem") with Spanish to `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json`
-- [ ] T027 [US4] In `src/DigiByte.Web/Layout/NavMenu.razor` inject `DdMenuState`, load it on entering DigiDollar mode and when the active wallet changes, re-render on its `Changed`, and when position 4 is Vaults and `Ready > 0` show `<span class="nav-badge-count" data-testid="nav-vaults-count">@CountBadge.Text(Ready)</span>` ("capped at \"99+\"") and append the count text to the Vaults `aria-label`
+- [X] T024 [P] [US4] Add count tests to `tests/DigiByte.Wallet.Tests/DigiDollarMint/DdMenuTests.cs` for `DdMenuCount.Ready(VaultList)`: counts own vaults with `VaultState.Unlockable` only; Open, Pending, RedeemPending, Redeemed, Expired not counted; Core-watched vaults excluded; empty list → 0. See them fail
+- [X] T025 [US4] Create `src/DigiByte.Web/Services/DdMenuState.cs` with static `DdMenuCount.Ready(VaultList)` and a scoped `DdMenuState` that reads `IDigiDollarMintService.GetVaultsAsync` (the saved list; "Never triggers a network call"), re-reads on `IDigiDollarMintService.Changed`, exposes `Ready` and a `Changed` event; register it in `src/DigiByte.Web/Program.cs`. Make T024 pass
+- [X] T026 [P] [US4] Add `nav.dd.count.ready.one` ("1 vault is ready to redeem") and `nav.dd.count.ready.other` ("{0} vaults are ready to redeem") with Spanish to `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json`
+- [X] T027 [US4] In `src/DigiByte.Web/Layout/NavMenu.razor` inject `DdMenuState`, load it on entering DigiDollar mode and when the active wallet changes, re-render on its `Changed`, and when position 4 is Vaults and `Ready > 0` show `<span class="nav-badge-count" data-testid="nav-vaults-count">@CountBadge.Text(Ready)</span>` ("capped at \"99+\"") and append the count text to the Vaults `aria-label`
 
 **Checkpoint**: All four stories work together.
 
