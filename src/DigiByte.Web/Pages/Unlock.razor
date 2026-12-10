@@ -309,12 +309,7 @@
     private void GoAfterUnlock()
     {
         var query = System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query);
-        var target = query["returnUrl"];
-        var isLocalPath = !string.IsNullOrEmpty(target)
-            && target.StartsWith('/')
-            && !target.StartsWith("//", StringComparison.Ordinal)
-            && !target.StartsWith("/\\", StringComparison.Ordinal);
-        Nav.NavigateTo(isLocalPath ? target! : "/");
+        Nav.NavigateTo(UnlockGate.SafeReturnPath(query["returnUrl"]) ?? "/");
     }
 
     private CredentialInput? pinInput;
