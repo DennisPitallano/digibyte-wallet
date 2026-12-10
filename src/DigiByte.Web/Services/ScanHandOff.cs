@@ -31,7 +31,10 @@ public static class ScanHandOff
     /// <param name="keepOpenIfUnknown">True for typed, pasted and picture values; false for the camera, whose
     /// unknown codes the menu reports as it always has.</param>
     /// <param name="appBaseUri">This wallet's own address, to recognise its payment links.</param>
-    public static HandOffDecision Decide(string? raw, bool fromMenu, bool keepOpenIfUnknown, string appBaseUri)
+    /// <param name="digiDollarNetwork">The network, when the menu is in DigiDollar mode: a DigiDollar address for it is
+    /// then a code the menu opens (specs/039-digidollar-shell-menu, FR-010). Null everywhere else.</param>
+    public static HandOffDecision Decide(string? raw, bool fromMenu, bool keepOpenIfUnknown, string appBaseUri,
+        string? digiDollarNetwork = null)
     {
         var value = PastedCode.Clean(raw);
         if (value is null)
@@ -40,7 +43,8 @@ public static class ScanHandOff
         if (fromMenu)
         {
             if (PastedCode.LooksSecret(value)) return new(HandOffOutcome.SecretCleared, null);
-            if (keepOpenIfUnknown && ScanRouter.Route(value, appBaseUri).Kind == ScanTarget.Unknown)
+            if (keepOpenIfUnknown && ScanRouter.Route(value, appBaseUri).Kind == ScanTarget.Unknown
+                && !(digiDollarNetwork is not null && ScanRouter.TryDigiDollarAddress(value, digiDollarNetwork, out _)))
                 return new(HandOffOutcome.Unknown, value);
             return new(HandOffOutcome.HandOver, value);
         }

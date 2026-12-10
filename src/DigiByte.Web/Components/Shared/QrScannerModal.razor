@@ -136,6 +136,9 @@
     /// </summary>
     [Parameter] public bool FromMenu { get; set; }
 
+    /// <summary>The network while the menu is in DigiDollar mode, so a DigiDollar code is handed on (spec 039, FR-010).</summary>
+    [Parameter] public string? DigiDollarNetwork { get; set; }
+
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
@@ -421,7 +424,7 @@
     private async Task HandOffAsync(string raw, bool keepOpenIfUnknown)
     {
         // The rules live in ScanHandOff so they are tested; this only acts on the decision.
-        var decision = ScanHandOff.Decide(raw, FromMenu, keepOpenIfUnknown, Nav.BaseUri);
+        var decision = ScanHandOff.Decide(raw, FromMenu, keepOpenIfUnknown, Nav.BaseUri, DigiDollarNetwork);
         switch (decision.Outcome)
         {
             case HandOffOutcome.Nothing:

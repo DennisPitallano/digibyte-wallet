@@ -125,4 +125,33 @@ public class ScanHandOffTests
         Assert.Contains("expires=1795000000", decision.Value);
         Assert.DoesNotContain("Coffee", decision.Value);
     }
+
+    // ----- On DigiDollar (spec 039, FR-010): the menu's panel hands a DigiDollar code over instead of refusing it -----
+
+    private static readonly string DdMainnet =
+        DigiByte.Crypto.Addresses.DigiDollarAddressValidator.Encode(new Key().PubKey.GetTaprootFullPubKey().ToBytes(), "mainnet");
+
+    [Theory]
+    [InlineData("{0}")]
+    [InlineData("digidollar:{0}?amount=5")]
+    public void On_DigiDollar_a_typed_DigiDollar_code_is_handed_over(string format)
+    {
+        var raw = string.Format(format, DdMainnet);
+
+        var decision = ScanHandOff.Decide(raw, fromMenu: true, keepOpenIfUnknown: true, App, digiDollarNetwork: "mainnet");
+
+        Assert.Equal(new HandOffDecision(HandOffOutcome.HandOver, raw), decision);
+    }
+
+    [Fact]
+    public void Off_DigiDollar_a_DigiDollar_code_still_cannot_be_opened()
+    {
+        Assert.Equal(HandOffOutcome.Unknown, ScanHandOff.Decide(DdMainnet, true, true, App).Outcome);
+    }
+
+    [Fact]
+    public void On_DigiDollar_an_address_for_another_network_still_cannot_be_opened()
+    {
+        Assert.Equal(HandOffOutcome.Unknown, ScanHandOff.Decide(DdMainnet, true, true, App, digiDollarNetwork: "testnet").Outcome);
+    }
 }
