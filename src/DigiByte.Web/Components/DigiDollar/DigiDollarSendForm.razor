@@ -11,6 +11,7 @@
 @inject IJSRuntime JS
 @inject ContactService Contacts
 @inject BakuService Baku
+@inject DdRecipientHandoff Recipient
 
 @* Recipient, USD amount, Send all, and the automatically computed DGB fee (FR-011..FR-014). There is NO fee selector or
    custom fee input: the fee is calculated by the wallet and never below the protocol minimum (FR-014). Inline messages come
@@ -109,28 +110,38 @@
     protected override void OnInitialized()
     {
         Dd.Changed += OnChanged;
-        // "Scan" on the DigiDollar page opens this screen with the scanner already up.
+        Nav.LocationChanged += OnLocationChanged;
+        // A saved link with scan=1 opens this screen with the scanner already up.
         showScanner = new Uri(Nav.Uri).Query.Contains("scan=1", StringComparison.Ordinal);
+    }
+
+    // An address scanned with the menu's Scan in DigiDollar mode (spec 039, FR-010): the recipient only, never the amount.
+    protected override Task OnInitializedAsync() => TakeScannedAsync();
+
+    // The menu's Scan while this screen is already open changes only the address's counter: take the new address too.
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e) =>
+        _ = InvokeAsync(async () =>
+        {
+            await TakeScannedAsync();
+            StateHasChanged();
+        });
+
+    private async Task TakeScannedAsync()
+    {
+        if (Recipient.Take() is not { } address) return;
+        recipientText = address;
+        showScanner = false;
+        await ScheduleCheckAsync(immediate: true);
     }
 
     private void OnChanged() => _ = InvokeAsync(StateHasChanged);
 
     private bool TryAmount(out long cents) => DigiDollarFormat.TryParseUsdToCents(amountText, Dd.Culture, out cents);
 
-    /// <summary>The address inside a scanned code: a bare address, or a <c>digidollar:</c> style URI with optional parameters.</summary>
-    internal static string ExtractAddress(string data)
-    {
-        var text = data.Trim();
-        var colon = text.IndexOf(':');
-        if (colon > 0 && colon < 16 && !DigiDollarAddressValidator.IsValid(text)) text = text[(colon + 1)..].TrimStart('/');
-        var query = text.IndexOfAny(['?', '&', '#']);
-        return query >= 0 ? text[..query] : text;
-    }
-
     private async Task OnQrScanned(string data)
     {
         showScanner = false;
-        var address = ExtractAddress(data ?? "");
+        var address = ScanRouter.DigiDollarAddressText(data);
         if (DigiDollarAddressValidator.DetectNetwork(address) is null)
         {
             recipientText = "";
@@ -153,7 +164,7 @@
             message = L.T("dd.send.pasteEmpty");
             return;
         }
-        recipientText = ExtractAddress(text);
+        recipientText = ScanRouter.DigiDollarAddressText(text);
         await ScheduleCheckAsync(immediate: true);
     }
 
@@ -302,6 +313,7 @@
     public void Dispose()
     {
         Dd.Changed -= OnChanged;
+        Nav.LocationChanged -= OnLocationChanged;
         debounce?.Cancel();
         debounce?.Dispose();
     }

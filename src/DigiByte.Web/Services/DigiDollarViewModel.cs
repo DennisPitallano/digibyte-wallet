@@ -135,6 +135,12 @@ public sealed class DigiDollarViewModel : IDisposable
         }
     }
 
+    /// <summary>
+    /// DigiDollar can be sent right now: the Send page is available and the figures are not a stale copy from before the
+    /// network was lost. The hub's Send button and the menu's Scan both follow this (specs/039-digidollar-shell-menu).
+    /// </summary>
+    public bool CanSend => Visibility.SendVisible && Dashboard?.State != DdViewState.UnavailableCached;
+
     /// <summary>Read the plaintext "has used DigiDollar" marker for the active wallet (drives the neutral home line).</summary>
     public async Task RefreshUsedMarkerAsync()
     {

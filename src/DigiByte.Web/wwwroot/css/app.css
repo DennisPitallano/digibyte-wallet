@@ -989,6 +989,13 @@ body:has(.modal-overlay) nav {
         backdrop-filter: blur(24px) saturate(180%);
     }
 }
+/* DigiDollar's name tab (spec 039): the DigiDollar mark and name in DigiDollar's blue. It reuses the shared tab's
+   shape and placement, so it also sits above the rail on wide screens. */
+.nav-dd-tab { color: #0052cc; }
+.dark .nav-dd-tab { color: #93c5fd; }
+.nav-dd-tab .nav-dd-tab-mark { flex: none; }
+/* Position 4 while Vaults or Receive is not known yet: an empty, inert slot. */
+.nav-float-tab-pending { pointer-events: none; }
 /* Room under the page for the bar plus the name tab above it. */
 .main-with-nav.main-with-shared-nav { padding-bottom: calc(8.5rem + env(safe-area-inset-bottom, 0px)); }
 
@@ -1628,41 +1635,6 @@ main:not(.main-with-nav) .sticky-action { padding-bottom: calc(0.5rem + env(safe
 .dd-action-teaser .dd-action-tile { color: #64748b; }
 .dark .dd-action-teaser .dd-action-tile { color: #94a3b8; }
 
-/* Hub tabs: a segmented control whose pill slides to the chosen tab (--i of --n), with an icon over each label. */
-.dd-tabs {
-    position: relative; display: grid; gap: 4px; padding: 4px; border-radius: 1.1rem;
-    background: linear-gradient(180deg, #e8eef6, #eef2f7); border: 1px solid #e2e8f0;
-    box-shadow: inset 0 1px 2px rgb(15 23 42 / 0.06);
-}
-.dark .dd-tabs { background: linear-gradient(180deg, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.2)); border-color: rgb(255 255 255 / 0.07); box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4); }
-.dd-tabs-thumb {
-    position: absolute; top: 4px; bottom: 4px; left: 4px; border-radius: 0.85rem; pointer-events: none;
-    width: calc((100% - 8px - (var(--n) - 1) * 4px) / var(--n));
-    transform: translateX(calc(var(--i) * (100% + 4px)));
-    background: linear-gradient(180deg, #ffffff, #f8fafc);
-    box-shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 4px 10px -4px rgb(0 102 255 / 0.25), inset 0 0 0 1px rgb(255 255 255 / 0.9);
-    transition: transform 320ms cubic-bezier(.3, 1.25, .5, 1);
-}
-.dark .dd-tabs-thumb {
-    background: linear-gradient(180deg, rgb(43 127 255 / 0.28), rgb(0 102 255 / 0.16));
-    box-shadow: inset 0 0 0 1px rgb(96 165 250 / 0.35), 0 4px 14px -6px rgb(0 102 255 / 0.6);
-}
-.dd-tab {
-    position: relative; z-index: 1; display: flex; align-items: center; justify-content: center; gap: 0.4rem;
-    min-height: 2.75rem; padding: 0.5rem 0.5rem; border-radius: 0.85rem;
-    font-size: 0.85rem; font-weight: 600; color: #475569;
-    transition: color 160ms ease-out;
-}
-.dd-tab-icon { width: 1rem; height: 1rem; flex-shrink: 0; opacity: 0.8; transition: transform 200ms ease-out, opacity 160ms ease-out; }
-.dd-tab:hover { color: #0f172a; }
-.dd-tab:focus-visible { outline: 2px solid #0066ff; outline-offset: 1px; }
-.dd-tab.is-selected { color: #0052cc; }
-.dd-tab.is-selected .dd-tab-icon { opacity: 1; transform: scale(1.08); }
-.dark .dd-tab { color: #94a3b8; }
-.dark .dd-tab:hover { color: #f8fafc; }
-.dark .dd-tab.is-selected { color: #ffffff; }
-.dark .dd-tab.is-selected .dd-tab-icon { color: #93c5fd; }
-
 /* The oracle panel's fold on the hub: the details open and close by height; the chevron turns. */
 .dd-fold { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 260ms ease-out; }
 .dd-fold-inner { min-height: 0; overflow: hidden; }
@@ -1721,6 +1693,9 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 
 @media (prefers-reduced-motion: no-preference) {
     .dd-rise { animation: dd-rise 320ms cubic-bezier(.2,.8,.2,1) both; }
+    /* Moving between Overview, Activity and Vaults in the menu (spec 039): the new section fades in. */
+    .dd-section-in { animation: dd-section-in 200ms ease-out both; }
+    @keyframes dd-section-in { from { opacity: 0; } to { opacity: 1; } }
     @keyframes dd-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
     .dd-skel { background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%); background-size: 200% 100%;
@@ -1734,7 +1709,7 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .dd-action-tile, .dd-tab, .dd-tab-icon, .dd-tabs-thumb, .dd-fold, .dd-fold-chevron { transition: none; }
+    .dd-action-tile, .dd-fold, .dd-fold-chevron { transition: none; }
     .dd-action:active .dd-action-tile { transform: none; }
     .dd-rise, .dd-skel, .dd-node-dot::after { animation: none; }
 }
@@ -2502,9 +2477,6 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
     .dd-timelock-fill { forced-color-adjust: none; background: Highlight; }
     .dd-timelock-track { border: 1px solid CanvasText; }
     /* The chosen hub tab is marked only by the sliding pill, so the pill keeps a system colour. */
-    .dd-tabs { border: 1px solid CanvasText; }
-    .dd-tabs-thumb { forced-color-adjust: none; background: Highlight; box-shadow: none; }
-    .dd-tab.is-selected, .dd-tab.is-selected .dd-tab-icon { forced-color-adjust: none; color: HighlightText; }
     /* Loading placeholders are grey blocks; forced colours flatten them into the page, so they keep an outline. */
     .dd-skel { border: 1px solid CanvasText; }
     .dd-vault-row.is-ready { outline: 3px solid Highlight; }
