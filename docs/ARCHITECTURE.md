@@ -319,7 +319,7 @@ The building blocks for minting and redeeming DigiDollar from the wallet's own k
 
 ## DigiDollar mint and redeem service (specs/016)
 
-The screens that mint and redeem DigiDollar on top of the spec 015 building blocks. Minting stays behind `DigiDollar:MintEnabled` (off) or the wallet's labs toggle; a wallet that already has vaults always sees them and can redeem.
+The screens that mint and redeem DigiDollar on top of the spec 015 building blocks. Minting is on for everyone (`DigiDollar:MintEnabled` true since 2026-12-11); the wallet's labs toggle still turns it on for one wallet in a build with the setting off; a wallet that already has vaults always sees them and can redeem.
 
 - **`DigiDollarMintService`** (`DigiByte.Wallet/Services/DigiDollarMint/`, behind `IDigiDollarMintService`): quote, mint, vault list, redeem and unlock reminders. Keys never leave the browser; it builds and signs with the spec 015 builders and checks the node's figures with the calculators instead of trusting them.
 - **Seams**: `IDdSessionProvider` (the unlocked seed wallet), `IDigiDollarNodeApi` (node reads and broadcast), `DigiDollarStore` (the per-wallet list of attempts, vaults, pending redeems and reminders, encrypted like the rest of the wallet), `IDdFeeSource` (the wallet's own SegWit DGB outputs that pay fees) and a clock. Tests replace each of them.

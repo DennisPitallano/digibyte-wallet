@@ -1002,7 +1002,7 @@ Home → DigiDollar card → /digidollar: the menu turns to DigiDollar (spec 039
         DGB address or request → DGB Send, with a note that it leaves DigiDollar
   Switching wallet → that wallet's Home, personal menu
 /digidollar hub: Overview | Vaults | Activity (one page; the menu changes the URL, not the page)
-  Mint shows only when DigiDollar:MintEnabled or the wallet's labs toggle is on, and is disabled while the node isn't online
+  Mint shows when DigiDollar:MintEnabled (on in the shipped settings) or the wallet's labs toggle is on, and is disabled while the node isn't online
 /digidollar/mint → Amount → Lock period → Review (?trial=1: $100 for about an hour, no lock step)
   Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)
   Slide → build + sign in the browser → broadcast → Sealing (history entry replaced): signed, sent, waiting for a block, sealed
