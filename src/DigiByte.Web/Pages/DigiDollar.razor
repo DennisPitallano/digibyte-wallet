@@ -48,11 +48,18 @@
             </div>
             </TitleContent>
             <ChildContent>
+            <div class="flex items-center gap-2 shrink-0">
+            @* Spec 040: the guide, for first-time users (T026, T046). An icon beside Refresh, so it doesn't take a row. *@
+            <a class="icon-btn" href="/help/digidollar?from=%2Fdigidollar" data-testid="dd-guide-entry"
+               aria-label="@L.T("dd.guide.entry")" title="@L.T("dd.guide.entry")">
+                <DdIcon Name="info" Class="w-4 h-4" StrokeWidth="2" />
+            </a>
             <button class="icon-btn"
                     aria-label="@L.T("dd.refresh")" title="@L.T("dd.refresh")" disabled="@Dd.IsRefreshing"
                     @onclick="RefreshAsync">
                 <DdIcon Name="refresh" Class="@("w-4 h-4 " + (Dd.IsRefreshing ? "animate-spin" : ""))" StrokeWidth="2" />
             </button>
+            </div>
             </ChildContent>
         </PageHeader>
 
@@ -60,10 +67,6 @@
         <DdNodeBanner State="node" MintOn="MintSwitch.IsMintOn" CanSend="@Dd.CanSend" />
         <DigiDollarHealthBanner OracleDetails="false" />
         <BakuMessage MessageId="dd.tip" />
-        @* Spec 040: the guide, for first-time users (T026, T046). *@
-        <a class="dd-guide-entry" href="/help/digidollar?from=%2Fdigidollar" data-testid="dd-guide-entry">
-            <DdIcon Name="info" Class="w-4 h-4 shrink-0" /><span class="flex-1">@L.T("dd.guide.entry")</span><DdIcon Name="chevron" Class="w-4 h-4 shrink-0" />
-        </a>
 
         @if (d is null && Dd.Scan is null && Dd.LoadFailed && !Dd.IsRefreshing)
         {

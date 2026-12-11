@@ -21,7 +21,16 @@
 <AuthGuard>
 <DigiDollarRouteGuard>
     <div class="flex flex-col gap-4">
-        <PageHeader Title="@L.T(Vm.Trial ? "dd.mint.trial.title" : "dd.mint.title")" BackLabel="@L.T("dd.back")" BackHref="@BackHref" />
+        <PageHeader Title="@L.T(Vm.Trial ? "dd.mint.trial.title" : "dd.mint.title")" BackLabel="@L.T("dd.back")" BackHref="@BackHref">
+            @if (ready && phase is not Phase.Sealing && !(phase is Phase.Done && Vm.Minted is not null))
+            {
+                @* Spec 040 FR-005: the guide, opened on what this step shows. An icon by the title, so it doesn't take a row. *@
+                <a class="icon-btn shrink-0" href="@DigiDollarGuideRoutes.ForMintStep(step, Vm.Trial)" data-testid="dd-guide-how"
+                   aria-label="@L.T("dd.guide.howCalculated")" title="@L.T("dd.guide.howCalculated")">
+                    <DdIcon Name="info" Class="w-4 h-4" StrokeWidth="2" />
+                </a>
+            }
+        </PageHeader>
 
         @if (!ready)
         {
@@ -106,14 +115,11 @@
         else
         {
             <DdStepBar Current="@((int)step)" SkipLock="Vm.Trial" />
-            @* Spec 040 FR-005/FR-019: the guide, opened on what this step shows, and the one-time demo offer. *@
+            @* Spec 040 FR-019: the one-time demo offer. (The guide link for this step is the ⓘ in the header.) *@
             @if (step == MintStep.Amount && GuideOffer.ShouldShowFor(Vm.Trial))
             {
                 <DdGuideOfferCard OnDone="StateHasChanged" />
             }
-            <a class="dd-guide-howlink self-end" href="@DigiDollarGuideRoutes.ForMintStep(step, Vm.Trial)" data-testid="dd-guide-how">
-                <DdIcon Name="info" Class="w-4 h-4" />@L.T("dd.guide.howCalculated")
-            </a>
 
             @if (step == MintStep.Amount)
             {
@@ -139,7 +145,7 @@
                         @* Any amount can be typed; the tiles below only fill it in. The field is drawn as one so that is plain. *@
                         <div class="dd-amount-field">
                             <span class="text-3xl font-bold text-slate-400" aria-hidden="true">$</span>
-                            <input id="dd-mint-amount" class="dd-amount-input" inputmode="decimal" autocomplete="off" placeholder="0"
+                            <input id="dd-mint-amount" class="dd-amount-input ui-input-large" inputmode="decimal" autocomplete="off" placeholder="0"
                                    value="@amountText" @oninput="OnAmountInput" aria-describedby="dd-mint-amount-why" />
                             <span class="dd-amount-edit" aria-hidden="true"><DdIcon Name="pencil" Class="w-4 h-4" StrokeWidth="2" /></span>
                         </div>

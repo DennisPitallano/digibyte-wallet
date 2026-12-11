@@ -2785,11 +2785,7 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
     .dd-guide-changed { outline-color: Highlight; }
 }
 
-/* Spec 040 T026: the hub's link to the DigiDollar guide. */
-.dd-guide-entry { display: flex; align-items: center; gap: .5rem; min-height: 44px; padding: .5rem .75rem; border-radius: .75rem;
-    font-size: .875rem; font-weight: 600; color: #6d28d9; background: rgb(245 243 255); border: 1px solid rgb(221 214 254); }
-.dark .dd-guide-entry { color: #c4b5fd; background: rgb(76 29 149 / .2); border-color: rgb(91 33 182 / .4); }
-.dd-guide-entry:focus-visible { outline: 2px solid #7c3aed; outline-offset: 2px; }
+/* Spec 040: the DigiDollar guide (the hub's and Mint's links are ⓘ icon buttons in the header). */
 .dd-guide-offer { display: flex; flex-direction: column; gap: .5rem; }
 .dd-guide-howlink { display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; font-size: .8125rem; font-weight: 600; color: #6d28d9; }
 .dark .dd-guide-howlink { color: #c4b5fd; }

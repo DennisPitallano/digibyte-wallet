@@ -600,9 +600,10 @@ textarea.input { min-height: 96px; resize: vertical; }
 /* ----- No zoom on focus (touch screens) -----
    iOS Safari zooms the whole page when a focused field's text is under 16px, and does not zoom back. Many fields
    here are hand-written with 12px or 14px text, so on touch screens every text field is raised to 16px. Fields that
-   are already larger (PIN boxes and the like) are left alone. Mouse-driven screens keep the compact sizes. */
+   are already larger (PIN boxes and the like) are left alone, as is any field marked .ui-input-large (a large size set
+   in its own CSS, such as the mint amount). Mouse-driven screens keep the compact sizes. */
 @media (pointer: coarse) {
-    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]),
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]):not(.ui-input-large),
     textarea:not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]),
     select:not([class*="text-lg"]):not([class*="text-xl"]):not([class*="text-2xl"]):not([class*="text-3xl"]) { font-size: 16px; }
 }
