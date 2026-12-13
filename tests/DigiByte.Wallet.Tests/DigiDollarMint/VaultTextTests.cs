@@ -62,6 +62,57 @@ public class VaultTextTests
     [InlineData(100_000_000, DdVaultTier.Obsidian)]    // $1,000,000
     public void TheMetalFollowsTheAmount(long cents, DdVaultTier tier) => Assert.Equal(tier, DdVaultText.Tier(cents));
 
+    /// <summary>Spec 041 FR-009: one table of looks, the single source for the badge and every explanation of it.</summary>
+    [Fact]
+    public void Looks_AreFourInAscendingOrderFromZero()
+    {
+        Assert.Equal(
+            [
+                new DdVaultLook(DdVaultTier.Bronze, 0),
+                new DdVaultLook(DdVaultTier.Silver, 50_000),
+                new DdVaultLook(DdVaultTier.Gold, 100_000),
+                new DdVaultLook(DdVaultTier.Obsidian, 250_000),
+            ],
+            DdVaultText.Looks);
+    }
+
+    /// <summary>Spec 041 SC-005: the boundaries the explanations quote, and amounts below zero.</summary>
+    [Theory]
+    [InlineData(0, DdVaultTier.Bronze)]
+    [InlineData(-1, DdVaultTier.Bronze)]
+    [InlineData(long.MinValue, DdVaultTier.Bronze)]
+    [InlineData(49_999, DdVaultTier.Bronze)]
+    [InlineData(50_000, DdVaultTier.Silver)]
+    [InlineData(99_999, DdVaultTier.Silver)]
+    [InlineData(100_000, DdVaultTier.Gold)]
+    [InlineData(249_999, DdVaultTier.Gold)]
+    [InlineData(250_000, DdVaultTier.Obsidian)]
+    public void Tier_ReadsTheLooksTable(long cents, DdVaultTier tier) => Assert.Equal(tier, DdVaultText.Tier(cents));
+
+    [Fact]
+    public void EveryLook_StartsAtItsOwnAmount()
+    {
+        foreach (var look in DdVaultText.Looks)
+            Assert.Equal(look.Tier, DdVaultText.Tier(look.StartCents));
+    }
+
+    /// <summary>Spec 041: the amounts in the explanations are whole dollars, grouped the way the language groups them.</summary>
+    [Theory]
+    [InlineData(250_000, "$2,500")]
+    [InlineData(100_000, "$1,000")]
+    [InlineData(50_000, "$500")]
+    [InlineData(0, "$0")]
+    public void LookAmount_IsWholeDollars_InEnglish(long cents, string expected) =>
+        Assert.Equal(expected, DdVaultText.LookAmount(cents, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+    [Fact]
+    public void LookAmount_UsesTheCulturesGrouping_InSpanish()
+    {
+        var es = System.Globalization.CultureInfo.GetCultureInfo("es-ES");
+        Assert.Equal("$" + 2500m.ToString("N0", es), DdVaultText.LookAmount(250_000, es));
+        Assert.Equal("$" + 100_000m.ToString("N0", es), DdVaultText.LookAmount(10_000_000, es));
+    }
+
     [Theory]
     [InlineData(DdVaultTier.Bronze, "tier-bronze")]
     [InlineData(DdVaultTier.Obsidian, "tier-obsidian")]

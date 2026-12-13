@@ -43,7 +43,14 @@
                     <DdVaultDoor Size="200" Tier="tier" Interactive="true" State="v.State" Progress="v.ProgressPercent" Label="@DdVaultText.Door(L, v, Dd.Usd)" />
                 </span>
                 <div class="dd-safe-plate gap-1 py-3">
-                    <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
+                    @* Spec 041 FR-014: the look's name, and what it means one tap away. *@
+                    <span class="dd-safe-tier-row">
+                        <span class="dd-safe-tier">@DdVaultText.TierName(L, tier)</span>
+                        <button type="button" class="dd-safe-tier-info" aria-label="@L.T("dd.look.moreLabel")" aria-haspopup="dialog"
+                                @ref="looksButton" @onclick="() => looksOpen = true">
+                            <DdIcon Name="info" Class="w-4 h-4" StrokeWidth="2" />
+                        </button>
+                    </span>
                     <p class="dd-safe-amount is-hero">@Dd.Usd(v.PrincipalCents)</p>
                     <DdVaultStatus Vault="v" OnDark="true" Class="mt-1" />
                     @if (list.Stale && list.LastConfirmedAt is { } at)
@@ -184,6 +191,7 @@
 
         }
     </div>
+<DdVaultLooksSheet IsOpen="looksOpen" OnClose="CloseLooks" From="@($"/digidollar/vaults/{Txid}/{Vout}")" />
 </DigiDollarRouteGuard>
 </AuthGuard>
 
@@ -193,6 +201,26 @@
     [Parameter] public string Txid { get; set; } = "";
 
     [Parameter] public int Vout { get; set; }
+
+    // Spec 041 FR-014: the looks sheet from the info button by the vault's look; closing it puts focus back on the button.
+    private bool looksOpen;
+    private bool looksRefocus;
+    private ElementReference looksButton;
+
+    private void CloseLooks()
+    {
+        looksOpen = false;
+        looksRefocus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!looksRefocus) return;
+        looksRefocus = false;
+        try { await looksButton.FocusAsync(); }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
 
     [SupplyParameterFromQuery(Name = "from")] public string? From { get; set; }
 

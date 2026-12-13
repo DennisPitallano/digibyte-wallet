@@ -1,0 +1,92 @@
+@inject ShellChrome Chrome
+@inject LocalizationService L
+@inject IJSRuntime JS
+@implements IDisposable
+
+@* What Bronze, Silver, Gold and Obsidian mean (spec 041 FR-002, FR-003, FR-014; contracts/ui-vault-look-note.md), opened from
+   the Mint note's More and from a vault's info button. It opens over the page, so nothing entered underneath changes. Every way
+   of closing it (✕, Escape, a tap outside) only raises OnClose: the component that owns the opening button puts focus back on
+   it. The bottom menu is hidden while it is open, as for the other sheets. *@
+@if (IsOpen)
+{
+    <div id="@SheetId" class="more-sheet-overlay" role="dialog" aria-modal="true" aria-labelledby="@TitleId" tabindex="-1"
+         data-testid="dd-looks-sheet" @onclick="CloseAsync" @onkeydown="OnKeyDown">
+        <div class="more-sheet sheet-enter" @onclick:stopPropagation="true">
+            <div class="more-sheet-grip" aria-hidden="true"></div>
+            <div class="flex items-center justify-between px-5 pb-1">
+                <h3 id="@TitleId" class="block-title" tabindex="-1" @ref="title">@L.T("dd.look.sheet.title")</h3>
+                <button type="button" class="icon-btn -mr-2" aria-label="@L.T("dd.look.sheet.close")" @onclick="CloseAsync">
+                    <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div class="px-5 pb-6 flex flex-col gap-4">
+                <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("dd.look.sheet.lead")</p>
+                <DdVaultLooksList />
+                <a class="dd-looks-guide" href="@DigiDollarGuideRoutes.ForVaultLooks(From)">
+                    <DdIcon Name="info" Class="w-4 h-4 shrink-0" StrokeWidth="2" />@L.T("dd.look.sheet.guide")
+                </a>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    [Parameter] public bool IsOpen { get; set; }
+
+    /// <summary>Raised by every way of closing; the owner sets <see cref="IsOpen"/> to false and refocuses its button.</summary>
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    /// <summary>Where the guide's Back returns: the screen this sheet was opened on.</summary>
+    [Parameter] public string? From { get; set; }
+
+    private readonly string SheetId = "dd-looks-" + Guid.NewGuid().ToString("N")[..8];
+    private string TitleId => SheetId + "-title";
+    private ElementReference title;
+    private bool wasOpen;
+
+    protected override void OnParametersSet()
+    {
+        if (!IsOpen && wasOpen)
+        {
+            wasOpen = false;
+            Chrome.SetHideNav(false);
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!IsOpen || wasOpen) return;
+        wasOpen = true;
+        Chrome.SetHideNav(true);
+        try
+        {
+            await JS.InvokeVoidAsync("domHelpers.trapFocus", SheetId);
+            await title.FocusAsync();
+        }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        catch (InvalidOperationException) { }
+    }
+
+    private async Task CloseAsync()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.releaseFocus", SheetId); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+        await OnClose.InvokeAsync();
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") await CloseAsync();
+    }
+
+    public void Dispose()
+    {
+        if (wasOpen) Chrome.SetHideNav(false);
+    }
+}

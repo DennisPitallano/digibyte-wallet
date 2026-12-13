@@ -1,0 +1,17 @@
+@inject LocalizationService L
+
+@* "Bronze, Silver, Gold and Obsidian vaults" (spec 041 US2, FR-004, T015): the four looks, the amount each starts at and what a
+   look does not do, the same list the Mint note's sheet shows. Its own address is ?ch=vault&step=looks (FR-006); that link
+   marks it, as the calculator's parts are marked. Uses no wallet, mint or node service, like the rest of the guide. *@
+<section class="card dd-guide-sub @(Target == "looks" ? "is-target" : "")" id="dd-guide-vault-looks" aria-labelledby="dd-guide-vault-looks-h">
+    <h4 id="dd-guide-vault-looks-h" tabindex="-1">@L.T("dd.guide.vault.looks.title")</h4>
+    <p>@L.T("dd.guide.vault.looks.body")</p>
+    <DdVaultLooksList DoorSize="56" />
+</section>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The step named by a deep link (<c>?ch=vault&amp;step=looks</c>), marked so it stands out.</summary>
+    [Parameter] public string? Target { get; set; }
+}

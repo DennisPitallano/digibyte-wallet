@@ -120,6 +120,10 @@
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     private string searchQuery = "";
+
+    /// <summary>The amount a vault look starts at ("$500"), in the current language's grouping (spec 041 FR-009).</summary>
+    private string LookAmount(int index) =>
+        DdVaultText.LookAmount(DdVaultText.Looks[index].StartCents, DigiDollarFormat.CultureFor(L.CurrentLocale));
     private string feedbackType = "bug";
     private string feedbackTitle = "";
     private string feedbackBody = "";
@@ -381,6 +385,8 @@
                 new(L.T("help.digidollar.4.q"), L.T("help.digidollar.4.a")),
                 new(L.T("help.digidollar.5.q"), L.T("help.digidollar.5.a")),
                 new(L.T("help.digidollar.6.q"), L.T("help.digidollar.6.a")),
+                // Spec 041 FR-008: what Bronze to Obsidian mean, its amounts from the same table the badge uses (FR-009).
+                new(L.T("help.digidollar.7.q"), L.T("help.digidollar.7.a", LookAmount(1), LookAmount(2), LookAmount(3))),
             ]),
 
         new("recovery", L.T("help.recovery.title"), L.T("help.recovery.subtitle"), "bg-cyan-50 dark:bg-cyan-900/20",

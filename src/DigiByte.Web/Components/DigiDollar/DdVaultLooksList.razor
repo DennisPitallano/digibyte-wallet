@@ -1,0 +1,39 @@
+@using System.Globalization
+@inject LocalizationService L
+
+@* The four vault looks with the amount each starts at, then what a look does not do (spec 041 FR-002, FR-004). Shared by the
+   Mint note's sheet and the guide's section, so both say the same thing. Every amount comes from DdVaultText.Looks (FR-009).
+   Nothing here ranks a look (FR-012): same size, same weight, in the order the amounts run. *@
+<ul class="dd-looks" role="list">
+    @for (var i = 0; i < DdVaultText.Looks.Count; i++)
+    {
+        var look = DdVaultText.Looks[i];
+        <li class="dd-looks-row">
+            <span class="dd-looks-door" aria-hidden="true"><DdVaultDoor Size="DoorSize" Tier="look.Tier" State="VaultState.Open" Progress="0" Label="" /></span>
+            <span class="dd-looks-name">@DdVaultText.MetalName(L, look.Tier)</span>
+            <span class="dd-looks-range">@Range(i)</span>
+        </li>
+    }
+</ul>
+<ul class="dd-looks-facts" role="list">
+    @foreach (var fact in Facts)
+    {
+        <li><DdIcon Name="check" Class="w-3.5 h-3.5 mt-0.5 shrink-0" StrokeWidth="2.5" />@L.T(fact)</li>
+    }
+</ul>
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The size of each small vault door, in pixels.</summary>
+    [Parameter] public int DoorSize { get; set; } = 36;
+
+    private static readonly string[] Facts = ["dd.look.fact.lock", "dd.look.fact.terms", "dd.look.fact.chain", "dd.look.fact.perks"];
+
+    private CultureInfo Culture => DigiDollarFormat.CultureFor(L.CurrentLocale);
+
+    /// <summary>"Under $500 (includes the 1-hour trial)" for the first look, "From $1,000" for the others.</summary>
+    private string Range(int index) => index == 0
+        ? L.T("dd.look.row.bronze", DdVaultText.LookAmount(DdVaultText.Looks[1].StartCents, Culture))
+        : L.T("dd.look.row.from", DdVaultText.LookAmount(DdVaultText.Looks[index].StartCents, Culture));
+}

@@ -128,13 +128,15 @@
                     <div class="flex items-center justify-between gap-3">
                         <label for="dd-mint-amount" class="section-label">@L.T("dd.mint.amount.label")</label>
                         @* The vault's metal follows the amount as it is picked: bronze, silver, gold, obsidian. *@
-                        <span class="dd-metal-badge dd-metal @DdVaultText.TierClass(metal)">
+                        <span class="dd-metal-badge dd-metal @DdVaultText.TierClass(metal)" aria-describedby="dd-look-note">
                             <span aria-hidden="true"><DdVaultDoor Size="30" Tier="metal" State="VaultState.Open" Progress="0" Label="" /></span>
                             @* "Bronze vault", or just "Bronze" on a phone under 360 px, so the badge stays on one line. *@
                             <span class="dd-badge-full">@DdVaultText.TierName(L, metal)</span>
                             <span class="dd-badge-short">@DdVaultText.MetalName(L, metal)</span>
                         </span>
                     </div>
+                    @* Spec 041 FR-001: what the badge is and isn't, on every mint and the trial; More opens the looks sheet. *@
+                    <DdVaultLookNote From="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")" />
                     @if (Vm.Trial)
                     {
                         <p class="text-4xl font-extrabold tabular-nums text-slate-900 dark:text-white">@Dd.Usd(Vm.AmountCents)</p>

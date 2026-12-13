@@ -234,6 +234,8 @@ Vaults come in four metals, set by the amount held (`DdVaultText.Tier`), one per
 
 The metal is always written too (a "Gold vault" chip or nameplate), never shown by colour alone.
 
+The metal is display only: it changes nothing about the vault (fee, ratio, unlock date, protection) and isn't on the blockchain. The amounts live in one table, `DdVaultText.Looks`, which the badge and every explanation read. Users are told so (spec 041): the line under the Mint badge (`DdVaultLookNote`), the looks sheet it opens (`DdVaultLooksSheet`, also from the ⓘ next to the name on the vault page), the guide's "Bronze, Silver, Gold and Obsidian vaults" section and a Help question. New text calls them looks, not tiers, so they aren't confused with lock periods.
+
 On the hub, `DdVaultCard` draws each vault as a small safe in its metal:
 - a riveted body with two hinges;
 - the door in a recessed bay;

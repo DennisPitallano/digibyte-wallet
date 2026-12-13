@@ -93,6 +93,12 @@
             </tbody>
         </table>
         <p>@L.T("dd.guide.numbers.tiers.trial", $"{DigiDollarGuideMath.TrialTier().RatioPercent}%")</p>
+        @* Spec 041 FR-005: the other kind of "tier" users meet is the vault's look, which the amount sets. *@
+        <p>
+            @L.T("dd.guide.numbers.tiers.notLooks")
+            <a href="#dd-guide-vault-looks" class="font-semibold text-dgb-600 dark:text-dgb-300 underline underline-offset-2"
+               @onclick="GoToLooks" @onclick:preventDefault="true">@L.T("dd.guide.numbers.tiers.notLooksLink")</a>
+        </p>
     </section>
 
     @* (d) the health factor *@
@@ -150,6 +156,14 @@
     private CultureInfo Culture => DigiDollarFormat.CultureFor(L.CurrentLocale);
 
     private string TargetClass(string part) => Target == part ? "is-target" : "";
+
+    /// <summary>To the vault looks section in the Your vault chapter, without leaving the page.</summary>
+    private async Task GoToLooks()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.guideGoTo", "dd-guide-vault-looks", "dd-guide-vault-looks-h", true); }
+        catch (JSException) { }
+        catch (JSDisconnectedException) { }
+    }
 
     private void Set(Action change)
     {
