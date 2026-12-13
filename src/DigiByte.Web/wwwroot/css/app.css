@@ -2792,3 +2792,40 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 /* DdIcon's chevron points down: turn it to point along the bar. */
 .dd-guide-bar-arrow.is-prev svg { transform: rotate(90deg); }
 .dd-guide-bar-arrow.is-next svg { transform: rotate(-90deg); }
+
+/* Spec 041: what a vault's look (Bronze to Obsidian) means. The note under the Mint badge, its More button, the looks
+   sheet and the guide's section share these. Same size and weight for every look: nothing here ranks one over another. */
+.dd-look-note { font-size: 0.75rem; line-height: 1.45; color: var(--ui-text-muted); margin-top: -0.5rem; }
+.dd-look-more {
+    display: inline-flex; align-items: center; min-height: 1.5rem; padding: 0 0.125rem; margin-left: 0.125rem;
+    font-weight: 700; color: var(--ui-primary); text-decoration: underline; text-underline-offset: 2px; border-radius: 0.25rem;
+}
+.dd-look-more:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.dd-looks { display: flex; flex-direction: column; gap: 0.375rem; }
+.dd-looks-row {
+    display: flex; align-items: center; gap: 0.75rem; padding: 0.375rem 0.625rem 0.375rem 0.375rem;
+    border-radius: 0.75rem; background: var(--ui-surface-muted, rgba(148, 163, 184, 0.08)); border: 1px solid var(--ui-border);
+}
+.dd-looks-door { display: inline-flex; flex-shrink: 0; }
+.dd-looks-name { flex: 1; min-width: 0; font-size: 0.875rem; font-weight: 700; color: var(--ui-text); }
+.dd-looks-range { font-size: 0.8125rem; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; text-align: right; }
+.dd-looks-facts { display: flex; flex-direction: column; gap: 0.375rem; }
+.dd-looks-facts li { display: flex; align-items: flex-start; gap: 0.5rem; font-size: 0.8125rem; line-height: 1.5; color: var(--ui-text); }
+.dd-looks-facts li svg { color: var(--ui-primary); }
+.dd-looks-guide {
+    display: inline-flex; align-items: center; gap: 0.375rem; min-height: 2.75rem; align-self: flex-start;
+    font-size: 0.875rem; font-weight: 700; color: var(--ui-primary); border-radius: 0.5rem;
+}
+.dd-looks-guide:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+/* The vault page: the look's name with its info button, on one line. The button's tap area is 44 px without growing the plate. */
+.dd-safe-tier-row { display: inline-flex; align-items: center; gap: 0.125rem; }
+.dd-safe-tier-info {
+    display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin: -0.875rem -0.875rem -0.875rem -0.5rem;
+    color: var(--metal-accent); border-radius: 9999px;
+}
+.dd-safe-tier-info:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: -8px; }
+.dd-guide-sub .dd-looks-facts li { color: var(--ui-text); }
+@media (forced-colors: active) {
+    .dd-looks-row { border-color: CanvasText; }
+    .dd-safe-tier-info, .dd-look-more, .dd-looks-guide { color: LinkText; }
+}

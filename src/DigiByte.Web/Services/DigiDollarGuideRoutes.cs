@@ -20,6 +20,7 @@ public static class DigiDollarGuideRoutes
     private static readonly string[] MintSteps = ["amount", "lock", "review", "confirm", "sealing", "success"];
     private static readonly string[] RedeemSteps = ["ready", "review", "confirm", "opening", "done"];
     private static readonly string[] NumberSteps = ["formula", "tiers", "health", "unlock", "fees"];
+    private static readonly string[] VaultSteps = ["looks"]; // spec 041: the Bronze to Obsidian section
 
     public static string Key(GuideChapter chapter) => chapter.ToString().ToLowerInvariant();
 
@@ -31,6 +32,7 @@ public static class DigiDollarGuideRoutes
         GuideChapter.Mint => MintSteps,
         GuideChapter.Redeem => RedeemSteps,
         GuideChapter.Numbers => NumberSteps,
+        GuideChapter.Vault => VaultSteps,
         _ => [],
     };
 
@@ -95,6 +97,12 @@ public static class DigiDollarGuideRoutes
             _ => For(GuideChapter.Mint, "review", from),
         };
     }
+
+    /// <summary>
+    /// The guide's section on vault looks (Bronze to Obsidian), from the Mint note's sheet or a vault's info button
+    /// (spec 041 FR-003, FR-006). Back returns to <paramref name="from"/> when it is safe.
+    /// </summary>
+    public static string ForVaultLooks(string? from) => For(GuideChapter.Vault, "looks", from);
 
     /// <summary>"How is this calculated?" on the Redeem review: the redeem demonstration paused on Review.</summary>
     public static string ForRedeemReview(bool emergency, string redeemPath) =>

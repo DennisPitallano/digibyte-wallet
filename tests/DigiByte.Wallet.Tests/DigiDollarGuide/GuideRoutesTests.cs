@@ -112,4 +112,46 @@ public class GuideRoutesTests
         Assert.Equal("dd-guide-numbers", DigiDollarGuideRoutes.AnchorId(GuideChapter.Numbers));
         Assert.Equal("questions", DigiDollarGuideRoutes.Key(GuideChapter.Questions));
     }
+    // Spec 041 FR-006: the vault looks section has its own address, and Back returns to the screen that opened it.
+
+    [Fact]
+    public void Vault_HasTheLooksStep() => Assert.Equal(["looks"], DigiDollarGuideRoutes.StepsOf(GuideChapter.Vault));
+
+    [Fact]
+    public void Parse_VaultLooks()
+    {
+        var link = DigiDollarGuideRoutes.Parse("?ch=vault&step=looks");
+        Assert.Equal(GuideChapter.Vault, link.Chapter);
+        Assert.Equal("looks", link.Step);
+    }
+
+    [Fact]
+    public void Parse_VaultUnknownStep_IsDropped()
+    {
+        var link = DigiDollarGuideRoutes.Parse("?ch=vault&step=other");
+        Assert.Equal(GuideChapter.Vault, link.Chapter);
+        Assert.Null(link.Step);
+    }
+
+    [Fact]
+    public void ForVaultLooks_WithoutReturn() =>
+        Assert.Equal("/help/digidollar?ch=vault&step=looks", DigiDollarGuideRoutes.ForVaultLooks(null));
+
+    [Theory]
+    [InlineData("/digidollar/mint?step=amount")]
+    [InlineData("/digidollar/mint?trial=1&step=amount")]
+    [InlineData("/digidollar/vaults/abc/0")]
+    public void ForVaultLooks_KeepsASafeReturn(string from)
+    {
+        var link = DigiDollarGuideRoutes.Parse(DigiDollarGuideRoutes.ForVaultLooks(from)[DigiDollarGuideRoutes.Path.Length..]);
+        Assert.Equal(GuideChapter.Vault, link.Chapter);
+        Assert.Equal("looks", link.Step);
+        Assert.Equal(from, link.ReturnPath);
+    }
+
+    [Theory]
+    [InlineData("https://evil.example")]
+    [InlineData("//evil.example")]
+    public void ForVaultLooks_DropsAnUnsafeReturn(string from) =>
+        Assert.DoesNotContain("from=", DigiDollarGuideRoutes.ForVaultLooks(from));
 }

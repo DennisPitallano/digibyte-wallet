@@ -8,6 +8,9 @@ namespace DigiByte.Web.Services;
 /// <summary>A vault's metal, by the DigiDollar it holds. Decoration: the tier is always written as words too.</summary>
 public enum DdVaultTier { Bronze, Silver, Gold, Obsidian }
 
+/// <summary>One vault look and the amount, in cents, from which it is drawn (spec 041). Display only: it changes nothing about the vault.</summary>
+public sealed record DdVaultLook(DdVaultTier Tier, long StartCents);
+
 /// <summary>The words for a vault (spec 016 US9): its state, the door's label, days left. State is always given in text.</summary>
 public static class DdVaultText
 {
@@ -153,14 +156,31 @@ public static class DdVaultText
         _ => l.T("dd.vault.failed.window"),
     };
 
-    /// <summary>Under $500 bronze (the $100 trial), $500 silver, $1,000 gold, $2,500 and up obsidian: one per mint quick pick.</summary>
-    public static DdVaultTier Tier(long principalCents) => principalCents switch
+    /// <summary>
+    /// The vault looks in ascending order of the amount each starts at: under $500 bronze (the $100 trial), $500 silver,
+    /// $1,000 gold, $2,500 and up obsidian, one per mint quick pick. The single source for the badge and for every
+    /// explanation of it: the Mint note's sheet, the guide and Help (spec 041 FR-009).
+    /// </summary>
+    public static IReadOnlyList<DdVaultLook> Looks { get; } =
+    [
+        new(DdVaultTier.Bronze, 0),
+        new(DdVaultTier.Silver, 50_000),
+        new(DdVaultTier.Gold, 100_000),
+        new(DdVaultTier.Obsidian, 250_000),
+    ];
+
+    /// <summary>The look for an amount: the last one in <see cref="Looks"/> that starts at or below it (below zero counts as zero).</summary>
+    public static DdVaultTier Tier(long principalCents)
     {
-        >= 250_000 => DdVaultTier.Obsidian,
-        >= 100_000 => DdVaultTier.Gold,
-        >= 50_000 => DdVaultTier.Silver,
-        _ => DdVaultTier.Bronze,
-    };
+        var cents = Math.Max(0, principalCents);
+        var tier = Looks[0].Tier;
+        foreach (var look in Looks)
+            if (look.StartCents <= cents) tier = look.Tier;
+        return tier;
+    }
+
+    /// <summary>A look's starting amount in whole dollars, grouped as <paramref name="culture"/> groups numbers: "$2,500".</summary>
+    public static string LookAmount(long cents, CultureInfo culture) => "$" + (cents / 100m).ToString("N0", culture);
 
     public static string TierClass(DdVaultTier tier) => "tier-" + tier.ToString().ToLowerInvariant();
 

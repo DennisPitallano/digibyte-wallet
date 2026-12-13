@@ -1,0 +1,39 @@
+@inject LocalizationService L
+
+@* The one line under the Mint badge (spec 041 FR-001, FR-011; contracts/ui-vault-look-note.md). Always shown, never
+   dismissible, nothing stored, and the same words whatever the amount. More opens the looks sheet; when it closes, focus
+   comes back to More. The badge points at this line with aria-describedby="dd-look-note". *@
+<p id="dd-look-note" class="dd-look-note">
+    @L.T("dd.look.note")
+    <button type="button" class="dd-look-more" aria-label="@L.T("dd.look.moreLabel")" aria-haspopup="dialog" @ref="more" @onclick="Open">@L.T("dd.look.more")</button>
+</p>
+<DdVaultLooksSheet IsOpen="open" OnClose="CloseAsync" From="@From" />
+
+@code {
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    /// <summary>The screen the guide's Back returns to: this Mint step.</summary>
+    [Parameter] public string? From { get; set; }
+
+    private ElementReference more;
+    private bool open;
+    private bool refocus;
+
+    private void Open() => open = true;
+
+    private Task CloseAsync()
+    {
+        open = false;
+        refocus = true;
+        return Task.CompletedTask;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!refocus) return;
+        refocus = false;
+        try { await more.FocusAsync(); }
+        catch (InvalidOperationException) { }
+        catch (JSException) { }
+    }
+}
