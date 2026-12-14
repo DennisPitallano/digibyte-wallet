@@ -1,6 +1,7 @@
 @page "/identity"
 @inject WalletService WalletService
 @inject HttpClient Http
+@inject IJSRuntime JS
 @inject NavigationManager Nav
 @implements IDisposable
 @inject IConfiguration Config
@@ -250,6 +251,34 @@
         </div>
     }
 
+    @* Sent from this device (the site's firewall blocked the wallet's server): delivered, but the wallet cannot see the site's answer. *@
+    @if (authResult == AuthResult.SentFromDevice)
+    {
+        <div class="scale-in bg-dgb-50 dark:bg-dgb-900/40 rounded-2xl border border-dgb-200 dark:border-dgb-700/50 p-5 flex flex-col items-center gap-3">
+            <div class="w-14 h-14 rounded-full bg-dgb-100 dark:bg-dgb-800 flex items-center justify-center">
+                <svg class="w-7 h-7 text-dgb-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 12 3.269 3.125A59.769 59.769 0 0 1 21.485 12 59.768 59.768 0 0 1 3.27 20.875L5.999 12Zm0 0h7.5" />
+                </svg>
+            </div>
+            <div class="text-center">
+                <p class="text-base font-bold text-dgb-700 dark:text-dgb-300">@L.T("identity.device.title")</p>
+                <p class="text-sm text-slate-600 dark:text-slate-300 mt-0.5">@{ var sentTo = L.T("identity.device.sentTo").Split("{0}", 2); }@sentTo[0]<b>@lastAuthDomain</b>@(sentTo.Length > 1 ? sentTo[1] : "")</p>
+            </div>
+            <div class="w-full bg-dgb-100/50 dark:bg-dgb-800/40 rounded-xl px-3 py-2.5">
+                <p class="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">@L.T("identity.device.detail")</p>
+            </div>
+            <div class="w-full bg-dgb-100/50 dark:bg-dgb-800/40 rounded-xl px-3 py-2 flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-2">
+                    <span class="text-[11px] text-slate-500 dark:text-slate-400">@L.T("identity.success.addressUsed")</span>
+                    <CopyValueButton Value="@lastAuthAddress" Label="@L.T("identity.success.addressCopy")" />
+                </div>
+                <span class="text-[11px] font-mono text-slate-700 dark:text-slate-300 break-all select-all">@lastAuthAddress</span>
+            </div>
+            <SiteReturnButton ReturnTo="@siteReturn" />
+            <button class="text-xs text-dgb-600 dark:text-dgb-400 font-medium hover:underline mt-1" @onclick="ResetState">@L.T("identity.device.done")</button>
+        </div>
+    }
+
     @* Failure *@
     @if (authResult == AuthResult.Failed)
     {
@@ -326,7 +355,7 @@
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
-    private enum AuthResult { None, Success, Failed }
+    private enum AuthResult { None, Success, Failed, SentFromDevice }
 
     private const string HistoryStorageKey = DigiIdLoginRecord.HistoryStorageKey;
     private const int MaxHistoryEntries = 50;
@@ -592,6 +621,15 @@
 
                 // The proxy refused or could not reach the site (it says so with source:"proxy"); that is not the site rejecting the signature.
                 var proxyReason = ReadProxyReason(body);
+
+                // The site's firewall (e.g. Cloudflare's bot check) blocked the wallet's server, so the site never saw the sign-in.
+                // Send the same signed response from this device instead; the wallet cannot read the site's answer to it.
+                if (proxyReason == "site firewall")
+                {
+                    await SendFromDeviceAsync(response);
+                    return;
+                }
+
                 if (proxyReason is not null)
                 {
                     authErrorTitle = () => L.T("identity.error.proxy.title");
@@ -685,6 +723,44 @@
             isAuthenticating = false;
             authStep = 0;
         }
+    }
+
+    /// <summary>
+    /// Device fallback: posts the signed response straight to the site from this browser (js/digiid.js). The reply is opaque, so a delivered
+    /// request is reported as "sent", never as a confirmed login, and is not added to the login history.
+    /// </summary>
+    private async Task SendFromDeviceAsync(DigiByte.Crypto.DigiId.DigiIdResponse response)
+    {
+        var request = pendingRequest!;
+        var domain = request.Domain;
+        bool delivered;
+        try
+        {
+            delivered = await JS.InvokeAsync<bool>("digiIdDevice.send", request.CallbackUrl, response.Address, response.Uri, response.Signature);
+        }
+        catch (JSException)
+        {
+            delivered = false;
+        }
+
+        if (!delivered)
+        {
+            authErrorTitle = () => L.T("identity.error.firewall.title", domain);
+            authErrorDetail = () => L.T("identity.error.firewall.detail");
+            authResult = AuthResult.Failed;
+            return;
+        }
+
+        lastAuthDomain = domain;
+        lastAuthAddress = response.Address;
+        siteReturn = request.OriginalUri == handledUri
+            ? DigiByte.Wallet.Services.SiteReturnUrl.ForDigiId(incomingReturn, request.CallbackUrl)
+            : null;
+        // The code is used up once the site has it, so "Try again" would only send it again: a new attempt needs a new QR code.
+        pendingRequest = null;
+        pendingAddress = null;
+        digiIdUri = "";
+        authResult = AuthResult.SentFromDevice;
     }
 
     private static string TruncateAddress(string address)

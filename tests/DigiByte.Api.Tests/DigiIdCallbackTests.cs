@@ -117,6 +117,57 @@ public class DigiIdCallbackTests
         Assert.False(json.TryGetProperty("source", out _));
     }
 
+    // ── a firewall answered instead of the site (Cloudflare bot check on the proxy's data-centre address) ──
+
+    private const string ChallengePage =
+        "<!DOCTYPE html><html lang=\"en-US\"><head><title>Just a moment...</title></head>" +
+        "<body><script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\"></script></body></html>";
+
+    [Fact]
+    public async Task CloudflareChallengeHeader_IsReportedAsSiteFirewall_WithA403()
+    {
+        var (site, client) = NewHost();
+        site.Respond = _ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("blocked") };
+            r.Headers.TryAddWithoutValidation("cf-mitigated", "challenge");
+            return r;
+        };
+
+        var (status, json) = await Post(client, Payload("digiid://example.com/auth?x=fw1"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        AssertProxyRefusal(json, "site firewall");
+        Assert.Single(site.Requests);
+    }
+
+    [Theory]
+    [InlineData(403)]
+    [InlineData(503)]
+    public async Task CloudflareChallengePage_WithoutTheHeader_IsReportedAsSiteFirewall(int code)
+    {
+        var (site, client) = NewHost();
+        site.Respond = _ => new HttpResponseMessage((HttpStatusCode)code) { Content = new StringContent(ChallengePage) };
+
+        var (status, json) = await Post(client, Payload("digiid://example.com/auth?x=fw2"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        AssertProxyRefusal(json, "site firewall");
+    }
+
+    [Fact]
+    public async Task SiteOwn403_IsStillRelayed_NotMistakenForAFirewall()
+    {
+        var (site, client) = NewHost();
+        site.Respond = _ => new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("{\"error\":\"FORBIDDEN\"}") };
+
+        var (status, json) = await Post(client, Payload("digiid://example.com/auth?x=fw3"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, status);
+        Assert.Equal(403, json.GetProperty("status").GetInt32());
+        Assert.False(json.TryGetProperty("source", out _));
+    }
+
     [Fact]
     public async Task RelayedBody_IsTruncatedPlainText()
     {

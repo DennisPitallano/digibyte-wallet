@@ -8,6 +8,8 @@ public enum OutboundReason
     AddressNotAllowed,
     RedirectsNotAllowed,
     SiteUnreachable,
+    /// <summary>The site's firewall (e.g. a Cloudflare bot check) answered instead of the site, so the site never saw the request.</summary>
+    SiteFirewall,
 }
 
 public static class OutboundReasonExtensions
@@ -19,6 +21,7 @@ public static class OutboundReasonExtensions
         OutboundReason.AddressNotAllowed => "address not allowed",
         OutboundReason.RedirectsNotAllowed => "redirects not allowed",
         OutboundReason.SiteUnreachable => "site unreachable",
+        OutboundReason.SiteFirewall => "site firewall",
         _ => "invalid request",
     };
 }

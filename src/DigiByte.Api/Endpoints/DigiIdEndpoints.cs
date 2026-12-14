@@ -105,6 +105,15 @@ public static class DigiIdEndpoints
                 return Refuse(OutboundReason.SiteUnreachable, StatusCodes.Status502BadGateway);
             }
 
+            // A firewall in front of the site (Cloudflare's bot check) blocks this server's data-centre address: the site never saw the
+            // sign-in, so it is reported as the proxy's reason, not as the site rejecting the signature. The wallet can then send it from the device.
+            // 403 rather than a 5xx, so the wallet's HTTP retries do not send it again.
+            if (IsFirewallChallenge(response, code, text))
+            {
+                log.LogWarning("Digi-ID callback to {Target} was stopped by the site's firewall ({Status})", target, code);
+                return Refuse(OutboundReason.SiteFirewall, StatusCodes.Status403Forbidden);
+            }
+
             var body = text.Length > MaxRelayedChars ? text[..MaxRelayedChars] : text;
             return Results.Json(new { status = code, body }, statusCode: code);
         }
@@ -121,6 +130,21 @@ public static class DigiIdEndpoints
             log.LogWarning(ex, "Digi-ID callback to {Target} failed", target);
             return Refuse(OutboundReason.SiteUnreachable, StatusCodes.Status502BadGateway);
         }
+    }
+
+    /// <summary>
+    /// True when the reply is a firewall's challenge page rather than the site's answer: Cloudflare marks one with
+    /// <c>cf-mitigated: challenge</c>; older setups only send the "Just a moment..." page (403 or 503).
+    /// </summary>
+    internal static bool IsFirewallChallenge(HttpResponseMessage response, int code, string body)
+    {
+        if (response.Headers.TryGetValues("cf-mitigated", out var values)
+            && values.Any(v => v.Contains("challenge", StringComparison.OrdinalIgnoreCase)))
+            return true;
+
+        if (code is not (403 or 503)) return false;
+        return body.Contains("challenges.cloudflare.com", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("<title>Just a moment...</title>", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string? Str(JsonElement root, string name) =>

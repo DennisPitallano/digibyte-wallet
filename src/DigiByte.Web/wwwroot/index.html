@@ -36,7 +36,13 @@
          for the <script type="importmap"> that Blazor's publish
          pipeline injects with the fingerprinted asset names. Dev runs
          (`dotnet run`) don't inject the importmap, so the source CSP
-         works as-is locally without the post-processor. -->
+         works as-is locally without the post-processor.
+
+         connect-src allows any https: origin for the Digi-ID device
+         fallback (js/digiid.js): when a site's firewall blocks the
+         wallet's proxy, the signed sign-in is sent from this device to
+         whatever site the QR code names. ws:/wss: were already open to
+         any host, so this does not widen where the page can send data. -->
     <meta http-equiv="Content-Security-Policy"
           content="default-src 'self';
                    script-src 'self' 'wasm-unsafe-eval' 'sha256-9bavI8EbC3zaLAHJbePVI89bUOgWfFdz4BuYNjszAsY=';
@@ -44,7 +50,7 @@
                    style-src-attr 'unsafe-inline';
                    img-src 'self' data: blob: https://avatars.githubusercontent.com https://raw.githubusercontent.com/DennisPitallano/digibyte-wallet/sponsors/;
                    font-src 'self';
-                   connect-src 'self' http://localhost:5007 http://localhost:5260 https://nodeapi.dgbwallet.app https://node.dgbwallet.app https://spv.dgbwallet.app https://digiexplorer.info https://digibyte-api-production.up.railway.app https://api.coingecko.com https://api.github.com https://raw.githubusercontent.com/DennisPitallano/digibyte-wallet/sponsors/ ws: wss:;
+                   connect-src 'self' http://localhost:5007 http://localhost:5260 https://nodeapi.dgbwallet.app https://node.dgbwallet.app https://spv.dgbwallet.app https://digiexplorer.info https://digibyte-api-production.up.railway.app https://api.coingecko.com https://api.github.com https://raw.githubusercontent.com/DennisPitallano/digibyte-wallet/sponsors/ https: ws: wss:;
                    frame-src 'none';
                    object-src 'none';
                    base-uri 'self';" />
@@ -128,6 +134,7 @@
     <script src="js/webauthn.js" defer></script>
     <script src="js/qrscanner.js" defer></script>
     <script src="js/download.js" defer></script>
+    <script src="js/digiid.js" defer></script>
     <script src="js/visibility.js" defer></script>
     <script src="js/sponsors.js" defer></script>
     <script src="js/sounds.js" defer></script>
