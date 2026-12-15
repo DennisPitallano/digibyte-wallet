@@ -127,10 +127,10 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - **FR-006**: "Receive DGB" in the Mint notice, for a real mint and for the one-hour trial alike, MUST open Receive with the current shortfall (the DGB still needed for the picked lock, counting the network fee) plus 2% for price moves (the margin "Mint $X instead" keeps), rounded up to a whole DGB, when that shortfall is known; otherwise with no amount. It is always the picked lock's shortfall, also when no lock is covered (not the 10-year lock's), so it matches the notice.
 - **FR-007**: Receive opened with a Mint shortfall MUST say the amount is what the DigiDollar mint still needs, with a margin for price moves. The amount MUST NOT be saved, and opening Receive any other way MUST start without one.
 - **FR-007a**: Receive opened from the Mint notice MUST show a "Back to mint" link. It MUST reopen the Mint screen on the Lock step with the same amount and lock (for the one-hour trial, the trial's Amount step) and fetch a fresh quote. Receive opened any other way MUST NOT show it.
-- **FR-008**: On screens narrower than the wallet's tablet width, the Lock step's Next button MUST stay in view at the bottom of the screen above the bottom menu and system bar, and rest in its own place once the page is scrolled to it, using the same behaviour as the wallet's other pinned main buttons. Wider screens keep today's layout. The Amount and Review steps' buttons are not pinned.
+- **FR-008**: On screens narrower than 1024 px (where the bottom menu shows instead of the side rail), the Lock step's Next button MUST stay in view at the bottom of the screen above the bottom menu and system bar, and rest in its own place once the page is scrolled to it, using the same behaviour as the wallet's other pinned main buttons. Wider screens keep today's layout. The Amount and Review steps' buttons are not pinned.
 - **FR-009**: While the Lock step's Next button is disabled because the picked lock is not covered, it MUST show a short reason with it.
 - **FR-010**: Before release, the pinned button MUST be checked by hand on at least one real iOS phone and one real Android phone, in the browser and as the installed app (recorded in the quickstart).
-- **FR-011**: When no lock period is covered, the shortfall notice on the Amount step, and on the Lock step while a lock other than 10 years is picked, MUST also say the DGB the 10-year lock would need and how much more that is than the DGB available.
+- **FR-011**: When no lock period is covered, the shortfall notice on the Amount and Lock steps, while a lock other than 10 years is picked, MUST also say the DGB the 10-year lock would need and how much more that is than the DGB available.
 - **FR-012**: The 10-year figure MUST equal the 10-year tile's DGB to lock plus the network fee under the same quote, and MUST NOT show when any lock period is covered. It is text only and adds no button to the notice.
 - **FR-013**: Figures of a million DGB or more in the new texts MUST be written short as on the tiles, with the exact figure in their accessible text.
 - **FR-014**: Every new text MUST be in English and Spanish.
@@ -158,6 +158,6 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - "What a lock needs" counts the network fee, as the shortfall in spec 042 FR-004 does; the 2% margin "Mint $X instead" keeps for price moves is not added to the share.
 - The Receive page today has a request-amount panel but takes no amount from its address; adding that is part of this spec and is not used by anything else yet.
 - The wallet already has a pinned main button pattern on other screens (above the floating menu); the Lock step reuses it rather than inventing a new one.
-- The tablet width is the wallet's existing breakpoint for its phone layout.
+- The phone layout is everything under 1024 px, where the wallet shows its floating bottom menu.
 - The ratio meter on each tile is unchanged; the share is text.
 - No new service is relied on, and sending, receiving and other wallet functions are unaffected.
