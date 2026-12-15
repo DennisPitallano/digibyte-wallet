@@ -199,7 +199,7 @@ The user taps Mint and is walked through three steps with a progress bar: **Amou
 
 **Acceptance Scenarios**:
 
-1. **Given** the Amount step, **When** the user enters an amount outside $100 to $100,000 or one their DGB cannot cover, **Then** the reason shows under the field and the step's button stays disabled.
+1. **Given** the Amount step, **When** the user enters an amount outside $100 to $100,000, **Then** the reason shows under the field and the step's button stays disabled. **When** the amount is in range but their DGB cannot cover it, **Then** the shortfall is said and they can still open the Lock step to preview each lock period and the DGB it needs; the Lock step's button stays disabled until a lock is covered. (A trial has no Lock step, so its button stays disabled.)
 2. **Given** the Lock step, **When** the user picks a lock period, **Then** the DGB to lock, the ratio and the unlock date update at once, and the picked tile is clearly marked for sight and for screen readers.
 3. **Given** the Review step, **When** the quote's ring runs out (4 blocks), **Then** the confirm control is replaced by "Get a fresh price", which fetches a new quote without leaving the step.
 4. **Given** the Review step, **When** the fee is shown, **Then** it is marked Fixed with a one-line reason, and nothing on any step lets the user change it.

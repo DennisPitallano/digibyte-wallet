@@ -150,7 +150,19 @@ public sealed class DemoPlayer : IDisposable
         Changed?.Invoke();
     }
 
-    public void Next() => MoveTo(Index + 1);
+    /// <summary>
+    /// Whether the step on stage may be left forwards (spec 042 FR-011: not while the demonstration's amount is invalid). While it
+    /// says no, Next and jumps ahead do nothing and the step's timer stops on it, paused. Back and Replay always work.
+    /// </summary>
+    public Func<bool>? CanLeave { get; set; }
+
+    private bool Held => CanLeave?.Invoke() == false;
+
+    public void Next()
+    {
+        if (Held) return;
+        MoveTo(Index + 1);
+    }
 
     public void Back()
     {
@@ -170,7 +182,7 @@ public sealed class DemoPlayer : IDisposable
     public void JumpTo(string? stepId, bool paused = true)
     {
         var i = Script.IndexOf(stepId);
-        if (i < 0) return;
+        if (i < 0 || i > Index && Held) return;
         StopTimer();
         Index = i;
         _remainingAtStart = Step.Duration;
@@ -231,6 +243,13 @@ public sealed class DemoPlayer : IDisposable
         {
             _remainingAtStart = TimeSpan.Zero;
             State = DemoState.Ended;
+            Changed?.Invoke();
+            return;
+        }
+        if (Held)
+        {
+            _remainingAtStart = TimeSpan.Zero;
+            State = DemoState.Paused;
             Changed?.Invoke();
             return;
         }

@@ -198,14 +198,118 @@ public class MintPricingTests
     }
 
     [Fact]
-    public async Task ShortForEveryLock_CannotGoOn()
+    public async Task ShortForEveryLock_CanPreviewTheLocks_ButNoneIsCovered()
     {
         // 30% of the 30-day cost: even 10 years (200%, 40%) is out of reach.
         var vm = await WalletWith(0.30m);
-        Assert.False(vm.AmountCanContinue);
+        Assert.True(vm.AmountCanContinue);
         Assert.Equal(DdNextAction.GetMoreDgb, vm.Notice!.Action);
         vm.PickCoveringTierIfShort();
         Assert.Equal(1, vm.Tier);
+
+        // On the Lock step each lock is priced, says it's short, and stays short (the Lock step's button is off).
+        Assert.All(DigiDollarMintViewModel.Tiers.Where(t => t.Index > 0), t => Assert.True(vm.EstimateShort(t)));
+        vm.SetTier(9);
+        await vm.QuoteAsync();
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.True(vm.Quote.ShortfallSats > 0);
+    }
+
+    [Fact]
+    public async Task ShortForEveryLock_IsPreviewOnly()
+    {
+        // Spec 042 FR-001a: "See lock periods" only when no lock period is covered.
+        var none = await WalletWith(0.30m);
+        Assert.True(none.AmountCanContinue);
+        Assert.True(none.AmountIsPreviewOnly);
+
+        var longer = await WalletWith(0.99m); // 30 days short, 90 days covered
+        Assert.True(longer.AmountCanContinue);
+        Assert.False(longer.AmountIsPreviewOnly);
+
+        var covered = await WalletWith(1.5m);
+        Assert.True(covered.AmountCanContinue);
+        Assert.False(covered.AmountIsPreviewOnly);
+    }
+
+    [Fact]
+    public async Task ThePickedLocksFigures_AreTheQuotes()
+    {
+        // Spec 042 SC-002: the figures shown for a picked lock are its own quote's, and the tile estimates are close to them.
+        var vm = await WalletWith(0.30m);
+        foreach (var index in new[] { 1, 5, 9 })
+        {
+            var tier = DigiDollarConsensus.TierByIndex(index)!;
+            var estimate = vm.EstimateCollateralSats(tier)!.Value;
+            vm.SetTier(index);
+            await vm.QuoteAsync();
+            var q = vm.Quote!;
+            Assert.False(q.FundsCover);
+            Assert.Equal("dd.mint.err.insufficientDgb", vm.Notice!.Key);
+            Assert.Equal(vm.Dgb(q.ShortfallSats), vm.Notice.Args[0]);
+            Assert.InRange(Math.Abs(estimate - q.CollateralSats), 0, q.CollateralSats / 100);
+        }
+    }
+
+    [Fact]
+    public async Task ATrialShort_CannotGoOn_AndIsNotPreviewOnly()
+    {
+        // Spec 042 FR-009: the trial has no Lock step.
+        var env = new MintTestEnv();
+        env.Fees.Add(1, 1_000);
+        var vm = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(1_000L));
+        vm.Start(trial: true);
+        await vm.QuoteAsync();
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.False(vm.AmountCanContinue);
+        Assert.False(vm.AmountIsPreviewOnly);
+    }
+
+    [Fact]
+    public async Task NoQuote_CannotGoOn()
+    {
+        var env = new MintTestEnv();
+        env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(MintTestEnv.Whale));
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        Assert.False(vm.AmountCanContinue); // not quoted yet
+
+        env.Api.ReadsDown = MintUnavailable.OracleWaiting;
+        env.Api.OracleStatus = DdOracleStatus.Parse(WaitingStats);
+        Assert.False(await vm.QuoteAsync());
+        vm.StopOracleWatch();
+        Assert.Null(vm.Quote);
+        Assert.False(vm.AmountCanContinue);
+        Assert.False(vm.AmountIsPreviewOnly);
+    }
+
+    [Fact]
+    public async Task ShortForEveryLock_TheLockIsLeftAlone()
+    {
+        // Spec 042 FR-006: with no lock covered the wallet never moves the lock by itself.
+        var vm = await WalletWith(0.30m);
+        vm.PickCoveringTierIfShort();
+        await vm.QuoteAsync();
+        Assert.Equal(1, vm.Tier);
+        Assert.False(vm.Quote!.FundsCover);
+    }
+
+    [Fact]
+    public async Task PickingTheSameLockAgain_QuotesAgain()
+    {
+        // Spec 042 edge case: the Lock step doesn't re-price by itself; picking a lock (also the same one) asks again.
+        var (vm, env) = await WalletAndEnvWith(0.30m);
+        vm.SetTier(2);
+        await vm.QuoteAsync();
+        var before = vm.Quote!.CollateralSats;
+
+        env.Api.EstimateFor = (c, t) => DdRead<CollateralEstimate>.Of(MintFixtures.Estimate(c, t, env.Api.Height, priceMicroUsd: MintFixtures.PriceMicroUsd * 2));
+        vm.SetTier(2);
+        await vm.QuoteAsync();
+
+        Assert.Equal(2, vm.Tier);
+        Assert.True(vm.Quote!.CollateralSats < before);
     }
 
     [Fact]

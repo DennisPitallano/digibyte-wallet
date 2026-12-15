@@ -557,11 +557,14 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         Trial || Quote is not { FundsCover: false } q || AvailableSats is not long avail ? null : CoveringTier(q, avail);
 
     /// <summary>
-    /// The Amount step may go on: the quote's lock (30 days by default) is covered, or a longer lock is. The lock is chosen on the
-    /// next step, so a shortfall at 30 days alone must not stop a wallet that covers 90 days or longer from getting there.
+    /// The Amount step may go on once the amount is quoted, whether or not the DGB covers it: the Lock step shows what each
+    /// lock period takes and how much more DGB is needed, and its own button stays off until a lock is covered. A trial has
+    /// no Lock step, so it goes on only when covered.
     /// </summary>
-    public bool AmountCanContinue => AmountInRange && !Quoting
-        && (Quote is { FundsCover: true } || !Trial && CoveringTier() is not null);
+    public bool AmountCanContinue => AmountInRange && !Quoting && Quote is { } q && (!Trial || q.FundsCover);
+
+    /// <summary>The DGB covers no lock period for this amount: the Amount step's button says "See lock periods" (spec 042 FR-001a).</summary>
+    public bool AmountIsPreviewOnly => !Trial && Quote is { FundsCover: false } && CoveringTier() is null;
 
     /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
     public void PickCoveringTierIfShort()

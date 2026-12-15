@@ -5,10 +5,11 @@
 
 @* The mint, played on the real mint screens with the guide's sample (spec 040 US2, FR-006–FR-009, T027–T029): $100 typed in, the
    1-year tile picked, the review with its price ring, the slide, the vault sealing and the DigiDollar arriving. The lock tiles
-   can be picked, and every figure follows (FR-009). Nothing here can transact: the display is a DemoMintDisplay, and the slide is a
-   look-alike with nothing behind it. *@
+   can be picked, and every figure follows (FR-009). The amount can be typed or picked too (spec 042 FR-011): that pauses the
+   demonstration, every later step follows it at the sample price, and an amount out of range keeps it on the Amount step.
+   Nothing here can transact: the display is a DemoMintDisplay, and the slide is a look-alike with nothing behind it. *@
 <div class="card p-0 overflow-hidden">
-    <DdGuidePlayer @ref="player" Script="DemoScripts.Mint" StartStep="@StartStep" Label="@L.T("dd.guide.mint.label")">
+    <DdGuidePlayer @ref="player" Script="DemoScripts.Mint" StartStep="@StartStep" Label="@L.T("dd.guide.mint.label")" CanLeave="AmountLetsGoOn">
         <StepContent Context="f">
             @if (f.Step.Id is "amount" or "lock" or "review")
             {
@@ -17,19 +18,28 @@
             @switch (f.Step.Id)
             {
                 case "amount":
-                    var typed = TypedAmount(f);
+                    @* Untouched, $100 types itself in as before; once the person taps the field or a preset, it's theirs. *@
+                    var shown = amountTouched ? amountText : TypedDigits(f);
                     <div class="dd-guide-amount">
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.label")</p>
-                        <p class="dd-guide-amount-value" aria-label="@GuideFormat.UsdShort(demo.Example.AmountCents, Culture)">
-                            <span @key="typed" class="dd-guide-type">@typed</span><span class="dd-guide-amount-caret" aria-hidden="true"></span>
+                        <label for="dd-guide-demo-amount" class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">@L.T("dd.mint.amount.label")</label>
+                        <p class="dd-guide-amount-value dd-guide-amount-edit">
+                            <span aria-hidden="true">$</span><input id="dd-guide-demo-amount" class="dd-guide-amount-input" inputmode="decimal" autocomplete="off"
+                                   value="@shown" style="width: @(Math.Max(3, shown.Length) + 1)ch" aria-describedby="dd-guide-demo-range"
+                                   @onfocus="StartEditing" @oninput="OnAmountInput" />
+                            @if (!amountTouched)
+                            {
+                                <span class="dd-guide-amount-caret" aria-hidden="true"></span>
+                            }
                         </p>
-                        <div class="dd-guide-picks" aria-hidden="true">
+                        <div class="dd-guide-picks" role="group" aria-label="@L.T("dd.mint.amount.orPick")">
                             @foreach (var cents in DigiDollarMintViewModel.QuickPicksCents)
                             {
-                                <span class="dd-guide-pick @(cents == demo.Example.AmountCents && f.Progress >= 0.75 ? "is-on" : "")">@GuideFormat.UsdShort(cents, Culture)</span>
+                                var c = cents;
+                                var on = amountTouched ? amountValid && c == demo.Example.AmountCents : c == demo.Example.AmountCents && f.Progress >= 0.75;
+                                <button type="button" class="dd-guide-pick @(on ? "is-on" : "")" aria-pressed="@(on ? "true" : "false")" @onclick="() => PickAmount(c)">@GuideFormat.UsdShort(c, Culture)</button>
                             }
                         </div>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 text-center">@L.T("dd.mint.amount.range", GuideFormat.UsdShort(DigiDollarGuideMath.MinCents, Culture), GuideFormat.UsdShort(DigiDollarGuideMath.MaxCents, Culture))</p>
+                        <p id="dd-guide-demo-range" class="text-xs text-center @(amountValid ? "text-slate-500 dark:text-slate-400" : "text-red-600 dark:text-red-400")" aria-live="polite">@L.T("dd.mint.amount.range", GuideFormat.UsdShort(DigiDollarGuideMath.MinCents, Culture), GuideFormat.UsdShort(DigiDollarGuideMath.MaxCents, Culture))</p>
                     </div>
                     break;
                 case "lock":
@@ -66,7 +76,7 @@
                     break;
                 case "sealing":
                     <div class="flex flex-col items-center gap-4">
-                        <DdVaultDoor Size="120" State="VaultState.Pending" Closing="true" Label="@L.T("dd.mint.seal.title")" />
+                        <DdVaultDoor Size="120" Tier="DdVaultText.Tier(demo.Example.AmountCents)" State="VaultState.Pending" Closing="true" Label="@L.T("dd.mint.seal.title")" />
                         <div class="self-stretch"><DdSealingSteps Reached="@(1 + f.Part(3))" /></div>
                     </div>
                     break;
@@ -126,17 +136,62 @@
         if (culture == L.CurrentLocale && demo is not null) return;
         culture = L.CurrentLocale;
         var tier = demo?.Example.Tier ?? DigiDollarGuideMath.DefaultTier;
-        demo = new DemoMintDisplay(DigiDollarGuideMath.Mint(DigiDollarGuideMath.DefaultAmountCents, tier, DigiDollarGuideMath.DefaultHealth,
+        var amount = demo?.Example.AmountCents ?? DigiDollarGuideMath.DefaultAmountCents; // a language change keeps the person's amount
+        demo = new DemoMintDisplay(DigiDollarGuideMath.Mint(amount, tier, DigiDollarGuideMath.DefaultHealth,
             DigiDollarGuideMath.SamplePriceMicroUsd), DigiDollarFormat.CultureFor(L.CurrentLocale));
     }
 
-    /// <summary>$100 typed one digit at a time over the first part of the step.</summary>
-    private string TypedAmount(DemoFrame f)
+    /// <summary>$100 typed one digit at a time over the first part of the step (the "$" sits in front of the field).</summary>
+    private string TypedDigits(DemoFrame f)
     {
         var full = (demo.Example.AmountCents / 100).ToString(CultureInfo.InvariantCulture);
         var shown = Math.Clamp((int)Math.Ceiling(f.Progress * 1.6 * full.Length), f.ReducedMotion ? full.Length : 0, full.Length);
         if (f.State == DemoState.Idle) shown = full.Length;
-        return shown == 0 ? "$" : GuideFormat.UsdShort(long.Parse(full[..shown], CultureInfo.InvariantCulture) * 100, Culture);
+        return shown == 0 ? "" : full[..shown];
+    }
+
+    /// <summary>The person has typed or picked an amount (spec 042 FR-011). False until then: the step plays $100.</summary>
+    private bool amountTouched;
+
+    /// <summary>What is in the amount field once it is the person's.</summary>
+    private string amountText = "";
+
+    /// <summary>The field holds $100–$100,000. While false the figures keep the last good amount and the step can't be left.</summary>
+    private bool amountValid = true;
+
+    private bool AmountLetsGoOn() => !amountTouched || amountValid;
+
+    /// <summary>Tapping the field or a preset: it's the person's from now on, and the demonstration holds so they can type.</summary>
+    private void StartEditing()
+    {
+        player?.Player.Pause();
+        if (amountTouched) return;
+        amountTouched = true;
+        amountText = (demo.Example.AmountCents / 100m).ToString("0.##", Culture);
+        amountValid = true;
+    }
+
+    private void OnAmountInput(ChangeEventArgs e)
+    {
+        StartEditing();
+        amountText = e.Value?.ToString() ?? "";
+        var cleaned = amountText.Replace(Culture.NumberFormat.NumberGroupSeparator, "").Trim();
+        var cents = decimal.TryParse(cleaned, NumberStyles.Number, Culture, out var dollars) && dollars >= 0
+            ? (long)Math.Round(Math.Min(dollars, 1_000_000_000m) * 100m) : 0;
+        SetAmount(cents);
+    }
+
+    private void PickAmount(long cents)
+    {
+        StartEditing();
+        amountText = (cents / 100m).ToString("0.##", Culture);
+        SetAmount(cents);
+    }
+
+    private void SetAmount(long cents)
+    {
+        amountValid = cents is >= DigiDollarGuideMath.MinCents and <= DigiDollarGuideMath.MaxCents;
+        if (amountValid && cents != demo.Example.AmountCents) demo = demo.AtAmount(cents);
     }
 
     /// <summary>Picking a tile in the demonstration: every figure follows (FR-009). The player holds so it can be read.</summary>
@@ -154,5 +209,7 @@
         return L.T($"dd.mint.length.{unit}{(count == 1 ? "" : "s")}", count);
     }
 
-    private void MintForReal() => Nav.NavigateTo("/digidollar/mint?step=amount");
+    /// <summary>To the real Amount step, with the amount the person tried filled in (spec 042 FR-013); untouched, it opens empty.</summary>
+    private void MintForReal() => Nav.NavigateTo(DigiDollarMintRoutes.AmountStep(
+        amountTouched && amountValid && demo.Example.AmountCents != DigiDollarGuideMath.DefaultAmountCents ? demo.Example.AmountCents : null));
 }

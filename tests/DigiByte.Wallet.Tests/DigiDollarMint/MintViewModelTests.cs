@@ -131,6 +131,42 @@ public class MintViewModelTests
         Assert.Empty(_env.Api.Broadcasts);
     }
 
+    /// <summary>Spec 042 SC-003: a quote the DGB doesn't cover is never sent, even if Confirm is reached.</summary>
+    [Fact]
+    public async Task ConfirmWhileShort_SendsNothing()
+    {
+        _env.Fees.Add(1, 100_000_000); // 1 DGB
+        var vm = new DigiDollarMintViewModel(_env.Service, _env.Api, () => Task.FromResult(100_000_000L), () => _now);
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.True(vm.AmountCanContinue);
+
+        Assert.False(await vm.ConfirmAsync());
+        Assert.Null(vm.Minted);
+        Assert.Empty(_env.Api.Broadcasts);
+    }
+
+    /// <summary>Spec 042 edge case: DGB held by a mint waiting for a block says wait, and the lock periods can still be previewed.</summary>
+    [Fact]
+    public async Task HeldDgbShort_CanStillPreview()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        Assert.True(await vm.ConfirmAsync());
+
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+
+        Assert.Equal("dd.mint.err.heldDgb", vm.Notice!.Key);
+        Assert.True(vm.AmountCanContinue);
+        Assert.Equal(vm.CoveringTier() is null, vm.AmountIsPreviewOnly);
+    }
+
     [Fact]
     public async Task AConfirmedMintIsKept()
     {
