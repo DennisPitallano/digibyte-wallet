@@ -1007,6 +1007,10 @@ Home → DigiDollar card → /digidollar: the menu turns to DigiDollar (spec 039
   Amount quoted but the DGB covers no lock period → "See lock periods": the Lock step previews every lock and the shortfall;
     Review stays closed until the picked lock is covered. The Lock step shows "Minting $X"; its notice gives the shortfall in DGB and dollars,
     "Mint $X instead" (the most the DGB covers at that lock, re-quoted in place) and "Change amount" (back with the amount kept) (spec 042). ?amount= (from the guide's demo) fills the amount once
+  Short (spec 043): uncovered lock tiles say "You have N%"; with no tile covered the notice adds the 10-year lock's need;
+    on phones (under 1024 px) the Lock step's Next stays pinned above the menu, with why it is disabled.
+    "Receive DGB" → /receive?amount=<shortfall + 2%, whole DGB>&mint=<$>&tier=<n> (or &trial=1): the request is filled in,
+    and "Back to mint" → /digidollar/mint?step=lock&amount=&tier= sets that mint again and re-quotes it
   Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)
   Slide → build + sign in the browser → broadcast → Sealing (history entry replaced): signed, sent, waiting for a block, sealed
   Not mined within the window → the attempt shows under "Didn't go through" with its reason; its DGB is free again

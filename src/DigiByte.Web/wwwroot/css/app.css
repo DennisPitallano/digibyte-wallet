@@ -1123,6 +1123,19 @@ body:has(.modal-overlay) nav {
 }
 .dark .sticky-action { background: rgba(0, 21, 41, 0.88); }
 .sticky-action-reason { font-size: 0.75rem; line-height: 1.35; text-align: center; color: var(--ui-text-muted); }
+/* Pinned only while the floating bottom menu shows (spec 043, the Mint Lock step's Next): from 1024 px the menu is a side
+   rail and the button sits in its own place, as before. */
+@media (min-width: 1024px) {
+    .sticky-action.sticky-action-phone,
+    .dark .sticky-action.sticky-action-phone {
+        position: static;
+        margin: 0;
+        padding: 0;
+        background: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+}
 @media (prefers-reduced-motion: reduce) {
     .pending-card, .detail-row-chevron { transition: none; }
 }

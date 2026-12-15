@@ -33,5 +33,8 @@ public interface IDdMintDisplay
 
     bool EstimateShort(LockTier tier);
 
+    /// <summary>How close the DGB is to a tile it doesn't cover (spec 043); always null in a demonstration.</summary>
+    DdCoverShare? CoverShare(LockTier tier);
+
     string Dgb(long sats);
 }

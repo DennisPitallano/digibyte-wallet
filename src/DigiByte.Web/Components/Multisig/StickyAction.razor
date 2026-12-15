@@ -2,7 +2,7 @@
    it scrolls, and rests in its own place once the page has been scrolled that far
    (specs/026-multisig-wallet-experience, FR-028). It sits above the bottom menu when the menu is shown, and above the
    device's system bar. A control that needs its own shape (the slide to broadcast) is passed as child content. *@
-<div class="sticky-action" data-testid="sticky-action">
+<div class="sticky-action @Class" data-testid="sticky-action">
     @if (ChildContent is not null)
     {
         @ChildContent
@@ -21,6 +21,9 @@
 </div>
 
 @code {
+    /// <summary>Extra classes, e.g. <c>sticky-action-phone</c> to pin only where the bottom menu shows (spec 043).</summary>
+    [Parameter] public string? Class { get; set; }
+
     [Parameter] public string Label { get; set; } = "";
 
     /// <summary>Replaces the label while <see cref="Busy"/> is set.</summary>
