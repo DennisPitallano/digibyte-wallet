@@ -810,8 +810,10 @@
         }
     };
 
-    /// <summary>"2.3M DGB": short as on the tiles, for the 10-year line.</summary>
-    private string CompactDgbText(long sats) => DigiDollarMintViewModel.CompactDgb(sats, Vm.Culture) + " DGB";
+    /// <summary>The 10-year line's figures: "2.3M DGB" from a million up, short as on the tiles; exact below (spec 043 FR-013).</summary>
+    private string CompactDgbText(long sats) => sats >= 1_000_000L * 100_000_000L
+        ? DigiDollarMintViewModel.CompactDgb(sats, Vm.Culture) + " DGB"
+        : Vm.Dgb(sats);
 
     private static RenderFragment Figure(string label, string value) => __builder =>
     {

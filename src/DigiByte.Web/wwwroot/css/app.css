@@ -1127,7 +1127,8 @@ body:has(.modal-overlay) nav {
    rail and the button sits in its own place, as before. */
 @media (min-width: 1024px) {
     .sticky-action.sticky-action-phone,
-    .dark .sticky-action.sticky-action-phone {
+    .dark .sticky-action.sticky-action-phone,
+    main:not(.main-with-nav) .sticky-action.sticky-action-phone {
         position: static;
         margin: 0;
         padding: 0;
