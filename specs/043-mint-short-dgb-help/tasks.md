@@ -76,8 +76,8 @@ description: "Tasks for 043: help for minting without enough DGB"
 
 ### Implementation for User Story 2
 
-- [ ] T014 [US2] Add `ReceiveShortfallSats` to `src/DigiByte.Web/Services/DigiDollarMintViewModel.cs` per [research R2](research.md#r2-receive-taking-an-amount). T011 passes.
-- [ ] T015 [US2] Add `ReceiveFor`, `LockStep` and `LockStepFromQuery` to `src/DigiByte.Web/Services/DigiDollarMintRoutes.cs` (reuse `AmountFromQuery`; `ReceiveFor` falls back to `/receive` above 21,000,000,000 DGB). T012 passes.
+- [ ] T014 [P] [US2] Add `ReceiveShortfallSats` to `src/DigiByte.Web/Services/DigiDollarMintViewModel.cs` per [research R2](research.md#r2-receive-taking-an-amount). T011 passes.
+- [ ] T015 [P] [US2] Add `ReceiveFor`, `LockStep` and `LockStepFromQuery` to `src/DigiByte.Web/Services/DigiDollarMintRoutes.cs` (reuse `AmountFromQuery`; `ReceiveFor` falls back to `/receive` above 21,000,000,000 DGB). T012 passes.
 - [ ] T016 [US2] After T015, create `src/DigiByte.Web/Services/ReceiveRoutes.cs` with `FromQuery` returning the amount (decimal DGB or null) and the mint context (cents + tier, or trial, or none); expose the Mint target built by `DigiDollarMintRoutes.LockStep` or `/digidollar/mint?trial=1&step=amount`. Never return a URL taken from the query. T013 passes.
 - [ ] T017 [US2] In `src/DigiByte.Web/Pages/DigiDollarMint.razor` `NoticeView()`, change the `GetMoreDgb` link's `href` from `/receive` to `DigiDollarMintRoutes.ReceiveFor(...)` when `Vm.ReceiveShortfallSats` is known, else `/receive`.
 - [ ] T018 [US2] In `src/DigiByte.Web/Pages/Receive.razor`, add `[SupplyParameterFromQuery]` for `amount`, `mint`, `tier`, `trial`; in `OnInitializedAsync`, after the address loads, parse with `ReceiveRoutes.FromQuery`. A valid amount opens the request panel and sets it as `PickRequestAmount` does (text in the current culture, QR regenerated); show `receive.fromMint` under the amount only when the mint context is also valid and the amount is still the one from the address. A valid context shows a `receive.backToMint` link (secondary button) to the built target; an amount without valid context only fills in the panel (FR-007). No query: the page as today ([contract](contracts/receive-from-mint.md)). Check that a locked wallet returns from `UnlockGate` with the query intact, and that a watch-only wallet shows the amount (spec Edge Cases).
@@ -129,7 +129,7 @@ description: "Tasks for 043: help for minting without enough DGB"
 ## Dependencies & Execution Order
 
 - **Setup (T001–T002)** → **Foundational (T003–T004)** → stories.
-- **US1 (T005–T010)**, **US2 (T011–T019)**, **US3 (T020–T023)** and **US4 (T024–T026)** don't depend on each other. US2, US3 and US4 all touch `DigiDollarMint.razor` (T017/T019, T022, T026) and US1, US2, US4 touch `DigiDollarMintViewModel.cs` and `MintShortHelpTests.cs`: do those tasks one at a time.
+- **US1 (T005–T010)**, **US2 (T011–T019)**, **US3 (T020–T023)** and **US4 (T024–T026)** don't depend on each other. US2, US3 and US4 all touch `DigiDollarMint.razor` (T017/T019, T022, T026) and US1, US2, US4 touch `DigiDollarMintViewModel.cs` and `MintShortHelpTests.cs`, and US1 (T010) and US3 (T021) may both edit `src/DigiByte.Web/wwwroot/css/app.css`: do those tasks one at a time.
 - Within a story: tests → view model / routes → razor.
 - **Polish**: T027–T028 any time after Phase 2; T029 after US3; T030–T031 last.
 

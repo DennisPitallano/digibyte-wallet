@@ -38,7 +38,7 @@ This builds on spec 042 (PR DennisPitallano/digibyte-wallet#190, branch `feat/mi
 
 **Storage**: N/A (the Receive amount lives in the address and the page's state; nothing saved)
 
-**Testing**: xUnit in `tests/DigiByte.Wallet.Tests` (`DigiDollarMint/MintPricingTests.cs`, `MintViewModelTests.cs`, new `DigiDollarMint/MintShortHelpTests.cs`, new `ReceiveAmountQueryTests.cs`), plus the by-hand checks in [quickstart.md](quickstart.md), including the real-phone check (FR-010)
+**Testing**: xUnit in `tests/DigiByte.Wallet.Tests` (new `DigiDollarMint/MintShortHelpTests.cs` and new `ReceiveAmountQueryTests.cs`, building quotes the way `DigiDollarMint/MintPricingTests.cs` does; existing mint tests must keep passing), plus the by-hand checks in [quickstart.md](quickstart.md), including the real-phone check (FR-010)
 
 **Target Platform**: browser PWA and installed app (desktop and mobile, 360 px and up)
 
