@@ -1,3 +1,37 @@
+# DigiByte Wallet v0.13.0 - Everyone can mint DigiDollar
+
+> Release date: December 2026
+> Live at: https://dgbwallet.app
+> Release page: https://github.com/DennisPitallano/digibyte-wallet/releases/tag/wallet-v0.13.0
+
+## Short post (~280 chars)
+
+🟦 DigiByte Wallet v0.13.0: everyone can mint DigiDollar from their own DGB, signed on their device. A new guide shows how it works with demos of the real screens, and short on DGB? Preview every lock period and see what you'd need.
+
+→ https://dgbwallet.app
+
+---
+
+## Medium post
+
+**Everyone can mint DigiDollar**
+
+**Minting is on.** Every wallet can now mint DigiDollar from its own DGB: pick an amount from $100 to $100,000 and a lock period, review the figures, and slide to lock. The DGB stays in a vault you hold and comes back in full when you redeem after the lock ends. There's no liquidation, and everything is signed on your device. "How this is priced" unfolds the quote's own arithmetic, in your numbers.
+
+**A guide to DigiDollar.** **How DigiDollar works** walks through the basics, then plays the real Mint and Redeem screens as demos, with a calculator for the Review figures and a vault's life on a timeline. Type your own amount in the mint demo and **Mint for real** carries it to the Mint screen. The demos can't move any money.
+
+**Help when your DGB is short.** You can still open the Lock step and compare every lock period: each one says how close you are, the shortfall is shown in DGB and in dollars, and **Mint $X instead** offers the most your DGB covers. **Receive DGB** fills the missing amount into your request, and the Mint screen notices the DGB arriving and tells you when you can mint.
+
+**DigiDollar gets its own menu.** Overview, Activity, Scan, Vaults and More all act on DigiDollar, and each vault shows when it was minted and how its DGB's worth has moved since. Bronze, Silver, Gold and Obsidian are only looks: every vault has the same rules.
+
+**Fixes.** Digi-ID sign-in works with sites behind a firewall, unlocking takes you back to the page you opened, and Spanish says "billetera" everywhere.
+
+The node API's vault pages get charts and a much faster coin index: https://nodeapi.dgbwallet.app/vaults
+
+Details: [`CHANGELOG.md`](https://github.com/DennisPitallano/digibyte-wallet/blob/main/CHANGELOG.md)
+
+---
+
 # DigiByte Wallet v0.12.0 - The DigiDollar hub, Core vaults and a faster unlock
 
 > Release date: December 2026

@@ -110,6 +110,8 @@
 - [x] Watch vaults minted in DigiByte Core from its `listdescriptors` output (read-only; redeemed in Core)
 - [ ] Redeem a Core-minted vault from this wallet (would need Core's private key imported; not planned without demand)
 - [x] Minting for everyone: `DigiDollar:MintEnabled` turned on 2026-12-11. The release gate (design sign-off per screen in both themes, a moderated test with 5 first-time users, a mint timed on a mid-range phone, a read-only mainnet `vaults/by-owner` check) was not recorded as passed before it went on
+- [x] DigiDollar guide at `/help/digidollar` (spec 040): the basics, mint and redeem demos that play the real screens, a calculator for the Review figures, a vault's life, and why vault looks (Bronze to Obsidian) change nothing (spec 041) (0.13.0)
+- [x] Help when the DGB is short (specs 042–044): every lock period can be previewed, each tile says how close you are, Receive fills in what's missing, and Mint notices when it arrives (0.13.0)
 
 ## In Progress
 
