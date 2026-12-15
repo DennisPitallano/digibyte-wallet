@@ -22,6 +22,7 @@ This builds on [spec 042](../042-mint-lock-preview/spec.md) (preview every lock 
 - Q: With no lock covered and a short lock picked, which shortfall does Receive fill in? → A: Always the picked lock's (+2%), matching the notice; to ask for less, pick a longer lock first (FR-006).
 - Q: Does the 10-year line come with a button that picks the 10-year lock? → A: No, text only; the notice keeps its current buttons (FR-011).
 - Q: Does the DigiDollar guide's "I don't have enough DGB to mint" answer change too? → A: Yes, it mentions the tile shares and the filled-in Receive amount; the mint demonstration is unchanged (FR-016).
+- Q: How does someone get back to their mint from Receive? → A: Receive opened from the Mint notice shows a "Back to mint" link that reopens Mint with the same amount and lock, quoted afresh (FR-007a).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -62,6 +63,8 @@ A person sees on the Mint screen that they need 1,250,000 DGB more and taps "Rec
 4. **Given** the Receive page is opened from anywhere else (menu, home, a link without an amount), **When** it shows, **Then** it is as today, with no amount.
 5. **Given** an address with an amount that is not a valid DGB amount (zero, negative, too many decimals, above the largest request, not a number), **When** the Receive page opens, **Then** the amount is ignored and the page opens as today.
 6. **Given** a shortfall that is not known (no quote yet), **When** the notice offers "Receive DGB", **Then** it opens Receive with no amount, as today.
+7. **Given** Receive opened from the Mint notice, **When** the person taps "Back to mint" (for example after the DGB arrived), **Then** the Mint screen opens on the Lock step with the same amount and lock picked, and fetches a fresh quote so the new DGB counts. From the one-hour trial it reopens the trial's Amount step.
+8. **Given** Receive opened any other way, **When** it shows, **Then** there is no "Back to mint" link.
 
 ---
 
@@ -123,6 +126,7 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - **FR-005**: The Receive page MUST accept an amount when opened from the wallet (in the page's address) and, when it is a valid DGB request amount, open with the request panel open and that amount set, as if typed. Any other amount MUST be ignored.
 - **FR-006**: "Receive DGB" in the Mint notice, for a real mint and for the one-hour trial alike, MUST open Receive with the current shortfall (the DGB still needed for the picked lock, counting the network fee) plus 2% for price moves (the margin "Mint $X instead" keeps), rounded up to a whole DGB, when that shortfall is known; otherwise with no amount. It is always the picked lock's shortfall, also when no lock is covered (not the 10-year lock's), so it matches the notice.
 - **FR-007**: Receive opened with a Mint shortfall MUST say the amount is what the DigiDollar mint still needs, with a margin for price moves. The amount MUST NOT be saved, and opening Receive any other way MUST start without one.
+- **FR-007a**: Receive opened from the Mint notice MUST show a "Back to mint" link. It MUST reopen the Mint screen on the Lock step with the same amount and lock (for the one-hour trial, the trial's Amount step) and fetch a fresh quote. Receive opened any other way MUST NOT show it.
 - **FR-008**: On screens narrower than the wallet's tablet width, the Lock step's Next button MUST stay in view at the bottom of the screen above the bottom menu and system bar, and rest in its own place once the page is scrolled to it, using the same behaviour as the wallet's other pinned main buttons. Wider screens keep today's layout. The Amount and Review steps' buttons are not pinned.
 - **FR-009**: While the Lock step's Next button is disabled because the picked lock is not covered, it MUST show a short reason with it.
 - **FR-010**: Before release, the pinned button MUST be checked by hand on at least one real iOS phone and one real Android phone, in the browser and as the installed app (recorded in the quickstart).
