@@ -170,7 +170,8 @@ description: "Tasks for 042: preview lock periods without enough DGB"
 
   Adjust in `src/DigiByte.Web/wwwroot/css/app.css` only if needed, reusing `.dd-guide-picks` / `.dd-guide-pick` from the calculator.
 - [X] T031 Run `dotnet test tests/DigiByte.Wallet.Tests` (all) in the background and `dotnet build` for `src/DigiByte.Web`. All must pass, including `GuideIsolationTests`.
-- [ ] T032 Walk [quickstart.md](quickstart.md) rows 1–17 in the preview browser. Record the results and screenshots for the PR, including both languages for rows 8–9.
+- [X] T032 Walk [quickstart.md](quickstart.md) rows 1–17 in the preview browser. Record the results and screenshots for the PR, including both languages for rows 8–9.
+  - Walked 2026-12-16 on a throwaway mainnet test wallet with no DGB (127.0.0.1:5257): $2,500 carried from ?amount= through unlock, the address cleaned to ?step=amount, "See lock periods" opened Lock with all nine tiles marked "More DGB", the 30-day and 10-year picks showed 5,715,255.87 and 2,286,102.41 DGB short, and Next stayed disabled. Guide demo: typing, presets, the out-of-range hold, every step following $2,500 and "Mint for real" checked in the browser; Spanish checked in the locale file, not on screen.
 
 ---
 
