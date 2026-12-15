@@ -16,7 +16,7 @@ This builds on [spec 042](../042-mint-lock-preview/spec.md) (preview every lock 
 
 - Q: How much should Receive ask for when opened from the Mint notice? → A: The shortfall plus 2% for price moves, rounded up to whole DGB (FR-006).
 - Q: Which Mint steps pin their main button on phones? → A: The Lock step only; Amount and Review keep today's layout (FR-008).
-- Q: Where does the 10-year line show when no lock is covered? → A: In the Amount step's notice, and on the Lock step while a lock other than 10 years is picked (FR-011).
+- Q: Where does the 10-year line show when no lock is covered? → A: In the Amount step's notice, and on the Lock step while a lock other than 10 years is picked; hidden whenever 10 years is picked, on either step (FR-011).
 - Q: How does an uncovered tile show how close the DGB is? → A: Text only: "You have 40%" replaces "More DGB" in the same place and colour; no second bar (FR-001).
 - Q: Does the one-hour trial's "Receive DGB" fill in its shortfall too? → A: Yes, the same way (plus 2%); the trial's amount, lock and minting rules are unchanged (FR-006, FR-015).
 - Q: With no lock covered and a short lock picked, which shortfall does Receive fill in? → A: Always the picked lock's (+2%), matching the notice; to ask for less, pick a longer lock first (FR-006).

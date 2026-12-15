@@ -89,7 +89,7 @@ specs/043-mint-short-dgb-help/
 ```text
 src/DigiByte.Web/
 ├── Services/
-│   ├── DigiDollarMintViewModel.cs   # CoverShare, ReceiveShortfallSats, LongestLockNeedSats, ShowsLongestLock
+│   ├── DigiDollarMintViewModel.cs   # CoverShare, ReceiveShortfallSats, NoTileCovered, LongestLockNeedSats, ShowsLongestLock
 │   ├── IDdMintDisplay.cs            # + CoverShare(LockTier)
 │   ├── DemoMintDisplay.cs           # CoverShare → null
 │   ├── DigiDollarMintRoutes.cs      # + ReceiveFor, LockStep, LockStepFromQuery
