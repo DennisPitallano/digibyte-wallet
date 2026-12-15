@@ -3957,7 +3957,7 @@
   "help.digidollar.1.q": "What is DigiDollar?",
   "help.digidollar.1.a": "DigiDollar is a dollar-pegged token on DigiByte. You **mint** it by locking DGB in a **vault** as collateral, and **redeem** it when the lock ends to get every DGB back.\n[Open the DigiDollar guide](/help/digidollar) to watch a mint and a redeem play out step by step.",
   "help.digidollar.2.q": "How do I mint DigiDollar?",
-  "help.digidollar.2.a": "1. Open DigiDollar and tap **Mint**.\n2. Enter an amount, from $100 to $100,000.\n3. Pick a lock period: longer locks need less DGB as collateral. Without enough DGB, tap **See lock periods** to see what each one needs.\n4. Review the figures and slide to mint.",
+  "help.digidollar.2.a": "1. Open DigiDollar and tap **Mint**.\n2. Enter an amount, from $100 to $100,000.\n3. Pick a lock period: longer locks need less DGB as collateral. Without enough DGB, tap **See lock periods** to see what each one needs. Each lock your DGB doesn't cover says how much of it you have. **Receive DGB** opens Receive with the missing amount filled in, and **Back to mint** returns to your mint. DGB you receive counts once it has a confirmation, usually under a minute, and the Mint screen updates by itself.\n4. Review the figures and slide to mint.",
   "help.digidollar.3.q": "How much DGB does a mint lock?",
   "help.digidollar.3.a": "The amount × the lock's ratio × the health factor ÷ the DGB price is the collateral; the wallet adds a 1% margin and a 0.1 DGB fee. The Review screen shows each line, and the guide's **How the numbers work** lets you try your own figures.",
   "help.digidollar.4.q": "How do I redeem a vault?",

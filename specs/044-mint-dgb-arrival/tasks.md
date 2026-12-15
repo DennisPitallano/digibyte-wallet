@@ -80,7 +80,7 @@ description: "Tasks for 044: mint help after DGB is sent"
 
 ## Phase 5: User Story 3 - Find the same help in Help (Priority: P3)
 
-- [ ] T018 [US3] Update `help.digidollar.2.a` in `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json` (CRLF): step 3 gains the shares, **Receive DGB**, **Back to mint** and the one confirmation sentence ([contract](contracts/ui-mint-arriving.md#help)). Keep the four numbered steps.
+- [X] T018 [US3] Update `help.digidollar.2.a` in `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json` (CRLF): step 3 gains the shares, **Receive DGB**, **Back to mint** and the one confirmation sentence ([contract](contracts/ui-mint-arriving.md#help)). Keep the four numbered steps.
 
 ---
 
