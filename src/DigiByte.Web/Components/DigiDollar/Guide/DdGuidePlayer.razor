@@ -54,7 +54,7 @@
                 <span>@L.T("dd.guide.play")</span>
             </button>
         }
-        <button type="button" class="dd-guide-ctl" @onclick="() => player.Next()" disabled="@player.IsLast"
+        <button type="button" class="dd-guide-ctl" @onclick="() => player.Next()" disabled="@(player.IsLast || Held)"
                 aria-label="@L.T("dd.guide.next")" title="@L.T("dd.guide.next")">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
         </button>
@@ -66,7 +66,7 @@
             var index = i;
             var s = Script.Steps[i];
             <li>
-                <button type="button" class="dd-guide-dot @(index < player.Index ? "is-done" : "") @(index == player.Index ? "is-current" : "")"
+                <button type="button" class="dd-guide-dot @(index < player.Index ? "is-done" : "") @(index == player.Index ? "is-current" : "")" disabled="@(index > player.Index && Held)"
                         aria-current="@(index == player.Index ? "step" : null)" @onclick="() => player.JumpTo(s.Id)"
                         aria-label="@L.T("dd.guide.stepOf", index + 1, Script.Steps.Count): @L.T(s.ScreenNameKey)">
                     <span aria-hidden="true"></span>
@@ -97,6 +97,9 @@
     /// <summary>The demonstration's name, for screen readers.</summary>
     [Parameter] public string Label { get; set; } = "";
 
+    /// <summary>Whether the step on stage may be left forwards (spec 042 FR-011); null: always.</summary>
+    [Parameter] public Func<bool>? CanLeave { get; set; }
+
     /// <summary>Raised when the step on stage changes (or the demonstration starts again).</summary>
     [Parameter] public EventCallback<DemoStep> OnStep { get; set; }
 
@@ -111,6 +114,8 @@
 
     public DemoPlayer Player => player;
 
+    private bool Held => CanLeave?.Invoke() == false;
+
     private string Scale => (player.State == DemoState.Idle ? 0 : player.Progress)
         .ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
@@ -121,6 +126,7 @@
         player?.Dispose();
         player = new DemoPlayer(Script);
         player.Changed += OnPlayerChanged;
+        player.CanLeave = () => CanLeave?.Invoke() != false;
         if (StartStep is not null) player.JumpTo(StartStep);
         lastIndex = player.Index;
     }

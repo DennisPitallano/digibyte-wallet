@@ -53,4 +53,8 @@ public sealed class DemoMintDisplay : IDdMintDisplay
     /// <summary>The same sample at another lock period (the Lock step's tile picks, FR-009).</summary>
     public DemoMintDisplay AtTier(int tier) =>
         new(DigiDollarGuideMath.Mint(_example.AmountCents, tier, _example.Health, _example.PriceMicroUsd), Culture);
+
+    /// <summary>The same sample at an amount the person typed (spec 042 FR-011): the lock, health and sample price are kept.</summary>
+    public DemoMintDisplay AtAmount(long amountCents) =>
+        new(DigiDollarGuideMath.Mint(amountCents, _example.Tier, _example.Health, _example.PriceMicroUsd), Culture);
 }

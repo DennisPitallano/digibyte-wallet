@@ -12,6 +12,7 @@
 @inject IJSRuntime JS
 @inject NotificationService Notifications
 @inject DigiDollarGuideOffer GuideOffer
+@inject WalletService WalletService
 
 @* Mint in three steps (spec 016 US8): Amount → Lock → Review, then sealing and done. The step is in the URL so back moves one
    step; sealing replaces the history entry so back cannot send again. Nothing is sent before the slide on Review. *@
@@ -214,16 +215,22 @@
                     <DdOracleCard Watching="Vm.WatchingOracle" />
                 }
                 <DdMintPricing Vm="Vm" Open="@(Vm.Quote is { FundsCover: false })" />
-                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="NextFromAmount">@L.T("dd.mint.next")</button>
+                <button type="button" class="btn-primary w-full" disabled="@(!AmountOk)" @onclick="NextFromAmount">@L.T(Vm.AmountIsPreviewOnly ? "dd.mint.amount.seeLocks" : "dd.mint.next")</button>
             }
             else if (step == MintStep.Lock)
             {
                 <div class="card p-5 flex flex-col gap-4">
-                    <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
+                    @* The amount stays in sight here: "Mint $X instead" can change it without leaving this step (spec 042 FR-018). *@
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
+                        <p id="dd-mint-lock-amount" class="text-sm font-bold tabular-nums text-slate-900 dark:text-white" aria-live="polite">@L.T("dd.mint.lock.minting", ShortUsd(Vm.AmountCents))</p>
+                    </div>
                     <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" />
                 </div>
-                <div class="card p-4 grid grid-cols-3 gap-2 text-center" aria-live="polite">
-                    @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? Vm.Dgb(q1.CollateralSats) : "…")
+                @* Not live: a picked tile already says its length, DGB and cover, and "Minting $X" above carries an amount change,
+                   so a screen reader hears one line per change instead of the whole row again (spec 042). *@
+                <div class="card p-4 grid grid-cols-3 gap-2 text-center">
+                    @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? DigiDollarMintViewModel.FigureDgb(q1.CollateralSats, Vm.Culture) : "…")
                     @Figure(L.T("dd.mint.lock.ratio"), $"{Vm.CurrentTier.RatioPercent}%")
                     @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : "…")
                 </div>
@@ -364,6 +371,9 @@
 
     [SupplyParameterFromQuery(Name = "trial")] public string? TrialQuery { get; set; }
 
+    /// <summary>An amount handed over by the guide's demonstration (spec 042 FR-013), in dollars; read once, on opening.</summary>
+    [SupplyParameterFromQuery(Name = "amount")] public string? AmountQuery { get; set; }
+
     private enum Phase { Steps, Sealing, Done }
 
     private bool ready;
@@ -401,7 +411,8 @@
 
     private bool AmountOk => Vm.AmountCanContinue;
 
-    /// <summary>To the Lock step (Review for a trial), on the shortest lock the DGB covers when the current one isn't covered.</summary>
+    /// <summary>To the Lock step (Review for a trial), on the shortest lock the DGB covers when the current one isn't covered;
+    /// when none is, on the current one, to preview the figures.</summary>
     private void NextFromAmount()
     {
         if (Vm.Trial) { Go(MintStep.Review); return; }
@@ -450,9 +461,11 @@
             return;
         }
         if (Vm.Minted is not null || Vm.Trial != IsTrial || Vm.Quote is null && Vm.AmountCents == 0) Vm.Start(IsTrial);
+        if (DigiDollarMintRoutes.GuideAmountToFill(AmountQuery, IsTrial, WalletService.IsUnlocked) is long cents) Vm.TakeGuideAmount(cents);
         amountText = Vm.AmountCents > 0 ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
         ready = true;
         _ = Vm.LoadAvailableAsync();
+        if (DigiDollarMintRoutes.DropAmountFromAddress(AmountQuery, IsTrial, WalletService.IsUnlocked)) Nav.NavigateTo(DigiDollarMintRoutes.AmountStepPath, replace: true);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -490,8 +503,9 @@
             if (Vm.Quote is null || Vm.QuoteExpired) await Vm.QuoteAsync();
             Vm.StartTipWatch();
         }
-        else if (Vm.AmountInRange && Vm.Quote is null)
+        else if (Vm.AmountInRange && Vm.Quote is null && !Vm.Quoting)
         {
+            // Not twice: dropping ?amount= from the address sets the parameters again while the first quote is on its way.
             await Vm.QuoteAsync();
         }
         else if (step == MintStep.Amount && !Vm.AmountInRange)
@@ -525,6 +539,14 @@
 
     /// <summary>"$1,000": whole dollars on the quick-pick tiles.</summary>
     private string ShortUsd(long cents) => "$" + (cents / 100m).ToString("#,##0.##", Dd.Culture);
+
+    /// <summary>"Mint $X instead" on the Lock step: that amount at the lock picked, quoted now.</summary>
+    private async Task MintInstead(long cents)
+    {
+        amountText = (cents / 100m).ToString("0.##", Dd.Culture);
+        Vm.SetAmount(cents);
+        await Vm.QuoteAsync();
+    }
 
     private void PickAmount(long cents)
     {
@@ -720,9 +742,15 @@
         if (Vm.Notice is { } n)
         {
             <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
+                @* On the Lock step the lock is chosen here, so its "lock longer" notice doesn't point to the next step (spec 042 FR-007). *@
                 <p class="text-sm text-amber-900 dark:text-amber-100">@(n.Action == DdNextAction.UseLongerLock && Vm.CoveringTier() is { } longer
                     && DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(Vm.Tier) is { } current
-                    ? L.T(n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
+                    ? L.T(step == MintStep.Lock ? "dd.mint.err.longerLockHere" : n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
+                @if (Vm.ShortfallUsdCents is long shortUsd)
+                {
+                    <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(shortUsd))</p>
+                }
+                <div class="flex flex-wrap gap-2">
                 @switch (n.Action)
                 {
                     case DdNextAction.Consolidate:
@@ -745,6 +773,17 @@
                         <a class="btn-secondary btn-sm self-start" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.action.change")</a>
                         break;
                 }
+                @if (step == MintStep.Lock && Vm.MintInsteadCents is long instead)
+                {
+                    @* The most the DGB covers at this lock: one tap sets it and asks again, staying on Lock (spec 042 FR-016). *@
+                    <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="() => MintInstead(instead)">@L.T("dd.mint.lock.mintInstead", ShortUsd(instead))</button>
+                }
+                @if (step == MintStep.Lock && Vm.OffersChangeAmount)
+                {
+                    @* Short on Lock: a smaller amount is a way out too, so it sits beside Receive DGB or the longer lock (spec 042). *@
+                    <button type="button" class="btn-ghost btn-sm self-start" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                }
+                </div>
             </div>
         }
     };
@@ -753,7 +792,8 @@
     {
         <div class="min-w-0">
             <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@label</p>
-            <p class="text-sm font-bold tabular-nums text-slate-900 dark:text-white truncate">@value</p>
+            @* Wraps at the space before "DGB" rather than cutting off: a short wallet's preview shows seven-digit DGB figures (spec 042). *@
+            <p class="dd-figure-value text-sm font-bold tabular-nums text-slate-900 dark:text-white">@value</p>
         </div>
     };
 }

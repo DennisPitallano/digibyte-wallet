@@ -222,4 +222,44 @@ public class GuideDemoScriptTests
         p.Dispose();
         Assert.True(time.Waits[^1].Done.Task.IsCanceled);
     }
+
+    // ---------- spec 042 FR-011: an invalid amount keeps the demonstration on its Amount step ----------
+
+    [Fact]
+    public async Task CanLeaveFalse_HoldsTheStep()
+    {
+        var (p, time) = NewPlayer();
+        var ok = false;
+        p.CanLeave = () => ok;
+
+        p.Next();
+        Assert.Equal(0, p.Index);
+        p.JumpTo("review");
+        Assert.Equal(0, p.Index);
+
+        p.Play();
+        await time.Elapse(p); // the step's time runs out: it stays, paused
+        Assert.Equal(0, p.Index);
+        Assert.Equal(DemoState.Paused, p.State);
+
+        ok = true;
+        p.Next();
+        Assert.Equal(1, p.Index);
+    }
+
+    [Fact]
+    public void CanLeaveFalse_StillAllowsBackAndReplay()
+    {
+        var (p, _) = NewPlayer();
+        p.JumpTo("lock");
+        p.CanLeave = () => false;
+        p.Back();
+        Assert.Equal(0, p.Index);
+        p.JumpTo("amount");
+        Assert.Equal(0, p.Index);
+        p.Replay();
+        Assert.Equal(0, p.Index);
+        Assert.Equal(DemoState.Playing, p.State);
+        p.Dispose();
+    }
 }

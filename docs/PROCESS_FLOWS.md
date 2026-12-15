@@ -1004,6 +1004,9 @@ Home → DigiDollar card → /digidollar: the menu turns to DigiDollar (spec 039
 /digidollar hub: Overview | Vaults | Activity (one page; the menu changes the URL, not the page)
   Mint shows when DigiDollar:MintEnabled (on in the shipped settings) or the wallet's labs toggle is on, and is disabled while the node isn't online
 /digidollar/mint → Amount → Lock period → Review (?trial=1: $100 for about an hour, no lock step)
+  Amount quoted but the DGB covers no lock period → "See lock periods": the Lock step previews every lock and the shortfall;
+    Review stays closed until the picked lock is covered. The Lock step shows "Minting $X"; its notice gives the shortfall in DGB and dollars,
+    "Mint $X instead" (the most the DGB covers at that lock, re-quoted in place) and "Change amount" (back with the amount kept) (spec 042). ?amount= (from the guide's demo) fills the amount once
   Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)
   Slide → build + sign in the browser → broadcast → Sealing (history entry replaced): signed, sent, waiting for a block, sealed
   Not mined within the window → the attempt shows under "Didn't go through" with its reason; its DGB is free again

@@ -148,6 +148,7 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public void Start(bool trial)
     {
         StopTipWatch();
+        DropQuoteInFlight();
         Trial = trial;
         Tier = trial ? 0 : 1;
         if (trial && AmountCents == 0) AmountCents = MinCents;
@@ -199,6 +200,17 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         return true;
     }
 
+    /// <summary>
+    /// The amount tried in the guide's demonstration (spec 042 FR-013): a fresh real mint at it, on the usual 30-day lock, quoted
+    /// as if typed. Only the amount is carried, also when it matches the one already here.
+    /// </summary>
+    public void TakeGuideAmount(long cents)
+    {
+        Start(trial: false);
+        AmountCents = Math.Max(0, cents);
+        Changed?.Invoke();
+    }
+
     /// <summary>Pick up a mint sent earlier (the page was reloaded mid-seal): its amount, tier and sealing clock.</summary>
     public void Resume(MintAttempt attempt)
     {
@@ -233,10 +245,23 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public void SetAmount(long cents)
     {
         if (cents == AmountCents) return;
+        DropQuoteInFlight();
         AmountCents = Math.Max(0, cents);
         Quote = null;
         Notice = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// A quote still on its way was asked for the old amount (or the last mint): its answer must not land as this one's, and
+    /// the screen must be free to ask again (spec 042 review). As <see cref="FollowWallet"/> does for another wallet.
+    /// </summary>
+    private void DropQuoteInFlight()
+    {
+        if (!Quoting) return;
+        _quoteSeq++;
+        Quoting = false;
+        EndPhases();
     }
 
     /// <summary>A lock picked by the person: the wallet stops choosing one for them (<see cref="PickCoveringTierIfShort"/>).</summary>
@@ -557,11 +582,36 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         Trial || Quote is not { FundsCover: false } q || AvailableSats is not long avail ? null : CoveringTier(q, avail);
 
     /// <summary>
-    /// The Amount step may go on: the quote's lock (30 days by default) is covered, or a longer lock is. The lock is chosen on the
-    /// next step, so a shortfall at 30 days alone must not stop a wallet that covers 90 days or longer from getting there.
+    /// The Amount step may go on once the amount is quoted, whether or not the DGB covers it: the Lock step shows what each
+    /// lock period takes and how much more DGB is needed, and its own button stays off until a lock is covered. A trial has
+    /// no Lock step, so it goes on only when covered.
     /// </summary>
-    public bool AmountCanContinue => AmountInRange && !Quoting
-        && (Quote is { FundsCover: true } || !Trial && CoveringTier() is not null);
+    public bool AmountCanContinue => AmountInRange && !Quoting && Quote is { } q && (!Trial || q.FundsCover);
+
+    /// <summary>The DGB covers no lock period for this amount: the Amount step's button says "See lock periods" (spec 042 FR-001a).</summary>
+    public bool AmountIsPreviewOnly => !Trial && Quote is { FundsCover: false } && CoveringTier() is null;
+
+    /// <summary>
+    /// The DGB is short for the picked lock: the Lock step's notice also offers "Change amount", back to the Amount step with the
+    /// amount kept, since a smaller mint is one of the ways out (spec 042). Never for the trial, whose amount is fixed.
+    /// </summary>
+    public bool OffersChangeAmount => !Trial && Notice is { Action: DdNextAction.GetMoreDgb or DdNextAction.UseLongerLock };
+
+    /// <summary>
+    /// What the missing DGB is worth at the quote's signed price, rounded up to the cent, so "5.6M DGB more" has a size people know
+    /// (spec 042 FR-015). Null unless the DGB is short for a real mint.
+    /// </summary>
+    public long? ShortfallUsdCents => OffersChangeAmount && Quote is { FundsCover: false, ShortfallSats: > 0, PriceMicroUsd: > 0 } q
+        ? (long)Math.Ceiling(q.ShortfallSats * (decimal)q.PriceMicroUsd / 1_000_000_000_000m)
+        : null;
+
+    /// <summary>
+    /// The most the DGB covers at the picked lock, offered on the Lock step as "Mint $X instead" (spec 042 FR-016): whole dollars,
+    /// 2% under for price moves, so it is covered when quoted. Null when not short, or when even the smallest mint is out of reach.
+    /// </summary>
+    public long? MintInsteadCents => OffersChangeAmount && MostAffordableCents() is long most && most >= MinCents && most < AmountCents
+        ? most
+        : null;
 
     /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
     public void PickCoveringTierIfShort()
@@ -607,6 +657,16 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         return whole >= 1_000_000m
             ? (Math.Floor(whole / 100_000m) / 10m).ToString("0.#", culture) + "M"
             : whole.ToString("#,##0", culture);
+    }
+
+    /// <summary>
+    /// DGB for the Lock step's figures row: whole coins from a million up, where hundredths say nothing and the digits would not
+    /// fit a phone's column (spec 042). Review shows the exact figure.
+    /// </summary>
+    public static string FigureDgb(long sats, CultureInfo culture)
+    {
+        var dgb = sats / 100_000_000m;
+        return (dgb >= 1_000_000m ? Math.Floor(dgb).ToString("#,##0", culture) : dgb.ToString("#,##0.##", culture)) + " DGB";
     }
 
     public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch

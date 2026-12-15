@@ -83,6 +83,35 @@ public class MintViewModelTests
         Assert.False(vm.Quoting);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AQuoteStillRunningForTheOldAmount_IsDropped(bool startAgain)
+    {
+        // Spec 042 review: the guide hands over a new amount (a fresh mint) while the last quote is still on its way.
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(10_000);
+        var changed = false;
+        vm.Changed += () =>
+        {
+            if (!changed && vm.Phase == Wallet.Services.DigiDollarMint.QuotePhase.CountingDgb)
+            {
+                changed = true;
+                if (startAgain) vm.Start(trial: false);
+                vm.SetAmount(250_000);
+            }
+        };
+        Assert.False(await vm.QuoteAsync());
+        Assert.True(changed);
+
+        Assert.Equal(250_000, vm.AmountCents);
+        Assert.Null(vm.Quote);    // not the $100 answer
+        Assert.False(vm.Quoting); // so the screen asks for the new amount
+        Assert.True(await vm.QuoteAsync());
+        Assert.Equal(250_000, vm.Quote!.AmountCents);
+    }
+
     [Fact]
     public async Task AQuoteWalksItsStepsInOrder_AndClearsThemWhenDone()
     {
@@ -129,6 +158,42 @@ public class MintViewModelTests
         Assert.False(await vm.ConfirmAsync());
         Assert.Equal(DdNextAction.FreshPrice, vm.Notice!.Action);
         Assert.Empty(_env.Api.Broadcasts);
+    }
+
+    /// <summary>Spec 042 SC-003: a quote the DGB doesn't cover is never sent, even if Confirm is reached.</summary>
+    [Fact]
+    public async Task ConfirmWhileShort_SendsNothing()
+    {
+        _env.Fees.Add(1, 100_000_000); // 1 DGB
+        var vm = new DigiDollarMintViewModel(_env.Service, _env.Api, () => Task.FromResult(100_000_000L), () => _now);
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        Assert.False(vm.Quote!.FundsCover);
+        Assert.True(vm.AmountCanContinue);
+
+        Assert.False(await vm.ConfirmAsync());
+        Assert.Null(vm.Minted);
+        Assert.Empty(_env.Api.Broadcasts);
+    }
+
+    /// <summary>Spec 042 edge case: DGB held by a mint waiting for a block says wait, and the lock periods can still be previewed.</summary>
+    [Fact]
+    public async Task HeldDgbShort_CanStillPreview()
+    {
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+        Assert.True(await vm.ConfirmAsync());
+
+        vm.Start(trial: false);
+        vm.SetAmount(10_000);
+        await vm.QuoteAsync();
+
+        Assert.Equal("dd.mint.err.heldDgb", vm.Notice!.Key);
+        Assert.True(vm.AmountCanContinue);
+        Assert.Equal(vm.CoveringTier() is null, vm.AmountIsPreviewOnly);
     }
 
     [Fact]
@@ -353,6 +418,13 @@ public class MintViewModelTests
     [InlineData(100_000_000_000_000L, "1M")]
     public void TilesShowWholeCoinsOrMillions(long sats, string expected) =>
         Assert.Equal(expected, DigiDollarMintViewModel.CompactDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
+    [Theory]
+    [InlineData(565_889_736_000_000L, "5,658,897 DGB")] // from a million, whole coins: fits a phone's figures row (spec 042)
+    [InlineData(99_999_999_000_000L, "999,999.99 DGB")]
+    [InlineData(1_234_567_890L, "12.35 DGB")]
+    public void TheFiguresRow_DropsHundredthsFromAMillionUp(long sats, string expected) =>
+        Assert.Equal(expected, DigiDollarMintViewModel.FigureDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
 
     /// <summary>Before an amount is picked, the smallest mint is quoted so the tiles can say what the DGB covers; it is never the quote.</summary>
     [Fact]
