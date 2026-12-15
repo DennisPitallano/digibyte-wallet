@@ -1768,6 +1768,7 @@
   "dd.mint.lock.arriving": "Arriving",
   "dd.mint.lock.arrivingAria": "DGB on its way would cover it",
   "dd.mint.lock.nextReason": "Needs more DGB for this lock",
+  "dd.mint.lock.nextWaiting": "Waiting for your DGB to confirm",
   "dd.mint.lock.locks": "locks {0}",
   "dd.mint.lock.locksAbout": "locks about {0}",
   "dd.mint.tier.ratio": "{0}% collateral",

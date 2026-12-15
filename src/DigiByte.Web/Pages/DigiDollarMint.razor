@@ -244,7 +244,7 @@
                    1024 px, where the menu is a side rail, it sits in place as before. *@
                 <StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")"
                               Disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" OnAction="() => Go(MintStep.Review)"
-                              DisabledReason="@(Vm.Quote is { FundsCover: false } && !Vm.Quoting ? L.T("dd.mint.lock.nextReason") : null)" />
+                              DisabledReason="@(Vm.LockNextReasonKey is { } nextWhy ? L.T(nextWhy) : null)" />
             }
             else if (Vm.Quote is { } q)
             {

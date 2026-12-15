@@ -833,6 +833,14 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
             && sats + b.FeeSats <= avail + arriving;
     }
 
+    /// <summary>
+    /// Why the Lock step's Next is disabled, under the button: "Needs more DGB for this lock", or, while enough DGB is on its way,
+    /// that it waits for a confirmation, so it agrees with the notice above (spec 044). Null when Next isn't held back by DGB.
+    /// </summary>
+    public string? LockNextReasonKey => Quote is { FundsCover: false } && !Quoting
+        ? ArrivalState == DdArrivalState.Covers ? "dd.mint.lock.nextWaiting" : "dd.mint.lock.nextReason"
+        : null;
+
     /// <summary>The person left the Amount or Lock step (or the screen): this visit's notices and clock end (FR-002a, FR-005a).</summary>
     public void LeaveStep()
     {

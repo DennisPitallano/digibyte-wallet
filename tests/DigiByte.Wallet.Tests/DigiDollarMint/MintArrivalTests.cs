@@ -192,6 +192,28 @@ public class MintArrivalTests
         Assert.False(w.Vm.ArrivingCovers(TierAt(w.Vm.Quote!.Tier)));
     }
 
+    [Fact]
+    public async Task UnderNext_SaysWaiting_WhenEnoughIsOnItsWay()
+    {
+        var w = await Short(0.5m);
+        Assert.Equal("dd.mint.lock.nextReason", w.Vm.LockNextReasonKey);
+        w.Arriving = w.Vm.Quote!.ShortfallSats / 3;
+        await w.Vm.ArrivalTickAsync();
+        Assert.Equal("dd.mint.lock.nextReason", w.Vm.LockNextReasonKey); // part of it: still short
+        w.Arriving = w.Vm.Quote!.ShortfallSats;
+        await w.Vm.ArrivalTickAsync();
+        Assert.Equal("dd.mint.lock.nextWaiting", w.Vm.LockNextReasonKey);
+    }
+
+    [Fact]
+    public async Task UnderNext_SaysNothing_WhenCovered()
+    {
+        var w = await Short(0.5m);
+        w.Confirm(w.Full);
+        await w.Vm.QuoteAsync();
+        Assert.Null(w.Vm.LockNextReasonKey);
+    }
+
     // ---------- T008: the watch ----------
 
     [Fact]

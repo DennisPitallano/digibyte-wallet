@@ -1768,6 +1768,7 @@
   "dd.mint.lock.arriving": "En camino",
   "dd.mint.lock.arrivingAria": "los DGB en camino lo cubrirían",
   "dd.mint.lock.nextReason": "Faltan DGB para este bloqueo",
+  "dd.mint.lock.nextWaiting": "Esperando la confirmación de tus DGB",
   "dd.mint.lock.locks": "bloquea {0}",
   "dd.mint.lock.locksAbout": "bloquea unos {0}",
   "dd.mint.tier.ratio": "{0}% de garantía",
