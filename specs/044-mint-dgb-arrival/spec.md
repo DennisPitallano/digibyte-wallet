@@ -20,6 +20,7 @@ This builds on [spec 043](../043-mint-short-dgb-help/spec.md): "Receive DGB" in 
 - Q: Does Help's mint answer also say received DGB needs a confirmation first? → A: Yes, one sentence: received DGB counts once it has a confirmation, usually under a minute, and the Mint screen updates by itself (FR-011).
 - Q: Which payments count as "your DGB arrived" on Receive? → A: Any new incoming payment to any address of this wallet, not only the address shown, since the Mint screen counts all of the wallet's DGB (FR-006).
 - Q: Does the Mint notice say anything when DGB waits a long time for a confirmation? → A: Yes: after 10 minutes without one it adds "This is taking longer than usual. Check the payment with whoever sent it." (FR-002a).
+- Q: Does the Mint screen watch for incoming DGB whenever the picked lock is short, or only once DGB is already waiting? → A: Whenever the notice shows a shortfall or DGB waiting for a confirmation, it checks the wallet's DGB every 15 seconds, so DGB sent while the person stays on the Mint screen shows up without leaving it (FR-005).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -82,6 +83,7 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 - **Several payments arrive on Receive**: the message adds them up and updates as more arrive.
 - **The wallet locks while waiting on Receive**: unlocking returns to Receive with the same address (spec 043); payments seen before the lock count as "already there" after it, so the message shows only for payments seen after reopening.
 - **A payment arrived before Receive opened**: it is not "arrived" for the message; the Mint screen already counts it (User Story 1).
+- **DGB sent while the person stays on the Mint screen** (no Receive): the Mint screen's own check picks it up within 15 seconds of the wallet seeing it (FR-005).
 - **The one-hour trial**: both stories apply the same way; the trial's amount and rules are unchanged.
 - **Another wallet is picked while waiting**: the Mint screen starts clean for that wallet as today, and Receive's message is for the wallet the page shows.
 
@@ -95,7 +97,7 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 - **FR-003**: When incoming unconfirmed DGB leaves the picked lock still short, the notice MUST give what is still missing after counting it, plus a line with the amount waiting for a confirmation; "Receive DGB" MUST fill in that remaining amount plus 2%, rounded up to whole DGB.
 - **FR-004**: Lock tiles ("Covered", "You have N%"), "Mint $X instead", the 10-year line's "more than you have" and whether minting is allowed MUST keep counting confirmed DGB only.
 - **FR-004a**: While incoming unconfirmed DGB is shown, every lock tile that confirmed DGB doesn't cover but confirmed plus incoming unconfirmed DGB would MUST add "Arriving" under its share, in its accessible label too; it MUST NOT read "Covered".
-- **FR-005**: While incoming unconfirmed DGB is shown, the Mint screen MUST check the wallet's DGB again at least every 15 seconds and, once it confirms, fetch a fresh price by itself; the person does not reload or tap anything.
+- **FR-005**: While the Mint notice shows a shortfall or incoming unconfirmed DGB, the Mint screen MUST check the wallet's DGB again at least every 15 seconds: newly arrived unconfirmed DGB then shows as waiting for a confirmation (FR-002, FR-003), and once DGB confirms it MUST fetch a fresh price by itself; the person does not reload, leave the screen or tap anything. It MUST stop checking when the lock is covered or the person leaves the Amount and Lock steps.
 - **FR-005a**: When that fresh price shows the picked lock covered, the notice MUST say "Your DGB is confirmed — you can mint now" until the person picks another lock, changes the amount or leaves the step, and screen readers MUST hear it once, politely; the screen MUST NOT play a sound, vibrate or move to Review by itself.
 - **FR-006**: Receive opened with valid mint details (spec 043 FR-007a) MUST note the wallet's incoming payments when it opens, and MUST show an "arrived" message when an incoming payment to any address of the wallet that wasn't there arrives, confirmed or not; the wallet's own sends and their change never count.
 - **FR-007**: The "arrived" message MUST give the DGB that arrived since the page opened; when that is less than the amount asked, it MUST say "X of Y DGB arrived"; while any of it is unconfirmed, it MUST say it is waiting for a confirmation.
