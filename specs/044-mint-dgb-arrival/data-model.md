@@ -14,9 +14,10 @@ Nothing is saved. All of this is page or view-model state, rebuilt on each visit
 | Field | Type | Rule |
 |---|---|---|
 | `ArrivalState` | `None` / `Covers` / `Partly` | [R4](research.md#r4-notice-states); `None` when the quote covers, there is no quote, or `ArrivingSats` is null or 0 |
-| `ArrivingSince` | `DateTimeOffset?` | set the first time `ArrivingSats` > 0 in this visit; cleared when it returns to 0 or the wallet changes |
+| `ArrivingSince` | `DateTimeOffset?` | set the first time `ArrivingSats` > 0 in this visit; cleared when it returns to 0, the wallet changes, `Start`, or `LeaveStep()` (the view model lives for the app session, so leaving the Mint screen ends the visit) |
 | `TakesLong` | `bool` | `ArrivingSince` is set and `now − ArrivingSince ≥ 10 min` (FR-002a) |
-| `JustConfirmed` | `bool` | set when a quote taken after arriving DGB was seen covers the picked lock; cleared by `SetTier`, `SetAmount`, `Start` and `LeaveStep()`, which the page calls on every step change (FR-005a) |
+| `SawArriving` (private `_sawArriving`) | `bool` | set when `ArrivingSats` > 0; cleared by `Start`, `LeaveStep()`, a wallet switch, and once the quote after it is in. While set and a fresh quote is on its way, the notice keeps the waiting text instead of the full shortfall |
+| `JustConfirmed` | `bool` | set when a quote taken while `SawArriving` covers the picked lock; cleared by `SetTier`, `SetAmount`, `Start` and `LeaveStep()`, which the page calls on every step change (FR-005a) |
 | `RemainingShortfallSats` | `long?` | `ShortfallSats − ArrivingSats` in `Partly`; null otherwise |
 | `ShortfallUsdCents` | `long?` | spec 042's, from `RemainingShortfallSats` in `Partly`; null in `Covers` |
 | `ReceiveShortfallSats` | `long?` | spec 043's, but from `ShortfallSats − ArrivingSats` when `Partly`; null when `Covers` |
@@ -35,7 +36,8 @@ Covers/Partly ──(payment no longer seen)──▶ None
 ## Watch (view model)
 
 - `ArrivalCheck` = 15 s. Running while the page says the Amount or Lock step shows a shortfall or arriving DGB; stopped when covered, on another step, on wallet change and on dispose ([R3](research.md#r3-the-mint-screens-watch)).
-- Each tick: read confirmed and incoming unconfirmed DGB; re-quote only when confirmed DGB grew since the last quote.
+- Each tick: read confirmed and incoming unconfirmed DGB; re-quote only when the confirmed balance is higher than `_confirmedAtQuote`, the balance read when the last quote was taken (never compared with the quote's `AvailableSats`, which leaves out `HeldSats`).
+- `_confirmedAtQuote` (`long?`): set from the balance delegate each time a quote is taken; cleared by `Start` and a wallet switch.
 
 ## Arrived on Receive (page)
 
