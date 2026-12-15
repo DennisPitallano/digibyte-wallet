@@ -11,7 +11,7 @@ Applies on the Amount and Lock steps, real mints and the trial. `{0}` figures ar
 | Takes long (Covers or Partly, ≥ 10 min) | adds "This is taking longer than usual. Check the payment with whoever sent it." | "Está tardando más de lo normal. Comprueba el pago con quien lo envió." | unchanged |
 | Confirmed | "Your DGB is confirmed — you can mint now." | "Tus DGB están confirmados: ya puedes acuñar." | as when covered |
 
-- The shortfall's dollar line and the 10-year line are hidden in Covers; in Partly they use the remaining shortfall.
+- In Covers the shortfall's dollar line and the 10-year line are hidden. In Partly the dollar line gives what the remaining shortfall is worth, and the 10-year line shows as in spec 043, on confirmed DGB only (FR-004).
 - The Confirmed line is in a `role="status"` region so it is read once, politely; nothing moves focus, plays a sound, vibrates or goes to Review.
 
 ## Lock tiles (`DdTierPicker`)

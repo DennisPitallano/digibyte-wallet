@@ -83,7 +83,7 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 - **The price moves while waiting**: the fresh price after the confirmation may still leave the lock short; the notice then shows the new shortfall as in spec 043.
 - **Several payments arrive on Receive**: the message adds them up and updates as more arrive.
 - **The wallet locks while waiting on Receive**: unlocking returns to Receive with the same address (spec 043); payments seen before the lock count as "already there" after it, so the message shows only for payments seen after reopening.
-- **A payment arrived before Receive opened**: it is not "arrived" for the message; the Mint screen already counts it (User Story 1).
+- **A payment arrived before Receive opened**: it is not "arrived" for the message; the Mint screen already counts it (User Story 1). The same holds for a payment the wallet first sees before Receive's own first read of the wallet's history, a few seconds after it opens.
 - **DGB sent while the person stays on the Mint screen** (no Receive): the Mint screen's own check picks it up within 15 seconds of the wallet seeing it (FR-005).
 - **The one-hour trial**: both stories apply the same way; the trial's amount and rules are unchanged.
 - **Another wallet is picked while waiting**: the Mint screen starts clean for that wallet as today, and Receive's message is for the wallet the page shows.
@@ -103,7 +103,7 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 - **FR-006**: Receive opened with valid mint details (spec 043 FR-007a) MUST note the wallet's incoming payments when it opens, and MUST show an "arrived" message when an incoming payment to any address of the wallet that wasn't there arrives, confirmed or not; the wallet's own sends and their change never count.
 - **FR-007**: The "arrived" message MUST give the DGB that arrived since the page opened; when that is less than the amount asked, it MUST say "X of Y DGB arrived"; while any of it is unconfirmed, it MUST say it is waiting for a confirmation.
 - **FR-008**: The "arrived" message MUST offer "Back to mint" as its main button, going where spec 043's "Back to mint" link goes. Receive MUST NOT leave the page by itself, however much has arrived.
-- **FR-009**: The "arrived" message MUST be announced once to screen readers, politely, without moving focus, and again only when the amount changes.
+- **FR-009**: The "arrived" message MUST be announced once to screen readers, politely, without moving focus, and again only when the amount changes or the payment confirms.
 - **FR-010**: Receive without valid mint details MUST behave as today.
 - **FR-011**: Help's "How do I mint DigiDollar?" answer MUST mention the shares on the lock tiles, that "Receive DGB" opens Receive with the missing amount filled in, "Back to mint", and, in one sentence, that DGB just received counts once it has a confirmation, usually under a minute, and the Mint screen then updates by itself.
 - **FR-012**: Every new text MUST be in English and Spanish.

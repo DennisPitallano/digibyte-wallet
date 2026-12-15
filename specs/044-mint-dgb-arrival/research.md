@@ -21,7 +21,7 @@
 
 ## R3. The Mint screen's watch
 
-**Decision**: `WatchArrival()` / `StopArrivalWatch()` / `ArrivalTickAsync()` on `DigiDollarMintViewModel`, built like `WatchOracle()` (a `PeriodicTimer` of `ArrivalCheck` = 15 s, a `CancellationTokenSource`, generation check against wallet switches). The page starts it when the Amount or Lock step shows a shortfall notice or arriving DGB, and stops it when the quote covers, on another step, on leaving and on dispose. Each tick reads confirmed DGB and incoming unconfirmed DGB; when confirmed DGB has grown since the last quote it clears `_availableFromQuote` and calls `QuoteAsync()` (a fresh price, FR-005); otherwise it only updates `ArrivingSats`.
+**Decision**: `WatchArrival()` / `StopArrivalWatch()` / `ArrivalTickAsync()` on `DigiDollarMintViewModel`, built like `WatchOracle()` (a `PeriodicTimer` of `ArrivalCheck` = 15 s, a `CancellationTokenSource`, generation check against wallet switches). The page starts it when the Amount or Lock step shows a shortfall notice or arriving DGB, and stops it when the quote covers, on another step, on leaving and on dispose. Each tick reads confirmed DGB (the existing balance delegate) and incoming unconfirmed DGB (the history delegate): two reads, both answered from the change-only sync's cache between blocks; when confirmed DGB has grown since the last quote it clears `_availableFromQuote` and calls `QuoteAsync()` (a fresh price, FR-005); otherwise it only updates `ArrivingSats`.
 
 **Rationale**: the oracle wait is the pattern the screen already uses to fix itself without a tap; the same shape is tested by `OracleTickAsync` tests.
 
@@ -48,7 +48,7 @@
 
 **Decision**: when `fromMint is { MintTarget: not null }`, the first complete history load Receive does (its `CheckForPaymentsAsync` on open, or `LoadHistoryAsync`) sets `arrivalBaseline` = the ids of incoming transactions. Each later `CheckForPaymentsAsync` (the existing 15-second `AutoRefreshLoop`) computes `DdArrival.ArrivedSince(baseline, load.Transactions)`. A non-zero result shows the message (`role="status"`, `aria-live="polite"`) with "X DGB arrived" or "X of Y DGB arrived", "waiting for a confirmation" while any is unconfirmed, and "Back to mint" as `btn-primary`. The spec 043 "Back to mint" secondary link stays for before anything arrives. Re-announced only when `Sats` changes (FR-009): the text is only re-rendered then.
 
-**Rationale**: the page already polls and already has the transactions; a baseline set is the simplest "new since opening" rule and survives unlock (a new page instance takes a new baseline, as the spec's edge case says).
+**Rationale**: the page already polls and already has the transactions; a baseline set is the simplest "new since opening" rule (a payment already in that first read, seconds after opening, counts as "already there"; the spec's Edge Cases say so) and survives unlock (a new page instance takes a new baseline, as the spec's edge case says).
 
 **Alternatives considered**: timestamps after page open (clock skew, explorer times); the existing toast announcer (not on the page, not tied to the mint).
 

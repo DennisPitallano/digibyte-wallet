@@ -39,7 +39,7 @@ Builds on spec 043 (PR DennisPitallano/digibyte-wallet#191, branch `feat/mint-sh
 
 **Project Type**: web app (client only)
 
-**Performance Goals**: one history read every 15 seconds on the Mint screen only while it is short (the same read Receive and Home already make), and one quote when confirmed DGB grows. Nothing while covered.
+**Performance Goals**: every 15 seconds on the Mint screen, only while it is short: one balance read and one history read (the same cached, change-only reads Home and Receive already make), and one quote only when confirmed DGB grows. Nothing while covered.
 
 **Constraints**: nothing may be minted from unconfirmed DGB (FR-013). The guide demo reads no wallet data (spec 040 FR-008): `DemoMintDisplay.ArrivingCovers` returns false. Locale files keep CRLF.
 

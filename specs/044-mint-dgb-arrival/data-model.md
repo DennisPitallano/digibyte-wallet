@@ -16,7 +16,9 @@ Nothing is saved. All of this is page or view-model state, rebuilt on each visit
 | `ArrivalState` | `None` / `Covers` / `Partly` | [R4](research.md#r4-notice-states); `None` when the quote covers, there is no quote, or `ArrivingSats` is null or 0 |
 | `ArrivingSince` | `DateTimeOffset?` | set the first time `ArrivingSats` > 0 in this visit; cleared when it returns to 0 or the wallet changes |
 | `TakesLong` | `bool` | `ArrivingSince` is set and `now − ArrivingSince ≥ 10 min` (FR-002a) |
-| `JustConfirmed` | `bool` | set when a quote taken after arriving DGB was seen covers the picked lock; cleared by `SetTier`, `SetAmount`, `Start`, a step change (FR-005a) |
+| `JustConfirmed` | `bool` | set when a quote taken after arriving DGB was seen covers the picked lock; cleared by `SetTier`, `SetAmount`, `Start` and `LeaveStep()`, which the page calls on every step change (FR-005a) |
+| `RemainingShortfallSats` | `long?` | `ShortfallSats − ArrivingSats` in `Partly`; null otherwise |
+| `ShortfallUsdCents` | `long?` | spec 042's, from `RemainingShortfallSats` in `Partly`; null in `Covers` |
 | `ReceiveShortfallSats` | `long?` | spec 043's, but from `ShortfallSats − ArrivingSats` when `Partly`; null when `Covers` |
 | `ArrivingCovers(tier)` | `bool` | tile short by spec 043's test and `need ≤ AvailableSats + ArrivingSats`; false for the demo |
 
