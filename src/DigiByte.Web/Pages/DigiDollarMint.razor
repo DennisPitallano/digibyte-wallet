@@ -227,7 +227,9 @@
                     </div>
                     <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" />
                 </div>
-                <div class="card p-4 grid grid-cols-3 gap-2 text-center" aria-live="polite">
+                @* Not live: a picked tile already says its length, DGB and cover, and "Minting $X" above carries an amount change,
+                   so a screen reader hears one line per change instead of the whole row again (spec 042). *@
+                <div class="card p-4 grid grid-cols-3 gap-2 text-center">
                     @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? DigiDollarMintViewModel.FigureDgb(q1.CollateralSats, Vm.Culture) : "…")
                     @Figure(L.T("dd.mint.lock.ratio"), $"{Vm.CurrentTier.RatioPercent}%")
                     @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : "…")
