@@ -86,10 +86,10 @@ description: "Tasks for 044: mint help after DGB is sent"
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T019 [P] Update the mint flow in `docs/PROCESS_FLOWS.md` (arriving DGB, the 15-second watch, Receive's message) and add an `Unreleased` entry to `CHANGELOG.md`.
-- [ ] T020 Browser check (quickstart check 7) at 360 px, light and dark: the waiting notice, the "Arriving" line in both languages and the Receive message fit. Checks 1–3 and 5 need real DGB: ask the owner to send it; don't send it yourself.
-- [ ] T021 Run the whole `dotnet test tests/DigiByte.Wallet.Tests` in the background; compare with T002.
-- [ ] T022 Commit by story with Conventional Commits ending with the co-author line; do not push without the owner's go-ahead.
+- [X] T019 [P] Update the mint flow in `docs/PROCESS_FLOWS.md` (arriving DGB, the 15-second watch, Receive's message) and add an `Unreleased` entry to `CHANGELOG.md`.
+- [ ] T020 Browser check (quickstart check 7) at 360 px, light and dark: the waiting notice, the "Arriving" line in both languages and the Receive message fit. Checks 1–3 and 5 need real DGB: ask the owner to send it; don't send it yourself. **Partly done (2026-12-16)**: on an empty mainnet test wallet at 360 px, Receive opened from the mint shows spec 043's "Back to mint" and no arrived message, and Help's new step 3 renders in full. The Mint screen's states could not be seen: the network's oracle was waiting for a price, so no quote. The waiting notice, "Arriving" and the arrived message still need real DGB sent by the owner, in light and dark.
+- [X] T021 Run the whole `dotnet test tests/DigiByte.Wallet.Tests` in the background; compare with T002. Result: 5,480 passed, 1 failed (`ChangeAddressTests.Discovery_WhenExplorerIsDown_DoesNotBreakBalance_AndRetriesLater`, passes on three reruns: a timing flake outside this change).
+- [X] T022 Commit by story with Conventional Commits ending with the co-author line; do not push without the owner's go-ahead.
 
 ---
 
