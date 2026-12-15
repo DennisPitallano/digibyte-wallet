@@ -650,6 +650,74 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public bool EstimateShort(LockTier tier) =>
         EstimateCollateralSats(tier) is long sats && AvailableSats is long avail && _base is { } b && sats + b.FeeSats > avail;
 
+    /// <summary>
+    /// The DGB available as a share of <paramref name="needSats"/> (spec 043 FR-001): rounded down to a whole percent, "under 1%"
+    /// for a little, 0% for none, and never 100%, since it is only asked for a lock the DGB doesn't cover. Null without a need.
+    /// </summary>
+    public static DdCoverShare? CoverShare(long availableSats, long needSats)
+    {
+        if (needSats <= 0) return null;
+        if (availableSats <= 0) return new DdCoverShare(DdCoverShareKind.Zero);
+        var percent = (long)Math.Floor((decimal)availableSats * 100m / needSats);
+        return percent < 1
+            ? new DdCoverShare(DdCoverShareKind.UnderOne)
+            : new DdCoverShare(DdCoverShareKind.Percent, (int)Math.Min(percent, 99));
+    }
+
+    /// <summary>
+    /// How close the DGB is to a lock tile it doesn't cover (spec 043 US1). The picked tile goes by its own quote, the others by
+    /// the estimate they show plus the last quote's fee; covered by the tiles' own test (as <see cref="EstimateShort"/>), it has
+    /// none. None for the trial or while the DGB available isn't known.
+    /// </summary>
+    public DdCoverShare? CoverShare(LockTier tier)
+    {
+        if (Trial || AvailableSats is not long avail) return null;
+        if (Quote is { } q && q.Tier == tier.Index)
+            return q.FundsCover ? null : CoverShare(avail, q.CollateralSats + q.FeeSats);
+        return EstimateShort(tier) && EstimateCollateralSats(tier) is long sats && _base is { } b
+            ? CoverShare(avail, sats + b.FeeSats)
+            : null;
+    }
+
+    /// <summary>
+    /// What "Receive DGB" asks for (spec 043 FR-006): the picked lock's shortfall plus 2% for price moves, rounded up to whole DGB.
+    /// Null unless the quote is short. The trial gets it too.
+    /// </summary>
+    public long? ReceiveShortfallSats => Quote is { FundsCover: false, ShortfallSats: > 0 } q
+        ? (long)Math.Ceiling(q.ShortfallSats * 1.02m / SatsPerDgb) * SatsPerDgb
+        : null;
+
+    private const long SatsPerDgb = 100_000_000;
+
+    /// <summary>
+    /// No lock tile reads "Covered": every tier short by the tiles' own test (the picked one by its quote), without the 2% margin
+    /// <see cref="CoveringTier()"/> keeps, so the 10-year line never shows beside a covered tile (spec 043 FR-012).
+    /// </summary>
+    public bool NoTileCovered =>
+        !Trial && Quote is { FundsCover: false } q && AvailableSats is not null
+        && Enumerable.Range(1, 9).All(i => i == q.Tier || DigiDollarConsensus.TierByIndex(i) is { } t && EstimateShort(t));
+
+    /// <summary>What the 10-year lock needs for this amount: the DGB its tile shows plus the last quote's fee (spec 043 FR-012).</summary>
+    public long? LongestLockNeedSats =>
+        LongestLock is { } longest && EstimateCollateralSats(longest) is long sats && _base is { } b ? sats + b.FeeSats : null;
+
+    /// <summary>How much more than the DGB available the 10-year lock needs; never below 0.</summary>
+    public long? LongestLockMoreSats => LongestLockNeedSats is long need && AvailableSats is long avail ? Math.Max(0, need - avail) : null;
+
+    /// <summary>"You'd need 2.3M DGB at 10 years" (spec 043 US4): when no tile is covered and a shorter lock is picked.</summary>
+    public bool ShowsLongestLock => NoTileCovered && Tier != 9 && LongestLockNeedSats is not null;
+
+    /// <summary>
+    /// Back from Receive (spec 043 FR-007a): a fresh real mint at this amount and lock, quoted anew so DGB that arrived counts.
+    /// </summary>
+    public void TakeLockStep(long cents, int tier)
+    {
+        Start(trial: false);
+        AmountCents = Math.Max(0, cents);
+        SetTier(tier);
+        Changed?.Invoke();
+    }
+
     /// <summary>DGB for a small tile: whole coins, or millions to one decimal ("72.1M") from a million up.</summary>
     public static string CompactDgb(long sats, CultureInfo culture)
     {

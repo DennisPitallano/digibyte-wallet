@@ -24,8 +24,9 @@
             var exact = selected && Vm.Quote is { } q2 && q2.Tier == tier.Index;
             var isShort = !exact && Vm.EstimateShort(tier) || exact && Vm.Quote is { FundsCover: false };
             var length = LengthText(tier);
+            var share = isShort ? Vm.CoverShare(tier) : null;
             <button type="button" class="dd-term @(isShort ? "is-short" : "")" aria-pressed="@(selected ? "true" : "false")"
-                    aria-label="@Label(length, tier, sats, exact, isShort)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
+                    aria-label="@Label(length, tier, sats, exact, isShort, share)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
                 <span class="dd-term-check" aria-hidden="true"><DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" /></span>
                 <span class="dd-term-len">@length</span>
                 <span class="dd-term-dgb">
@@ -44,7 +45,8 @@
                     <span class="dd-term-fit @(isShort ? "is-short" : "is-ok")" aria-hidden="true">
                         @if (isShort)
                         {
-                            @L.T("dd.mint.amount.needsMoreShort")
+                            @* How close the DGB is, not just that it isn't enough (spec 043 FR-001). *@
+                            @ShareText(share, aria: false)
                         }
                         else
                         {
@@ -98,12 +100,21 @@
     }
 
     /// <summary>"30 days, 500% collateral, about 72,143 DGB", and "needs more DGB" when the DGB available won't cover it.</summary>
-    private string Label(string length, LockTier tier, long? sats, bool exact, bool isShort)
+    private string Label(string length, LockTier tier, long? sats, bool exact, bool isShort, DdCoverShare? share)
     {
         var parts = new List<string> { length, L.T("dd.mint.tier.ratio", tier.RatioPercent) };
         if (sats is long s)
             parts.Add(L.T(exact ? "dd.mint.lock.locks" : "dd.mint.lock.locksAbout", Vm.Dgb(s)));
-        if (isShort) parts.Add(L.T("dd.mint.amount.needsMore"));
+        if (isShort) parts.Add(share is null ? L.T("dd.mint.amount.needsMore") : ShareText(share, aria: true)); // spec 043 FR-004
         return string.Join(", ", parts);
     }
+
+    /// <summary>"You have 40%", "You have under 1%", "You have 0%"; "More DGB" when the share isn't known.</summary>
+    private string ShareText(DdCoverShare? share, bool aria) => share switch
+    {
+        { Kind: DdCoverShareKind.UnderOne } => L.T(aria ? "dd.mint.lock.haveUnderOneAria" : "dd.mint.lock.haveUnderOne"),
+        { Kind: DdCoverShareKind.Zero } => L.T(aria ? "dd.mint.lock.haveShareAria" : "dd.mint.lock.haveShare", 0),
+        { } s => L.T(aria ? "dd.mint.lock.haveShareAria" : "dd.mint.lock.haveShare", s.Percent),
+        null => L.T(aria ? "dd.mint.amount.needsMore" : "dd.mint.amount.needsMoreShort"),
+    };
 }

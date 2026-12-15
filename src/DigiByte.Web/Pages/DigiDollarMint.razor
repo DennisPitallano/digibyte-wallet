@@ -240,7 +240,11 @@
                     <DdOracleCard Watching="Vm.WatchingOracle" />
                 }
                 <DdMintPricing Vm="Vm" />
-                <button type="button" class="btn-primary w-full" disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" @onclick="() => Go(MintStep.Review)">@L.T("dd.mint.next")</button>
+                @* Below nine tiles, the figures and the notice: kept in view on phones, above the bottom menu (spec 043 US3). From
+                   1024 px, where the menu is a side rail, it sits in place as before. *@
+                <StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")"
+                              Disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" OnAction="() => Go(MintStep.Review)"
+                              DisabledReason="@(Vm.Quote is { FundsCover: false } && !Vm.Quoting ? L.T("dd.mint.lock.nextReason") : null)" />
             }
             else if (Vm.Quote is { } q)
             {
@@ -374,6 +378,9 @@
     /// <summary>An amount handed over by the guide's demonstration (spec 042 FR-013), in dollars; read once, on opening.</summary>
     [SupplyParameterFromQuery(Name = "amount")] public string? AmountQuery { get; set; }
 
+    /// <summary>With <c>step=lock</c> and <c>amount</c>: the lock to come back to from Receive (spec 043 FR-007a).</summary>
+    [SupplyParameterFromQuery(Name = "tier")] public string? TierQuery { get; set; }
+
     private enum Phase { Steps, Sealing, Done }
 
     private bool ready;
@@ -461,11 +468,16 @@
             return;
         }
         if (Vm.Minted is not null || Vm.Trial != IsTrial || Vm.Quote is null && Vm.AmountCents == 0) Vm.Start(IsTrial);
-        if (DigiDollarMintRoutes.GuideAmountToFill(AmountQuery, IsTrial, WalletService.IsUnlocked) is long cents) Vm.TakeGuideAmount(cents);
+        // Back to mint from Receive: the same amount and lock, quoted afresh so DGB that arrived counts (spec 043 FR-007a).
+        var backFromReceive = StepQuery == "lock" && !IsTrial && WalletService.IsUnlocked
+            ? DigiDollarMintRoutes.LockStepFromQuery(AmountQuery, TierQuery) : null;
+        if (backFromReceive is { } back) Vm.TakeLockStep(back.Cents, back.Tier);
+        else if (DigiDollarMintRoutes.GuideAmountToFill(AmountQuery, IsTrial, WalletService.IsUnlocked) is long cents) Vm.TakeGuideAmount(cents);
         amountText = Vm.AmountCents > 0 ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
         ready = true;
         _ = Vm.LoadAvailableAsync();
-        if (DigiDollarMintRoutes.DropAmountFromAddress(AmountQuery, IsTrial, WalletService.IsUnlocked)) Nav.NavigateTo(DigiDollarMintRoutes.AmountStepPath, replace: true);
+        if (backFromReceive is not null) Nav.NavigateTo(DigiDollarMintRoutes.LockStepPath, replace: true);
+        else if (DigiDollarMintRoutes.DropAmountFromAddress(AmountQuery, IsTrial, WalletService.IsUnlocked)) Nav.NavigateTo(DigiDollarMintRoutes.AmountStepPath, replace: true);
     }
 
     protected override async Task OnParametersSetAsync()
@@ -750,6 +762,14 @@
                 {
                     <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(shortUsd))</p>
                 }
+                @if (Vm.ShowsLongestLock && Vm.LongestLockNeedSats is long need && Vm.LongestLockMoreSats is long more)
+                {
+                    @* How far the cheapest lock is, so adding DGB can be weighed against a lower amount (spec 043 US4). *@
+                    <p class="text-xs text-amber-800 dark:text-amber-200/80">
+                        <span aria-hidden="true">@L.T("dd.mint.err.longestLock", CompactDgbText(need), CompactDgbText(more))</span>
+                        <span class="sr-only">@L.T("dd.mint.err.longestLock", Vm.Dgb(need), Vm.Dgb(more))</span>
+                    </p>
+                }
                 <div class="flex flex-wrap gap-2">
                 @switch (n.Action)
                 {
@@ -757,7 +777,9 @@
                         <a class="btn-secondary btn-sm self-start" href="/consolidate">@L.T("dd.mint.action.consolidate")</a>
                         break;
                     case DdNextAction.GetMoreDgb:
-                        <a class="btn-secondary btn-sm self-start" href="/receive">@L.T("dd.mint.action.getDgb")</a>
+                        @* Receive with the missing DGB (+2%) filled in, and the way back to this mint (spec 043 US2). *@
+                        <a class="btn-secondary btn-sm self-start" href="@(Vm.ReceiveShortfallSats is long ask
+                            ? DigiDollarMintRoutes.ReceiveFor(ask, Vm.AmountCents, Vm.Tier, Vm.Trial) : ReceiveRoutes.Path)">@L.T("dd.mint.action.getDgb")</a>
                         break;
                     case DdNextAction.WaitForNode:
                         <button type="button" class="btn-secondary btn-sm self-start" disabled="@Vm.Quoting" @onclick="RetryQuote">@L.T("dd.retry")</button>
@@ -787,6 +809,11 @@
             </div>
         }
     };
+
+    /// <summary>The 10-year line's figures: "2.3M DGB" from a million up, short as on the tiles; exact below (spec 043 FR-013).</summary>
+    private string CompactDgbText(long sats) => sats >= 1_000_000L * 100_000_000L
+        ? DigiDollarMintViewModel.CompactDgb(sats, Vm.Culture) + " DGB"
+        : Vm.Dgb(sats);
 
     private static RenderFragment Figure(string label, string value) => __builder =>
     {

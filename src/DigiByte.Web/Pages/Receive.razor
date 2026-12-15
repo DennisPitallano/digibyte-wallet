@@ -141,6 +141,11 @@
                     {
                         <p class="text-xs text-red-500 font-medium" role="alert">@requestError</p>
                     }
+                    else if (requestAmount is not null && fromMint is { FromMint: true } m && requestAmount == m.AmountDgb)
+                    {
+                        @* Filled in by the Mint notice: say where the figure came from (spec 043 FR-007). *@
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("receive.fromMint")</p>
+                    }
                     else if (requestAmount is not null)
                     {
                         <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("receive.request.active_hint")</p>
@@ -152,6 +157,13 @@
                 </div>
             }
         </div>
+
+        @if (fromMint?.MintTarget is { } mintTarget)
+        {
+            @* Opened from the Mint notice: back to that mint, its amount and lock, priced again (spec 043 FR-007a). The address is
+               built from checked numbers, never taken from this page's own address. *@
+            <a class="btn-secondary btn-sm self-center" href="@mintTarget">@L.T("receive.backToMint")</a>
+        }
 
         @* Your addresses: every receiving address generated so far. Folded on every visit; the newest 10, then 10 more at a time. *@
         @if (!isWifWallet)
@@ -346,7 +358,24 @@
     }
 
     private const int RequestDecimals = 8;
-    private const decimal RequestMax = 21_000_000_000m;
+    private const decimal RequestMax = ReceiveRoutes.MaxDgb;
+
+    // Opened from the Mint notice (spec 043): the DGB the mint still needs, and the way back to it.
+    [SupplyParameterFromQuery(Name = "amount")] public string? AmountQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "mint")] public string? MintQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "tier")] public string? TierQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "trial")] public string? TrialQuery { get; set; }
+    private ReceiveRoutes.Query? fromMint;
+
+    /// <summary>An amount in the address fills in the request panel as if typed (spec 043 FR-005); nothing is saved.</summary>
+    private void TakeAmountFromAddress()
+    {
+        fromMint = ReceiveRoutes.FromQuery(AmountQuery, MintQuery, TierQuery, TrialQuery);
+        if (fromMint.AmountDgb is not decimal dgb) return;
+        showRequest = true;
+        requestAmountText = dgb.ToString("0.########", System.Globalization.CultureInfo.CurrentCulture);
+        PickRequestAmount(dgb);
+    }
     private AmountEntryResult? requestEntry;
 
     private void OnRequestAmountInput(ChangeEventArgs e)
@@ -385,6 +414,7 @@
         // Default to segwit for HD wallets, legacy for WIF
         addressFormat = isWifWallet ? "legacy" : "segwit";
         await GenerateAddress();
+        TakeAmountFromAddress();
 
         // Someone showing this page is waiting to be paid, so it checks for incoming payments by itself, at Home's pace
         // (spec 025, FR-024). Both pieces belong to this page and end with it.
