@@ -31,3 +31,4 @@ Expected: all pass, including `GuideIsolationTests` and the new preview and demo
 | 15 | Same with the wallet locked | Unlock, then the Amount step with $2,500 | FR-013 |
 | 16 | Mint for real without changing the amount | Amount step empty | FR-013 |
 | 17 | 360 px wide: Amount step with "See lock periods", demo Amount field | One line, no sideways scroll | spec 040 edge case |
+| 18 | Short on Lock, tap **Change amount** | Amount step with the amount kept; the button is gone once a covered lock is picked | FR-014 |

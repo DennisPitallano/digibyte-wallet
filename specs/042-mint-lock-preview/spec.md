@@ -43,6 +43,7 @@ A person whose DGB covers some lock periods but not others reaches the Lock step
 1. **Given** DGB that covers 30 days, **When** the person continues, **Then** 30 days is picked and Review can be opened.
 2. **Given** DGB that covers only longer locks, **When** the person continues, **Then** the shortest covered lock period is picked.
 3. **Given** the person then picks an uncovered lock period, **Then** that choice stays picked, its shortfall shows and the button to Review is disabled until a covered one is picked.
+4. **Given** the picked lock period is not covered, **When** the person taps "Change amount" in the shortfall notice on the Lock step, **Then** the Amount step opens with their amount kept, so they can lower it.
 
 ---
 
@@ -92,6 +93,10 @@ A person watching the guide's mint demonstration wants to see the figures for th
 
 ## Clarifications
 
+### Session 2026-12-16
+
+- Q: How does a person who is short on the Lock step go back to lower the amount? → A: Besides the header's Back arrow, the shortfall notice offers "Change amount", reusing the Review step's button text (User Story 2 scenario 4, FR-014).
+
 ### Session 2026-12-15
 
 - Q: Where is how much more DGB is needed shown? → A: For the picked lock period only; the other tiles keep "More DGB" (keeps tiles readable on small phones).
@@ -119,6 +124,7 @@ A person watching the guide's mint demonstration wants to see the figures for th
 - **FR-011**: The mint demonstration's Amount step MUST accept a typed amount and the preset amounts, as the real Amount step does (User Story 4). Typing or tapping there MUST pause the demonstration. Every later step MUST use the entered amount at the guide's sample price. An amount outside $100 to $100,000 MUST show the range and stop the demonstration from leaving the Amount step. The entered amount MUST be kept on Replay and when a lock period is picked, and $100 stays the default.
 - **FR-012**: The demonstration MUST still use only sample figures and MUST NOT read the wallet (no balance, so no "More DGB" marks), sign, send or contact the network, as spec 040 FR-008 and FR-012a require.
 - **FR-013**: When the person entered their own amount in the mint demonstration, "Mint for real" MUST open the real Amount step with that amount filled in, also after the unlock screen it may pass through first (spec 040 FR-012a). With no wallet, "Mint for real" goes to the welcome screen as today and the amount is not kept (a new wallet has no DGB to mint with yet). Only the amount is carried; the lock period is not. An untouched demonstration opens the Amount step empty, as today. The real Amount step checks the amount and gets a live quote as for any typed amount.
+- **FR-014**: While the picked lock period is not covered, the Lock step's shortfall notice MUST offer "Change amount" beside Receive DGB or the longer-lock button. It opens the Amount step with the amount kept. It MUST NOT show once the picked lock period is covered, or for the one-hour trial, whose amount is fixed.
 
 ## Success Criteria *(mandatory)*
 

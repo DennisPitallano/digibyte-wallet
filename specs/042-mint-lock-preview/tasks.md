@@ -215,3 +215,10 @@ Task: "T022 DigiDollarMintRoutes in src/DigiByte.Web/Services/DigiDollarMintRout
 - **Next (US2 + US3)**: correct Lock-step wording and matching guide and Help texts. Ship US3 with US1 if possible, so the guide doesn't send people to Review.
 - **Then (US4)**: the editable demo amount and "Mint for real" carrying it. It's independent, so it can be a separate PR.
 - Commit each story on its own (`feat(web): …`), with `feat:`/`docs:`/`test:` per Conventional Commits. Don't push until asked.
+
+## Phase 8: Follow-ups (2026-12-16)
+
+- [X] T033 [US2] FR-014: `DigiDollarMintViewModel.OffersChangeAmount` (test `Short_OffersToChangeTheAmount_OnlyWhileShort` in `MintPricingTests.cs`) and a "Change amount" button in the Lock step's notice in `src/DigiByte.Web/Pages/DigiDollarMint.razor`; quickstart row 18.
+- [X] T034 Add spec 042 to `CHANGELOG.md` [Unreleased] and the Change amount button to `docs/PROCESS_FLOWS.md`.
+- [X] T035 [US4] In `DdGuideMintDemo.razor`, rewrite a typed demo amount in the new language's number format when the language changes, so the next keystroke isn't misread (e.g. "2500.5" read as 25,005 in Spanish).
+- [X] T036 Check the Spanish Mint and guide screens in the browser (quickstart rows 8–9, 18). Checked 2026-12-16: guide caption and demo in Spanish, "2500,5" typed → "$2.500,50 acuñados", "Acuñar de verdad" → unlock → "2500,5" filled, "Ver periodos de bloqueo", tiles "Faltan DGB", notice with "Recibir DGB" and "Cambiar monto".

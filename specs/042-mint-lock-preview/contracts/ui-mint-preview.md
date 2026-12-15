@@ -13,6 +13,7 @@
 - **Notice for the picked lock**:
   - Short, but a longer lock is covered: `dd.mint.err.longerLockHere` with a "Use N days" button.
   - Short with no lock covered: `dd.mint.err.insufficientDgb` with Receive DGB.
+  - In both: a "Change amount" button (`dd.mint.review.changeAmount`, the Review step's text) back to the Amount step with the amount kept, while `Vm.OffersChangeAmount` (FR-014). Not for the trial.
 - **Button to Review**: disabled while `!Quote.FundsCover` (unchanged).
 
 ## New and changed strings (en and es)

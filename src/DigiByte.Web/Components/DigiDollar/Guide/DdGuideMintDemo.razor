@@ -139,6 +139,13 @@
         var amount = demo?.Example.AmountCents ?? DigiDollarGuideMath.DefaultAmountCents; // a language change keeps the person's amount
         demo = new DemoMintDisplay(DigiDollarGuideMath.Mint(amount, tier, DigiDollarGuideMath.DefaultHealth,
             DigiDollarGuideMath.SamplePriceMicroUsd), DigiDollarFormat.CultureFor(L.CurrentLocale));
+        // The typed text in the new language's format, or its next keystroke is misread ("2500.5" as 25,005 in Spanish). An
+        // amount out of range is replaced by the last good one, which is what the figures show.
+        if (amountTouched)
+        {
+            amountText = GuideAmountText.Format(amount, Culture);
+            amountValid = true;
+        }
     }
 
     /// <summary>$100 typed one digit at a time over the first part of the step (the "$" sits in front of the field).</summary>
@@ -167,7 +174,7 @@
         player?.Player.Pause();
         if (amountTouched) return;
         amountTouched = true;
-        amountText = (demo.Example.AmountCents / 100m).ToString("0.##", Culture);
+        amountText = GuideAmountText.Format(demo.Example.AmountCents, Culture);
         amountValid = true;
     }
 
@@ -175,16 +182,13 @@
     {
         StartEditing();
         amountText = e.Value?.ToString() ?? "";
-        var cleaned = amountText.Replace(Culture.NumberFormat.NumberGroupSeparator, "").Trim();
-        var cents = decimal.TryParse(cleaned, NumberStyles.Number, Culture, out var dollars) && dollars >= 0
-            ? (long)Math.Round(Math.Min(dollars, 1_000_000_000m) * 100m) : 0;
-        SetAmount(cents);
+        SetAmount(GuideAmountText.Read(amountText, Culture));
     }
 
     private void PickAmount(long cents)
     {
         StartEditing();
-        amountText = (cents / 100m).ToString("0.##", Culture);
+        amountText = GuideAmountText.Format(cents, Culture);
         SetAmount(cents);
     }
 

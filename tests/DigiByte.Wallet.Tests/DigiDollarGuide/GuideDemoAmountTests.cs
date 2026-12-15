@@ -37,4 +37,29 @@ public class GuideDemoAmountTests
         Assert.Null(d.AvailableSats);
         Assert.All(DigiDollarGuideMath.StandardTiers(), t => Assert.False(d.EstimateShort(t)));
     }
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("es-ES")]
+    public void TheFieldsText_ReadsBackInItsOwnLanguage(string name)
+    {
+        // T035: the text is rewritten in the new language when it changes, so the next keystroke reads it right.
+        var c = CultureInfo.GetCultureInfo(name);
+        foreach (var cents in new long[] { 10_000, 250_050, 1_234_567, 10_000_000 })
+            Assert.Equal(cents, GuideAmountText.Read(GuideAmountText.Format(cents, c), c));
+    }
+
+    [Fact]
+    public void EnglishText_IsMisreadInSpanish_WhichIsWhyItIsRewritten()
+    {
+        var es = CultureInfo.GetCultureInfo("es-ES");
+        Assert.NotEqual(250_050, GuideAmountText.Read("2500.5", es));
+        Assert.Equal("2500,5", GuideAmountText.Format(250_050, es));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("abc")]
+    [InlineData("-5")]
+    public void Nonsense_ReadsAsZero(string text) => Assert.Equal(0, GuideAmountText.Read(text, CultureInfo.InvariantCulture));
 }
