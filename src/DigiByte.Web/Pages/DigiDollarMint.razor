@@ -775,25 +775,29 @@
         if (Vm.JustConfirmed && Vm.Quote is { FundsCover: true } && Vm.Notice is null)
         {
             @* Spec 044 FR-005a: said once, politely; nothing moves on by itself. *@
-            <div class="rounded-2xl border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20 p-3.5" role="status">
-                <p class="text-sm text-emerald-900 dark:text-emerald-100">@L.T("dd.mint.arriving.confirmed")</p>
+            <div class="dd-note dd-note-ok" role="status">
+                <span class="dd-note-icon" aria-hidden="true"><DdIcon Name="check" Class="w-4 h-4" StrokeWidth="3" /></span>
+                <p class="dd-note-title">@L.T("dd.mint.arriving.confirmed")</p>
             </div>
         }
         else if (arrival == DdArrivalState.Covers && Vm.Quote is { } waitingQuote && Vm.ArrivingSats is long onItsWay)
         {
             @* Spec 044 FR-002: enough is on its way; wait for its confirmation (also while the fresh price is asked for). *@
-            <div class="rounded-2xl border border-sky-200 dark:border-sky-800/60 bg-sky-50 dark:bg-sky-900/20 p-3.5 flex flex-col gap-2" role="status">
-                <p class="text-sm text-sky-900 dark:text-sky-100">@L.T("dd.mint.arriving.covers", Vm.Dgb(onItsWay))</p>
-                @if (Vm.TakesLong)
-                {
-                    <p class="text-xs text-sky-800 dark:text-sky-200/80">@L.T("dd.mint.arriving.slow")</p>
-                }
-                @if (step == MintStep.Lock && !Vm.Trial)
-                {
-                    <div class="flex flex-wrap gap-2">
-                        <button type="button" class="btn-ghost btn-sm self-start" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
-                    </div>
-                }
+            <div class="dd-note dd-note-sky" role="status">
+                <span class="dd-note-icon" aria-hidden="true"><DdIcon Name="clock" Class="w-4 h-4" /></span>
+                <div class="dd-note-body">
+                    <p class="dd-note-title">@L.T("dd.mint.arriving.title")</p>
+                    <p>@L.T("dd.mint.arriving.covers", Vm.Dgb(onItsWay))</p>
+                    <p class="dd-note-muted"><span class="waiting-pulse" aria-hidden="true"></span>@L.T("dd.mint.arriving.checking")</p>
+                    @if (Vm.TakesLong)
+                    {
+                        <p class="dd-note-warn">@L.T("dd.mint.arriving.slow")</p>
+                    }
+                    @if (step == MintStep.Lock && !Vm.Trial)
+                    {
+                        <button type="button" class="btn-ghost btn-sm self-start -ml-2" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                    }
+                </div>
             </div>
         }
         else if (Vm.Notice is { } n)
@@ -804,7 +808,14 @@
                 {
                     @* Spec 044 FR-003: what is still missing once the DGB on its way confirms, and that part is on its way. *@
                     <p class="text-sm text-amber-900 dark:text-amber-100">@L.T("dd.mint.err.insufficientDgb", Vm.Dgb(rest))</p>
-                    <p class="text-sm text-sky-900 dark:text-sky-100">@L.T("dd.mint.arriving.partly", Vm.Dgb(partOnItsWay))</p>
+                    @if (Vm.ShortfallUsdCents is long restUsd)
+                    {
+                        <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(restUsd))</p>
+                    }
+                    <p class="text-sm dd-note-sky-text">@L.T("dd.mint.arriving.partly", Vm.Dgb(partOnItsWay))</p>
+                    <p class="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200/80">
+                        <span class="waiting-pulse" aria-hidden="true"></span>@L.T("dd.mint.arriving.checking")
+                    </p>
                     @if (Vm.TakesLong)
                     {
                         <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.arriving.slow")</p>
@@ -816,7 +827,7 @@
                     && DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(Vm.Tier) is { } current
                     ? L.T(step == MintStep.Lock ? "dd.mint.err.longerLockHere" : n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
                 }
-                @if (Vm.ShortfallUsdCents is long shortUsd)
+                @if (arrival != DdArrivalState.Partly && Vm.ShortfallUsdCents is long shortUsd)
                 {
                     <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(shortUsd))</p>
                 }

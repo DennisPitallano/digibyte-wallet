@@ -1841,6 +1841,34 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 .dd-term-fit.is-short { flex-wrap: wrap; }
 .dd-term-arriving { flex-basis: 100%; color: #0369a1; }
 .dark .dd-term-arriving { color: #7dd3fc; }
+/* Spec 044 notices: DGB on its way (sky) and DGB confirmed or arrived (green). Plain CSS, not Tailwind colour utilities, so they
+   don't depend on the committed tailwind.css having been rebuilt. */
+.dd-note { display: flex; align-items: flex-start; gap: 0.75rem; padding: 0.875rem; border-radius: 1rem; border: 1px solid;
+    font-size: 0.875rem; line-height: 1.35rem; }
+.dd-note-body { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; }
+.dd-note-title { font-weight: 700; }
+.dd-note-muted { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; line-height: 1.1rem; }
+.dd-note-warn { font-size: 0.75rem; line-height: 1.1rem; color: #92400e; }
+.dark .dd-note-warn { color: #fcd34d; }
+.dd-note-icon { display: inline-flex; align-items: center; justify-content: center; width: 1.75rem; height: 1.75rem; flex-shrink: 0;
+    border-radius: 9999px; }
+.dd-note-sky { border-color: #bae6fd; background: #f0f9ff; color: #0c4a6e; }
+.dd-note-sky .dd-note-title { color: #082f49; }
+.dd-note-sky .dd-note-muted { color: #0369a1; }
+.dd-note-sky .dd-note-icon { background: rgb(14 165 233 / 0.15); color: #0369a1; }
+.dark .dd-note-sky { border-color: rgb(56 189 248 / 0.35); background: rgb(14 165 233 / 0.1); color: #e0f2fe; }
+.dark .dd-note-sky .dd-note-title { color: #fff; }
+.dark .dd-note-sky .dd-note-muted { color: #7dd3fc; }
+.dark .dd-note-sky .dd-note-icon { background: rgb(56 189 248 / 0.15); color: #7dd3fc; }
+.dd-note-ok { border-color: #a7f3d0; background: #ecfdf5; color: #064e3b; }
+.dd-note-ok .dd-note-muted { color: #047857; }
+.dd-note-ok .dd-note-icon { background: rgb(16 185 129 / 0.15); color: #047857; }
+.dark .dd-note-ok { border-color: rgb(52 211 153 / 0.35); background: rgb(16 185 129 / 0.1); color: #d1fae5; }
+.dark .dd-note-ok .dd-note-title { color: #fff; }
+.dark .dd-note-ok .dd-note-muted { color: #6ee7b7; }
+.dark .dd-note-ok .dd-note-icon { background: rgb(52 211 153 / 0.15); color: #6ee7b7; }
+.dd-note-sky-text { color: #0c4a6e; }
+.dark .dd-note-sky-text { color: #bae6fd; }
 .dd-term-have { font-size: 12px; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; margin-top: -0.5rem; }
 .dark .dd-term-have { color: #cbd5e1; }
 .dd-trial-chip {

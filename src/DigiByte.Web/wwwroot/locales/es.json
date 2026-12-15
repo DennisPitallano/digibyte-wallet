@@ -1836,6 +1836,8 @@
   "dd.mint.action.getDgb": "Recibir DGB",
   "dd.mint.action.change": "Cambiar monto",
   "dd.mint.err.insufficientDgb": "Te faltan {0} para esto.",
+  "dd.mint.arriving.title": "Ya vienen suficientes DGB",
+  "dd.mint.arriving.checking": "Lo comprobamos cada 15 segundos. Se actualiza solo.",
   "dd.mint.arriving.covers": "Han llegado {0} y esperan una confirmación.",
   "dd.mint.arriving.partly": "{0} esperan una confirmación.",
   "dd.mint.arriving.slow": "Está tardando más de lo normal. Comprueba el pago con quien lo envió.",

@@ -49,17 +49,19 @@
     @if (fromMint?.MintTarget is { } arrivedTarget && arrived is { Sats: > 0 } got)
     {
         @* Spec 044 US2: the payment the mint asked for has come in. Read once per change, politely; never leaves by itself. *@
-        <div class="card w-full p-4 flex flex-col gap-2 border border-emerald-200 dark:border-emerald-800/60 bg-emerald-50 dark:bg-emerald-900/20"
-             role="status" aria-live="polite" data-testid="receive-arrived">
-            <p class="text-sm font-bold text-emerald-900 dark:text-emerald-100">@L.T("receive.arrived.title")</p>
-            <p class="text-sm text-emerald-900 dark:text-emerald-100">@(fromMint.AmountDgb is decimal asked && got.Sats / 100_000_000m < asked
+        <div class="dd-note dd-note-ok w-full" role="status" aria-live="polite" data-testid="receive-arrived">
+            <span class="dd-note-icon" aria-hidden="true"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg></span>
+            <div class="dd-note-body">
+            <p class="dd-note-title">@L.T("receive.arrived.title")</p>
+            <p>@(fromMint.AmountDgb is decimal asked && got.Sats / 100_000_000m < asked
                 ? L.T("receive.arrived.some", DgbText(got.Sats / 100_000_000m), DgbText(asked))
                 : L.T("receive.arrived.all", DgbText(got.Sats / 100_000_000m)))</p>
             @if (got.AnyUnconfirmed)
             {
-                <p class="text-xs text-emerald-800 dark:text-emerald-200/80">@L.T("receive.arrived.waiting")</p>
+                <p class="dd-note-muted"><span class="waiting-pulse" aria-hidden="true"></span>@L.T("receive.arrived.waiting")</p>
             }
-            <a class="btn-primary btn-sm self-start" href="@arrivedTarget">@L.T("receive.backToMint")</a>
+            <a class="btn-primary btn-sm self-start mt-1" href="@arrivedTarget">@L.T("receive.backToMint")</a>
+            </div>
         </div>
     }
 
