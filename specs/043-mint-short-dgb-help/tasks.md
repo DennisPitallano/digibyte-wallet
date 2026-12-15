@@ -56,7 +56,8 @@ description: "Tasks for 043: help for minting without enough DGB"
 - [X] T007 [US1] Add `CoverShare` (a small record or struct with `Kind` = `Zero`/`UnderOne`/`Percent` and `Percent` 1–99) and the static and instance `CoverShare` methods to `src/DigiByte.Web/Services/DigiDollarMintViewModel.cs`, per [research R1](research.md#r1-the-share-on-each-tile) and [data-model.md](data-model.md#cover-share-per-lock-tile). T005–T006 pass.
 - [X] T008 [US1] After T007, add `CoverShare? CoverShare(LockTier tier)` to `src/DigiByte.Web/Services/IDdMintDisplay.cs` and return `null` from `src/DigiByte.Web/Services/DemoMintDisplay.cs` (the demo has no balance, spec 040 FR-008).
 - [X] T009 [US1] In `src/DigiByte.Web/Components/DigiDollar/DdTierPicker.razor`, when a tile is short and `Vm.CoverShare(tier)` is not null, write `dd.mint.lock.haveShare` / `haveUnderOne` (0 for `Zero`) in the `.dd-term-fit.is-short` span in place of `dd.mint.amount.needsMoreShort`; keep "More DGB" when the share is null. In `Label(...)`, use `haveShareAria` / `haveUnderOneAria` in place of `dd.mint.amount.needsMore` when a share is known. Ratio meter and DGB figure unchanged ([contract](contracts/ui-mint-short-help.md#lock-tiles-ddtierpicker)).
-- [ ] T010 [US1] Check at 360 px that "You have under 1%" fits the tile in English and Spanish without overflow; if it doesn't, adjust `.dd-term-fit` wrapping in `src/DigiByte.Web/wwwroot/css/app.css` (no font-size below today's).
+- [X] T010 [US1] Check at 360 px that "You have under 1%" fits the tile in English and Spanish without overflow; if it doesn't, adjust `.dd-term-fit` wrapping in `src/DigiByte.Web/wwwroot/css/app.css` (no font-size below today's).
+  - Checked 2026-12-16: both languages wrap to two lines inside the 90 px tile, no overflow; no CSS change needed.
 
 **Checkpoint**: quickstart check 1 passes; guide demo tiles unchanged.
 
@@ -96,7 +97,7 @@ description: "Tasks for 043: help for minting without enough DGB"
 - [X] T020 [P] [US3] Add an optional `Class` parameter to `src/DigiByte.Web/Components/Multisig/StickyAction.razor`, appended to the `sticky-action` div's classes; existing callers unchanged.
 - [X] T021 [P] [US3] In `src/DigiByte.Web/wwwroot/css/app.css`, next to `.sticky-action`, add `@media (min-width: 1024px) { .sticky-action-phone { position: static; margin: 0; padding: 0; background: none; backdrop-filter: none; -webkit-backdrop-filter: none; } }`.
 - [X] T022 [US3] In `src/DigiByte.Web/Pages/DigiDollarMint.razor`, replace the Lock step's Next button with `<StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")" Disabled="..." OnAction="() => Go(MintStep.Review)" DisabledReason="..."/>`, same disabled rule as today; `DisabledReason` = `dd.mint.lock.nextReason` only while `Vm.Quote is { FundsCover: false }` and not quoting. Make sure it is the last element of the step so nothing sits under it. Amount and Review buttons unchanged.
-- [ ] T023 [US3] Check in the browser at 360 px and 768 px (bottom menu, with and without the DigiDollar name tab) and at 1280 px (rail): pinned above the menu, nothing hidden at the end of the page, in place on wide screens; light and dark themes.
+- [X] T023 [US3] Check in the browser at 360 px and 768 px (bottom menu, with and without the DigiDollar name tab) and at 1280 px (rail): pinned above the menu, nothing hidden at the end of the page, in place on wide screens; light and dark themes.
 
 **Checkpoint**: quickstart check 5 passes. Real-phone check (T029) still to do.
 
@@ -121,7 +122,8 @@ description: "Tasks for 043: help for minting without enough DGB"
 - [X] T027 [P] Update `dd.guide.q.short.body` in `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json` (CRLF) to say that uncovered lock periods show how much of their DGB you have, and that Receive DGB fills in the missing amount (FR-016). Guide demo unchanged.
 - [X] T028 [P] Update the mint-flow text in `docs/PROCESS_FLOWS.md` and add an `Unreleased` entry to `CHANGELOG.md` (shares on tiles, Receive filled in with Back to mint, pinned Next on phones, 10-year line).
 - [ ] T029 Real-phone check (FR-010): iOS Safari and Android Chrome, each in the browser and as the installed app, per [quickstart](quickstart.md) check 6; fill in its results table. Needs the owner's phones: ask, don't skip.
-- [ ] T030 Run the whole `dotnet test tests/DigiByte.Wallet.Tests` (in the background) and the quickstart checks 1–8; compare failures with the T002 baseline.
+- [X] T030 Run the whole `dotnet test tests/DigiByte.Wallet.Tests` (in the background) and the quickstart checks 1–8; compare failures with the T002 baseline.
+  - 2026-12-16: 5,450 passed; the only failures are the 7 `LiveExplorerBenchmarks` (live explorer, fail locally). Browser: an empty mainnet wallet at 360/768/1280 px, dark and light; Receive filled in (shortfall + 2%), Back to mint, the mint address through unlock. A wallet that covers some locks was checked by unit tests only.
 - [ ] T031 Commit by story with Conventional Commits (e.g. `feat(digidollar): show how close the DGB is on each lock tile (spec 043)`); do not push without the owner's go-ahead.
 
 ---
