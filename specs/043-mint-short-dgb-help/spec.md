@@ -78,7 +78,7 @@ On a phone, the Lock step's Next button sits below nine tiles, the figures row, 
 
 **Acceptance Scenarios**:
 
-1. **Given** a screen narrower than the wallet's tablet width, **When** the Lock step shows, **Then** its Next button stays in view at the bottom of the screen, above the bottom menu and the device's system bar, while the content above scrolls under it.
+1. **Given** a screen narrower than 1024 px (where the bottom menu shows), **When** the Lock step shows, **Then** its Next button stays in view at the bottom of the screen, above the bottom menu and the device's system bar, while the content above scrolls under it.
 2. **Given** the page is scrolled to the end, **When** the button reaches its own place, **Then** it rests there and covers nothing below it.
 3. **Given** the picked lock is not covered, **When** the button shows disabled, **Then** a short reason sits with it ("Needs more DGB for this lock"), so a person who can't see the notice knows why.
 4. **Given** a wider screen, **When** the Lock step shows, **Then** the button stays where it is today, at the end of the step.
