@@ -35,10 +35,10 @@
 |---|---|---|---|
 | None | arriving is 0 or unknown | spec 043 | spec 043 |
 | Covers | quote short and confirmed + arriving ≥ need | "{0} has arrived and is waiting for a confirmation." (+ 10-minute hint) | "Change amount" only |
-| Partly | quote short and confirmed + arriving < need | "You need {0} more for this." (shortfall − arriving) + "{1} is waiting for a confirmation." | as spec 043; "Receive DGB" asks for (shortfall − arriving) × 1.02, rounded up |
+| Partly | quote short and confirmed + arriving < need | "You need {0} more for this." (`RemainingShortfallSats` = shortfall − arriving, with its dollar line) + "{1} is waiting for a confirmation." | as spec 043; "Receive DGB" asks for (shortfall − arriving) × 1.02, rounded up |
 | Confirmed | `JustConfirmed`: the first quote after arriving DGB was seen covers | "Your DGB is confirmed — you can mint now." | as covered |
 
-`ArrivingSince` is set when `ArrivingSats` first becomes > 0 in this visit and cleared when it returns to 0; `TakesLong` = now − `ArrivingSince` ≥ 10 minutes. `JustConfirmed` clears on `SetTier`, `SetAmount`, `Start` and a step change. Tiles: `ArrivingCovers(tier)` = the tile is short by spec 043's test and (estimate + fee) ≤ confirmed + arriving; the picked tile uses its quote.
+`ArrivingSince` is set when `ArrivingSats` first becomes > 0 in this visit and cleared when it returns to 0; `TakesLong` = now − `ArrivingSince` ≥ 10 minutes. `JustConfirmed` clears on `SetTier`, `SetAmount`, `Start` and `LeaveStep()`, which the page calls on every step change. Tiles: `ArrivingCovers(tier)` = the tile is short by spec 043's test and (estimate + fee) ≤ confirmed + arriving; the picked tile uses its quote.
 
 **Rationale**: keeps every confirmed-only rule (FR-004) where it is and adds the arriving figure only to wording and the Receive amount.
 
