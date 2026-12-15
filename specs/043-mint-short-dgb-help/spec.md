@@ -19,6 +19,9 @@ This builds on [spec 042](../042-mint-lock-preview/spec.md) (preview every lock 
 - Q: Where does the 10-year line show when no lock is covered? → A: In the Amount step's notice, and on the Lock step while a lock other than 10 years is picked (FR-011).
 - Q: How does an uncovered tile show how close the DGB is? → A: Text only: "You have 40%" replaces "More DGB" in the same place and colour; no second bar (FR-001).
 - Q: Does the one-hour trial's "Receive DGB" fill in its shortfall too? → A: Yes, the same way (plus 2%); the trial's amount, lock and minting rules are unchanged (FR-006, FR-015).
+- Q: With no lock covered and a short lock picked, which shortfall does Receive fill in? → A: Always the picked lock's (+2%), matching the notice; to ask for less, pick a longer lock first (FR-006).
+- Q: Does the 10-year line come with a button that picks the 10-year lock? → A: No, text only; the notice keeps its current buttons (FR-011).
+- Q: Does the DigiDollar guide's "I don't have enough DGB to mint" answer change too? → A: Yes, it mentions the tile shares and the filled-in Receive amount; the mint demonstration is unchanged (FR-016).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -118,17 +121,17 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - **FR-003**: The picked tile's share MUST use its own quote's exact DGB and fee once that quote has arrived; the others MUST use the same estimate their DGB figure shows.
 - **FR-004**: Each tile's accessible label MUST say the share in words in place of "needs more DGB".
 - **FR-005**: The Receive page MUST accept an amount when opened from the wallet (in the page's address) and, when it is a valid DGB request amount, open with the request panel open and that amount set, as if typed. Any other amount MUST be ignored.
-- **FR-006**: "Receive DGB" in the Mint notice, for a real mint and for the one-hour trial alike, MUST open Receive with the current shortfall (the DGB still needed for the picked lock, counting the network fee) plus 2% for price moves (the margin "Mint $X instead" keeps), rounded up to a whole DGB, when that shortfall is known; otherwise with no amount.
+- **FR-006**: "Receive DGB" in the Mint notice, for a real mint and for the one-hour trial alike, MUST open Receive with the current shortfall (the DGB still needed for the picked lock, counting the network fee) plus 2% for price moves (the margin "Mint $X instead" keeps), rounded up to a whole DGB, when that shortfall is known; otherwise with no amount. It is always the picked lock's shortfall, also when no lock is covered (not the 10-year lock's), so it matches the notice.
 - **FR-007**: Receive opened with a Mint shortfall MUST say the amount is what the DigiDollar mint still needs, with a margin for price moves. The amount MUST NOT be saved, and opening Receive any other way MUST start without one.
 - **FR-008**: On screens narrower than the wallet's tablet width, the Lock step's Next button MUST stay in view at the bottom of the screen above the bottom menu and system bar, and rest in its own place once the page is scrolled to it, using the same behaviour as the wallet's other pinned main buttons. Wider screens keep today's layout. The Amount and Review steps' buttons are not pinned.
 - **FR-009**: While the Lock step's Next button is disabled because the picked lock is not covered, it MUST show a short reason with it.
 - **FR-010**: Before release, the pinned button MUST be checked by hand on at least one real iOS phone and one real Android phone, in the browser and as the installed app (recorded in the quickstart).
 - **FR-011**: When no lock period is covered, the shortfall notice on the Amount step, and on the Lock step while a lock other than 10 years is picked, MUST also say the DGB the 10-year lock would need and how much more that is than the DGB available.
-- **FR-012**: The 10-year figure MUST equal the 10-year tile's DGB to lock plus the network fee under the same quote, and MUST NOT show when any lock period is covered.
+- **FR-012**: The 10-year figure MUST equal the 10-year tile's DGB to lock plus the network fee under the same quote, and MUST NOT show when any lock period is covered. It is text only and adds no button to the notice.
 - **FR-013**: Figures of a million DGB or more in the new texts MUST be written short as on the tiles, with the exact figure in their accessible text.
 - **FR-014**: Every new text MUST be in English and Spanish.
 - **FR-015**: Minting MUST stay impossible while the picked lock is not covered, and the one-hour trial MUST behave as it does today apart from FR-006.
-- **FR-016**: The DigiDollar guide's "I don't have enough DGB to mint" answer MUST mention the shares on the tiles and that "Receive DGB" fills in the missing amount, in English and Spanish.
+- **FR-016**: The DigiDollar guide's "I don't have enough DGB to mint" answer MUST mention the shares on the tiles and that "Receive DGB" fills in the missing amount, in English and Spanish. The guide's mint demonstration is unchanged (it has no balance).
 
 ### Key Entities
 
