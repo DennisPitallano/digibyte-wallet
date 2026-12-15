@@ -244,7 +244,7 @@
                    1024 px, where the menu is a side rail, it sits in place as before. *@
                 <StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")"
                               Disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" OnAction="() => Go(MintStep.Review)"
-                              DisabledReason="@(Vm.Quote is { FundsCover: false } && !Vm.Quoting ? L.T("dd.mint.lock.nextReason") : null)" />
+                              DisabledReason="@(Vm.LockNextReasonKey is { } nextWhy ? L.T(nextWhy) : null)" />
             }
             else if (Vm.Quote is { } q)
             {
@@ -508,7 +508,10 @@
         if (Vm.Trial && wanted == MintStep.Lock) wanted = MintStep.Review;
         if (wanted != MintStep.Amount && !Vm.AmountInRange) wanted = MintStep.Amount;
         if (step == MintStep.Review && wanted != MintStep.Review) Vm.StopTipWatch();
+        if (wanted != step) Vm.LeaveStep(); // spec 044: "you can mint now" and the 10-minute clock belong to one step
         step = wanted;
+        if (step is not (MintStep.Amount or MintStep.Lock)) Vm.StopArrivalWatch();
+        else WatchArrivalIfShort();
 
         if (step == MintStep.Review)
         {
@@ -736,13 +739,30 @@
 
     private string Price(long microUsd) => "$" + (microUsd / 1_000_000m).ToString("0.0000", Dd.Culture);
 
-    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+    private void OnChanged()
+    {
+        WatchArrivalIfShort();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Spec 044 FR-005: while the Amount or Lock step says the DGB is short, or that DGB is on its way, look every 15 seconds for
+    /// it to arrive and confirm. The view model stops by itself once the quote covers; the page stops it on any other step.
+    /// </summary>
+    private void WatchArrivalIfShort()
+    {
+        if (!ready || phase != Phase.Steps || step is not (MintStep.Amount or MintStep.Lock)) return;
+        if (Vm.Notice is { Action: DdNextAction.GetMoreDgb or DdNextAction.UseLongerLock } || Vm.ArrivalState != DdArrivalState.None)
+            Vm.WatchArrival();
+    }
 
     public void Dispose()
     {
         Vm.Changed -= OnChanged;
         Vm.StopTipWatch();
         Vm.StopOracleWatch();
+        Vm.StopArrivalWatch();
+        Vm.LeaveStep(); // leaving the Mint screen ends the visit (spec 044 FR-002a)
         debounce?.Cancel();
         sealTimer?.Dispose();
         sealClock?.Dispose();
@@ -751,14 +771,63 @@
 
     private RenderFragment NoticeView() => __builder =>
     {
-        if (Vm.Notice is { } n)
+        var arrival = Vm.ArrivalState;
+        if (Vm.JustConfirmed && Vm.Quote is { FundsCover: true } && Vm.Notice is null)
+        {
+            @* Spec 044 FR-005a: said once, politely; nothing moves on by itself. *@
+            <div class="dd-note dd-note-ok" role="status">
+                <span class="dd-note-icon" aria-hidden="true"><DdIcon Name="check" Class="w-4 h-4" StrokeWidth="3" /></span>
+                <p class="dd-note-title">@L.T("dd.mint.arriving.confirmed")</p>
+            </div>
+        }
+        else if (arrival == DdArrivalState.Covers && Vm.Quote is { } waitingQuote && Vm.ArrivingSats is long onItsWay)
+        {
+            @* Spec 044 FR-002: enough is on its way; wait for its confirmation (also while the fresh price is asked for). *@
+            <div class="dd-note dd-note-sky" role="status">
+                <span class="dd-note-icon" aria-hidden="true"><DdIcon Name="clock" Class="w-4 h-4" /></span>
+                <div class="dd-note-body">
+                    <p class="dd-note-title">@L.T("dd.mint.arriving.title")</p>
+                    <p>@L.T("dd.mint.arriving.covers", Vm.Dgb(onItsWay))</p>
+                    <p class="dd-note-muted"><span class="waiting-pulse" aria-hidden="true"></span>@L.T("dd.mint.arriving.checking")</p>
+                    @if (Vm.TakesLong)
+                    {
+                        <p class="dd-note-warn">@L.T("dd.mint.arriving.slow")</p>
+                    }
+                    @if (step == MintStep.Lock && !Vm.Trial)
+                    {
+                        <button type="button" class="btn-ghost btn-sm self-start -ml-2" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                    }
+                </div>
+            </div>
+        }
+        else if (Vm.Notice is { } n)
         {
             <div class="rounded-2xl border border-amber-200 dark:border-amber-800/60 bg-amber-50 dark:bg-amber-900/20 p-3.5 flex flex-col gap-2" role="alert">
                 @* On the Lock step the lock is chosen here, so its "lock longer" notice doesn't point to the next step (spec 042 FR-007). *@
+                @if (arrival == DdArrivalState.Partly && Vm.RemainingShortfallSats is long rest && Vm.ArrivingSats is long partOnItsWay)
+                {
+                    @* Spec 044 FR-003: what is still missing once the DGB on its way confirms, and that part is on its way. *@
+                    <p class="text-sm text-amber-900 dark:text-amber-100">@L.T("dd.mint.err.insufficientDgb", Vm.Dgb(rest))</p>
+                    @if (Vm.ShortfallUsdCents is long restUsd)
+                    {
+                        <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(restUsd))</p>
+                    }
+                    <p class="text-sm dd-note-sky-text">@L.T("dd.mint.arriving.partly", Vm.Dgb(partOnItsWay))</p>
+                    <p class="flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200/80">
+                        <span class="waiting-pulse" aria-hidden="true"></span>@L.T("dd.mint.arriving.checking")
+                    </p>
+                    @if (Vm.TakesLong)
+                    {
+                        <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.arriving.slow")</p>
+                    }
+                }
+                else
+                {
                 <p class="text-sm text-amber-900 dark:text-amber-100">@(n.Action == DdNextAction.UseLongerLock && Vm.CoveringTier() is { } longer
                     && DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(Vm.Tier) is { } current
                     ? L.T(step == MintStep.Lock ? "dd.mint.err.longerLockHere" : n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
-                @if (Vm.ShortfallUsdCents is long shortUsd)
+                }
+                @if (arrival != DdArrivalState.Partly && Vm.ShortfallUsdCents is long shortUsd)
                 {
                     <p class="text-xs text-amber-800 dark:text-amber-200/80">@L.T("dd.mint.err.shortUsd", Vm.Usd(shortUsd))</p>
                 }

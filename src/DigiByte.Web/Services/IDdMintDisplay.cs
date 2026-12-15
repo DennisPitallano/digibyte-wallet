@@ -36,5 +36,8 @@ public interface IDdMintDisplay
     /// <summary>How close the DGB is to a tile it doesn't cover (spec 043); always null in a demonstration.</summary>
     DdCoverShare? CoverShare(LockTier tier);
 
+    /// <summary>A short tile the DGB on its way would cover: "Arriving" (spec 044 FR-004a); always false in a demonstration.</summary>
+    bool ArrivingCovers(LockTier tier);
+
     string Dgb(long sats);
 }

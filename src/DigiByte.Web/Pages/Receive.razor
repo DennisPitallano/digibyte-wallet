@@ -46,6 +46,25 @@
         </div>
     }
 
+    @if (fromMint?.MintTarget is { } arrivedTarget && arrived is { Sats: > 0 } got)
+    {
+        @* Spec 044 US2: the payment the mint asked for has come in. Read once per change, politely; never leaves by itself. *@
+        <div class="dd-note dd-note-ok w-full" role="status" aria-live="polite" data-testid="receive-arrived">
+            <span class="dd-note-icon" aria-hidden="true"><svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg></span>
+            <div class="dd-note-body">
+            <p class="dd-note-title">@L.T("receive.arrived.title")</p>
+            <p>@(fromMint.AmountDgb is decimal asked && got.Sats / 100_000_000m < asked
+                ? L.T("receive.arrived.some", DgbText(got.Sats / 100_000_000m), DgbText(asked))
+                : L.T("receive.arrived.all", DgbText(got.Sats / 100_000_000m)))</p>
+            @if (got.AnyUnconfirmed)
+            {
+                <p class="dd-note-muted"><span class="waiting-pulse" aria-hidden="true"></span>@L.T("receive.arrived.waiting")</p>
+            }
+            <a class="btn-primary btn-sm self-start mt-1" href="@arrivedTarget">@L.T("receive.backToMint")</a>
+            </div>
+        </div>
+    }
+
     @if (address != null)
     {
         @* Wide screens lead with the address and its buttons; the QR code follows, smaller (spec 030, FR-025).
@@ -158,7 +177,7 @@
             }
         </div>
 
-        @if (fromMint?.MintTarget is { } mintTarget)
+        @if (fromMint?.MintTarget is { } mintTarget && arrived is not { Sats: > 0 })
         {
             @* Opened from the Mint notice: back to that mint, its amount and lock, priced again (spec 043 FR-007a). The address is
                built from checked numbers, never taken from this page's own address. *@
@@ -367,6 +386,32 @@
     [SupplyParameterFromQuery(Name = "trial")] public string? TrialQuery { get; set; }
     private ReceiveRoutes.Query? fromMint;
 
+    // ── Spec 044 US2: "Your DGB arrived" when opened from the Mint notice ──
+    private HashSet<string>? arrivalBaseline;
+    private DdArrived? arrived;
+
+    /// <summary>
+    /// The first complete history read sets what was already here (research R5); each later payment check says what came in
+    /// since. Only the 15-second check (the newest 50) compares: the opening read of up to 1,000 can only add to what was here.
+    /// </summary>
+    private void TrackArrival(WalletService.HistoryLoad load, bool compare)
+    {
+        if (fromMint?.MintTarget is null || !load.Complete) return;
+        if (arrivalBaseline is null)
+        {
+            arrivalBaseline = DdArrival.IncomingIds(load.Transactions).ToHashSet();
+            return;
+        }
+        if (!compare) return;
+        var now = DdArrival.ArrivedSince(arrivalBaseline, load.Transactions);
+        if (now == arrived) return; // unchanged: not read out again (FR-009)
+        arrived = now;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private static string DgbText(decimal dgb) =>
+        dgb.ToString("#,##0.########", System.Globalization.CultureInfo.CurrentCulture) + " DGB";
+
     /// <summary>An amount in the address fills in the request panel as if typed (spec 043 FR-005); nothing is saved.</summary>
     private void TakeAmountFromAddress()
     {
@@ -457,6 +502,7 @@
         }
 
         await ReportLoadAsync(wallet.Id, load);
+        TrackArrival(load, compare: true);
 
         var top = load.Transactions.Count > 0 ? load.Transactions[0] : null;
         var signature = $"{load.Transactions.Count}:{top?.TxId}:{load.Transactions.Count(t => t.Confirmations == 0)}";
@@ -579,6 +625,7 @@
                 {
                     if (load.Complete && HasWalletAddressData(loaded)) ApplyHistory(loaded);
                     await ReportLoadAsync(wallet.Id, load);
+                    TrackArrival(load, compare: false);
                 }
             }
             catch { /* offline or locked: the saved statuses stay */ }

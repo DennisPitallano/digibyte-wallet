@@ -28,6 +28,7 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     private readonly IDigiDollarMintService _mint;
     private readonly IDigiDollarNodeApi _api;
     private readonly Func<Task<long>> _available;
+    private readonly Func<Task<long?>>? _incoming;
     private readonly Func<DateTimeOffset> _now;
     private CancellationTokenSource? _tipLoop;
     private int _quoteSeq;
@@ -39,9 +40,15 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
 
     /// <param name="availableSats">Confirmed DGB on this wallet (the wallet's balance read).</param>
     /// <param name="walletKey">The open wallet and its network, e.g. "id|mainnet": the screen's state belongs to one wallet.</param>
+    /// <param name="incomingUnconfirmed">
+    /// DGB received but not confirmed yet (spec 044), from the wallet's history; null when the history couldn't be read in full.
+    /// Without it the screen never says DGB is on its way.
+    /// </param>
     public DigiDollarMintViewModel(IDigiDollarMintService mint, IDigiDollarNodeApi api, Func<Task<long>> availableSats,
-        Func<DateTimeOffset>? now = null, Func<string?>? walletKey = null, DdOracleFeed? oracle = null)
+        Func<DateTimeOffset>? now = null, Func<string?>? walletKey = null, DdOracleFeed? oracle = null,
+        Func<Task<long?>>? incomingUnconfirmed = null)
     {
+        _incoming = incomingUnconfirmed;
         _mint = mint;
         _api = api;
         _walletKey = walletKey ?? (() => null);
@@ -160,6 +167,8 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         HeldSats = 0;
         _availableFromQuote = false; // re-read: DGB held by the last mint may be free by now
         _probe = null;
+        StopArrivalWatch();
+        ForgetArrival();
         Changed?.Invoke();
     }
 
@@ -179,6 +188,9 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         _quoteSeq++; // a quote in flight for the old wallet no longer counts
         StopTipWatch();
         StopOracleWatch();
+        StopArrivalWatch();
+        ForgetArrival();
+        ArrivingSats = null;
         Trial = false;
         Tier = 1;
         AmountCents = 0;
@@ -249,6 +261,7 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         AmountCents = Math.Max(0, cents);
         Quote = null;
         Notice = null;
+        JustConfirmed = false;
         Changed?.Invoke();
     }
 
@@ -268,6 +281,7 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public void SetTier(int tier)
     {
         _autoCover = false;
+        JustConfirmed = false;
         SetTierCore(tier);
     }
 
@@ -354,10 +368,20 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         Changed?.Invoke();
         try
         {
+            // The confirmed balance this quote starts from (spec 044 R3): the arrival watch quotes again only once it grows. Not
+            // the quote's own figure, which leaves out DGB held by a mint in progress.
+            long? confirmed = null;
+            if (_incoming is not null)
+            {
+                try { confirmed = await _available(); }
+                catch { confirmed = null; }
+                if (seq != _quoteSeq) return false;
+            }
             var result = await _mint.GetQuoteAsync(AmountCents, Tier, ct, new PhaseReporter(this, () => seq == _quoteSeq));
             if (seq != _quoteSeq) return false;
             if (result is QuoteResult.Quoted q)
             {
+                if (confirmed is not null) _confirmedAtQuote = confirmed;
                 Quote = q.Quote;
                 AvailableSats = q.Quote.AvailableSats;
                 HeldSats = q.Quote.HeldSats;
@@ -601,15 +625,18 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     /// What the missing DGB is worth at the quote's signed price, rounded up to the cent, so "5.6M DGB more" has a size people know
     /// (spec 042 FR-015). Null unless the DGB is short for a real mint.
     /// </summary>
-    public long? ShortfallUsdCents => OffersChangeAmount && Quote is { FundsCover: false, ShortfallSats: > 0, PriceMicroUsd: > 0 } q
-        ? (long)Math.Ceiling(q.ShortfallSats * (decimal)q.PriceMicroUsd / 1_000_000_000_000m)
-        : null;
+    public long? ShortfallUsdCents => OffersChangeAmount && ArrivalState != DdArrivalState.Covers
+        && Quote is { FundsCover: false, ShortfallSats: > 0, PriceMicroUsd: > 0 } q
+            // Spec 044: with DGB on its way, what is still missing after it.
+            ? (long)Math.Ceiling((RemainingShortfallSats ?? q.ShortfallSats) * (decimal)q.PriceMicroUsd / 1_000_000_000_000m)
+            : null;
 
     /// <summary>
     /// The most the DGB covers at the picked lock, offered on the Lock step as "Mint $X instead" (spec 042 FR-016): whole dollars,
     /// 2% under for price moves, so it is covered when quoted. Null when not short, or when even the smallest mint is out of reach.
     /// </summary>
-    public long? MintInsteadCents => OffersChangeAmount && MostAffordableCents() is long most && most >= MinCents && most < AmountCents
+    public long? MintInsteadCents => OffersChangeAmount && ArrivalState != DdArrivalState.Covers // spec 044 FR-002: wait instead
+        && MostAffordableCents() is long most && most >= MinCents && most < AmountCents
         ? most
         : null;
 
@@ -681,11 +708,13 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
 
     /// <summary>
     /// What "Receive DGB" asks for (spec 043 FR-006): the picked lock's shortfall plus 2% for price moves, rounded up to whole DGB.
-    /// Null unless the quote is short. The trial gets it too.
+    /// Null unless the quote is short. The trial gets it too. With DGB on its way (spec 044): only what is missing after it, and
+    /// nothing when it covers the lock.
     /// </summary>
-    public long? ReceiveShortfallSats => Quote is { FundsCover: false, ShortfallSats: > 0 } q
-        ? (long)Math.Ceiling(q.ShortfallSats * 1.02m / SatsPerDgb) * SatsPerDgb
-        : null;
+    public long? ReceiveShortfallSats => ArrivalState == DdArrivalState.Covers ? null
+        : Quote is { FundsCover: false, ShortfallSats: > 0 } q
+            ? (long)Math.Ceiling((RemainingShortfallSats ?? q.ShortfallSats) * 1.02m / SatsPerDgb) * SatsPerDgb
+            : null;
 
     private const long SatsPerDgb = 100_000_000;
 
@@ -754,9 +783,168 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
 
     public string Usd(long cents) => "$" + (cents / 100m).ToString("#,##0.00", Culture);
 
+    // ---------- Spec 044: DGB on its way ----------
+
+    /// <summary>DGB received but without a confirmation yet; null until read. Never counted as DGB available (FR-004).</summary>
+    public long? ArrivingSats { get; private set; }
+
+    /// <summary>When DGB on its way was first seen in this visit; null when none is (FR-002a).</summary>
+    public DateTimeOffset? ArrivingSince { get; private set; }
+
+    /// <summary>How long arriving DGB may wait before the notice suggests checking the payment.</summary>
+    public static readonly TimeSpan SlowArrival = TimeSpan.FromMinutes(10);
+
+    /// <summary>"This is taking longer than usual" (FR-002a).</summary>
+    public bool TakesLong => ArrivingSince is { } since && _now() - since >= SlowArrival;
+
+    /// <summary>"Your DGB is confirmed — you can mint now" (FR-005a): the first quote after DGB on its way was seen covers.</summary>
+    public bool JustConfirmed { get; private set; }
+
+    /// <summary>DGB was seen on its way; kept until the quote after it is in, so the notice doesn't fall back to the full shortfall.</summary>
+    private bool _sawArriving;
+
+    /// <summary>The confirmed balance read when the last quote was taken (research R3).</summary>
+    private long? _confirmedAtQuote;
+
+    /// <summary>
+    /// How DGB on its way stands against the picked lock (research R4). None when the quote covers, there is none, nothing is on
+    /// its way, or DGB held by a mint in progress already explains the shortfall.
+    /// </summary>
+    public DdArrivalState ArrivalState =>
+        Quote is { FundsCover: false, ShortfallSats: > 0 } q && q.HeldSats < q.ShortfallSats && ArrivingSats is > 0 and var arriving
+            ? (arriving >= q.ShortfallSats ? DdArrivalState.Covers : DdArrivalState.Partly)
+            : DdArrivalState.None;
+
+    /// <summary>What is still missing once the DGB on its way confirms; only when it isn't enough.</summary>
+    public long? RemainingShortfallSats => ArrivalState == DdArrivalState.Partly && Quote is { } q && ArrivingSats is long arriving
+        ? q.ShortfallSats - arriving
+        : null;
+
+    /// <summary>
+    /// A lock tile short by spec 043's test that the DGB on its way would cover: it says "Arriving", never "Covered" (FR-004a).
+    /// The picked tile goes by its quote, the others by their estimate plus the last quote's fee.
+    /// </summary>
+    public bool ArrivingCovers(LockTier tier)
+    {
+        if (Trial || AvailableSats is not long avail || ArrivingSats is not (> 0 and var arriving)) return false;
+        if (Quote is { } q && q.Tier == tier.Index)
+            return !q.FundsCover && q.HeldSats < q.ShortfallSats && arriving >= q.ShortfallSats;
+        return EstimateShort(tier) && EstimateCollateralSats(tier) is long sats && _base is { } b
+            && sats + b.FeeSats <= avail + arriving;
+    }
+
+    /// <summary>
+    /// Why the Lock step's Next is disabled, under the button: "Needs more DGB for this lock", or, while enough DGB is on its way,
+    /// that it waits for a confirmation, so it agrees with the notice above (spec 044). Null when Next isn't held back by DGB.
+    /// </summary>
+    public string? LockNextReasonKey => Quote is { FundsCover: false } && !Quoting
+        ? ArrivalState == DdArrivalState.Covers ? "dd.mint.lock.nextWaiting" : "dd.mint.lock.nextReason"
+        : null;
+
+    /// <summary>The person left the Amount or Lock step (or the screen): this visit's notices and clock end (FR-002a, FR-005a).</summary>
+    public void LeaveStep()
+    {
+        JustConfirmed = false;
+        _sawArriving = false;
+        ArrivingSince = null;
+        Changed?.Invoke();
+    }
+
+    private void ForgetArrival()
+    {
+        JustConfirmed = false;
+        _sawArriving = false;
+        ArrivingSince = null;
+        _confirmedAtQuote = null;
+    }
+
+    private void SetArriving(long sats)
+    {
+        ArrivingSats = sats;
+        if (sats > 0)
+        {
+            _sawArriving = true;
+            ArrivingSince ??= _now();
+        }
+        else ArrivingSince = null;
+    }
+
+    /// <summary>How often the Mint screen looks for DGB on its way while it is short (FR-005).</summary>
+    public static readonly TimeSpan ArrivalCheck = TimeSpan.FromSeconds(15);
+
+    private CancellationTokenSource? _arrivalLoop;
+
+    /// <summary>True while the screen looks for DGB on its way.</summary>
+    public bool WatchingArrival => _arrivalLoop is not null;
+
+    /// <summary>
+    /// One check (research R3): read confirmed DGB and DGB on its way. Once the confirmed balance is higher than when the last
+    /// quote was taken, quote again (a fresh price) and say so if it now covers. True when it quoted again.
+    /// </summary>
+    public async Task<bool> ArrivalTickAsync(CancellationToken ct = default)
+    {
+        if (_incoming is null) return false;
+        if (Quote is { FundsCover: true } && !_sawArriving) { StopArrivalWatch(); return false; }
+        var gen = _walletGen;
+        long? confirmed, arriving;
+        try { confirmed = await _available(); }
+        catch { confirmed = null; }
+        try { arriving = await _incoming(); }
+        catch { arriving = null; }
+        if (gen != _walletGen || ct.IsCancellationRequested) return false;
+
+        var quoted = false;
+        if (confirmed is long now && _confirmedAtQuote is long before && now > before && !Quoting && AmountInRange)
+        {
+            // Keep the arriving figure until the fresh quote is in: the notice stays on "waiting", not the full shortfall.
+            _availableFromQuote = false;
+            await QuoteAsync();
+            if (gen != _walletGen) return true;
+            if (_sawArriving && Quote is { FundsCover: true }) JustConfirmed = true;
+            _sawArriving = false;
+            quoted = true;
+        }
+        else if (_confirmedAtQuote is null && confirmed is not null && Quote is not null)
+            _confirmedAtQuote = confirmed; // the quote couldn't read it: start from now
+
+        if (arriving is long a) SetArriving(a); // a failed read keeps what was known
+        if (Quote is { FundsCover: true }) StopArrivalWatch();
+        Changed?.Invoke();
+        return quoted;
+    }
+
+    /// <summary>
+    /// Look for DGB on its way now and every <see cref="ArrivalCheck"/> while the page shows a shortfall or arriving DGB on the
+    /// Amount or Lock step (FR-005). Stops once the quote covers, and on <see cref="StopArrivalWatch"/>.
+    /// </summary>
+    public void WatchArrival()
+    {
+        if (_incoming is null || _arrivalLoop is not null) return;
+        var cts = _arrivalLoop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            using var timer = new PeriodicTimer(ArrivalCheck);
+            try
+            {
+                do await ArrivalTickAsync(cts.Token);
+                while (_arrivalLoop == cts && await timer.WaitForNextTickAsync(cts.Token));
+            }
+            catch (OperationCanceledException) { }
+        });
+    }
+
+    public void StopArrivalWatch()
+    {
+        if (_arrivalLoop is not { } cts) return;
+        _arrivalLoop = null;
+        cts.Cancel();
+        cts.Dispose();
+    }
+
     public void Dispose()
     {
         StopTipWatch();
         StopOracleWatch();
+        StopArrivalWatch();
     }
 }

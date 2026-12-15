@@ -50,6 +50,8 @@ public sealed class DemoMintDisplay : IDdMintDisplay
 
     public DdCoverShare? CoverShare(LockTier tier) => null; // no balance, so no shares (spec 040 FR-008)
 
+    public bool ArrivingCovers(LockTier tier) => false; // no wallet, so nothing on its way
+
     public string Dgb(long sats) => (sats / 100_000_000m).ToString("#,##0.##", Culture) + " DGB";
 
     /// <summary>The same sample at another lock period (the Lock step's tile picks, FR-009).</summary>

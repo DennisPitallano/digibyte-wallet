@@ -1011,6 +1011,13 @@ Home → DigiDollar card → /digidollar: the menu turns to DigiDollar (spec 039
     on phones (under 1024 px) the Lock step's Next stays pinned above the menu, with why it is disabled.
     "Receive DGB" → /receive?amount=<shortfall + 2%, whole DGB>&mint=<$>&tier=<n> (or &trial=1): the request is filled in,
     and "Back to mint" → /digidollar/mint?step=lock&amount=&tier= sets that mint again and re-quotes it
+  DGB on its way (spec 044): while Amount or Lock is short, every 15 s → the balance and the newest 50 transactions;
+    received with 0 confirmations counts as "on its way" (never as available, Covered or Next). Enough → "has arrived and is
+    waiting for a confirmation" with only "Change amount"; not enough → the rest still missing, and "Receive DGB" asks for that + 2%;
+    tiles it would cover say "Arriving"; after 10 minutes on this step, "check the payment with whoever sent it".
+    Confirmed balance higher than at the last quote → quote again; covered after DGB was on its way → "you can mint now" (no move)
+  Receive from the Mint notice: the first complete history read is the starting list; each 15 s check → "Your DGB arrived"
+    (X or X of Y, waiting for a confirmation while any is unconfirmed) with "Back to mint" as the main button; it never leaves by itself
   Review → GET collateral/estimate → quote checked against the wallet's own calculator, good for 60 s (tip watched every 15 s)
   Slide → build + sign in the browser → broadcast → Sealing (history entry replaced): signed, sent, waiting for a block, sealed
   Not mined within the window → the attempt shows under "Didn't go through" with its reason; its DGB is free again
