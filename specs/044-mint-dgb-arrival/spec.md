@@ -10,6 +10,15 @@
 
 This builds on [spec 043](../043-mint-short-dgb-help/spec.md): "Receive DGB" in the Mint notice opens Receive with the shortfall (plus 2%) filled in, and "Back to mint" returns to the same amount and lock. Today the Mint screen counts only confirmed DGB, so a person who sends the DGB and taps "Back to mint" straight away still sees the full shortfall, with nothing saying why. Receive checks for incoming payments by itself, but says nothing on the page about the mint.
 
+## Clarifications
+
+### Session 2026-12-16
+
+- Q: While DGB is waiting for a confirmation, do the lock tiles show it too? → A: Yes: an uncovered tile that confirmed plus arriving DGB would cover adds "Arriving" under its share; "Covered" and Next still wait for the confirmation (FR-004a).
+- Q: When the arriving DGB confirms and the picked lock becomes covered, how does the Mint screen say so? → A: The notice briefly says "Your DGB is confirmed — you can mint now" and screen readers hear it once; no sound, vibration or automatic move to Review (FR-005a).
+- Q: When the DGB asked for has fully arrived on Receive, does the page go back to the mint by itself? → A: No: the "arrived" message offers "Back to mint" as its main button and the page never moves by itself (FR-008).
+- Q: Does Help's mint answer also say received DGB needs a confirmation first? → A: Yes, one sentence: received DGB counts once it has a confirmation, usually under a minute, and the Mint screen updates by itself (FR-011).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Know that the DGB is on its way, not missing (Priority: P1)
@@ -24,9 +33,9 @@ Someone was short for a mint, received DGB (from an exchange or another wallet) 
 
 1. **Given** the confirmed DGB is short for the picked lock, and confirmed plus incoming unconfirmed DGB covers it, **When** the Mint notice shows, **Then** it says the DGB has arrived and is waiting for a confirmation, gives the unconfirmed amount, and shows no "Receive DGB" button.
 2. **Given** incoming unconfirmed DGB that still leaves the picked lock short, **When** the notice shows, **Then** it gives what is still missing after counting that DGB, plus a line saying how much is waiting for a confirmation; "Receive DGB" fills in only the part still missing (plus 2%, as in spec 043).
-3. **Given** the notice is waiting for a confirmation, **When** the payment confirms, **Then** the Mint screen reads the DGB again and fetches a fresh price within 30 seconds, without the person doing anything, and the notice and tiles update.
+3. **Given** the notice is waiting for a confirmation, **When** the payment confirms, **Then** the Mint screen reads the DGB again and fetches a fresh price within 30 seconds, without the person doing anything, and the notice and tiles update; if the picked lock is now covered, the notice says "Your DGB is confirmed — you can mint now" and screen readers hear it once.
 4. **Given** no incoming unconfirmed DGB, **When** the notice shows, **Then** it is exactly as in spec 043.
-5. **Given** DGB is waiting for a confirmation, **When** the person looks at the lock tiles, **Then** each tile's "Covered" mark and "You have N%" still count confirmed DGB only, and Next stays disabled until the picked lock is covered by confirmed DGB.
+5. **Given** DGB is waiting for a confirmation, **When** the person looks at the lock tiles, **Then** each tile's "Covered" mark and "You have N%" still count confirmed DGB only, an uncovered tile that confirmed plus arriving DGB would cover adds "Arriving" under its share, and Next stays disabled until the picked lock is covered by confirmed DGB.
 
 ---
 
@@ -50,7 +59,7 @@ Someone opened Receive from the Mint notice and is waiting for a payment. When i
 
 ### User Story 3 - Find the same help in Help (Priority: P3)
 
-Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each lock tile says how much of its DGB they have, and that "Receive DGB" opens Receive with the missing amount filled in and a way back to the mint.
+Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each lock tile says how much of its DGB they have, that "Receive DGB" opens Receive with the missing amount filled in and a way back to the mint, and that DGB just received counts once it has a confirmation.
 
 **Why this priority**: Help is where people look when they're stuck; spec 043 updated the DigiDollar guide but not Help.
 
@@ -58,7 +67,7 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 
 **Acceptance Scenarios**:
 
-1. **Given** Help is open, **When** the person opens "How do I mint DigiDollar?", **Then** the answer mentions the shares on the lock tiles, "Receive DGB" filling in the missing amount, and "Back to mint", in English and Spanish.
+1. **Given** Help is open, **When** the person opens "How do I mint DigiDollar?", **Then** the answer mentions the shares on the lock tiles, "Receive DGB" filling in the missing amount, "Back to mint", and that received DGB counts once it has a confirmation (usually under a minute), in English and Spanish.
 
 ---
 
@@ -82,13 +91,15 @@ Someone reads Help's "How do I mint DigiDollar?" answer. It mentions that each l
 - **FR-002**: When confirmed DGB is short for the picked lock and confirmed plus incoming unconfirmed DGB covers it, the Mint notice on the Amount and Lock steps MUST say the DGB has arrived and is waiting for a confirmation, with the unconfirmed amount, in place of the shortfall line, its dollar value and the 10-year line; it MUST NOT offer "Receive DGB".
 - **FR-003**: When incoming unconfirmed DGB leaves the picked lock still short, the notice MUST give what is still missing after counting it, plus a line with the amount waiting for a confirmation; "Receive DGB" MUST fill in that remaining amount plus 2%, rounded up to whole DGB.
 - **FR-004**: Lock tiles ("Covered", "You have N%"), "Mint $X instead", the 10-year line's "more than you have" and whether minting is allowed MUST keep counting confirmed DGB only.
+- **FR-004a**: While incoming unconfirmed DGB is shown, every lock tile that confirmed DGB doesn't cover but confirmed plus incoming unconfirmed DGB would MUST add "Arriving" under its share, in its accessible label too; it MUST NOT read "Covered".
 - **FR-005**: While incoming unconfirmed DGB is shown, the Mint screen MUST check the wallet's DGB again at least every 15 seconds and, once it confirms, fetch a fresh price by itself; the person does not reload or tap anything.
+- **FR-005a**: When that fresh price shows the picked lock covered, the notice MUST say "Your DGB is confirmed — you can mint now" until the person picks another lock, changes the amount or leaves the step, and screen readers MUST hear it once, politely; the screen MUST NOT play a sound, vibrate or move to Review by itself.
 - **FR-006**: Receive opened with valid mint details (spec 043 FR-007a) MUST note the wallet's incoming payments when it opens, and MUST show an "arrived" message when a payment that wasn't there arrives, confirmed or not.
 - **FR-007**: The "arrived" message MUST give the DGB that arrived since the page opened; when that is less than the amount asked, it MUST say "X of Y DGB arrived"; while any of it is unconfirmed, it MUST say it is waiting for a confirmation.
-- **FR-008**: The "arrived" message MUST offer "Back to mint" as its main button, going where spec 043's "Back to mint" link goes.
+- **FR-008**: The "arrived" message MUST offer "Back to mint" as its main button, going where spec 043's "Back to mint" link goes. Receive MUST NOT leave the page by itself, however much has arrived.
 - **FR-009**: The "arrived" message MUST be announced once to screen readers, politely, without moving focus, and again only when the amount changes.
 - **FR-010**: Receive without valid mint details MUST behave as today.
-- **FR-011**: Help's "How do I mint DigiDollar?" answer MUST mention the shares on the lock tiles, that "Receive DGB" opens Receive with the missing amount filled in, and "Back to mint".
+- **FR-011**: Help's "How do I mint DigiDollar?" answer MUST mention the shares on the lock tiles, that "Receive DGB" opens Receive with the missing amount filled in, "Back to mint", and, in one sentence, that DGB just received counts once it has a confirmation, usually under a minute, and the Mint screen then updates by itself.
 - **FR-012**: Every new text MUST be in English and Spanish.
 - **FR-013**: Minting MUST stay impossible while the picked lock is not covered by confirmed DGB, and the one-hour trial MUST behave as it does today apart from FR-002, FR-003 and FR-006–FR-009.
 

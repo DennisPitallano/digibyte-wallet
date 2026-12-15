@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Passed on the first check. Defaults chosen without asking (worth confirming in `/speckit-clarify`): unconfirmed DGB never enables minting; Receive's message counts only payments first seen after the page opened; no automatic return to the mint.
+- Passed on the first check. Clarify (2026-12-16) settled the tiles' "Arriving" line, the confirmed notice, no automatic return from Receive and Help's confirmation sentence; still 16/16.
