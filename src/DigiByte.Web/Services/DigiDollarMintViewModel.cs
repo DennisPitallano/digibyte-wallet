@@ -566,6 +566,12 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     /// <summary>The DGB covers no lock period for this amount: the Amount step's button says "See lock periods" (spec 042 FR-001a).</summary>
     public bool AmountIsPreviewOnly => !Trial && Quote is { FundsCover: false } && CoveringTier() is null;
 
+    /// <summary>
+    /// The DGB is short for the picked lock: the Lock step's notice also offers "Change amount", back to the Amount step with the
+    /// amount kept, since a smaller mint is one of the ways out (spec 042). Never for the trial, whose amount is fixed.
+    /// </summary>
+    public bool OffersChangeAmount => !Trial && Notice is { Action: DdNextAction.GetMoreDgb or DdNextAction.UseLongerLock };
+
     /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
     public void PickCoveringTierIfShort()
     {

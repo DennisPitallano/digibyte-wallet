@@ -740,6 +740,7 @@
                 <p class="text-sm text-amber-900 dark:text-amber-100">@(n.Action == DdNextAction.UseLongerLock && Vm.CoveringTier() is { } longer
                     && DigiByte.Crypto.DigiDollar.DigiDollarConsensus.TierByIndex(Vm.Tier) is { } current
                     ? L.T(step == MintStep.Lock ? "dd.mint.err.longerLockHere" : n.Key, n.Args[0], LengthText(current), LengthText(longer)) : L.T(n.Key, n.Args))</p>
+                <div class="flex flex-wrap gap-2">
                 @switch (n.Action)
                 {
                     case DdNextAction.Consolidate:
@@ -762,6 +763,12 @@
                         <a class="btn-secondary btn-sm self-start" href="@(Vm.Trial ? "/digidollar/mint?trial=1&step=amount" : "/digidollar/mint?step=amount")">@L.T("dd.mint.action.change")</a>
                         break;
                 }
+                @if (step == MintStep.Lock && Vm.OffersChangeAmount)
+                {
+                    @* Short on Lock: a smaller amount is a way out too, so it sits beside Receive DGB or the longer lock (spec 042). *@
+                    <button type="button" class="btn-ghost btn-sm self-start" @onclick="() => Go(MintStep.Amount)">@L.T("dd.mint.review.changeAmount")</button>
+                }
+                </div>
             </div>
         }
     };

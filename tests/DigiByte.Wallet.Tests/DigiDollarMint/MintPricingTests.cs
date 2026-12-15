@@ -252,6 +252,22 @@ public class MintPricingTests
     }
 
     [Fact]
+    public async Task Short_OffersToChangeTheAmount_OnlyWhileShort()
+    {
+        // Spec 042: a short wallet can go back and lower the amount from the Lock step's notice.
+        Assert.True((await WalletWith(0.30m)).OffersChangeAmount);  // no lock covered: Receive DGB
+        Assert.True((await WalletWith(0.99m)).OffersChangeAmount);  // a longer lock is: Use … lock
+        Assert.False((await WalletWith(1.5m)).OffersChangeAmount);  // covered: nothing to change
+
+        var env = new MintTestEnv();
+        env.Fees.Add(1, 1_000);
+        var trial = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(1_000L));
+        trial.Start(trial: true);
+        await trial.QuoteAsync();
+        Assert.False(trial.OffersChangeAmount); // the trial's amount is fixed
+    }
+
+    [Fact]
     public async Task ATrialShort_CannotGoOn_AndIsNotPreviewOnly()
     {
         // Spec 042 FR-009: the trial has no Lock step.
