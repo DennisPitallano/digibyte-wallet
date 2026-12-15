@@ -384,7 +384,11 @@ builder.Services.AddScoped(sp => new DigiDollarMintViewModel(
     async () => (await sp.GetRequiredService<WalletService>().GetBalanceAsync()).ConfirmedSatoshis,
     walletKey: () => sp.GetRequiredService<WalletService>().ActiveWallet is { } w
         ? $"{w.Id}|{sp.GetRequiredService<AppState>().NetworkMode}" : null,
-    oracle: sp.GetRequiredService<DdOracleFeed>()));
+    oracle: sp.GetRequiredService<DdOracleFeed>(),
+    // Spec 044: DGB received but not confirmed yet, from the same first 50 transactions Home and Receive read.
+    incomingUnconfirmed: async () => await sp.GetRequiredService<WalletService>().LoadTransactionHistoryAsync(0, 50) is { Complete: true } load
+        ? DdArrival.IncomingUnconfirmedSats(load.Transactions)
+        : null));
 
 // ── App state, theme & UI services ──
 // Locking the app locks the wallet: the decrypted sessions and keys are dropped (resolved lazily, so AppState and WalletService

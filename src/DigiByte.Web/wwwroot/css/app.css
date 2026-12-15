@@ -1837,6 +1837,10 @@ button.dd-node-chip.is-dot-phone { cursor: pointer; }
 .dd-term-fit.is-short { color: #b45309; }
 .dark .dd-term-fit.is-ok { color: #6ee7b7; }
 .dark .dd-term-fit.is-short { color: #fbbf24; }
+/* Spec 044: under the share, DGB on its way that would cover this lock. */
+.dd-term-fit.is-short { flex-wrap: wrap; }
+.dd-term-arriving { flex-basis: 100%; color: #0369a1; }
+.dark .dd-term-arriving { color: #7dd3fc; }
 .dd-term-have { font-size: 12px; font-weight: 600; color: #334155; font-variant-numeric: tabular-nums; margin-top: -0.5rem; }
 .dark .dd-term-have { color: #cbd5e1; }
 .dd-trial-chip {

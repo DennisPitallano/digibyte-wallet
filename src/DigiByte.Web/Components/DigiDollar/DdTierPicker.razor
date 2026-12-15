@@ -25,8 +25,9 @@
             var isShort = !exact && Vm.EstimateShort(tier) || exact && Vm.Quote is { FundsCover: false };
             var length = LengthText(tier);
             var share = isShort ? Vm.CoverShare(tier) : null;
+            var arriving = isShort && Vm.ArrivingCovers(tier); // spec 044 FR-004a: DGB on its way, never "Covered"
             <button type="button" class="dd-term @(isShort ? "is-short" : "")" aria-pressed="@(selected ? "true" : "false")"
-                    aria-label="@Label(length, tier, sats, exact, isShort, share)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
+                    aria-label="@Label(length, tier, sats, exact, isShort, share, arriving)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
                 <span class="dd-term-check" aria-hidden="true"><DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" /></span>
                 <span class="dd-term-len">@length</span>
                 <span class="dd-term-dgb">
@@ -47,6 +48,10 @@
                         {
                             @* How close the DGB is, not just that it isn't enough (spec 043 FR-001). *@
                             @ShareText(share, aria: false)
+                            @if (arriving)
+                            {
+                                <span class="dd-term-arriving">@L.T("dd.mint.lock.arriving")</span>
+                            }
                         }
                         else
                         {
@@ -100,12 +105,13 @@
     }
 
     /// <summary>"30 days, 500% collateral, about 72,143 DGB", and "needs more DGB" when the DGB available won't cover it.</summary>
-    private string Label(string length, LockTier tier, long? sats, bool exact, bool isShort, DdCoverShare? share)
+    private string Label(string length, LockTier tier, long? sats, bool exact, bool isShort, DdCoverShare? share, bool arriving)
     {
         var parts = new List<string> { length, L.T("dd.mint.tier.ratio", tier.RatioPercent) };
         if (sats is long s)
             parts.Add(L.T(exact ? "dd.mint.lock.locks" : "dd.mint.lock.locksAbout", Vm.Dgb(s)));
         if (isShort) parts.Add(share is null ? L.T("dd.mint.amount.needsMore") : ShareText(share, aria: true)); // spec 043 FR-004
+        if (arriving) parts.Add(L.T("dd.mint.lock.arrivingAria")); // spec 044
         return string.Join(", ", parts);
     }
 
