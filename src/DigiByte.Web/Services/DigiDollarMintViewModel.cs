@@ -148,6 +148,7 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public void Start(bool trial)
     {
         StopTipWatch();
+        DropQuoteInFlight();
         Trial = trial;
         Tier = trial ? 0 : 1;
         if (trial && AmountCents == 0) AmountCents = MinCents;
@@ -199,6 +200,17 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         return true;
     }
 
+    /// <summary>
+    /// The amount tried in the guide's demonstration (spec 042 FR-013): a fresh real mint at it, on the usual 30-day lock, quoted
+    /// as if typed. Only the amount is carried, also when it matches the one already here.
+    /// </summary>
+    public void TakeGuideAmount(long cents)
+    {
+        Start(trial: false);
+        AmountCents = Math.Max(0, cents);
+        Changed?.Invoke();
+    }
+
     /// <summary>Pick up a mint sent earlier (the page was reloaded mid-seal): its amount, tier and sealing clock.</summary>
     public void Resume(MintAttempt attempt)
     {
@@ -233,10 +245,23 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     public void SetAmount(long cents)
     {
         if (cents == AmountCents) return;
+        DropQuoteInFlight();
         AmountCents = Math.Max(0, cents);
         Quote = null;
         Notice = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// A quote still on its way was asked for the old amount (or the last mint): its answer must not land as this one's, and
+    /// the screen must be free to ask again (spec 042 review). As <see cref="FollowWallet"/> does for another wallet.
+    /// </summary>
+    private void DropQuoteInFlight()
+    {
+        if (!Quoting) return;
+        _quoteSeq++;
+        Quoting = false;
+        EndPhases();
     }
 
     /// <summary>A lock picked by the person: the wallet stops choosing one for them (<see cref="PickCoveringTierIfShort"/>).</summary>

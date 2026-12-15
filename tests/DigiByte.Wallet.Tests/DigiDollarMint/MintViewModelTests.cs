@@ -83,6 +83,35 @@ public class MintViewModelTests
         Assert.False(vm.Quoting);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AQuoteStillRunningForTheOldAmount_IsDropped(bool startAgain)
+    {
+        // Spec 042 review: the guide hands over a new amount (a fresh mint) while the last quote is still on its way.
+        _env.Fees.Add(1, MintTestEnv.Whale);
+        var vm = Vm();
+        vm.SetAmount(10_000);
+        var changed = false;
+        vm.Changed += () =>
+        {
+            if (!changed && vm.Phase == Wallet.Services.DigiDollarMint.QuotePhase.CountingDgb)
+            {
+                changed = true;
+                if (startAgain) vm.Start(trial: false);
+                vm.SetAmount(250_000);
+            }
+        };
+        Assert.False(await vm.QuoteAsync());
+        Assert.True(changed);
+
+        Assert.Equal(250_000, vm.AmountCents);
+        Assert.Null(vm.Quote);    // not the $100 answer
+        Assert.False(vm.Quoting); // so the screen asks for the new amount
+        Assert.True(await vm.QuoteAsync());
+        Assert.Equal(250_000, vm.Quote!.AmountCents);
+    }
+
     [Fact]
     public async Task AQuoteWalksItsStepsInOrder_AndClearsThemWhenDone()
     {

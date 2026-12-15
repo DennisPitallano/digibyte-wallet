@@ -455,19 +455,11 @@
             return;
         }
         if (Vm.Minted is not null || Vm.Trial != IsTrial || Vm.Quote is null && Vm.AmountCents == 0) Vm.Start(IsTrial);
-        // Locked, the guard sends the person to unlock with this address (amount and all) and back: read it only then.
-        var fromGuide = IsTrial || !WalletService.IsUnlocked ? null : DigiDollarMintRoutes.AmountFromQuery(AmountQuery);
-        if (fromGuide is long cents)
-        {
-            // The amount tried in the guide: a fresh mint at it, quoted as if typed. Only the amount; the lock starts as usual.
-            if (Vm.AmountCents != cents) Vm.Start(trial: false);
-            Vm.SetAmount(cents);
-        }
+        if (DigiDollarMintRoutes.GuideAmountToFill(AmountQuery, IsTrial, WalletService.IsUnlocked) is long cents) Vm.TakeGuideAmount(cents);
         amountText = Vm.AmountCents > 0 ? (Vm.AmountCents / 100m).ToString("0.##", Dd.Culture) : "";
         ready = true;
         _ = Vm.LoadAvailableAsync();
-        // Drop it from the address, so Back or a reload doesn't fill it in again.
-        if (AmountQuery is not null && !IsTrial && WalletService.IsUnlocked) Nav.NavigateTo(DigiDollarMintRoutes.AmountStepPath, replace: true);
+        if (DigiDollarMintRoutes.DropAmountFromAddress(AmountQuery, IsTrial, WalletService.IsUnlocked)) Nav.NavigateTo(DigiDollarMintRoutes.AmountStepPath, replace: true);
     }
 
     protected override async Task OnParametersSetAsync()

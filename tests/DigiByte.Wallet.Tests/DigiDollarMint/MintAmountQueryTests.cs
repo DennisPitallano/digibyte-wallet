@@ -33,4 +33,17 @@ public class MintAmountQueryTests
         Assert.Equal("/digidollar/mint?step=amount&amount=2500", DigiDollarMintRoutes.AmountStep(250_000));
         Assert.Equal("/digidollar/mint?step=amount&amount=2500.5", DigiDollarMintRoutes.AmountStep(250_050));
     }
+
+    [Theory]
+    // query, trial, unlocked → cents to fill, drop it from the address
+    [InlineData("2500", false, true, 250_000L, true)]
+    [InlineData("2500", false, false, null, false)] // locked: the guard takes the address (amount and all) through unlock
+    [InlineData("2500", true, true, null, false)]   // the trial's amount is fixed
+    [InlineData("abc", false, true, null, true)]    // ignored, but not left in the address
+    [InlineData(null, false, true, null, false)]
+    public void TheGuidesAmount_IsTakenOnlyOnceUnlocked(string? query, bool trial, bool unlocked, long? fill, bool drop)
+    {
+        Assert.Equal(fill, DigiDollarMintRoutes.GuideAmountToFill(query, trial, unlocked));
+        Assert.Equal(drop, DigiDollarMintRoutes.DropAmountFromAddress(query, trial, unlocked));
+    }
 }

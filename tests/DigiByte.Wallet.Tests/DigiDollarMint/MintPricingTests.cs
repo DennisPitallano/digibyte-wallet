@@ -268,6 +268,22 @@ public class MintPricingTests
     }
 
     [Fact]
+    public async Task TheGuidesAmount_StartsAFreshMint_OnThe30DayLock()
+    {
+        // Spec 042 FR-013: only the amount is carried, also when it matches the amount already there.
+        var vm = await WalletWith(1.5m);
+        vm.SetTier(9);
+        await vm.QuoteAsync();
+        var amount = vm.AmountCents;
+
+        vm.TakeGuideAmount(amount);
+        Assert.Equal(1, vm.Tier);
+        Assert.Equal(amount, vm.AmountCents);
+        Assert.Null(vm.Quote);
+        Assert.False(vm.Trial);
+    }
+
+    [Fact]
     public async Task ATrialShort_CannotGoOn_AndIsNotPreviewOnly()
     {
         // Spec 042 FR-009: the trial has no Lock step.

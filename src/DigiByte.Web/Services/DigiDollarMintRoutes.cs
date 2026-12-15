@@ -28,4 +28,14 @@ public static class DigiDollarMintRoutes
         var c = (long)cents;
         return c is >= DigiDollarMintViewModel.MinCents and <= DigiDollarMintViewModel.MaxCents ? c : null;
     }
+
+    /// <summary>
+    /// The guide's amount to fill in on opening the Mint screen: only for a real mint, and only once the wallet is unlocked.
+    /// Locked, the guard sends the person to unlock with this address (amount and all) and back, so it is read then.
+    /// </summary>
+    public static long? GuideAmountToFill(string? query, bool trial, bool unlocked) =>
+        trial || !unlocked ? null : AmountFromQuery(query);
+
+    /// <summary>Whether to take <c>amount=</c> out of the address once read, so Back or a reload doesn't fill it in again.</summary>
+    public static bool DropAmountFromAddress(string? query, bool trial, bool unlocked) => query is not null && !trial && unlocked;
 }
