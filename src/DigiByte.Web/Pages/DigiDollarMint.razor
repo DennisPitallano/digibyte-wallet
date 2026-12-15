@@ -220,7 +220,11 @@
             else if (step == MintStep.Lock)
             {
                 <div class="card p-5 flex flex-col gap-4">
-                    <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
+                    @* The amount stays in sight here: "Mint $X instead" can change it without leaving this step (spec 042 FR-018). *@
+                    <div class="flex items-baseline justify-between gap-3">
+                        <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
+                        <p id="dd-mint-lock-amount" class="text-sm font-bold tabular-nums text-slate-900 dark:text-white" aria-live="polite">@L.T("dd.mint.lock.minting", ShortUsd(Vm.AmountCents))</p>
+                    </div>
                     <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" />
                 </div>
                 <div class="card p-4 grid grid-cols-3 gap-2 text-center" aria-live="polite">

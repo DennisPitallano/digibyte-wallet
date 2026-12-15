@@ -9,11 +9,13 @@
 ## Lock step (`/digidollar/mint?step=lock`)
 
 - **Tiles**: as today. Each shows its length, ≈DGB, ratio, and "Covered" or "More DGB". The picked tile's figure is exact.
-- **Figures row**: DGB, ratio and unlock date for the picked lock.
+- **Header**: "Lock period" with "Minting $X" (`dd.mint.lock.minting`) beside it, live, since the amount can change on this step (FR-018).
+- **Figures row**: DGB, ratio and unlock date for the picked lock. DGB in whole coins from a million up (`FigureDgb`), breaking only before "DGB" (FR-017).
 - **Notice for the picked lock**:
   - Short, but a longer lock is covered: `dd.mint.err.longerLockHere` with a "Use N days" button.
   - Short with no lock covered: `dd.mint.err.insufficientDgb` with Receive DGB.
   - In both: a "Change amount" button (`dd.mint.review.changeAmount`, the Review step's text) back to the Amount step with the amount kept, while `Vm.OffersChangeAmount` (FR-014). Not for the trial.
+  - In both: what the missing DGB is worth (`dd.mint.err.shortUsd`, from `Vm.ShortfallUsdCents`) (FR-015), and "Mint $X instead" (`dd.mint.lock.mintInstead`) while `Vm.MintInsteadCents` is set: it sets that amount and re-quotes on the Lock step (FR-016).
 - **Button to Review**: disabled while `!Quote.FundsCover` (unchanged).
 
 ## New and changed strings (en and es)

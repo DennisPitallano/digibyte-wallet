@@ -129,6 +129,7 @@ A person watching the guide's mint demonstration wants to see the figures for th
 - **FR-015**: While a real mint is short, the shortfall notice MUST also say what the missing DGB is worth in dollars at the quote's signed price, rounded up to the cent ("That DGB is worth about $12,625.01 at the network's price.").
 - **FR-016**: On the Lock step, while the picked lock period is not covered and the DGB covers at least $100 at it, the notice MUST offer "Mint $X instead": the most the DGB covers at that lock, in whole dollars and kept 2% under for price moves. Tapping it sets that amount and quotes it on the Lock step, keeping the lock. It MUST NOT show when even $100 is out of reach.
 - **FR-017**: The Lock step's "DGB to lock" figure MUST stay readable at 360 px: whole DGB from a million up (Review keeps the exact figure), breaking only before "DGB", never cut off.
+- **FR-018**: The Lock step MUST show the amount being minted ("Minting $2,500") beside its title, updated when "Mint $X instead" changes it.
 
 ## Success Criteria *(mandatory)*
 

@@ -32,3 +32,6 @@ Expected: all pass, including `GuideIsolationTests` and the new preview and demo
 | 16 | Mint for real without changing the amount | Amount step empty | FR-013 |
 | 17 | 360 px wide: Amount step with "See lock periods", demo Amount field | One line, no sideways scroll | spec 040 edge case |
 | 18 | Short on Lock, tap **Change amount** | Amount step with the amount kept; the button is gone once a covered lock is picked | FR-014 |
+| 19 | Short on Amount or Lock | Under the DGB shortfall, "That DGB is worth about $… at the network's price." | FR-015 |
+| 20 | Wallet with DGB for about $1,000, ask $5,000, Lock step | "Mint $9xx instead"; tap it → "Minting $9xx" beside the title, a covered quote, same lock, Next enabled | FR-016, FR-018 |
+| 21 | 360 px wide, short wallet, Lock step | "DGB to lock" in whole DGB, wrapped only before "DGB"; no sideways scroll | FR-017 |
