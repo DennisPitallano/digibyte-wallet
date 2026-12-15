@@ -419,6 +419,13 @@ public class MintViewModelTests
     public void TilesShowWholeCoinsOrMillions(long sats, string expected) =>
         Assert.Equal(expected, DigiDollarMintViewModel.CompactDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
 
+    [Theory]
+    [InlineData(565_889_736_000_000L, "5,658,897 DGB")] // from a million, whole coins: fits a phone's figures row (spec 042)
+    [InlineData(99_999_999_000_000L, "999,999.99 DGB")]
+    [InlineData(1_234_567_890L, "12.35 DGB")]
+    public void TheFiguresRow_DropsHundredthsFromAMillionUp(long sats, string expected) =>
+        Assert.Equal(expected, DigiDollarMintViewModel.FigureDgb(sats, System.Globalization.CultureInfo.GetCultureInfo("en-US")));
+
     /// <summary>Before an amount is picked, the smallest mint is quoted so the tiles can say what the DGB covers; it is never the quote.</summary>
     [Fact]
     public async Task TheProbeGivesTheAvailableDgbAndTheMostAffordable_WithoutAQuote()

@@ -597,6 +597,22 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
     /// </summary>
     public bool OffersChangeAmount => !Trial && Notice is { Action: DdNextAction.GetMoreDgb or DdNextAction.UseLongerLock };
 
+    /// <summary>
+    /// What the missing DGB is worth at the quote's signed price, rounded up to the cent, so "5.6M DGB more" has a size people know
+    /// (spec 042 FR-015). Null unless the DGB is short for a real mint.
+    /// </summary>
+    public long? ShortfallUsdCents => OffersChangeAmount && Quote is { FundsCover: false, ShortfallSats: > 0, PriceMicroUsd: > 0 } q
+        ? (long)Math.Ceiling(q.ShortfallSats * (decimal)q.PriceMicroUsd / 1_000_000_000_000m)
+        : null;
+
+    /// <summary>
+    /// The most the DGB covers at the picked lock, offered on the Lock step as "Mint $X instead" (spec 042 FR-016): whole dollars,
+    /// 2% under for price moves, so it is covered when quoted. Null when not short, or when even the smallest mint is out of reach.
+    /// </summary>
+    public long? MintInsteadCents => OffersChangeAmount && MostAffordableCents() is long most && most >= MinCents && most < AmountCents
+        ? most
+        : null;
+
     /// <summary>Leaving Amount for Lock: when the current lock isn't covered, start on the shortest one that is (priced there).</summary>
     public void PickCoveringTierIfShort()
     {
@@ -641,6 +657,16 @@ public sealed class DigiDollarMintViewModel : IDisposable, IDdMintDisplay
         return whole >= 1_000_000m
             ? (Math.Floor(whole / 100_000m) / 10m).ToString("0.#", culture) + "M"
             : whole.ToString("#,##0", culture);
+    }
+
+    /// <summary>
+    /// DGB for the Lock step's figures row: whole coins from a million up, where hundredths say nothing and the digits would not
+    /// fit a phone's column (spec 042). Review shows the exact figure.
+    /// </summary>
+    public static string FigureDgb(long sats, CultureInfo culture)
+    {
+        var dgb = sats / 100_000_000m;
+        return (dgb >= 1_000_000m ? Math.Floor(dgb).ToString("#,##0", culture) : dgb.ToString("#,##0.##", culture)) + " DGB";
     }
 
     public static (int Count, string Unit) Length(LockTier tier) => tier.LockBlocks switch

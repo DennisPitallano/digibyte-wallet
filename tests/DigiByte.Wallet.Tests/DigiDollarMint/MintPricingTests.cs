@@ -284,6 +284,52 @@ public class MintPricingTests
     }
 
     [Fact]
+    public async Task TheShortfall_IsAlsoGivenInDollars_AtTheQuotesPrice()
+    {
+        // Spec 042 FR-015: "You need 5.6M DGB more" with what that DGB is worth at the signed price, rounded up to the cent.
+        var vm = await WalletWith(0.30m);
+        var q = vm.Quote!;
+        Assert.Equal((long)Math.Ceiling(q.ShortfallSats * (decimal)q.PriceMicroUsd / 1_000_000_000_000m), vm.ShortfallUsdCents);
+        Assert.True(vm.ShortfallUsdCents > 0);
+
+        Assert.Null((await WalletWith(1.5m)).ShortfallUsdCents); // covered: nothing to say
+    }
+
+    [Fact]
+    public async Task ShortOnLock_OffersTheMostTheDgbCovers_AndThatIsCovered()
+    {
+        // Spec 042 FR-016: DGB for a $1,000 mint, asking for $5,000: short at every lock, "Mint $9xx instead" at this one.
+        var probe = new MintTestEnv();
+        probe.Fees.Add(1, MintTestEnv.Whale);
+        var have = Assert.IsType<QuoteResult.Quoted>(await probe.Service.GetQuoteAsync(100_000, 1)).Quote.TotalSats;
+        var env = new MintTestEnv();
+        env.Fees.Add(1, have);
+        var vm = new DigiDollarMintViewModel(env.Service, env.Api, () => Task.FromResult(have));
+        vm.Start(trial: false);
+        vm.SetAmount(500_000);
+        await vm.QuoteAsync();
+        Assert.False(vm.Quote!.FundsCover);
+
+        var instead = Assert.IsType<long>(vm.MintInsteadCents);
+        Assert.InRange(instead, 90_000, 100_000);
+        Assert.Equal(0, instead % 100); // whole dollars
+
+        vm.SetAmount(instead);
+        await vm.QuoteAsync();
+        Assert.Equal(1, vm.Tier);          // same lock
+        Assert.True(vm.Quote!.FundsCover); // and now covered
+        Assert.Null(vm.MintInsteadCents);
+    }
+
+    [Fact]
+    public async Task NoMintInstead_WhenEvenTheSmallestIsOutOfReach()
+    {
+        var vm = await WalletWith(0.30m); // 30% of a $100 mint
+        Assert.Null(vm.MintInsteadCents);
+        Assert.True(vm.OffersChangeAmount); // "Change amount" still is
+    }
+
+    [Fact]
     public async Task ATrialShort_CannotGoOn_AndIsNotPreviewOnly()
     {
         // Spec 042 FR-009: the trial has no Lock step.

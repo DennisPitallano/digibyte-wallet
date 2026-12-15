@@ -96,6 +96,7 @@ A person watching the guide's mint demonstration wants to see the figures for th
 ### Session 2026-12-16
 
 - Q: How does a person who is short on the Lock step go back to lower the amount? → A: Besides the header's Back arrow, the shortfall notice offers "Change amount", reusing the Review step's button text (User Story 2 scenario 4, FR-014).
+- Q: How do we make a multi-million-DGB shortfall easier to act on? → A: Say what the missing DGB is worth in dollars at the quote's signed price (FR-015), and on the Lock step offer "Mint $X instead" with the most the DGB covers at the picked lock (FR-016). The figures row shows whole DGB from a million up so it fits a phone (FR-017).
 
 ### Session 2026-12-15
 
@@ -125,6 +126,9 @@ A person watching the guide's mint demonstration wants to see the figures for th
 - **FR-012**: The demonstration MUST still use only sample figures and MUST NOT read the wallet (no balance, so no "More DGB" marks), sign, send or contact the network, as spec 040 FR-008 and FR-012a require.
 - **FR-013**: When the person entered their own amount in the mint demonstration, "Mint for real" MUST open the real Amount step with that amount filled in, also after the unlock screen it may pass through first (spec 040 FR-012a). With no wallet, "Mint for real" goes to the welcome screen as today and the amount is not kept (a new wallet has no DGB to mint with yet). Only the amount is carried; the lock period is not. An untouched demonstration opens the Amount step empty, as today. The real Amount step checks the amount and gets a live quote as for any typed amount.
 - **FR-014**: While the picked lock period is not covered, the Lock step's shortfall notice MUST offer "Change amount" beside Receive DGB or the longer-lock button. It opens the Amount step with the amount kept. It MUST NOT show once the picked lock period is covered, or for the one-hour trial, whose amount is fixed.
+- **FR-015**: While a real mint is short, the shortfall notice MUST also say what the missing DGB is worth in dollars at the quote's signed price, rounded up to the cent ("That DGB is worth about $12,625.01 at the network's price.").
+- **FR-016**: On the Lock step, while the picked lock period is not covered and the DGB covers at least $100 at it, the notice MUST offer "Mint $X instead": the most the DGB covers at that lock, in whole dollars and kept 2% under for price moves. Tapping it sets that amount and quotes it on the Lock step, keeping the lock. It MUST NOT show when even $100 is out of reach.
+- **FR-017**: The Lock step's "DGB to lock" figure MUST stay readable at 360 px: whole DGB from a million up (Review keeps the exact figure), breaking only before "DGB", never cut off.
 
 ## Success Criteria *(mandatory)*
 
