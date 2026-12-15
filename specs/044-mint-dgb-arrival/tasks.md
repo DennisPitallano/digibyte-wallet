@@ -71,8 +71,8 @@ description: "Tasks for 044: mint help after DGB is sent"
 
 **Independent Test**: quickstart check 5.
 
-- [ ] T016 [US2] `src/DigiByte.Web/Pages/Receive.razor`: when `fromMint?.MintTarget` is not null, set `arrivalBaseline` (incoming transaction ids) from the first complete history load (`CheckForPaymentsAsync` or `LoadHistoryAsync`, whichever completes first); on each later `CheckForPaymentsAsync`, `arrived = DdArrival.ArrivedSince(arrivalBaseline, load.Transactions)` ([R5](research.md#r5-receive-noticing-the-payment)).
-- [ ] T017 [US2] Same page: when `arrived.Sats > 0`, show above the QR code a `role="status"` `aria-live="polite"` message: `receive.arrived.title`, `receive.arrived.all` or `receive.arrived.some` (against `fromMint.AmountDgb`), `receive.arrived.waiting` while `AnyUnconfirmed`, and "Back to mint" as `btn-primary` to `MintTarget`; hide spec 043's secondary "Back to mint" link while it shows. Never navigate by itself; plain `/receive` unchanged ([contract](contracts/receive-arrived.md)).
+- [X] T016 [US2] `src/DigiByte.Web/Pages/Receive.razor`: when `fromMint?.MintTarget` is not null, set `arrivalBaseline` (incoming transaction ids) from the first complete history load (`CheckForPaymentsAsync` or `LoadHistoryAsync`, whichever completes first); on each later `CheckForPaymentsAsync`, `arrived = DdArrival.ArrivedSince(arrivalBaseline, load.Transactions)` ([R5](research.md#r5-receive-noticing-the-payment)).
+- [X] T017 [US2] Same page: when `arrived.Sats > 0`, show above the QR code a `role="status"` `aria-live="polite"` message: `receive.arrived.title`, `receive.arrived.all` or `receive.arrived.some` (against `fromMint.AmountDgb`), `receive.arrived.waiting` while `AnyUnconfirmed`, and "Back to mint" as `btn-primary` to `MintTarget`; hide spec 043's secondary "Back to mint" link while it shows. Never navigate by itself; plain `/receive` unchanged ([contract](contracts/receive-arrived.md)).
 
 **Checkpoint**: quickstart check 5 passes.
 
