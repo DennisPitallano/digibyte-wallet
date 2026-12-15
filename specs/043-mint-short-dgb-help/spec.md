@@ -96,10 +96,10 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 
 **Acceptance Scenarios**:
 
-1. **Given** an amount the DGB covers at no lock period, **When** the Amount step's shortfall notice shows, **Then** it also says how much DGB the 10-year lock would need and how much more that is than the DGB available.
+1. **Given** an amount the DGB covers at no lock period and a lock other than 10 years picked, **When** the Amount step's shortfall notice shows, **Then** it also says how much DGB the 10-year lock would need and how much more that is than the DGB available.
 2. **Given** the Lock step with no lock period covered and a lock other than 10 years picked, **When** the notice shows, **Then** it says the same line under the picked lock's shortfall.
 3. **Given** the 10-year lock is picked, **When** the notice shows, **Then** the line does not repeat, since the picked lock's shortfall is already that figure.
-4. **Given** at least one lock period is covered, **When** the notice shows, **Then** the line does not show (the longer-lock button already points to the covered one).
+4. **Given** at least one lock tile reads "Covered", **When** the notice shows, **Then** the line does not show (the longer-lock button already points to the covered one).
 5. **Given** a figure of a million DGB or more, **When** it shows, **Then** it is written short as on the tiles ("2.3M DGB"), with the exact figure in the screen-reader text.
 6. **Given** the figures, **When** compared, **Then** the 10-year figure equals the DGB the 10-year tile shows plus the network fee, and the "more than you have" figure equals that minus the DGB available.
 
@@ -113,7 +113,8 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - The one-hour trial has no Lock step: no tiles, no pinned Lock button and no 10-year line. Its notice's "Receive DGB" fills in its shortfall (plus 2%) like any other; the trial's amount, lock and minting rules are unchanged.
 - The guide's mint demonstration has no wallet balance: it shows no shares, no 10-year line and no prefilled Receive, and its button is not pinned.
 - A shortfall above the largest amount the Receive request accepts: the amount is not filled in and Receive opens as today.
-- The wallet is watch-only or locked: Receive opens as it does today for that wallet, with the amount filled in where Receive can show an address.
+- The wallet is watch-only or locked: Receive opens as it does today for that wallet, with the amount filled in where Receive can show an address. A locked wallet keeps the whole Receive address (amount and mint details) through unlocking.
+- A Receive address with an amount but no valid mint details (for example a link someone shared): the amount is filled in as if typed, with no "from mint" line and no "Back to mint".
 
 ## Requirements *(mandatory)*
 
@@ -123,18 +124,18 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 - **FR-002**: A tile the DGB covers MUST keep its "Covered" mark and show no share. The covered/not-covered mark MUST be decided exactly as today (spec 042).
 - **FR-003**: The picked tile's share MUST use its own quote's exact DGB and fee once that quote has arrived; the others MUST use the same estimate their DGB figure shows.
 - **FR-004**: Each tile's accessible label MUST say the share in words in place of "needs more DGB".
-- **FR-005**: The Receive page MUST accept an amount when opened from the wallet (in the page's address) and, when it is a valid DGB request amount, open with the request panel open and that amount set, as if typed. Any other amount MUST be ignored.
+- **FR-005**: The Receive page MUST accept an amount in its address and, when it is a valid DGB request amount, open with the request panel open and that amount set, as if typed. Any other amount MUST be ignored. An amount alone only fills in the panel, as typing it would; it says nothing about a mint.
 - **FR-006**: "Receive DGB" in the Mint notice, for a real mint and for the one-hour trial alike, MUST open Receive with the current shortfall (the DGB still needed for the picked lock, counting the network fee) plus 2% for price moves (the margin "Mint $X instead" keeps), rounded up to a whole DGB, when that shortfall is known; otherwise with no amount. It is always the picked lock's shortfall, also when no lock is covered (not the 10-year lock's), so it matches the notice.
-- **FR-007**: Receive opened with a Mint shortfall MUST say the amount is what the DigiDollar mint still needs, with a margin for price moves. The amount MUST NOT be saved, and opening Receive any other way MUST start without one.
+- **FR-007**: Receive opened with a Mint shortfall MUST say the amount is what the DigiDollar mint still needs, with a margin for price moves, and only when the address also carries valid mint details (amount and lock, or the trial). A valid amount without them MUST NOT show that line or "Back to mint". The amount MUST NOT be saved, and opening Receive any other way MUST start without one.
 - **FR-007a**: Receive opened from the Mint notice MUST show a "Back to mint" link. It MUST reopen the Mint screen on the Lock step with the same amount and lock (for the one-hour trial, the trial's Amount step) and fetch a fresh quote. Receive opened any other way MUST NOT show it.
 - **FR-008**: On screens narrower than 1024 px (where the bottom menu shows instead of the side rail), the Lock step's Next button MUST stay in view at the bottom of the screen above the bottom menu and system bar, and rest in its own place once the page is scrolled to it, using the same behaviour as the wallet's other pinned main buttons. Wider screens keep today's layout. The Amount and Review steps' buttons are not pinned.
 - **FR-009**: While the Lock step's Next button is disabled because the picked lock is not covered, it MUST show a short reason with it.
 - **FR-010**: Before release, the pinned button MUST be checked by hand on at least one real iOS phone and one real Android phone, in the browser and as the installed app (recorded in the quickstart).
 - **FR-011**: When no lock period is covered, the shortfall notice on the Amount and Lock steps, while a lock other than 10 years is picked, MUST also say the DGB the 10-year lock would need and how much more that is than the DGB available.
-- **FR-012**: The 10-year figure MUST equal the 10-year tile's DGB to lock plus the network fee under the same quote, and MUST NOT show when any lock period is covered. It is text only and adds no button to the notice.
+- **FR-012**: The 10-year figure MUST equal the 10-year tile's DGB to lock plus the network fee under the same quote, and MUST NOT show when any lock tile reads "Covered" (the same test the tiles use, FR-002, without the 2% margin of the longer-lock button). It is text only and adds no button to the notice.
 - **FR-013**: Figures of a million DGB or more in the new texts MUST be written short as on the tiles, with the exact figure in their accessible text.
 - **FR-014**: Every new text MUST be in English and Spanish.
-- **FR-015**: Minting MUST stay impossible while the picked lock is not covered, and the one-hour trial MUST behave as it does today apart from FR-006.
+- **FR-015**: Minting MUST stay impossible while the picked lock is not covered, and the one-hour trial MUST behave as it does today apart from FR-006 and FR-007a.
 - **FR-016**: The DigiDollar guide's "I don't have enough DGB to mint" answer MUST mention the shares on the tiles and that "Receive DGB" fills in the missing amount, in English and Spanish. The guide's mint demonstration is unchanged (it has no balance).
 
 ### Key Entities
@@ -148,7 +149,7 @@ A person whose DGB covers no lock period at all, not even the 10-year one, sees 
 ### Measurable Outcomes
 
 - **SC-001**: On the Lock step, a person can tell which uncovered lock period is closest to being covered without picking any tile.
-- **SC-002**: From a short mint, a person can show a QR code for the missing DGB (plus the 2% margin) in two taps (the notice's "Receive DGB", then nothing else), with no figure typed.
+- **SC-002**: From a short mint, a person can show a QR code for the missing DGB (plus the 2% margin) in one tap (the notice's "Receive DGB"), with no figure typed.
 - **SC-003**: On a 360 px wide screen, a person can pick a covered tile and go on to Review without scrolling.
 - **SC-004**: For every lock period and the 10-year line, the shares and DGB figures shown equal what the same quote gives for that lock, to the whole percent and the whole DGB.
 - **SC-005**: No mint can be started with less DGB than the picked lock and fee require (unchanged from spec 042 SC-003).

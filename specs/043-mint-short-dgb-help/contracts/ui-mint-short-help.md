@@ -17,7 +17,7 @@ Order of lines inside the notice:
 
 1. The shortfall message (unchanged).
 2. Dollar worth (spec 042 FR-015, unchanged).
-3. **New**, when `ShowsLongestLock`: "You'd need 2.3M DGB at 10 years, 1.8M DGB more than you have." Exact figures in visually-hidden text.
+3. **New**, when `ShowsLongestLock` (no tile reads "Covered" and 10 years is not picked): "You'd need 2.3M DGB at 10 years, 1.8M DGB more than you have." Exact figures in visually-hidden text.
 4. Buttons: "Receive DGB" now links to `ReceiveFor(...)` (see [receive-from-mint.md](receive-from-mint.md)); the others unchanged.
 
 ## Lock step's Next

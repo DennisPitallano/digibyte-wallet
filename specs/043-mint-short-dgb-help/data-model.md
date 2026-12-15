@@ -22,7 +22,7 @@ Nothing is stored. Everything below is worked out from the current quote and the
 | `tier` | `Tier` | real mint only; 1–9 |
 | `trial` | `Trial` | `1` for the one-hour trial instead of `mint`/`tier` |
 
-Parsed on Receive by `ReceiveRoutes.FromQuery`: an invalid `amount` is dropped (Receive opens bare); an invalid mint context drops only "Back to mint".
+Parsed on Receive by `ReceiveRoutes.FromQuery`: an invalid `amount` is dropped (Receive opens bare); without valid mint details the amount only fills in the panel, with no "from mint" line and no "Back to mint". `ReceiveFor` gives plain `/receive` above the 21,000,000,000 DGB request maximum.
 
 ## Longest-lock distance
 
@@ -30,7 +30,7 @@ Parsed on Receive by `ReceiveRoutes.FromQuery`: an invalid `amount` is dropped (
 |---|---|
 | `LongestLockNeedSats` | 10-year estimate for this amount + last quote's fee |
 | `MoreSats` | `LongestLockNeedSats − AvailableSats`, at least 0 |
-| `ShowsLongestLock` | no lock covered (`AmountIsPreviewOnly`), 10 years not picked, need known |
+| `ShowsLongestLock` | not the trial, no tile reads "Covered" (`NoTileCovered`, the tiles' own test without the 2% margin), 10 years not picked, need known |
 
 ## State transitions
 
