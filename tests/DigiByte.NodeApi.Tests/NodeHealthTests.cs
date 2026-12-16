@@ -105,6 +105,10 @@ public class NodeHealthTests
 
         Assert.Equal("syncing", health.Status);
         Assert.False(health.Txindex);
+        Assert.Equal(10, health.TxindexHeight);
+        // The height is for the status page; /api/health's contract stays as it was.
+        var json = JsonSerializer.Serialize(health, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("txindexHeight", json, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -113,6 +117,7 @@ public class NodeHealthTests
         var health = await new NodeHealthService(Node(index: "{}"), null).GetAsync();
 
         Assert.False(health.Txindex);
+        Assert.Null(health.TxindexHeight);
         Assert.Equal("syncing", health.Status);
     }
 

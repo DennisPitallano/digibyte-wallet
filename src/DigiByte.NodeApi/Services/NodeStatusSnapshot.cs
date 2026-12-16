@@ -53,7 +53,9 @@ public sealed record NodeStatusSnapshot(
     bool Refreshing,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeDetails? Details = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeStartup? Startup = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeStatusSnapshot? LastGood = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] NodeStatusSnapshot? LastGood = null,
+    // Block the transaction index has reached; omitted when the node doesn't report it.
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? TxindexHeight = null)
 {
     public const string Ok = "ok";
     public const string Syncing = "syncing";

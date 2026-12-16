@@ -220,6 +220,20 @@ public class NodeStatusServiceTests
     }
 
     [Fact]
+    public async Task TxindexBuilding_PassesItsHeightToThePage()
+    {
+        var (service, node, _, _) = Create();
+        node.Health = () => Task.FromResult(new NodeHealth(
+            NodeHealth.Syncing, "9.26.0", 100, 100, 0, 8, false, null, true, TxindexHeight: 40));
+
+        var s = await service.GetAsync();
+
+        Assert.Equal("syncing", s.State);
+        Assert.False(s.Txindex);
+        Assert.Equal(40, s.TxindexHeight);
+    }
+
+    [Fact]
     public async Task DigiDollarOff_HasNoOtherDigiDollarFields()
     {
         var (service, node, _, _) = Create(dd: false);
