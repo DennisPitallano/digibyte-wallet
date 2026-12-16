@@ -25,7 +25,9 @@ public sealed record NodeHealth(
     [property: System.Text.Json.Serialization.JsonIgnore] long? SizeOnDiskBytes = null,
     [property: System.Text.Json.Serialization.JsonIgnore] bool? Pruned = null,
     // While starting: the node's own words for what it is doing (RPC -28's message), e.g. "Loading block index: 180224 records".
-    [property: System.Text.Json.Serialization.JsonIgnore] string? StartupStep = null)
+    [property: System.Text.Json.Serialization.JsonIgnore] string? StartupStep = null,
+    // The block the transaction index has reached (getindexinfo best_block_height), so the status page can show it building.
+    [property: System.Text.Json.Serialization.JsonIgnore] int? TxindexHeight = null)
 {
     public const string Starting = "starting";
     public const string Ok = "ok";
@@ -86,7 +88,7 @@ public sealed partial class NodeHealthService
         var initialDownload = chain.TryGetProperty("initialblockdownload", out var ibd) && ibd.ValueKind == JsonValueKind.True;
         var peers = Int(network, "connections");
         var version = ParseVersion(network.TryGetProperty("subversion", out var sub) ? sub.GetString() : null);
-        var txindex = await TxindexReadyAsync();
+        var (txindex, txindexHeight) = await TxindexAsync();
 
         var current = !initialDownload && lag is { } l && l <= MaxLagForOk;
         var status = current && txindex ? NodeHealth.Ok : NodeHealth.Syncing;
@@ -96,24 +98,26 @@ public sealed partial class NodeHealthService
 
         return new NodeHealth(
             status, version, blocks, headers, lag, peers, txindex,
-            _recommendedVersion, VersionIsAtLeastRecommended(version), sizeOnDisk, pruned);
+            _recommendedVersion, VersionIsAtLeastRecommended(version), sizeOnDisk, pruned, TxindexHeight: txindexHeight);
     }
 
     private NodeHealth Empty(string status) =>
         new(status, null, null, null, null, null, false, _recommendedVersion, true);
 
-    private async Task<bool> TxindexReadyAsync()
+    /// <summary>Whether the transaction index is ready, and the block it has reached (null when the node doesn't say).</summary>
+    private async Task<(bool Ready, int? Height)> TxindexAsync()
     {
         try
         {
             var info = await _rpc("getindexinfo");
-            return info.TryGetProperty("txindex", out var tx) &&
-                   tx.TryGetProperty("synced", out var synced) &&
-                   synced.ValueKind == JsonValueKind.True;
+            if (!info.TryGetProperty("txindex", out var tx))
+                return (false, null);
+            var ready = tx.TryGetProperty("synced", out var synced) && synced.ValueKind == JsonValueKind.True;
+            return (ready, Int(tx, "best_block_height"));
         }
         catch (Exception)
         {
-            return false;
+            return (false, null);
         }
     }
 

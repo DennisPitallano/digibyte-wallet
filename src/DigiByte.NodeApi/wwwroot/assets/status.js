@@ -18,7 +18,8 @@ let paused = false;
 let timer = null;
 let last = null; // last good snapshot
 let lastTakenAt = null; // time of the reading on screen
-const samples = []; // { t, blocks } from this tab's readings, to estimate sync speed (memory only)
+const samples = []; // { t, v } from this tab's readings (blocks, or index height), to estimate speed (memory only)
+let sampleMode = null; // "blocks" or "index": what the samples measure
 const SAMPLE_WINDOW_MS = 10 * 60 * 1000;
 
 // ---------------------------------------------------------------- formatting
@@ -160,7 +161,18 @@ function restartCountdown() {
 
 // ---------------------------------------------------------------- render
 
+/**
+ * Caught up with the network but the transaction index is still building: the chain is done, the index is the wait.
+ * Needs the index height, which older servers don't send.
+ */
+function indexing(s) {
+  return s.state === "syncing" && s.txindex === false && typeof s.txindexHeight === "number" &&
+    typeof s.blocks === "number" && s.blocks > 0 && typeof s.lag === "number" && s.lag <= 3;
+}
+
 function summaryOf(s) {
+  if (indexing(s))
+    return "It has the whole chain and is building its transaction index. Wallet history from this node may be incomplete until it's done.";
   switch (s.state) {
     case "ok":
       return `In sync at block ${fmtInt(s.blocks)} with ${fmtInt(s.peers)} peer${s.peers === 1 ? "" : "s"}.`;
@@ -205,33 +217,43 @@ function fmtPct(p) {
   return pct >= 99.995 ? "100" : pct.toFixed(pct < 10 ? 3 : 2);
 }
 
-/** Blocks a minute over the last few minutes of readings, or null until there's enough to say. */
-function syncRate(s) {
+/** Blocks a minute over the last few minutes of readings of `value`, or null until there's enough to say. */
+function syncRate(s, mode, value) {
   const t = new Date(s.takenAt).getTime();
-  if (typeof s.blocks !== "number" || isNaN(t)) return null;
-  if (!samples.length || samples[samples.length - 1].t !== t) samples.push({ t, blocks: s.blocks });
+  if (typeof value !== "number" || isNaN(t)) return null;
+  if (sampleMode !== mode) { samples.length = 0; sampleMode = mode; }
+  if (!samples.length || samples[samples.length - 1].t !== t) samples.push({ t, v: value });
   while (samples.length > 2 && t - samples[0].t > SAMPLE_WINDOW_MS) samples.shift();
   const first = samples[0];
   const minutes = (t - first.t) / 60000;
-  if (minutes < 0.4 || s.blocks <= first.blocks) return null;
-  return (s.blocks - first.blocks) / minutes;
+  if (minutes < 0.4 || value <= first.v) return null;
+  return (value - first.v) / minutes;
 }
 
 function renderSync(s) {
   const panel = $("sync-panel");
   const syncing = s.state === "syncing" && typeof s.blocks === "number" && typeof s.headers === "number" && s.headers > 0;
   panel.classList.toggle("hidden", !syncing);
-  if (!syncing) { samples.length = 0; return; }
+  if (!syncing) { samples.length = 0; sampleMode = null; return; }
 
-  const progress = typeof s.syncProgress === "number" ? s.syncProgress : s.blocks / s.headers;
-  const left = Math.max(0, s.headers - s.blocks);
+  // Two phases: blocks catching up to the network, then the transaction index catching up to the blocks.
+  const index = indexing(s);
+  const done = index ? Math.min(s.txindexHeight, s.blocks) : s.blocks;
+  const target = index ? s.blocks : s.headers;
+  const progress = index ? done / target : typeof s.syncProgress === "number" ? s.syncProgress : s.blocks / s.headers;
+  const left = Math.max(0, target - done);
+  const word = index ? "indexed" : "synced";
   $("sync-pct").textContent = fmtPct(progress);
+  $("sync-label").textContent = index ? "transaction index built" : "synced";
   $("hero-bar").value = progress;
-  $("hero-bar").setAttribute("aria-valuetext", `${fmtPct(progress)}% synced`);
-  $("sync-blocks").textContent = `block ${fmtInt(s.blocks)} of ${fmtInt(s.headers)} · ${fmtInt(left)} to go`;
-  $("sync-target").textContent = `Block ${fmtInt(s.headers)}`;
+  $("hero-bar").setAttribute("aria-label", index ? "Transaction index progress" : "Sync progress");
+  $("hero-bar").setAttribute("aria-valuetext", `${fmtPct(progress)}% ${word}`);
+  $("sync-blocks").textContent = index
+    ? `indexed to block ${fmtInt(done)} of ${fmtInt(target)} · ${fmtInt(left)} to go · chain is up to date`
+    : `block ${fmtInt(s.blocks)} of ${fmtInt(s.headers)} · ${fmtInt(left)} to go`;
+  $("sync-target").textContent = `Block ${fmtInt(target)}`;
 
-  const rate = syncRate(s);
+  const rate = syncRate(s, index ? "index" : "blocks", done);
   if (rate === null) {
     $("sync-eta").textContent = "Measuring speed…";
     $("sync-rate").textContent = "keep this page open for a minute";
@@ -239,14 +261,14 @@ function renderSync(s) {
     $("sync-eta").textContent = `about ${fmtDuration((left / rate) * 60)} left`;
     $("sync-rate").textContent = `${fmtInt(Math.round(rate))} blocks a minute, estimated`;
   }
-  document.title = `${fmtPct(progress).replace(/\.\d+$/, "")}% syncing · ${BASE_TITLE}`;
+  document.title = `${fmtPct(progress).replace(/\.\d+$/, "")}% ${index ? "indexing" : "syncing"} · ${BASE_TITLE}`;
 }
 
 function render(s) {
   document.body.classList.remove("loading");
   const state = STATES[s.state] || { text: s.state, title: s.state, cls: "neutral" };
   setBadge($("state"), state.text, state.cls);
-  setHero(state.cls, state.title, summaryOf(s));
+  setHero(state.cls, indexing(s) ? "The node is building its transaction index" : state.title, summaryOf(s));
   document.title = `${state.text} · ${BASE_TITLE}`;
 
   const net = $("network");
@@ -303,6 +325,9 @@ function render(s) {
 
   // Node
   $("txindex").textContent = down ? "–" : f.txindex ? "Ready" : "Building";
+  $("txindex-note").textContent = !down && !f.txindex && typeof f.txindexHeight === "number"
+    ? `at block ${fmtInt(f.txindexHeight)}`
+    : "needed for wallet history";
   tone("f-txindex", down ? null : f.txindex ? "ok" : "warn");
   $("version").textContent = f.nodeVersion || "–";
   const vnote = $("version-note");

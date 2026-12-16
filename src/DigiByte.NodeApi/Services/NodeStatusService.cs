@@ -191,7 +191,8 @@ public sealed class NodeStatusService
             Build: BuildInfo.Commit,
             TakenAt: takenAt,
             Refreshing: false,
-            Details: details);
+            Details: details,
+            TxindexHeight: health.TxindexHeight);
     }
 
     private string Network => _isTestnet ? "testnet" : "mainnet";
