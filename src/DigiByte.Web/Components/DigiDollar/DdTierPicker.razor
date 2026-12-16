@@ -26,11 +26,22 @@
             var length = LengthText(tier);
             var share = isShort ? Vm.CoverShare(tier) : null;
             var arriving = isShort && Vm.ArrivingCovers(tier); // spec 044 FR-004a: DGB on its way, never "Covered"
-            <button type="button" class="dd-term @(isShort ? "is-short" : "")" aria-pressed="@(selected ? "true" : "false")"
+            var pricing = selected && !exact && Pricing; // the chosen tile while its quote is on the way
+            <button type="button" class="dd-term @(isShort ? "is-short" : "") @(pricing ? "is-pricing" : "")" aria-busy="@(pricing ? "true" : "false")" aria-pressed="@(selected ? "true" : "false")"
                     aria-label="@Label(length, tier, sats, exact, isShort, share, arriving)" @onclick="() => OnPick.InvokeAsync(tier.Index)">
-                <span class="dd-term-check" aria-hidden="true"><DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" /></span>
+                <span class="dd-term-check" aria-hidden="true">
+                    @if (pricing)
+                    {
+                        @* A ring turns in place of the check while the exact figure is worked out. *@
+                        <span class="dd-term-spin"></span>
+                    }
+                    else
+                    {
+                        <DdIcon Name="check" Class="w-3 h-3" StrokeWidth="3" />
+                    }
+                </span>
                 <span class="dd-term-len">@length</span>
-                <span class="dd-term-dgb">
+                <span class="dd-term-dgb @(pricing ? "dd-term-pricing" : "")">
                     @if (sats is long s)
                     {
                         @($"{(exact ? "" : "≈")}{DigiDollarMintViewModel.CompactDgb(s, Vm.Culture)} DGB")
@@ -92,6 +103,9 @@
     [Parameter] public int Selected { get; set; }
 
     [Parameter] public EventCallback<int> OnPick { get; set; }
+
+    /// <summary>A quote is on the way: the chosen tile shows its estimate shimmering, with a turning ring for its check.</summary>
+    [Parameter] public bool Pricing { get; set; }
 
     /// <summary>The highest ratio among the tiles (the 30-day lock): the full bar.</summary>
     private static readonly int MaxRatio = DigiDollarMintViewModel.Tiers.Where(t => t.Index > 0).Max(t => t.RatioPercent);

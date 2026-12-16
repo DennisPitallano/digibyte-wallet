@@ -225,14 +225,14 @@
                         <h3 class="section-label">@L.T("dd.mint.lock.title")</h3>
                         <p id="dd-mint-lock-amount" class="text-sm font-bold tabular-nums text-slate-900 dark:text-white" aria-live="polite">@L.T("dd.mint.lock.minting", ShortUsd(Vm.AmountCents))</p>
                     </div>
-                    <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" />
+                    <DdTierPicker Vm="Vm" Selected="Vm.Tier" OnPick="PickTier" Pricing="Vm.Quoting" />
                 </div>
                 @* Not live: a picked tile already says its length, DGB and cover, and "Minting $X" above carries an amount change,
                    so a screen reader hears one line per change instead of the whole row again (spec 042). *@
                 <div class="card p-4 grid grid-cols-3 gap-2 text-center">
-                    @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? DigiDollarMintViewModel.FigureDgb(q1.CollateralSats, Vm.Culture) : "…")
+                    @Figure(L.T("dd.mint.lock.dgb"), Vm.Quote is { } q1 ? DigiDollarMintViewModel.FigureDgb(q1.CollateralSats, Vm.Culture) : null, Vm.Quoting)
                     @Figure(L.T("dd.mint.lock.ratio"), $"{Vm.CurrentTier.RatioPercent}%")
-                    @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : "…")
+                    @Figure(L.T("dd.mint.lock.unlocks"), Vm.Quote is { } q2 ? DateText(q2.UnlockDateEstimate) : null, Vm.Quoting)
                 </div>
                 @NoticeView()
                 @if (Vm.Notice?.Key == "dd.mint.err.oracleWaiting")
@@ -242,7 +242,8 @@
                 <DdMintPricing Vm="Vm" />
                 @* Below nine tiles, the figures and the notice: kept in view on phones, above the bottom menu (spec 043 US3). From
                    1024 px, where the menu is a side rail, it sits in place as before. *@
-                <StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")"
+                <StickyAction Class="sticky-action-phone" Label="@L.T("dd.mint.next")" Busy="Vm.Quoting" BusyLabel="@($"{L.T("dd.mint.quote.title")}…")"
+                              Detail="@LockDetail"
                               Disabled="@(Vm.Quote is null || !Vm.Quote.FundsCover || Vm.Quoting)" OnAction="() => Go(MintStep.Review)"
                               DisabledReason="@(Vm.LockNextReasonKey is { } nextWhy ? L.T(nextWhy) : null)" />
             }
@@ -731,6 +732,11 @@
 
     private void ToggleWhy(string which) => why = why == which ? null : which;
 
+    /// <summary>What Next commits to, on the button itself: the tiles and figures above can be scrolled away on a phone.</summary>
+    private string? LockDetail => Vm.Quote is { FundsCover: true } q && !Vm.Quoting
+        ? $"{LengthText(Vm.CurrentTier)} · {L.T("dd.mint.lock.locks", DigiDollarMintViewModel.FigureDgb(q.CollateralSats, Vm.Culture))}"
+        : null;
+
     private string LengthText(DigiByte.Crypto.DigiDollar.LockTier tier)
     {
         var (count, unit) = DigiDollarMintViewModel.Length(tier);
@@ -884,12 +890,20 @@
         ? DigiDollarMintViewModel.CompactDgb(sats, Vm.Culture) + " DGB"
         : Vm.Dgb(sats);
 
-    private static RenderFragment Figure(string label, string value) => __builder =>
+    /// <summary>A label over its value. With no value yet: a shimmering bar while the quote is on the way, "…" otherwise.</summary>
+    private static RenderFragment Figure(string label, string? value, bool loading = false) => __builder =>
     {
         <div class="min-w-0">
             <p class="text-[11px] font-semibold text-slate-500 dark:text-slate-400">@label</p>
-            @* Wraps at the space before "DGB" rather than cutting off: a short wallet's preview shows seven-digit DGB figures (spec 042). *@
-            <p class="dd-figure-value text-sm font-bold tabular-nums text-slate-900 dark:text-white">@value</p>
+            @if (value is null && loading)
+            {
+                <p class="dd-figure-value text-sm font-bold flex justify-center"><span class="dd-skel dd-figure-skel" aria-hidden="true"></span><span class="sr-only">…</span></p>
+            }
+            else
+            {
+                @* Wraps at the space before "DGB" rather than cutting off: a short wallet's preview shows seven-digit DGB figures (spec 042). *@
+                <p class="dd-figure-value text-sm font-bold tabular-nums text-slate-900 dark:text-white @(value is null ? "" : "dd-figure-in")">@(value ?? "…")</p>
+            }
         </div>
     };
 }

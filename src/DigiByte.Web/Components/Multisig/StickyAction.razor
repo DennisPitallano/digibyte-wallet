@@ -9,8 +9,19 @@
     }
     else
     {
-        <button type="button" class="@ButtonClass w-full" disabled="@(Busy || Disabled)" @onclick="OnAction">
-            @(Busy && !string.IsNullOrEmpty(BusyLabel) ? BusyLabel : Label)
+        @* aria-busy draws the shared spinner in front of the label (DigiByte.UI buttons). *@
+        <button type="button" class="@ButtonClass w-full sticky-action-btn" disabled="@(Busy || Disabled)" aria-busy="@(Busy ? "true" : null)" @onclick="OnAction">
+            @if (Busy || string.IsNullOrEmpty(Detail))
+            {
+                @(Busy && !string.IsNullOrEmpty(BusyLabel) ? BusyLabel : Label)
+            }
+            else
+            {
+                <span class="sticky-action-label">
+                    <span>@Label</span>
+                    <span class="sticky-action-detail">@Detail</span>
+                </span>
+            }
         </button>
     }
     @if (!string.IsNullOrEmpty(DisabledReason))
@@ -29,6 +40,9 @@
     /// <summary>Replaces the label while <see cref="Busy"/> is set.</summary>
     [Parameter] public string? BusyLabel { get; set; }
     [Parameter] public bool Busy { get; set; }
+
+    /// <summary>A short second line under the label saying what the action commits to, e.g. "10 years · locks 92,237 DGB".</summary>
+    [Parameter] public string? Detail { get; set; }
     [Parameter] public bool Disabled { get; set; }
 
     /// <summary>Why the action cannot be used right now. Shown under the button.</summary>
