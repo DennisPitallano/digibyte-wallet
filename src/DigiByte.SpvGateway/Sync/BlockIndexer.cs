@@ -13,7 +13,11 @@ public sealed class BlockIndexer(SpvGatewayOptions options, HeaderStore headers,
     /// <summary>DigiByte makes a block about every 15 seconds.</summary>
     public const int BlocksPerDay = 5760;
 
+    /// <summary>How far below the tip a reorganization is looked for on each round. Reorganizations replace only the newest blocks.</summary>
+    public const int ReorgCheckDepth = 2000;
+
     private readonly TimeProvider _time = time ?? TimeProvider.System;
+    private bool _checkedAll;
 
     /// <summary>The first height the window needs, given the tip.</summary>
     public int WindowStart(int tipHeight, int earliestHeader) =>
@@ -27,7 +31,9 @@ public sealed class BlockIndexer(SpvGatewayOptions options, HeaderStore headers,
         if (tip is null || earliest is null)
             return 0;
 
-        index.RemoveNotOnBestChain(headers);
+        // The first round checks the whole index (it may have been written before a restart); later rounds only the newest blocks.
+        index.RemoveNotOnBestChain(headers, _checkedAll ? tip.Value - ReorgCheckDepth : 0);
+        _checkedAll = true;
         var start = WindowStart(tip.Value, earliest.Value);
         index.PruneBelow(start);
 

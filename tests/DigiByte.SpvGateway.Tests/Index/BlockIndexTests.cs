@@ -155,4 +155,23 @@ public class BlockIndexTests
         Assert.Equal(1, removed);
         Assert.False(index.Has(staleHeight, uint256.One));
     }
+
+    [Fact]
+    public void Only_blocks_from_the_given_height_are_checked_against_the_best_chain()
+    {
+        using var index = BlockIndexStore.Open(":memory:");
+        using var headers = HeaderStore.Open(":memory:", "mainnet");
+        headers.SeedCheckpoint(Checkpoints.Mainnet);
+        var sync = new HeaderSync(headers, Checkpoints.Mainnet, hasher: null);
+        sync.Ingest(Enumerable.Range(24563101, 12).Select(RealHeaders.At));
+        foreach (var raw in RealBlocks.All.Where(b => b.Height <= 24563112))
+            index.Add(BlockIndexBuilder.Build(RealBlocks.Parse(raw.Raw), raw.Height), Now);
+        var staleHeight = 24563105;
+        var staleEntry = BlockIndexBuilder.Build(RealBlocks.Parse(RealBlocks.All.First(b => b.Height == staleHeight).Raw), staleHeight);
+        index.Remove(staleHeight);
+        index.Add(staleEntry with { Hash = uint256.One }, Now);
+
+        Assert.Equal(0, index.RemoveNotOnBestChain(headers, staleHeight + 1)); // below the checked range: left alone
+        Assert.Equal(1, index.RemoveNotOnBestChain(headers, staleHeight));
+    }
 }
