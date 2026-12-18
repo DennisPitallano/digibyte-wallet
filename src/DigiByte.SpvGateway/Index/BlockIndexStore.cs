@@ -49,10 +49,25 @@ public sealed class BlockIndexStore : IDisposable
             RemoveCore(entry.Height);
             Exec("INSERT INTO indexed_blocks (height, hash, tx_count, indexed_at) VALUES ($h, $x, $c, $t)",
                 ("$h", entry.Height), ("$x", entry.Hash.ToBytes()), ("$c", entry.TransactionCount), ("$t", now.UtcDateTime.ToString("O")));
+            // One prepared command for all keys of the block, instead of a new command per key.
+            using var insert = _db.CreateCommand();
+            insert.CommandText = "INSERT INTO entries (height, tx_index, kind, key) VALUES ($h, $i, $k, $key)";
+            var pHeight = insert.Parameters.Add("$h", SqliteType.Integer);
+            var pIndex = insert.Parameters.Add("$i", SqliteType.Integer);
+            var pKind = insert.Parameters.Add("$k", SqliteType.Integer);
+            var pKey = insert.Parameters.Add("$key", SqliteType.Blob);
+            insert.Prepare();
+            pHeight.Value = entry.Height;
             foreach (var (kind, keys) in new[] { (0, entry.Outputs), (1, entry.Spends), (2, entry.TxKeys ?? []) })
+            {
+                pKind.Value = kind;
                 foreach (var key in keys)
-                    Exec("INSERT INTO entries (height, tx_index, kind, key) VALUES ($h, $i, $k, $key)",
-                        ("$h", entry.Height), ("$i", key.TxIndex), ("$k", kind), ("$key", key.Key));
+                {
+                    pIndex.Value = key.TxIndex;
+                    pKey.Value = key.Key;
+                    insert.ExecuteNonQuery();
+                }
+            }
             tx.Commit();
         }
     }
@@ -94,15 +109,20 @@ public sealed class BlockIndexStore : IDisposable
         }
     }
 
-    /// <summary>Removes indexed blocks whose hash is no longer the best-chain hash at their height. Returns how many were removed.</summary>
-    public int RemoveNotOnBestChain(HeaderStore headers)
+    /// <summary>
+    /// Removes indexed blocks whose hash is no longer the best-chain hash at their height. Returns how many were removed. Only heights from
+    /// <paramref name="fromHeight"/> up are checked: a reorganization only ever replaces the newest blocks, and checking all of the window
+    /// (about 520,000 blocks) costs one header lookup per block.
+    /// </summary>
+    public int RemoveNotOnBestChain(HeaderStore headers, int fromHeight = 0)
     {
         lock (_gate)
         {
             var stale = new List<int>();
             using (var cmd = _db.CreateCommand())
             {
-                cmd.CommandText = "SELECT height, hash FROM indexed_blocks";
+                cmd.CommandText = "SELECT height, hash FROM indexed_blocks WHERE height >= $from";
+                cmd.Parameters.AddWithValue("$from", fromHeight);
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
