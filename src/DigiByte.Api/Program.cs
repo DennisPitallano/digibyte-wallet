@@ -16,6 +16,8 @@ if (port is not null)
 }
 
 builder.Services.AddOpenApi();
+// Gzip/brotli for JSON answers (the price proxy's /coin payload is tens of KB of repetitive JSON); egress is billed per byte.
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true);
 builder.Services.AddSignalR();
 // Key-possession gate for the multisig creation-room hub (constitution 1.2.0, co-signer coordination relay).
 builder.Services.AddSingleton<DigiByte.Api.Hubs.CreationRoomGate>();
@@ -95,6 +97,15 @@ builder.Services.AddRateLimiter(limiter =>
         RateLimitPartition.GetFixedWindowLimiter(SponsorEndpoints.ClientKey(context), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true,
+        }));
+    // Price proxy (simple, coin, fx): a wallet asks a few times per page load, so 60 per minute per visitor is generous.
+    limiter.AddPolicy(PriceEndpoints.RateLimitPolicy, context =>
+        RateLimitPartition.GetFixedWindowLimiter(SponsorEndpoints.ClientKey(context), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 60,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
             AutoReplenishment = true,
@@ -189,6 +200,7 @@ if (!app.Environment.IsProduction())
     app.UseHttpsRedirection();
 }
 
+app.UseResponseCompression();
 app.UseCors("WasmClient");
 app.UseRateLimiter();
 
