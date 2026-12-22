@@ -226,4 +226,23 @@ public class InvoiceMonitorSharedAddressTests
         Assert.Equal(txid, withExtra.ExtraTxid);
         Assert.Equal(2500 * Coin, withExtra.ExtraAmount);
     }
+
+    // specs/045 T012: a storefront checkout may take over an expired, unpaid one's address.
+    [Fact]
+    public async Task After_an_address_is_reused_a_late_payment_of_the_old_amount_settles_the_old_checkout()
+    {
+        var (factory, client, key, storeId) = await FixedStore();
+        using var _f = factory;
+        var (old, address) = await NewSession(client, key, storeId, 100m);
+        await Change(factory, old, s => s.ExpiresAt = DateTime.UtcNow.AddMinutes(-1));
+        await Tick(factory);
+        var (next, nextAddress) = await NewSession(client, key, storeId, 250m);
+        Assert.Equal(address, nextAddress);
+        factory.Chain.Pay(address, 100 * Coin, confirmations: 1);
+
+        await Tick(factory);
+
+        Assert.Equal(PaySessionStatus.Paid, (await Load(factory, old)).Status);
+        Assert.Equal(PaySessionStatus.Pending, (await Load(factory, next)).Status);
+    }
 }

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
 using DigiByte.Pay.Api.Services;
 using Microsoft.EntityFrameworkCore;
@@ -43,6 +44,36 @@ public static class PublicEndpoints
                 ddReason = ddAddress is null ? null : ddAvailable ? null : DdAvailability.UnavailableReason,
             });
         }).RequireRateLimiting("checkout-option");
+
+        // specs/045: the store pay page behind a printed QR sign. Anonymous under the constitution's auth exception:
+        // the merchant turns it on, it is rate-limited and capped, the server chooses address and rate, it can move no
+        // funds, and it returns nothing about the store beyond its name and what is needed to pay.
+        group.MapGet("/stores/{id}/pay-page", async (string id, DigiPayDbContext db, StorefrontCheckoutService storefront, CancellationToken ct) =>
+        {
+            var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id, ct);
+            if (store is null) return Results.NotFound(new { error = "not_found" });
+            var currency = StorefrontCheckoutService.CurrencyOf(store);
+            var available = StorefrontCheckoutService.IsAvailable(store);
+            return Results.Ok(new
+            {
+                storeName = store.Name,
+                network = store.Network,
+                available,
+                currency,
+                rateAvailable = available && await storefront.HasRateAsync(currency, ct),
+            });
+        }).RequireRateLimiting("checkout-option");
+
+        group.MapPost("/stores/{id}/checkouts", async (string id, StorefrontCheckoutRequest body, HttpContext http,
+            StorefrontCheckoutService storefront, CancellationToken ct) =>
+        {
+            var (sessionId, refusal) = await storefront.CreateAsync(
+                id, body.Amount, body.Unit, body.Note, TrustedClient.AddressOf(http), ct);
+            if (refusal is null) return Results.Json(new { sessionId }, statusCode: StatusCodes.Status201Created);
+            if (refusal.RetryAfter is { } wait)
+                http.Response.Headers.RetryAfter = ((int)Math.Max(1, Math.Ceiling(wait.TotalSeconds))).ToString();
+            return Results.Json(new { error = refusal.Error }, statusCode: refusal.Status);
+        });
 
         // GET /v1/pay/public/stats — numbers for the landing-page counters.
         // Kept intentionally coarse: merchants / stores / sessions / paid /
@@ -120,6 +151,8 @@ public static class PublicEndpoints
 
         return group;
     }
+
+    public record StorefrontCheckoutRequest(string? Amount, string? Unit, string? Note);
 
     public record StatsSnapshot(
         int Merchants,

@@ -262,7 +262,9 @@ public class InvoiceMonitor : BackgroundService
         if (claimed == 0) return;
         session.Status = PaySessionStatus.Expired;
         await PublishAsync(notifier, session, ct);
-        await webhookDispatcher.DispatchAsync(store, session, "session.expired", ct);
+        // specs/045 FR-018: an abandoned storefront checkout isn't news to the merchant.
+        if (session.Source != StorefrontCheckoutService.Source)
+            await webhookDispatcher.DispatchAsync(store, session, "session.expired", ct);
     }
 
     private static Task PublishAsync(CheckoutNotifier notifier, PaySession session, CancellationToken ct) =>

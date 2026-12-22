@@ -24,15 +24,15 @@ public class SessionsCsvDdTests
         var header = lines[0].Split(',');
 
         // New columns are appended, so existing positions don't move.
-        Assert.Equal(new[] { "currency", "amount", "received" }, header[^3..]);
+        Assert.Equal(new[] { "currency", "amount", "received", "shopperNote" }, header[^4..]);
         Assert.Equal("amountDgb", header[4]);
         var dd = lines.Single(l => l.Contains(TestDdKeys.Address(0))).Split(',');
-        Assert.Equal("DD", dd[^3]);
-        Assert.Equal(12.5m, Number(dd[^2]));
+        Assert.Equal("DD", dd[^4]);
+        Assert.Equal(12.5m, Number(dd[^3]));
         Assert.Equal(0m, Number(dd[Array.IndexOf(header, "receivedDgb")]));
         var dgb = lines.Skip(1).Single(l => !l.Contains(TestDdKeys.Address(0))).Split(',');
-        Assert.Equal("DGB", dgb[^3]);
-        Assert.Equal(2.5m, Number(dgb[^2]));
+        Assert.Equal("DGB", dgb[^4]);
+        Assert.Equal(2.5m, Number(dgb[^3]));
     }
 
     private static decimal Number(string field) =>

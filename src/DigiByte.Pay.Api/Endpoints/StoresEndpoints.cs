@@ -500,6 +500,7 @@ public static class StoresEndpoints
             // provider-specific date truncation SQL.
             var rows = await db.Sessions.AsNoTracking()
                 .Where(s => s.StoreId == store!.Id && s.CreatedAt >= since)
+                .Where(StorefrontCheckoutService.Listed)
                 .Select(s => new { s.CreatedAt, s.Status, s.AmountSatoshis })
                 .ToListAsync();
 
@@ -603,6 +604,7 @@ public static class StoresEndpoints
             // DailyStats so no provider-specific date SQL is needed (SQLite has no zone support).
             var rows = (await db.Sessions.AsNoTracking()
                     .Where(s => s.StoreId == store.Id && s.CreatedAt >= since && s.CreatedAt < window.ToUtc)
+                    .Where(StorefrontCheckoutService.Listed)
                     .Select(s => new { s.CreatedAt, s.Status, s.AmountSatoshis, s.Currency, s.AmountCentsDd })
                     .ToListAsync())
                 .Select(r => new DailyStats.Row(r.CreatedAt, r.Status, r.AmountSatoshis, r.Currency, r.AmountCentsDd));

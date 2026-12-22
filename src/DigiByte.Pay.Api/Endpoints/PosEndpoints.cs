@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
+using DigiByte.Pay.Api.Services;
 using DigiByte.Pay.Api.Hubs;
 using Microsoft.EntityFrameworkCore;
 
@@ -268,6 +269,7 @@ public static class PosEndpoints
                 .Where(s => s.MerchantId == merchant.Id
                     && s.StoreId == storeId
                     && s.CreatedAt >= from)
+                .Where(StorefrontCheckoutService.Listed)
                 .Select(s => new
                 {
                     s.Status,

@@ -244,6 +244,8 @@ builder.Services.AddSingleton<IChainServiceProvider, ChainServiceProvider>();
 builder.Services.AddScoped<SessionOptionService>();
 builder.Services.AddScoped<DdAddressAllocator>();
 builder.Services.AddScoped<StoreAddressAllocator>();
+builder.Services.AddSingleton(_ => new StorefrontLimiter());
+builder.Services.AddScoped<StorefrontCheckoutService>();
 builder.Services.AddSingleton<DgbPriceService>();
 builder.Services.AddSingleton<AuthChallengeStore>();
 builder.Services.AddScoped<WebhookDispatcher>();
