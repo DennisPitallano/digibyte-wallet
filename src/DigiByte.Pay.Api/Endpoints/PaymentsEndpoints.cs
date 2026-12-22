@@ -114,6 +114,7 @@ public static class PaymentsEndpoints
             HttpRequest http,
             DigiPayDbContext db,
             DdAddressAllocator ddAddresses,
+            StoreAddressAllocator storeAddresses,
             SessionOptionService options) =>
         {
             var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
@@ -233,9 +234,7 @@ public static class PaymentsEndpoints
             }
             else if (!string.IsNullOrEmpty(store.Xpub))
             {
-                index = store.NextAddressIndex;
-                store.NextAddressIndex = index + 1;
-                address = MerchantAddressService.DeriveAddress(store.Xpub, store.Network, index);
+                (index, address) = await storeAddresses.AllocateAsync(store);
             }
             else if (!string.IsNullOrEmpty(store.ReceiveAddress))
             {

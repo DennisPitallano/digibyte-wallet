@@ -476,6 +476,10 @@ namespace DigiByte.Pay.Api.Migrations
                     b.Property<DateTime?>("SeenAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("ShopperNote")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
                     b.Property<bool>("Simulated")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -502,6 +506,8 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasIndex("Status");
 
                     b.HasIndex("StoreId");
+
+                    b.HasIndex("StoreId", "Source", "Status", "ExpiresAt");
 
                     b.ToTable("Sessions");
                 });
@@ -599,6 +605,9 @@ namespace DigiByte.Pay.Api.Migrations
 
                     b.Property<int>("NextAddressIndex")
                         .HasColumnType("integer");
+
+                    b.Property<bool>("PayPageEnabled")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("ReceiveAddress")
                         .HasMaxLength(80)

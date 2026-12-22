@@ -64,6 +64,12 @@ public class PaySession
     public string? Source { get; set; }
 
     /// <summary>
+    /// What the shopper wrote on the store pay page (specs/045), such as a table number. Shown only to the merchant:
+    /// never in the payment URI, public reads or webhooks.
+    /// </summary>
+    public string? ShopperNote { get; set; }
+
+    /// <summary>
     /// Optional URL the hosted checkout sends the buyer back to after
     /// payment confirms. Stripe-shaped — merchants pass this on session
     /// create so their customer ends the flow on the merchant's "thank you"

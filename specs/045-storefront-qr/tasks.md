@@ -10,18 +10,18 @@ story's tests first and see them fail.
 
 ## Phase 1: Setup
 
-- [ ] T001 Create branch `feature/storefront-qr` from `main`, then confirm `dotnet test tests/DigiByte.Pay.Api.Tests` and `dotnet test tests/DigiByte.Pay.Web.Tests` pass before any change
-- [x] T002 Amend `.specify/memory/constitution.md` (MINOR, 1.3.0, with a Sync Impact Report): anonymous storefront checkout creation is allowed only when the merchant turned it on, rate-limited and capped, and it can move no funds. Land it as its own change before any code
+- [X] T001 Create branch `feature/storefront-qr` from `main`, then confirm `dotnet test tests/DigiByte.Pay.Api.Tests` and `dotnet test tests/DigiByte.Pay.Web.Tests` pass before any change
+- [X] T002 Amend `.specify/memory/constitution.md` (MINOR, 1.3.0, with a Sync Impact Report): anonymous storefront checkout creation is allowed only when the merchant turned it on, rate-limited and capped, and it can move no funds. Land it as its own change before any code
 
 ## Phase 2: Foundational (blocks every story)
 
-- [ ] T003 [P] Add `PayPageEnabled` (bool, default false) to `src/DigiByte.Pay.Api/Data/PayStore.cs` and `ShopperNote` (string, max 60, nullable) to `src/DigiByte.Pay.Api/Data/PaySession.cs`
-- [ ] T004 Configure both fields and an index on `Sessions (StoreId, Source, Status, ExpiresAt)` in `src/DigiByte.Pay.Api/Data/DigiPayDbContext.cs`, then add an EF migration `AddStorefront` in `src/DigiByte.Pay.Api/Migrations/`
-- [ ] T005 Add the matching SQLite dev shims (`ALTER TABLE` for both columns, `CREATE INDEX IF NOT EXISTS`) beside the existing ones in `src/DigiByte.Pay.Api/Program.cs`
-- [ ] T006 Write tests in `tests/DigiByte.Pay.Api.Tests/StoreAddressAllocatorTests.cs`: 20 concurrent session creations on one xpub store get 20 different addresses; indexes continue from `NextAddressIndex`
-- [ ] T007 Create `src/DigiByte.Pay.Api/Services/StoreAddressAllocator.cs` that takes the next index with one `UPDATE "Stores" SET "NextAddressIndex" = "NextAddressIndex" + 1 ... RETURNING` (follow `Services/DdAddressAllocator.cs`), register it in `Program.cs`, and use it in POST `/sessions` in `src/DigiByte.Pay.Api/Endpoints/PaymentsEndpoints.cs`
-- [ ] T008 Write tests in `tests/DigiByte.Pay.Api.Tests/StorePayPageSettingTests.cs`: off by default; turning on without an xpub returns 400 `pay_page_needs_xpub`; changing the receive setting away from an xpub turns it off; a POS key gets 403; a change writes an audit entry
-- [ ] T009 Add `payPageEnabled` to PATCH `/v1/pay/stores/{id}` and to store reads in `src/DigiByte.Pay.Api/Endpoints/StoresEndpoints.cs` and `Endpoints/MerchantMeEndpoints.cs`, with the rules tested in T008
+- [X] T003 [P] Add `PayPageEnabled` (bool, default false) to `src/DigiByte.Pay.Api/Data/PayStore.cs` and `ShopperNote` (string, max 60, nullable) to `src/DigiByte.Pay.Api/Data/PaySession.cs`
+- [X] T004 Configure both fields and an index on `Sessions (StoreId, Source, Status, ExpiresAt)` in `src/DigiByte.Pay.Api/Data/DigiPayDbContext.cs`, then add an EF migration `AddStorefront` in `src/DigiByte.Pay.Api/Migrations/`
+- [X] T005 Add the matching SQLite dev shims (`ALTER TABLE` for both columns, `CREATE INDEX IF NOT EXISTS`) beside the existing ones in `src/DigiByte.Pay.Api/Program.cs`
+- [X] T006 Write tests in `tests/DigiByte.Pay.Api.Tests/StoreAddressAllocatorTests.cs`: 20 concurrent session creations on one xpub store get 20 different addresses; indexes continue from `NextAddressIndex`
+- [X] T007 Create `src/DigiByte.Pay.Api/Services/StoreAddressAllocator.cs` that takes the next index with one `UPDATE "Stores" SET "NextAddressIndex" = "NextAddressIndex" + 1 ... RETURNING` (follow `Services/DdAddressAllocator.cs`), register it in `Program.cs`, and use it in POST `/sessions` in `src/DigiByte.Pay.Api/Endpoints/PaymentsEndpoints.cs`
+- [X] T008 Write tests in `tests/DigiByte.Pay.Api.Tests/StorePayPageSettingTests.cs`: off by default; turning on without an xpub returns 400 `pay_page_needs_xpub`; changing the receive setting away from an xpub turns it off; a POS key gets 403; a change writes an audit entry
+- [X] T009 Add `payPageEnabled` to PATCH `/v1/pay/stores/{id}` and to store reads in `src/DigiByte.Pay.Api/Endpoints/StoresEndpoints.cs` and `Endpoints/MerchantMeEndpoints.cs`, with the rules tested in T008
 
 **Checkpoint**: the database, safe address allocation and the on/off setting work.
 

@@ -147,6 +147,16 @@ public static class StoresEndpoints
                 }
                 changed.Add("receive");
             }
+            // specs/045: the pay page hands out a new address per shopper, so it needs an xpub. Leaving the xpub turns
+            // it off rather than leaving a page that can't take a payment.
+            if (body.PayPageEnabled == true && string.IsNullOrEmpty(store!.Xpub))
+                return Results.BadRequest(new { error = "pay_page_needs_xpub" });
+            var payPage = body.PayPageEnabled ?? (store!.PayPageEnabled && !string.IsNullOrEmpty(store.Xpub));
+            if (store!.PayPageEnabled != payPage)
+            {
+                store.PayPageEnabled = payPage;
+                changed.Add("pay_page");
+            }
             if (body.WebhookUrl is not null)
             {
                 var trimmed = body.WebhookUrl.Trim();
@@ -344,11 +354,10 @@ public static class StoresEndpoints
             if (!string.IsNullOrEmpty(store.Xpub))
             {
                 var address = MerchantAddressService.DeriveAddress(store.Xpub, store.Network, 0);
-                if (store.NextAddressIndex == 0)
-                {
-                    store.NextAddressIndex = 1; // reserve 0 for donation
-                    await db.SaveChangesAsync();
-                }
+                // Reserve index 0 for donations. One conditional UPDATE, so it can't rewind an index a payment took
+                // in the meantime (StoreAddressAllocator).
+                await db.Stores.Where(s => s.Id == store.Id && s.NextAddressIndex == 0)
+                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.NextAddressIndex, 1));
                 return Results.Ok(new { address, mode = "xpub" });
             }
             return Results.BadRequest(new { error = "store has no receive configured" });
@@ -743,7 +752,8 @@ public record UpdateStoreRequest(
     string? WebhookUrl,
     int? DefaultSessionExpiryMinutes,
     bool? DigiDollarEnabled,
-    bool? BuyerChoiceEnabled = null)
+    bool? BuyerChoiceEnabled = null,
+    bool? PayPageEnabled = null)
 {
     /// <summary>"DGB" or a fiat code; null or "" clears it. A JsonElement so an explicit null (clear)
     /// differs from a missing field (keep).</summary>
