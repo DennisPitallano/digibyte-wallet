@@ -152,7 +152,8 @@ The merchant saves the sign as a file to send to a print shop, and finds their c
 - **FR-003**: Merchants MUST be able to choose among at least four formats: full-page poster, counter card, folding
   table tent, and sticker sheet.
 - **FR-004**: Merchants MUST be able to choose among at least three design styles, including one that uses very little
-  ink and suits black-and-white printers.
+  ink and suits black-and-white printers. Merchants MUST be able to add a border around the sign (line, rounded,
+  double or corners), or none, which is the default.
 - **FR-005**: Merchants MUST be able to set an accent colour, a headline, a short message, and an optional logo of
   their own, and MUST be able to return to the defaults. The middle of the QR code carries the DigiByte logo
   by default; merchants MUST be able to use their own logo there instead, or none.

@@ -26,6 +26,9 @@ public static class StorefrontSheet
 
     private const int QuietModules = 4; // QRCoder's matrix already includes them
 
+    /// <summary>How much a sign's contents shrink to leave room for a border.</summary>
+    private const double Framed = 0.92;
+
     public static string Render(StorefrontDesign design, string storeName, string url, bool isTest)
     {
         var layout = LayoutFor(design.Format);
@@ -117,7 +120,8 @@ public static class StorefrontSheet
         svg.Append(Text(l.W / 2, l.Header * 0.55, storeName, l.Name, nameWidth, 800, nameFill))
            .Append(Text(l.W / 2, l.Header * 0.85, design.Headline, l.Head, nameWidth, 600, headFill));
 
-        var total = QrCode(svg, url, l, design.QrLogo switch
+        var framed = design.Border != "none";
+        var total = QrCode(svg, url, l, framed ? Framed : 1, design.QrLogo switch
         {
             "none" => null,
             "mine" when design.Logo is { } own => own,
@@ -146,11 +150,42 @@ public static class StorefrontSheet
         }
         if (bold)
             svg.Append($"<rect x=\"0\" y=\"{N(l.H - 1.2)}\" width=\"{N(l.W)}\" height=\"1.2\" fill=\"{design.Accent}\"/>");
-        return svg.ToString();
+        if (!framed) return svg.ToString();
+        var margin = (1 - Framed) / 2;
+        return $"<g transform=\"translate({N(l.W * margin)} {N(l.H * margin)}) scale({N(Framed)})\">{svg}</g>"
+            + Border(design.Border, l, saver ? "#000000" : design.Accent);
+    }
+
+    /// <summary>A frame in the margin the shrunk contents leave; its sizes follow the sign's width.</summary>
+    private static string Border(string border, Layout l, string colour)
+    {
+        double inset = l.W * 0.015, line = l.W * 0.008;
+
+        string Box(double at, double stroke, double radius = 0) =>
+            $"<rect x=\"{N(at)}\" y=\"{N(at)}\" width=\"{N(l.W - 2 * at)}\" height=\"{N(l.H - 2 * at)}\" rx=\"{N(radius)}\" fill=\"none\" stroke=\"{colour}\" stroke-width=\"{N(stroke)}\"/>";
+
+        string Corners()
+        {
+            double arm = l.W * 0.14, right = l.W - inset - line, bottom = l.H - inset - line, start = inset + line;
+            return $"<path fill=\"none\" stroke=\"{colour}\" stroke-width=\"{N(2 * line)}\" d=\""
+                + $"M{N(start)} {N(start + arm)}v{N(-arm)}h{N(arm)}"
+                + $"M{N(right - arm)} {N(start)}h{N(arm)}v{N(arm)}"
+                + $"M{N(right)} {N(bottom - arm)}v{N(arm)}h{N(-arm)}"
+                + $"M{N(start + arm)} {N(bottom)}h{N(-arm)}v{N(-arm)}\"/>";
+        }
+
+        var drawn = border switch
+        {
+            "rounded" => Box(inset, line * 1.6, l.W * 0.06),
+            "double" => Box(inset, line) + Box(inset + line * 1.6, line * 0.4),
+            "corners" => Corners(),
+            _ => Box(inset, line),
+        };
+        return $"<g data-border=\"{border}\">{drawn}</g>";
     }
 
     /// <summary>The code as black squares on white, under the header. Returns its height with the quiet zone.</summary>
-    private static double QrCode(StringBuilder svg, string url, Layout l, string? centre)
+    private static double QrCode(StringBuilder svg, string url, Layout l, double scale, string? centre)
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.H);
@@ -172,7 +207,7 @@ public static class StorefrontSheet
             }
 
         // Always black on white, whatever the style and accent: this is what the phone reads.
-        svg.Append($"<g data-qr=\"\" data-url=\"{X(url)}\" data-code-width=\"{N(l.Code)}\" transform=\"translate({N(x)} {N(l.Header)})\">")
+        svg.Append($"<g data-qr=\"\" data-url=\"{X(url)}\" data-code-width=\"{N(l.Code * scale)}\" transform=\"translate({N(x)} {N(l.Header)})\">")
            .Append($"<rect width=\"{N(total)}\" height=\"{N(total)}\" fill=\"#ffffff\"/>")
            .Append($"<path fill=\"#000000\" shape-rendering=\"crispEdges\" d=\"{path}\"/>");
         if (centre is not null) CentreLogo(svg, centre, count, module);

@@ -87,6 +87,16 @@ else
                     }
                 </div>
             </fieldset>
+            <fieldset class="field">
+                <legend class="field-label">Border</legend>
+                <div class="segmented flex-wrap">
+                    @foreach (var (value, label) in StorefrontDesign.Borders)
+                    {
+                        <button type="button" class="segmented-item" data-border-option="@value" aria-pressed="@(design.Border == value ? "true" : "false")"
+                                @onclick="() => ChangeAsync(design with { Border = value })">@label</button>
+                    }
+                </div>
+            </fieldset>
             <div class="field">
                 <label class="field-label" for="sf-accent">Accent colour</label>
                 <input id="sf-accent" type="color" class="storefront-colour" value="@design.Accent" disabled="@(design.Style == "ink-saver")"

@@ -23,6 +23,9 @@ public sealed partial record StorefrontDesign
     public static readonly IReadOnlyList<(string Value, string Label)> QrLogos =
         [("digibyte", "DigiByte"), ("mine", "My logo"), ("none", "None")];
 
+    public static readonly IReadOnlyList<(string Value, string Label)> Borders =
+        [("none", "None"), ("line", "Line"), ("rounded", "Rounded"), ("double", "Double"), ("corners", "Corners")];
+
     public string Format { get; init; } = "poster";
     public string Style { get; init; } = "classic";
     public string Accent { get; init; } = DefaultAccent;
@@ -33,6 +36,7 @@ public sealed partial record StorefrontDesign
     public string? Logo { get; init; }
     /// <summary>What sits in the middle of the QR code; "mine" draws <see cref="Logo"/>.</summary>
     public string QrLogo { get; init; } = "digibyte";
+    public string Border { get; init; } = "none";
 
     public static StorefrontDesign Default(string? storeCurrency) =>
         new() { Paper = string.Equals(storeCurrency, "USD", StringComparison.OrdinalIgnoreCase) ? "letter" : "a4" };
@@ -51,6 +55,7 @@ public sealed partial record StorefrontDesign
             Paper = Paper is "a4" or "letter" ? Paper : fallback.Paper,
             Logo = Logo is not null && LogoPattern().IsMatch(Logo) ? Logo : null,
             QrLogo = QrLogos.Any(q => q.Value == QrLogo) ? QrLogo : fallback.QrLogo,
+            Border = Borders.Any(b => b.Value == Border) ? Border : fallback.Border,
         };
     }
 

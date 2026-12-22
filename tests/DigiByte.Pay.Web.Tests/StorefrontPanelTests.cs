@@ -290,4 +290,48 @@ public class StorefrontPanelTests : BunitContext
         cut.Find("[data-qr-logo-option=none]").Click();
         Assert.Empty(cut.FindAll("[data-qr-logo]"));
     }
+
+    [Theory]
+    [InlineData("line")]
+    [InlineData("rounded")]
+    [InlineData("double")]
+    [InlineData("corners")]
+    public void A_border_goes_round_every_sign_and_keeps_the_code_big_enough(string border)
+    {
+        foreach (var (format, signs) in new[] { ("poster", 1), ("card", 1), ("tent", 2), ("stickers", 12) })
+        {
+            var sheet = Draw(new StorefrontDesign { Format = format, Border = border });
+
+            Assert.Equal(signs, With(sheet, "data-border").Count());
+            Assert.All(With(sheet, "data-border"), b => Assert.Equal(border, b.Attribute("data-border")!.Value));
+            // FR-007: the content shrinks to make room, and the code stays at least 3 cm wide.
+            Assert.All(With(sheet, "data-qr"), qr => Assert.True(
+                double.Parse(qr.Attribute("data-code-width")!.Value, System.Globalization.CultureInfo.InvariantCulture) >= 30));
+        }
+    }
+
+    [Fact]
+    public void There_is_no_border_unless_one_is_chosen()
+    {
+        Assert.Empty(With(Draw(new StorefrontDesign()), "data-border"));
+        Assert.Equal("none", StorefrontDesign.Parse("""{"border":"zigzag"}""", "USD").Border);
+    }
+
+    [Fact]
+    public void The_ink_saver_border_is_black()
+    {
+        var sheet = Draw(new StorefrontDesign { Border = "double", Style = "ink-saver", Accent = "#ff0000" });
+
+        Assert.DoesNotContain("#ff0000", With(sheet, "data-border").Single().ToString());
+    }
+
+    [Fact]
+    public void Choosing_a_border_draws_it()
+    {
+        var cut = Show();
+
+        cut.Find("[data-border-option=rounded]").Click();
+
+        Assert.NotEmpty(cut.FindAll("[data-border=rounded]"));
+    }
 }
