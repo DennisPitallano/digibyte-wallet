@@ -63,15 +63,15 @@ Built first because the sign in User Story 1 links to this page.
 
 ### Tests
 
-- [ ] T024 [P] [US1] Write `tests/DigiByte.Pay.Web.Tests/StorefrontPanelTests.cs`: section route `/merchant/storefront-qr`; load failed (retry, no sign); no xpub (link to Settings#receive); page off (print disabled, turn-on button); ready; test-network mark; QR encodes exactly `{web base}/pay/store/{storeId}`; switching store updates the sign
+- [X] T024 [P] [US1] Write `tests/DigiByte.Pay.Web.Tests/StorefrontPanelTests.cs`: section route `/merchant/storefront-qr`; load failed (retry, no sign); no xpub (link to Settings#receive); page off (print disabled, turn-on button); ready; test-network mark; QR encodes exactly `{web base}/pay/store/{storeId}`; switching store updates the sign
 
 ### Implementation
 
-- [ ] T025 [US1] Add `new("storefront", "storefront-qr", "Storefront QR", "printer", 0, false, false, Payments)` to `src/DigiByte.Pay.Web/Components/Pages/Merchant/DashboardSections.cs` and update `DashboardRouteTests.cs` if it lists sections
-- [ ] T026 [P] [US1] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontSign.razor`: SVG sized in mm (poster 190 × 259 mm, QR 150 mm), store name, QR drawn as vector modules from QRCoder (level H, 4-module margin, dark on white), pay steps that never mention or promise DigiDollar, DigiByte mark, "TEST – do not pay" on testnet/regtest, long names fitted so nothing covers the QR
-- [ ] T027 [US1] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontPanel.razor`: preview, states from `contracts/ui.md`, turn on / turn off (confirmation), copy link, open pay page, print button
-- [ ] T028 [US1] Render `StorefrontPanel` for the `storefront` section in `src/DigiByte.Pay.Web/Components/Pages/Dashboard.razor` (wiring only)
-- [ ] T029 [US1] Add print styles in `src/DigiByte.Pay.Web/wwwroot/css/digipay-dashboard.css`: only the sheet prints, true size, `@page` for A4 or Letter, a paper choice in the panel (A4 by default, US Letter for stores whose currency is USD), unaffected by theme or background-colour settings; check the stylesheet's `media` loading trick in `Components/App.razor` still applies it
+- [X] T025 [US1] Add `new("storefront", "storefront-qr", "Storefront QR", "printer", 0, false, false, Payments)` to `src/DigiByte.Pay.Web/Components/Pages/Merchant/DashboardSections.cs` and update `DashboardRouteTests.cs` if it lists sections
+- [X] T026 [P] [US1] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontSign.razor`: SVG sized in mm (poster 190 × 259 mm, QR 150 mm), store name, QR drawn as vector modules from QRCoder (level H, 4-module margin, dark on white), pay steps that never mention or promise DigiDollar, DigiByte mark, "TEST – do not pay" on testnet/regtest, long names fitted so nothing covers the QR
+- [X] T027 [US1] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontPanel.razor`: preview, states from `contracts/ui.md`, turn on / turn off (confirmation), copy link, open pay page, print button
+- [X] T028 [US1] Render `StorefrontPanel` for the `storefront` section in `src/DigiByte.Pay.Web/Components/Pages/Dashboard.razor` (wiring only)
+- [X] T029 [US1] Add print styles in `src/DigiByte.Pay.Web/wwwroot/css/digipay-dashboard.css`: only the sheet prints, true size, `@page` for A4 or Letter, a paper choice in the panel (A4 by default, US Letter for stores whose currency is USD), unaffected by theme or background-colour settings; check the stylesheet's `media` loading trick in `Components/App.razor` still applies it
 
 **Checkpoint**: MVP complete (User Stories 1 and 2).
 
@@ -81,12 +81,12 @@ Built first because the sign in User Story 1 links to this page.
 
 **Independent test**: change each option, print each format on A4 and Letter, compare with the preview.
 
-- [ ] T030 [P] [US3] Add tests to `tests/DigiByte.Pay.Web.Tests/StorefrontPanelTests.cs`: each format's sizes and copy count; headline max 40, message max 90; invalid stored values fall back to defaults; accent never colours QR modules or their background; reset
-- [ ] T031 [US3] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontDesign.cs`: `format` poster|card|tent|stickers (default poster), `style` classic|bold|ink-saver (classic), `accent` `#rrggbb` (DigiByte blue), `headline` ≤40 ("Pay with DigiByte"), `message` ≤90 (empty), `paper` a4|letter (a4, letter for USD stores), `logo` data URL or null
-- [ ] T032 [US3] Extend `StorefrontSign.razor` with counter card (105 × 148 mm, cut marks, QR 65 mm), table tent (two 100 × 125 mm faces, one rotated 180°, fold guide, QR 60 mm) and stickers (3 × 4 of 60 × 62 mm, cut guides, QR 36 mm)
-- [ ] T033 [US3] Add the classic, bold and ink-saver styles to `StorefrontSign.razor`, readable in black and white
-- [ ] T034 [P] [US3] Create `src/DigiByte.Pay.Web/wwwroot/storefront.js` (load it in `Components/App.razor`): save and read the design in `localStorage["digipay.storefront.{storeId}"]`; accept PNG, JPEG or WebP up to 5 MB, scale to 600 px, return a data URL; refuse SVG and non-images with a reason; cover the file checks and storage fallbacks with `node --test` in `src/DigiByte.Pay.Web/tests/js/storefront.test.mjs`
-- [ ] T035 [US3] Add the option controls to `StorefrontPanel.razor` (side by side on wide screens, below the preview on phones, keyboard and screen-reader labels), saved per store
+- [X] T030 [P] [US3] Add tests to `tests/DigiByte.Pay.Web.Tests/StorefrontPanelTests.cs`: each format's sizes and copy count; headline max 40, message max 90; invalid stored values fall back to defaults; accent never colours QR modules or their background; reset
+- [X] T031 [US3] Create `src/DigiByte.Pay.Web/Components/Shared/StorefrontDesign.cs`: `format` poster|card|tent|stickers (default poster), `style` classic|bold|ink-saver (classic), `accent` `#rrggbb` (DigiByte blue), `headline` ≤40 ("Pay with DigiByte"), `message` ≤90 (empty), `paper` a4|letter (a4, letter for USD stores), `logo` data URL or null
+- [X] T032 [US3] Extend `StorefrontSign.razor` with counter card (105 × 148 mm, cut marks, QR 65 mm), table tent (two 100 × 125 mm faces, one rotated 180°, fold guide, QR 60 mm) and stickers (3 × 4 of 60 × 62 mm, cut guides, QR 36 mm)
+- [X] T033 [US3] Add the classic, bold and ink-saver styles to `StorefrontSign.razor`, readable in black and white
+- [X] T034 [P] [US3] Create `src/DigiByte.Pay.Web/wwwroot/storefront.js` (load it in `Components/App.razor`): save and read the design in `localStorage["digipay.storefront.{storeId}"]`; accept PNG, JPEG or WebP up to 5 MB, scale to 600 px, return a data URL; refuse SVG and non-images with a reason; cover the file checks and storage fallbacks with `node --test` in `src/DigiByte.Pay.Web/tests/js/storefront.test.mjs`
+- [X] T035 [US3] Add the option controls to `StorefrontPanel.razor` (side by side on wide screens, below the preview on phones, keyboard and screen-reader labels), saved per store
 
 **Checkpoint**: every format and style previews and prints.
 
@@ -96,9 +96,9 @@ Built first because the sign in User Story 1 links to this page.
 
 **Independent test**: save both, open them elsewhere, reload the page and see the same choices.
 
-- [ ] T036 [P] [US4] Add to `StorefrontPanelTests.cs`: Save as PDF and Download PNG are disabled while the page is off; the PDF hint shows
-- [ ] T037 [US4] Add PNG export to `src/DigiByte.Pay.Web/wwwroot/storefront.js`: draw the sheet SVG to a canvas at 300 dpi with fonts and logo embedded as data URLs, download as `storefront-{store}-{format}.png`; extend `tests/js/storefront.test.mjs` for the file name and 300 dpi size
-- [ ] T038 [US4] Add "Save as PDF" (print window with a short "choose Save as PDF" hint) and "Download PNG" to `StorefrontPanel.razor`
+- [X] T036 [P] [US4] Add to `StorefrontPanelTests.cs`: Save as PDF and Download PNG are disabled while the page is off; the PDF hint shows
+- [X] T037 [US4] Add PNG export to `src/DigiByte.Pay.Web/wwwroot/storefront.js`: draw the sheet SVG to a canvas at 300 dpi with fonts and logo embedded as data URLs, download as `storefront-{store}-{format}.png`; extend `tests/js/storefront.test.mjs` for the file name and 300 dpi size
+- [X] T038 [US4] Add "Save as PDF" (print window with a short "choose Save as PDF" hint) and "Download PNG" to `StorefrontPanel.razor`
 
 **Checkpoint**: all four stories work.
 

@@ -343,6 +343,12 @@ else
                     }
                 </section>
             }
+            else if (activeTab == "storefront")
+            {
+                <StorefrontPanel StoreId="@activeStore.Id" StoreName="@activeStore.Name" Network="@activeStore.Network"
+                                 HasXpub="@(activeStore.ReceiveMode == "xpub")" PayPageEnabled="@activeStore.PayPageEnabled"
+                                 DefaultCurrency="@activeStore.DefaultCurrency" SetPayPage="SetPayPageAsync" />
+            }
             else if (activeTab == "links")
             {
                 <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
@@ -2364,6 +2370,24 @@ else
         StoreUpdateDto? dto = null;
         try { dto = await response.Content.ReadFromJsonAsync<StoreUpdateDto>(); } catch (System.Text.Json.JsonException) { }
         return (true, null, dto);
+    }
+
+    /// <summary>The Storefront QR section's on/off switch; returns why it couldn't, or null.</summary>
+    private async Task<string?> SetPayPageAsync(bool on)
+    {
+        try
+        {
+            var (ok, error, _) = await PatchStoreAsync(new { payPageEnabled = on });
+            if (!ok) return error;
+            await RefreshStoreAsync();
+            Toasts.Success(on ? "The pay page is on. Your sign is ready to print." : "The pay page is off.");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Dashboard: changing the pay page failed");
+            return ApiError.Network;
+        }
     }
 
     private async Task SaveReceiveAsync()

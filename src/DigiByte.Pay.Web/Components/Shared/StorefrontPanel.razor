@@ -1,0 +1,294 @@
+@using System.Text.Json
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* The dashboard's "Storefront QR" section (specs/045, contracts/ui.md): a sign for the shop, its options, and the
+   switch for the pay page it links to. Choices stay in this browser, per store. *@
+<div class="flex items-baseline justify-between gap-3 flex-wrap mb-1">
+    <h1 class="text-2xl font-extrabold tracking-tight">Storefront QR</h1>
+</div>
+<p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
+    A printed sign for <strong class="text-slate-900 dark:text-white">@StoreName</strong>. Shoppers scan it, enter the amount and pay.
+</p>
+
+@if (!HasXpub)
+{
+    <section class="card flex flex-col gap-3">
+        <h2 class="block-title">This store needs an xpub</h2>
+        <p class="text-sm">Every shopper gets their own address, so the store has to receive on an account xpub from your wallet rather than on one address.</p>
+        <a class="btn-primary self-start" href="/merchant/settings#receive">Set the store's xpub</a>
+    </section>
+}
+else if (design is null)
+{
+    <section class="card" aria-busy="true"><Loader Text="Loading your design…" /></section>
+}
+else
+{
+    @if (!PayPageEnabled)
+    {
+        <div class="ui-banner ui-banner-info mb-4 flex-col items-start" role="status" data-pay-page-off>
+            <p>The pay page is off. Turn it on and anyone with the sign can start a payment to this store. You can turn it off again at any time.</p>
+            <button type="button" class="btn-primary btn-sm" @onclick="() => SetAsync(true)" disabled="@saving">Turn on pay page</button>
+        </div>
+    }
+    @if (failure is not null)
+    {
+        <p class="field-error mb-3" role="alert">@failure</p>
+    }
+
+    <div class="storefront-designer">
+        <section class="card storefront-preview">
+            @* Only a sign that works is printable: while the page is off, printing this screen prints it as usual. *@
+            <StorefrontSign Design="design" StoreName="@StoreName" Url="@PayUrl" IsTest="@(Network != "mainnet")"
+                            Class="@(PayPageEnabled ? "storefront-print" : "")" />
+            <div class="flex gap-2 flex-wrap justify-center">
+                <button type="button" class="btn-primary" @onclick="PrintAsync" disabled="@(!PayPageEnabled)" data-print>
+                    <Icon Name="printer" Class="w-4 h-4" /><span>Print</span>
+                </button>
+                <button type="button" class="btn-secondary" @onclick="SavePdfAsync" disabled="@(!PayPageEnabled)" data-save-pdf>Save as PDF</button>
+                <button type="button" class="btn-secondary" @onclick="DownloadPngAsync" disabled="@(!PayPageEnabled)" data-download-png>
+                    <Icon Name="download" Class="w-4 h-4" /><span>Download PNG</span>
+                </button>
+            </div>
+            @if (pdfHint)
+            {
+                <p class="text-sm text-center" role="status" data-pdf-hint>In the print window, choose <strong>Save as PDF</strong> as the printer.</p>
+            }
+            @if (PayPageEnabled)
+            {
+                <div class="flex gap-2 flex-wrap justify-center items-center">
+                    <CopyButton Value="@PayUrl" Label="Copy pay page link" Text="Copy link" />
+                    <a class="btn-ghost btn-sm" href="@PayUrl" target="_blank" rel="noopener">Open pay page</a>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="() => confirmingOff = true">Turn off pay page</button>
+                </div>
+            }
+        </section>
+
+        <section class="card storefront-options" aria-label="Sign options">
+            <fieldset class="field">
+                <legend class="field-label">Format</legend>
+                <div class="segmented flex-wrap">
+                    @foreach (var (value, label) in StorefrontDesign.Formats)
+                    {
+                        <button type="button" class="segmented-item" data-format-option="@value" aria-pressed="@(design.Format == value ? "true" : "false")"
+                                @onclick="() => ChangeAsync(design with { Format = value })">@label</button>
+                    }
+                </div>
+                <p class="field-hint">@FormatHint</p>
+            </fieldset>
+            <fieldset class="field">
+                <legend class="field-label">Style</legend>
+                <div class="segmented flex-wrap">
+                    @foreach (var (value, label) in StorefrontDesign.Styles)
+                    {
+                        <button type="button" class="segmented-item" data-style-option="@value" aria-pressed="@(design.Style == value ? "true" : "false")"
+                                @onclick="() => ChangeAsync(design with { Style = value })">@label</button>
+                    }
+                </div>
+            </fieldset>
+            <div class="field">
+                <label class="field-label" for="sf-accent">Accent colour</label>
+                <input id="sf-accent" type="color" class="storefront-colour" value="@design.Accent" disabled="@(design.Style == "ink-saver")"
+                       @onchange="e => ChangeAsync(design with { Accent = e.Value?.ToString() ?? design.Accent })" />
+            </div>
+            <div class="field">
+                <label class="field-label" for="sf-headline">Headline</label>
+                <input id="sf-headline" class="input" maxlength="@StorefrontDesign.MaxHeadline" value="@headline"
+                       @oninput="e => TypeHeadlineAsync(e.Value?.ToString())" />
+            </div>
+            <div class="field">
+                <label class="field-label" for="sf-message">Message (optional)</label>
+                <input id="sf-message" class="input" maxlength="@StorefrontDesign.MaxMessage" value="@design.Message" placeholder="Thank you for shopping with us"
+                       @oninput="e => ChangeAsync(design with { Message = e.Value?.ToString() ?? string.Empty })" />
+                @if (design.Format == "stickers")
+                {
+                    <p class="field-hint">Stickers are too small for the message.</p>
+                }
+            </div>
+            <div class="field">
+                <label class="field-label" for="sf-logo">Your logo</label>
+                <input id="sf-logo" type="file" accept="image/png,image/jpeg,image/webp" @ref="logoInput" @onchange="LogoChosenAsync" class="text-sm" />
+                <p class="field-hint">PNG, JPEG or WebP up to 5 MB. It stays in this browser.</p>
+                @if (logoError is not null)
+                {
+                    <p class="field-error" role="alert">@logoError</p>
+                }
+                @if (design.Logo is not null)
+                {
+                    <button type="button" class="btn-ghost btn-sm self-start" @onclick="() => ChangeAsync(design with { Logo = null })">Remove logo</button>
+                }
+            </div>
+            <div class="field">
+                <label class="field-label" for="sf-paper">Paper</label>
+                <select id="sf-paper" class="input" value="@design.Paper" @onchange="e => ChangeAsync(design with { Paper = e.Value?.ToString() ?? design.Paper })">
+                    <option value="a4">A4</option>
+                    <option value="letter">US Letter</option>
+                </select>
+            </div>
+            <button type="button" class="btn-ghost btn-sm self-start" @onclick="ResetAsync" data-reset>Reset to defaults</button>
+        </section>
+    </div>
+
+    @* The paper the print window asks for, and the margin that centres the 259 mm sheet on it. *@
+    <style>
+        @@media print {
+            @@page { size: @(design.Paper == "letter" ? "letter" : "A4") portrait; margin: 0; }
+            :root { --storefront-margin: @(design.Paper == "letter" ? "10mm" : "19mm"); }
+        }
+    </style>
+}
+
+<ConfirmDialog Open="confirmingOff" Title="Turn off the pay page?" ConfirmLabel="Turn off" Busy="saving"
+               OnCancel="() => confirmingOff = false" OnConfirm="() => SetAsync(false)">
+    <p>Printed signs stop working until you turn it on again.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter, EditorRequired] public string StoreId { get; set; } = "";
+    [Parameter, EditorRequired] public string StoreName { get; set; } = "";
+    [Parameter] public string Network { get; set; } = "mainnet";
+    [Parameter] public bool HasXpub { get; set; }
+    [Parameter] public bool PayPageEnabled { get; set; }
+    [Parameter] public string? DefaultCurrency { get; set; }
+
+    /// <summary>Turns the pay page on or off; returns why it couldn't, or null.</summary>
+    [Parameter, EditorRequired] public Func<bool, Task<string?>> SetPayPage { get; set; } = default!;
+
+    private const int MaxStoredBytes = 4 * 1024 * 1024;
+
+    private StorefrontDesign? design;
+    private string headline = "";
+    private string? designStore;
+    private string? loadingStore;
+    private string? failure;
+    private string? logoError;
+    private bool saving;
+    private bool confirmingOff;
+    private bool pdfHint;
+    private ElementReference logoInput;
+
+    private string PayUrl => $"{Nav.BaseUri.TrimEnd('/')}/pay/store/{Uri.EscapeDataString(StoreId)}";
+
+    private string FormatHint => design?.Format switch
+    {
+        "card" => "One 105 × 148 mm card with cut marks.",
+        "tent" => "Cut out, then fold along the dashed line so it stands on a table.",
+        "stickers" => "Twelve 60 × 62 mm stickers with cut guides.",
+        _ => "One sheet, readable from about 1.5 m.",
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (designStore is not null && designStore != StoreId)
+        {
+            // Another store: its own design, and nothing left over from the last one.
+            design = null;
+            designStore = null;
+            failure = logoError = null;
+            confirmingOff = pdfHint = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!HasXpub || designStore == StoreId || loadingStore == StoreId) return;
+        var store = loadingStore = StoreId;
+        string? stored = null;
+        try
+        {
+            await using var reference = await JS.InvokeAsync<IJSStreamReference?>("digipayStorefront.load", store);
+            stored = await ReadAsync(reference);
+        }
+        catch (Exception ex) when (ex is JSException or IOException or InvalidOperationException) { /* no saved design: the defaults */ }
+        if (store != StoreId) return;
+        design = StorefrontDesign.Parse(stored, DefaultCurrency);
+        headline = design.Headline;
+        designStore = store;
+        loadingStore = null;
+        StateHasChanged();
+    }
+
+    // Read as a stream: a design with a logo is far over the size of one interop message.
+    private static async Task<string?> ReadAsync(IJSStreamReference? reference)
+    {
+        if (reference is null) return null;
+        await using var stream = await reference.OpenReadStreamAsync(MaxStoredBytes);
+        using var reader = new StreamReader(stream);
+        var text = await reader.ReadToEndAsync();
+        return text.Length == 0 ? null : text;
+    }
+
+    private async Task ChangeAsync(StorefrontDesign changed)
+    {
+        design = changed.Normalised(DefaultCurrency);
+        pdfHint = false;
+        try { await JS.InvokeVoidAsync("digipayStorefront.save", StoreId, design.Serialize()); }
+        catch (JSException) { /* a full or blocked storage only means the choice isn't remembered */ }
+    }
+
+    private Task TypeHeadlineAsync(string? typed)
+    {
+        // The box keeps what is typed, even while it is empty; the sign then shows the default headline.
+        headline = typed ?? "";
+        return ChangeAsync(design! with { Headline = headline });
+    }
+
+    private async Task ResetAsync()
+    {
+        await ChangeAsync(StorefrontDesign.Default(DefaultCurrency));
+        headline = design!.Headline;
+        logoError = null;
+    }
+
+    private sealed record LogoResult(string? DataUrl, string? Error);
+
+    private async Task LogoChosenAsync()
+    {
+        logoError = null;
+        try
+        {
+            await using var reference = await JS.InvokeAsync<IJSStreamReference?>("digipayStorefront.readLogo", logoInput);
+            if (await ReadAsync(reference) is not { } json) return;
+            var result = JsonSerializer.Deserialize<LogoResult>(json, JsonSerializerOptions.Web);
+            if (result?.DataUrl is { } url) await ChangeAsync(design! with { Logo = url });
+            else logoError = result?.Error;
+        }
+        catch (Exception ex) when (ex is JSException or IOException or JsonException or InvalidOperationException)
+        {
+            logoError = "That image couldn't be read. Try another file.";
+        }
+    }
+
+    private async Task PrintAsync()
+    {
+        pdfHint = false;
+        await JS.InvokeVoidAsync("digipayStorefront.print");
+    }
+
+    private async Task SavePdfAsync()
+    {
+        pdfHint = true;
+        StateHasChanged();
+        await JS.InvokeVoidAsync("digipayStorefront.print");
+    }
+
+    private async Task DownloadPngAsync()
+    {
+        failure = null;
+        try { await JS.InvokeVoidAsync("digipayStorefront.downloadPng", StoreName, design!.Format); }
+        catch (JSException) { failure = "The image couldn't be made in this browser. Use Save as PDF instead."; }
+    }
+
+    private async Task SetAsync(bool on)
+    {
+        saving = true;
+        failure = null;
+        try { failure = await SetPayPage(on); }
+        finally
+        {
+            saving = false;
+            confirmingOff = false;
+        }
+    }
+}
