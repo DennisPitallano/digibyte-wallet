@@ -104,9 +104,9 @@ Built first because the sign in User Story 1 links to this page.
 
 ## Phase 7: Polish and release
 
-- [ ] T039 [P] Update `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, the merchant docs in `src/DigiByte.Pay.Web/Components/Pages/Docs.razor` and `CHANGELOG.md`
-- [ ] T040 [P] Check how far the merchant's DigiDollar wallet looks ahead on its key (research R6) and record the answer in `research.md`; raise it with the owner if abandoned switches could exceed it
-- [ ] T041 Check the panel and pay page on phone, tablet and desktop widths, light and dark, keyboard only
+- [X] T039 [P] Update `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, the merchant docs in `src/DigiByte.Pay.Web/Components/Pages/Docs.razor` and `CHANGELOG.md`
+- [X] T040 [P] Check how far the merchant's DigiDollar wallet looks ahead on its key (research R6) and record the answer in `research.md`; raise it with the owner if abandoned switches could exceed it
+- [X] T041 Check the panel and pay page on phone, tablet and desktop widths, light and dark, keyboard only
 - [ ] T042 Run `quickstart.md`, including printing each format on A4 and US Letter and scanning with a phone (needs a person with a printer)
 - [ ] T043 Before release, set the same `DigiPay:TrustedClientKey` on both apps, and flag the pull request as security-relevant
 

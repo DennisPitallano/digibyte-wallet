@@ -63,6 +63,15 @@ enter DGB. Bounds: at least 0.1 DGB; at most 10,000 US dollars' worth (10,000,00
 stores whose default is DD), because DD addresses are never reused. **To verify in implementation:** how far the
 merchant's DD wallet looks ahead on its key.
 
+**Answer (checked 2026-12-23).** The wallet's normal restore scan stops after 20 unused receive addresses
+(`DigiDollarService.GapLimit`). "Look further for DigiDollar" goes 500 (`DeepScanGapLimit`), and DigiPay warns the
+merchant when more than 500 DD addresses in a row are unpaid (`DdUnpaidRunWarningAt`). Each storefront checkout that
+is switched to DD and abandoned uses one. The limits allow up to 90 open-and-expired checkouts an hour per store, so
+someone doing it on purpose could pass 500 in about six hours. No money is lost (the key derives every address),
+but the wallet would not show a DD payment beyond the search. Only stores with DigiDollar on are affected.
+**Open for the owner:** accept this with the existing warning, or stop offering DD on storefront checkouts when the
+unpaid run is high.
+
 ## R7. Expired unpaid checkouts (FR-018)
 
 **Decision.** `Source = "storefront"`. Lists, counts, CSV and analytics leave out storefront + Expired unless the

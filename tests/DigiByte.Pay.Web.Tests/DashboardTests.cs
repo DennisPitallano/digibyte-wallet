@@ -814,6 +814,22 @@ public class DashboardTests : BunitContext
         Assert.Contains(cut.FindAll("pre"), p => p.TextContent.Contains("store=sto_1&amp;currency=DD&amp;ddAmount=5.00") || p.TextContent.Contains("store=sto_1&currency=DD&ddAmount=5.00"));
     }
 
+    // ----- Storefront QR (specs/045) -----
+
+    [Fact]
+    public void Turning_the_pay_page_on_shows_the_sign_as_ready_at_once()
+    {
+        api.HasXpub = true;
+        var cut = RenderSection("storefront-qr");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-pay-page-off] button")));
+
+        cut.Find("[data-pay-page-off] button").Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-pay-page-off]")));
+        Assert.True(api.LastPatch!["payPageEnabled"]!.GetValue<bool>());
+        Assert.False(cut.Find("[data-print]").HasAttribute("disabled"));
+    }
+
     private sealed class FakePayApi : HttpMessageHandler, IHttpClientFactory
     {
         public List<string> Requests { get; } = [];
@@ -834,6 +850,8 @@ public class DashboardTests : BunitContext
         public bool ExtraOnRows { get; set; }
         /// <summary>DELETE /v1/pay/stores/sto_2 answers 409 dd_held with these (specs/034 T060); null deletes it.</summary>
         public bool StoreDeleted { get; private set; }
+        public bool PayPageEnabled { get; private set; }
+        public bool HasXpub { get; set; }
         public JsonObject? LastPatch { get; private set; }
         public (HttpStatusCode Status, string Body)? PatchError { get; set; }
         public int Total { get; set; } = 3;
@@ -898,6 +916,7 @@ public class DashboardTests : BunitContext
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
                 LastPatch = body;
                 if (PatchError is { } pe) return new HttpResponseMessage(pe.Status) { Content = new StringContent(pe.Body, Encoding.UTF8, "application/json") };
+                if (body.ContainsKey("payPageEnabled")) PayPageEnabled = body["payPageEnabled"]!.GetValue<bool>();
                 if (body.ContainsKey("defaultCurrency"))
                 {
                     var c = body["defaultCurrency"]?.GetValue<string>();
@@ -959,8 +978,8 @@ public class DashboardTests : BunitContext
 
         private object Store() => new
         {
-            id = "sto_1", merchantId = "mer_1", name = "Corner Café", network = "mainnet",
-            receiveMode = HasReceive ? "address" : "unconfigured", hasReceive = HasReceive,
+            id = "sto_1", merchantId = "mer_1", name = "Corner Café", network = "mainnet", payPageEnabled = PayPageEnabled,
+            receiveMode = HasXpub ? "xpub" : HasReceive ? "address" : "unconfigured", hasReceive = HasReceive,
             receivePreview = HasReceive ? "dgb1qreceive" : null,
             webhookUrl = WebhookUrl, hasWebhookSecret = HasSecret,
             defaultSessionExpiryMinutes = (int?)null, createdAt = DateTime.UtcNow, digiDollarEnabled = DigiDollarEnabled,

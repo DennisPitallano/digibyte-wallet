@@ -61,7 +61,7 @@
                     <div class="ui-banner ui-banner-info w-full" role="status">Prices in @store.Currency aren't available right now, so enter the amount in DGB.</div>
                 }
 
-                <div class="field">
+                <div class="field w-full">
                     <label class="field-label" for="store-amount">Amount (@Unit)</label>
                     <input id="store-amount" class="input text-2xl font-semibold tabular-nums" type="text" inputmode="decimal"
                            autocomplete="off" placeholder="0" maxlength="20"
@@ -73,7 +73,7 @@
                     }
                 </div>
 
-                <div class="field">
+                <div class="field w-full">
                     <label class="field-label" for="store-note">Note for the shop (optional)</label>
                     <input id="store-note" class="input" type="text" maxlength="60" autocomplete="off" placeholder="Table number or name"
                            value="@note" @oninput="e => note = e.Value?.ToString() ?? string.Empty" />

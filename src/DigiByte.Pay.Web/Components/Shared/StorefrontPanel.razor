@@ -13,7 +13,7 @@
 
 @if (!HasXpub)
 {
-    <section class="card flex flex-col gap-3">
+    <section class="card p-4 flex flex-col gap-3">
         <h2 class="block-title">This store needs an xpub</h2>
         <p class="text-sm">Every shopper gets their own address, so the store has to receive on an account xpub from your wallet rather than on one address.</p>
         <a class="btn-primary self-start" href="/merchant/settings#receive">Set the store's xpub</a>
@@ -21,7 +21,7 @@
 }
 else if (design is null)
 {
-    <section class="card" aria-busy="true"><Loader Text="Loading your design…" /></section>
+    <section class="card p-4" aria-busy="true"><Loader Text="Loading your design…" /></section>
 }
 else
 {
@@ -38,7 +38,7 @@ else
     }
 
     <div class="storefront-designer">
-        <section class="card storefront-preview">
+        <section class="card p-4 storefront-preview">
             @* Only a sign that works is printable: while the page is off, printing this screen prints it as usual. *@
             <StorefrontSign Design="design" StoreName="@StoreName" Url="@PayUrl" IsTest="@(Network != "mainnet")"
                             Class="@(PayPageEnabled ? "storefront-print" : "")" />
@@ -65,7 +65,7 @@ else
             }
         </section>
 
-        <section class="card storefront-options" aria-label="Sign options">
+        <section class="card p-4 storefront-options" aria-label="Sign options">
             <fieldset class="field">
                 <legend class="field-label">Format</legend>
                 <div class="segmented flex-wrap">

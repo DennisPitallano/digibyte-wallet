@@ -2380,6 +2380,8 @@ else
             var (ok, error, _) = await PatchStoreAsync(new { payPageEnabled = on });
             if (!ok) return error;
             await RefreshStoreAsync();
+            // The panel calls this as a plain function, so the page has to be told to draw the new setting.
+            StateHasChanged();
             Toasts.Success(on ? "The pay page is on. Your sign is ready to print." : "The pay page is off.");
             return null;
         }
