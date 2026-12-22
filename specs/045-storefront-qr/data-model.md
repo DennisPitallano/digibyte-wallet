@@ -50,5 +50,10 @@ Visibility: `storefront` + `Expired` is hidden from default lists, counts, CSV a
 | `message` | up to 90 characters | empty |
 | `paper` | a4, letter | a4, or letter for USD stores |
 | `logo` | data URL or null | null |
+| `qrLogo` | digibyte, mine, none | digibyte; `mine` draws DigiByte's when there is no `logo` |
+| `border` | none, line, rounded, double, corners | none |
 
 Unknown or damaged values fall back to the default. Accent never colours the QR modules or their background.
+
+The logo in the QR code sits on a white plate over whole modules, at most 22% of the code's width (about 5% of its
+area; level H rebuilds up to 30%).

@@ -58,7 +58,7 @@ else
             @if (PayPageEnabled)
             {
                 <div class="flex gap-2 flex-wrap justify-center items-center">
-                    <CopyButton Value="@PayUrl" Label="Copy pay page link" Text="Copy link" />
+                    <CopyButton Value="@PayUrl" Label="Copy link to the pay page" Text="Copy link" />
                     <a class="btn-ghost btn-sm" href="@PayUrl" target="_blank" rel="noopener">Open pay page</a>
                     <button type="button" class="btn-ghost btn-sm" @onclick="() => confirmingOff = true">Turn off pay page</button>
                 </div>
