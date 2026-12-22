@@ -119,6 +119,20 @@ else
                     <button type="button" class="btn-ghost btn-sm self-start" @onclick="() => ChangeAsync(design with { Logo = null })">Remove logo</button>
                 }
             </div>
+            <fieldset class="field">
+                <legend class="field-label">Logo in the QR code</legend>
+                <div class="segmented flex-wrap">
+                    @foreach (var (value, label) in StorefrontDesign.QrLogos)
+                    {
+                        <button type="button" class="segmented-item" data-qr-logo-option="@value" aria-pressed="@(design.QrLogo == value ? "true" : "false")"
+                                disabled="@(value == "mine" && design.Logo is null)" @onclick="() => ChangeAsync(design with { QrLogo = value })">@label</button>
+                    }
+                </div>
+                @if (design.Logo is null)
+                {
+                    <p class="field-hint">Upload your logo above to put it in the code.</p>
+                }
+            </fieldset>
             <div class="field">
                 <label class="field-label" for="sf-paper">Paper</label>
                 <select id="sf-paper" class="input" value="@design.Paper" @onchange="e => ChangeAsync(design with { Paper = e.Value?.ToString() ?? design.Paper })">

@@ -240,4 +240,54 @@ public class StorefrontPanelTests : BunitContext
         Assert.Equal("letter", StorefrontDesign.Default("USD").Paper);
         Assert.Equal("a4", StorefrontDesign.Default(null).Paper);
     }
+
+    private const string PngLogo = "data:image/png;base64,iVBORw0KGgo=";
+
+    private static XElement? QrLogo(XElement sheet) => With(sheet, "data-qr-logo").FirstOrDefault();
+
+    [Theory]
+    [InlineData("digibyte", null, "/digibyte-logo.svg")]
+    [InlineData("mine", PngLogo, PngLogo)]
+    [InlineData("mine", null, "/digibyte-logo.svg")] // no logo uploaded, or it was removed
+    [InlineData("none", PngLogo, null)]
+    public void The_code_carries_the_chosen_logo(string choice, string? uploaded, string? expected)
+    {
+        var sheet = Draw(new StorefrontDesign { QrLogo = choice, Logo = uploaded });
+
+        Assert.Equal(expected, QrLogo(sheet)?.Attribute("href")?.Value);
+    }
+
+    [Theory]
+    [InlineData("poster")]
+    [InlineData("card")]
+    [InlineData("tent")]
+    [InlineData("stickers")]
+    public void The_logo_sits_in_the_middle_and_leaves_the_code_readable(string format)
+    {
+        var sheet = Draw(new StorefrontDesign { Format = format });
+        var qr = With(sheet, "data-qr").First();
+        double Number(XElement e, string name) => double.Parse(e.Attribute(name)!.Value, System.Globalization.CultureInfo.InvariantCulture);
+        var total = Number(qr.Element(Svg + "rect")!, "width");
+        var plate = With(qr, "data-qr-plate").Single();
+        var side = Number(plate, "width");
+
+        // Level H rebuilds up to 30% of the code; a plate this size hides about 5%.
+        Assert.InRange(side / Number(qr, "data-code-width"), 0.15, 0.23);
+        Assert.Equal(total / 2, Number(plate, "x") + side / 2, 2);
+        Assert.Equal(total / 2, Number(plate, "y") + side / 2, 2);
+    }
+
+    [Fact]
+    public void An_unknown_logo_choice_reads_as_digibyte() =>
+        Assert.Equal("digibyte", StorefrontDesign.Parse("""{"qrLogo":"elsewhere"}""", "USD").QrLogo);
+
+    [Fact]
+    public void My_logo_can_be_chosen_only_once_one_is_uploaded()
+    {
+        var cut = Show();
+
+        Assert.True(cut.Find("[data-qr-logo-option=mine]").HasAttribute("disabled"));
+        cut.Find("[data-qr-logo-option=none]").Click();
+        Assert.Empty(cut.FindAll("[data-qr-logo]"));
+    }
 }

@@ -154,7 +154,8 @@ The merchant saves the sign as a file to send to a print shop, and finds their c
 - **FR-004**: Merchants MUST be able to choose among at least three design styles, including one that uses very little
   ink and suits black-and-white printers.
 - **FR-005**: Merchants MUST be able to set an accent colour, a headline, a short message, and an optional logo of
-  their own, and MUST be able to return to the defaults.
+  their own, and MUST be able to return to the defaults. The middle of the QR code carries the DigiByte logo
+  by default; merchants MUST be able to use their own logo there instead, or none.
 - **FR-006**: Every sign MUST show the store name, the QR code, brief steps for paying, and a DigiByte mark.
 - **FR-007**: The QR code MUST stay scannable whatever the merchant chooses: dark on light, clear margin around it, and
   large enough for the format (at least 3 cm wide on the smallest format).

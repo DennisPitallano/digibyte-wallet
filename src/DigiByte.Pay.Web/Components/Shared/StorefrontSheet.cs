@@ -117,7 +117,12 @@ public static class StorefrontSheet
         svg.Append(Text(l.W / 2, l.Header * 0.55, storeName, l.Name, nameWidth, 800, nameFill))
            .Append(Text(l.W / 2, l.Header * 0.85, design.Headline, l.Head, nameWidth, 600, headFill));
 
-        var total = QrCode(svg, url, l);
+        var total = QrCode(svg, url, l, design.QrLogo switch
+        {
+            "none" => null,
+            "mine" when design.Logo is { } own => own,
+            _ => "/digibyte-logo.svg",
+        });
         var footer = l.Header + total;
         var room = l.H - footer;
         var width = l.W - 2 * pad;
@@ -145,7 +150,7 @@ public static class StorefrontSheet
     }
 
     /// <summary>The code as black squares on white, under the header. Returns its height with the quiet zone.</summary>
-    private static double QrCode(StringBuilder svg, string url, Layout l)
+    private static double QrCode(StringBuilder svg, string url, Layout l, string? centre)
     {
         using var generator = new QRCodeGenerator();
         using var data = generator.CreateQrCode(url, QRCodeGenerator.ECCLevel.H);
@@ -169,8 +174,24 @@ public static class StorefrontSheet
         // Always black on white, whatever the style and accent: this is what the phone reads.
         svg.Append($"<g data-qr=\"\" data-url=\"{X(url)}\" data-code-width=\"{N(l.Code)}\" transform=\"translate({N(x)} {N(l.Header)})\">")
            .Append($"<rect width=\"{N(total)}\" height=\"{N(total)}\" fill=\"#ffffff\"/>")
-           .Append($"<path fill=\"#000000\" shape-rendering=\"crispEdges\" d=\"{path}\"/></g>");
+           .Append($"<path fill=\"#000000\" shape-rendering=\"crispEdges\" d=\"{path}\"/>");
+        if (centre is not null) CentreLogo(svg, centre, count, module);
+        svg.Append("</g>");
         return total;
+    }
+
+    /// <summary>
+    /// A logo on a white plate over the middle of the code. Level H rebuilds up to 30% of a code; the plate is at most
+    /// 22% of its width, about 5% of its area, and covers whole modules.
+    /// </summary>
+    private static void CentreLogo(StringBuilder svg, string href, int count, double module)
+    {
+        var modules = (int)((count - 2 * QuietModules) * 0.22);
+        if (modules % 2 == 0) modules--; // a code is an odd number of modules wide, so an odd plate lines up with them
+        var side = modules * module;
+        var at = (count * module - side) / 2;
+        svg.Append($"<rect data-qr-plate=\"\" x=\"{N(at)}\" y=\"{N(at)}\" width=\"{N(side)}\" height=\"{N(side)}\" fill=\"#ffffff\"/>")
+           .Append($"<image data-qr-logo=\"\" x=\"{N(at + module / 2)}\" y=\"{N(at + module / 2)}\" width=\"{N(side - module)}\" height=\"{N(side - module)}\" preserveAspectRatio=\"xMidYMid meet\" href=\"{href}\"/>");
     }
 
     // SVG has no line wrapping or shrink-to-fit, so widths are estimated: about half the size per Latin letter.
