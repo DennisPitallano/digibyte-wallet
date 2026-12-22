@@ -18,14 +18,14 @@ public sealed class FakeChain : IBlockchainService, IChainServiceProvider
     public IBlockchainService For(string network) => this;
 
     /// <summary>Records a payment of <paramref name="sats"/> to <paramref name="address"/> and returns its txid.</summary>
-    public string Pay(string address, long sats, int confirmations = 0)
+    public string Pay(string address, long sats, int confirmations = 0, DateTime? at = null)
     {
         var txid = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var tx = new TransactionInfo
         {
             TxId = txid,
             Confirmations = confirmations,
-            Timestamp = DateTime.UtcNow,
+            Timestamp = at ?? DateTime.UtcNow,
             FeeSatoshis = 1000,
             Inputs = [],
             Outputs = [new TxOutput { Address = address, AmountSatoshis = sats, Index = 0 }],

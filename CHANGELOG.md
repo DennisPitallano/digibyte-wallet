@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Fixed
+- **DigiPay no longer marks a payment paid from someone else's transaction** — A store with one fixed receive address reuses it for every payment, so an earlier payment could mark a new one paid, and one payment could mark two. Each DGB transaction now settles one payment only, never one created after it was sent (2 minutes of block-clock slack), a matching amount goes to the payment asking for it, and buyer-choice locking and extra-payment notices follow the same rules.
+
 ## [0.13.0] - 2026-12-16
 
 Everyone can mint DigiDollar. Minting is on for every wallet, a new **DigiDollar guide** shows how minting and redeeming work with demos that play the real screens, and the Mint screen helps when your DGB is short: preview every lock period, see how close you are, receive what's missing and mint as soon as it confirms. DigiDollar also gets its own menu, vaults show how their worth has moved, and the node API's vault pages get charts and a much faster coin index.
