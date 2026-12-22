@@ -191,7 +191,8 @@ The merchant saves the sign as a file to send to a print shop, and finds their c
 - **FR-020**: Unpaid checkouts MUST NOT cause later payments to fall outside what the merchant's wallet finds on its
   own. A store MUST have at most 15 open unpaid storefront checkouts, each expiring after 10 minutes. When 15 or more storefront addresses
   past the last paid one are unused, a new checkout MUST reuse the oldest one that is safe to reuse, and takes a new
-  address if none is. Only 15 open checkouts make the shopper wait.
+  address if none is. Only 15 open checkouts make the shopper wait. DigiDollar addresses are never reused, so when the
+  store's DigiDollar key has 400 or more in a row that were never paid, new storefront checkouts MUST offer DGB only.
 - **FR-021**: A store's pay page MUST be off until its owner turns it on from the designer, and the owner MUST be able
   to turn it off again. While it is off, no checkout can be started through it and the sign cannot be printed or saved.
 - **FR-022**: The pay page and its checkouts MUST name the store, not the merchant account. The pay page MUST reveal nothing about the store beyond its name and what is needed to pay (no payment

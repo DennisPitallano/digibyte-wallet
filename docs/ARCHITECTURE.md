@@ -358,6 +358,7 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 - `GET /v1/pay/public/stores/{id}/pay-page` and `POST .../checkouts` (`StorefrontCheckoutService`) make a `PaySession` with `Source = "storefront"`, a 10-minute expiry and an optional `ShopperNote` that only the merchant sees.
 - **Addresses** come from `StoreAddressAllocator`. Once unused addresses approach the wallet's gap limit, an expired unpaid storefront address is reused after the explorer confirms it never received anything.
 - **Unpaid storefront checkouts** that expired are left out of lists, counts, CSV and analytics, and send no `session.expired` webhook. A late payment brings one back as usual.
+- **DigiDollar cutoff:** with 400 or more unpaid DD addresses in a row on the store's key, new storefront checkouts offer DGB only, keeping strangers short of the wallet's 500-address search.
 - **The sign** is one SVG sized in millimetres (`StorefrontSheet`), used for the preview, print, Save as PDF and the 300 dpi PNG. Design choices and the logo stay in the merchant's browser (`storefront.js`).
 - With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
 

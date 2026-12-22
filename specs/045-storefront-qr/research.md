@@ -69,8 +69,9 @@ merchant when more than 500 DD addresses in a row are unpaid (`DdUnpaidRunWarnin
 is switched to DD and abandoned uses one. The limits allow up to 90 open-and-expired checkouts an hour per store, so
 someone doing it on purpose could pass 500 in about six hours. No money is lost (the key derives every address),
 but the wallet would not show a DD payment beyond the search. Only stores with DigiDollar on are affected.
-**Open for the owner:** accept this with the existing warning, or stop offering DD on storefront checkouts when the
-unpaid run is high.
+**Owner decision (2026-12-23): cut off at 400.** A new storefront checkout offers DD only while the key's unpaid run is
+under 400 (`DdCutoffRun`); DGB is unaffected. Checkouts already open (at most 15) can still switch, so storefront use
+stays short of 500. A paid DD payment at a higher index, from the till or a link, resets the run and brings DD back.
 
 ## R7. Expired unpaid checkouts (FR-018)
 

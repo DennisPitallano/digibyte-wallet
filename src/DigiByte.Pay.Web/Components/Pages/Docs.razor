@@ -277,7 +277,8 @@
             <p class="@P">
                 These payments arrive with <InlineCode>source</InlineCode> <InlineCode>storefront</InlineCode> and the usual webhooks, except that one
                 nobody paid sends no <InlineCode>session.expired</InlineCode>. A checkout is good for 10 minutes, a store can have 15 unpaid ones open
-                at once, and tries are limited per visitor and per store.
+                at once, and tries are limited per visitor and per store. If your DigiDollar key has 400 addresses in a row that were never paid,
+                the pay page offers DGB only until a DigiDollar payment made another way (till or payment link) arrives.
             </p>
 
             <DocsHeading Id="donation-button">Donation button</DocsHeading>

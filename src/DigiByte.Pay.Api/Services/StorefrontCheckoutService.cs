@@ -27,6 +27,12 @@ public sealed class StorefrontCheckoutService(
     /// <summary>With this many unused storefront addresses past the last paid one, an old one is used again.</summary>
     public const int UnusedRun = 15;
 
+    /// <summary>
+    /// With this many DigiDollar addresses in a row unpaid, a checkout stops offering DigiDollar (research R6). The
+    /// wallet's deeper search goes 500, and the checkouts already open can add at most <see cref="MaxOpen"/>.
+    /// </summary>
+    public const int DdCutoffRun = 400;
+
     public static readonly TimeSpan Expiry = TimeSpan.FromMinutes(10);
 
     private const decimal MinDgb = 0.1m;
@@ -120,7 +126,7 @@ public sealed class StorefrontCheckoutService(
                 ShopperNote = note.Length == 0 ? null : note,
                 Source = Source,
                 ExpiresAt = now + Expiry,
-                BuyerChoice = options.Allowed(asked, store, "DGB"),
+                BuyerChoice = options.Allowed(asked, store, "DGB") && await DdRunAllowsAsync(store),
             };
             db.Sessions.Add(session);
             if (session.BuyerChoice) db.SessionOptions.Add(SessionOptionService.DgbOption(session));
@@ -128,6 +134,18 @@ public sealed class StorefrontCheckoutService(
             return (session.Id, null);
         }
         finally { gate.Release(); }
+    }
+
+    /// <summary>
+    /// Whether the store's DigiDollar key can still give strangers an address. Counted per key, as the wallet scans, so a
+    /// paid DigiDollar payment from anywhere (till, link, another store on the key) brings the offer back.
+    /// </summary>
+    private async Task<bool> DdRunAllowsAsync(PayStore store)
+    {
+        var runs = await MerchantMeEndpoints.DdUnpaidRunsAsync(db, [store.DdKeyId]);
+        if (store.DdKeyId is null || !runs.TryGetValue(store.DdKeyId, out var run) || run < DdCutoffRun) return true;
+        log.LogInformation("Store {StoreId} has {Run} DigiDollar addresses unpaid in a row; offering DGB only", store.Id, run);
+        return false;
     }
 
     /// <summary>
