@@ -20,6 +20,7 @@ public class DashboardRouteTests
     [InlineData("api-keys", "apikeys")]
     [InlineData("audit", "audit")]
     [InlineData("pos", "pos")]
+    [InlineData("storefront-qr", "storefront")]
     [InlineData("settings", "settings")]
     [InlineData("API-KEYS", "apikeys")]
     public void Every_section_address_resolves(string slug, string key) =>

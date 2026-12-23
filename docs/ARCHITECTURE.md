@@ -350,6 +350,18 @@ DigiPay takes DigiDollar (DD) the way it takes DGB: straight to the merchant's o
 - `DdAvailability` reports DD available while the explorer answers and DigiDollar is active (cached 30 seconds per network). While it can't be reached, DD payments wait and catch up later, the buyer's DD switch isn't offered, and DGB is unaffected. Creating DD addresses never calls the explorer.
 - The wallet's DigiDollar scan can look 500 addresses past the last paid one (`/recovery`, "Look further for DigiDollar"), since DigiPay may give out many unpaid addresses.
 
+## DigiPay storefront QR and store pay page (specs/045)
+
+A merchant prints one sign; a shopper scans it, types an amount and gets the normal checkout.
+
+- **Anonymous checkout creation** is the constitution 1.3.0 auth-boundary exception. It is off until the store's owner turns it on (`PayStore.PayPageEnabled`, xpub stores only), limited to 5 tries a minute per visitor and 20 per store with 15 unpaid checkouts open at most (`StorefrontLimiter`), and the server picks the address and rate. It moves no funds and returns only the store name and what is needed to pay.
+- `GET /v1/pay/public/stores/{id}/pay-page` and `POST .../checkouts` (`StorefrontCheckoutService`) make a `PaySession` with `Source = "storefront"`, a 10-minute expiry and an optional `ShopperNote` that only the merchant sees.
+- **Addresses** come from `StoreAddressAllocator`. Once unused addresses approach the wallet's gap limit, an expired unpaid storefront address is reused after the explorer confirms it never received anything.
+- **Unpaid storefront checkouts** that expired are left out of lists, counts, CSV and analytics, and send no `session.expired` webhook. A late payment brings one back as usual.
+- **DigiDollar cutoff:** with 400 or more unpaid DD addresses in a row on the store's key, new storefront checkouts offer DGB only, keeping strangers short of the wallet's 500-address search.
+- **The sign** is one SVG sized in millimetres (`StorefrontSheet`), used for the preview, print, Save as PDF and the 300 dpi PNG. Design choices and the logo stay in the merchant's browser (`storefront.js`).
+- With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
+
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 
 A payment priced in a regular currency can be paid in DGB or DD. It stays one `PaySession` with one `PaySessionOption` row per currency; the session's own `Currency`, `Address` and amounts always describe the currency in effect.

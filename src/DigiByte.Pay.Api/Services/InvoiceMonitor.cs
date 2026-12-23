@@ -20,9 +20,7 @@ public class InvoiceMonitor : BackgroundService
     /// <see cref="RunOnceAsync"/>. The test host turns it off so each test decides exactly when a pass runs.
     /// </summary>
     public const string BackgroundLoopConfigKey = "DigiPay:InvoiceMonitor:BackgroundLoop";
-    // Below this ratio of the expected amount we treat the payment as underpaid
-    // rather than accepting it. 1% rounding slack to allow for fiat→DGB rounding.
-    private const decimal UnderpayTolerance = 0.99m;
+    private const decimal UnderpayTolerance = DgbPaymentMatcher.UnderpayTolerance;
     private const int ConfirmedAt = 6;
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -89,10 +87,10 @@ public class InvoiceMonitor : BackgroundService
         {
             if (ct.IsCancellationRequested) break;
             await InspectSessionAsync(session, db, notifier, now, ct);
+            // Saved per session so the next one sees which transactions are already taken.
+            if (db.ChangeTracker.HasChanges())
+                await db.SaveChangesAsync(ct);
         }
-
-        if (db.ChangeTracker.HasChanges())
-            await db.SaveChangesAsync(ct);
     }
 
     /// <summary>
@@ -142,7 +140,7 @@ public class InvoiceMonitor : BackgroundService
             var options = await db.SessionOptions.AsNoTracking().Where(o => o.SessionId == session.Id).ToListAsync(ct);
             if (session.LockedAt is null)
             {
-                if (!await TryLockAsync(session, options, store, scope, notifier, now, ct))
+                if (!await TryLockAsync(session, options, store, db, scope, notifier, now, ct))
                 {
                     await ExpireIfDueAsync(session, store, db, notifier, webhookDispatcher, now, ct);
                     return;
@@ -150,7 +148,7 @@ public class InvoiceMonitor : BackgroundService
             }
             else
             {
-                await CheckExtraPaymentAsync(session, options, store, scope, webhookDispatcher, auditLogger, now, ct);
+                await CheckExtraPaymentAsync(session, options, store, db, scope, webhookDispatcher, auditLogger, now, ct);
             }
         }
 
@@ -163,24 +161,16 @@ public class InvoiceMonitor : BackgroundService
 
         // Poll the chain first. A payment arriving right at the expiry deadline must still
         // be honoured — the wallet has no idea about session state, it just signed and sent.
-        var chain = _chains.For(store.Network);
-        // The explorer client throws when it can't answer; this monitor keeps reading that as "nothing seen yet", as it always has,
-        // so one unreachable explorer doesn't stop the tick for every other session.
-        List<TransactionInfo> txs;
-        try { txs = await chain.GetAddressTransactionsAsync(session.Address); }
-        catch (Exception) when (!ct.IsCancellationRequested) { txs = []; }
+        var txs = await ReadDgbAsync(store.Network, session.Address, ct);
 
-        TransactionInfo? paymentTx = null;
-        long receivedSats = 0;
-        foreach (var tx in txs)
+        // A session follows the transaction it already has. It looks for one when it has none, when the one it saw in the
+        // mempool is gone (replaced), or when it holds a partial payment and a full one could replace it.
+        var paymentTx = session.PaidTxid is null ? null : txs.FirstOrDefault(t => t.TxId == session.PaidTxid);
+        if (session.PaidTxid is null || session.Status == PaySessionStatus.Underpaid
+            || (session.Status == PaySessionStatus.Seen && paymentTx is null))
         {
-            var matched = tx.Outputs.Where(o => o.Address == session.Address).Sum(o => o.AmountSatoshis);
-            if (matched > 0 && paymentTx is null)
-            {
-                paymentTx = tx;
-                receivedSats = matched;
-                break;
-            }
+            var assigned = await MatchDgbAsync(db, session.Address, txs, now, ct);
+            paymentTx = assigned.GetValueOrDefault(session.Id) ?? paymentTx;
         }
 
         if (paymentTx is null)
@@ -191,12 +181,13 @@ public class InvoiceMonitor : BackgroundService
         }
 
         var confirmations = paymentTx.Confirmations;
+        var receivedSats = DgbPaymentMatcher.PaidTo(paymentTx, session.Address);
         session.ReceivedSatoshis = receivedSats;
         session.Confirmations = confirmations;
         session.PaidTxid = paymentTx.TxId;
 
         var previous = session.Status;
-        var minimum = (long)Math.Floor(session.AmountSatoshis * UnderpayTolerance);
+        var minimum = DgbPaymentMatcher.Minimum(session.AmountSatoshis);
 
         if (receivedSats < minimum)
         {
@@ -271,7 +262,9 @@ public class InvoiceMonitor : BackgroundService
         if (claimed == 0) return;
         session.Status = PaySessionStatus.Expired;
         await PublishAsync(notifier, session, ct);
-        await webhookDispatcher.DispatchAsync(store, session, "session.expired", ct);
+        // specs/045 FR-018: an abandoned storefront checkout isn't news to the merchant.
+        if (session.Source != StorefrontCheckoutService.Source)
+            await webhookDispatcher.DispatchAsync(store, session, "session.expired", ct);
     }
 
     private static Task PublishAsync(CheckoutNotifier notifier, PaySession session, CancellationToken ct) =>
@@ -288,41 +281,106 @@ public class InvoiceMonitor : BackgroundService
         }, ct);
 
     /// <summary>
-    /// Funds received on one option of a buyer-choice payment: satoshis for DGB (from the explorer), cents for DD
-    /// (from the public explorer, specs/035), and the first txid when known. A source that can't be read counts as nothing
-    /// received, so a DD outage never stops DGB detection (FR-015).
+    /// The address's transactions. The explorer client throws when it can't answer; this monitor keeps reading that as
+    /// "nothing seen yet", as it always has, so one unreachable explorer doesn't stop the tick for every other session.
+    /// The whole history is taken: on a shared address a session's own transaction can be far from the newest.
     /// </summary>
-    private async Task<(long Amount, string? Txid)> ReceivedOnAsync(PaySessionOption option, PayStore store, IServiceScope scope, CancellationToken ct)
+    private async Task<List<TransactionInfo>> ReadDgbAsync(string network, string address, CancellationToken ct)
     {
-        if (option.Currency == "DD")
-        {
-            var dd = await ReadDdAsync(store.Network, option.Address, null, ct);
-            return dd is null ? (0, null) : (dd.Cents, dd.FirstTxid);
-        }
+        try { return await _chains.For(network).GetAddressTransactionsAsync(address, 0, int.MaxValue); }
+        catch (Exception) when (!ct.IsCancellationRequested) { return []; }
+    }
 
-        List<TransactionInfo> txs;
-        try { txs = await _chains.For(store.Network).GetAddressTransactionsAsync(option.Address); }
-        catch (Exception) when (!ct.IsCancellationRequested) { return (0, null); }
-        long sats = 0;
-        string? first = null;
-        foreach (var tx in txs)
+    /// <summary>
+    /// Which session each untaken transaction on a DGB address pays (<see cref="DgbPaymentMatcher.Assign"/>), over every
+    /// watched session that can be paid there: DGB payments at the address and unlocked buyer-choice payments offering it.
+    /// </summary>
+    private static async Task<Dictionary<string, TransactionInfo>> MatchDgbAsync(
+        DigiPayDbContext db, string address, List<TransactionInfo> txs, DateTime now, CancellationToken ct)
+    {
+        if (txs.Count == 0) return [];
+        var waiting = await SessionsToWatch(db, now)
+            .Where(s => (s.Currency == "DGB" && s.Address == address)
+                || (s.BuyerChoice && s.LockedAt == null
+                    && db.SessionOptions.Any(o => o.SessionId == s.Id && o.Currency == "DGB" && o.Address == address)))
+            .Select(s => new
+            {
+                s.Id, s.Status, s.PaidTxid, s.CreatedAt, s.ExpiresAt,
+                Amount = s.Currency == "DGB"
+                    ? s.AmountSatoshis
+                    : db.SessionOptions.Where(o => o.SessionId == s.Id && o.Currency == "DGB").Select(o => o.AmountSatoshis).First(),
+            })
+            .ToListAsync(ct);
+        var claimants = waiting
+            .Where(s => s.PaidTxid is null || s.Status == PaySessionStatus.Underpaid
+                || (s.Status == PaySessionStatus.Seen && txs.All(t => t.TxId != s.PaidTxid)))
+            .Select(s => new DgbPaymentMatcher.Claimant(
+                s.Id, s.Amount, s.CreatedAt, s.ExpiresAt, NeedsFullAmount: s.Status == PaySessionStatus.Underpaid));
+        return DgbPaymentMatcher.Assign(address, claimants, txs, await TakenTxidsAsync(db, address, ct));
+    }
+
+    /// <summary>Transactions on a DGB address already recorded on a session, as its payment or as an extra one.</summary>
+    private static async Task<HashSet<string>> TakenTxidsAsync(DigiPayDbContext db, string address, CancellationToken ct)
+    {
+        var paid = await db.Sessions.Where(s => s.Address == address && s.PaidTxid != null)
+            .Select(s => s.PaidTxid!).ToListAsync(ct);
+        var extra = await db.Sessions
+            .Where(s => s.ExtraCurrency == "DGB" && s.ExtraTxid != null
+                && db.SessionOptions.Any(o => o.SessionId == s.Id && o.Currency == "DGB" && o.Address == address))
+            .Select(s => s.ExtraTxid!).ToListAsync(ct);
+        return [.. paid, .. extra];
+    }
+
+    /// <summary>
+    /// DGB sent to a payment that locked to DD. On an address of the payment's own, everything sent since it was created.
+    /// On a shared address only one transaction of the quoted amount that no session is paid by or waiting for, so other
+    /// buyers' payments aren't reported as this buyer's.
+    /// </summary>
+    private async Task<(long Amount, string? Txid)> ExtraDgbAsync(PaySession session, PaySessionOption option, PayStore store,
+        DigiPayDbContext db, DateTime now, CancellationToken ct)
+    {
+        var txs = await ReadDgbAsync(store.Network, option.Address, ct);
+        if (txs.Count == 0) return (0, null);
+        var shared = option.Address == store.ReceiveAddress
+            || await db.Sessions.AnyAsync(s => s.Id != session.Id && s.Address == option.Address, ct)
+            || await db.SessionOptions.AnyAsync(o => o.SessionId != session.Id && o.Address == option.Address, ct);
+
+        var taken = await TakenTxidsAsync(db, option.Address, ct);
+        // This payment's own extra transaction is taken only by itself.
+        if (session.ExtraTxid is not null) taken.Remove(session.ExtraTxid);
+        taken.UnionWith((await MatchDgbAsync(db, option.Address, txs, now, ct)).Values.Select(t => t.TxId));
+
+        var mine = txs
+            .Where(t => !taken.Contains(t.TxId) && DgbPaymentMatcher.PaidTo(t, option.Address) > 0
+                && DgbPaymentMatcher.MadeSince(t, session.CreatedAt))
+            .ToList();
+        if (shared)
         {
-            var matched = tx.Outputs.Where(o => o.Address == option.Address).Sum(o => o.AmountSatoshis);
-            if (matched <= 0) continue;
-            sats += matched;
-            first ??= tx.TxId;
+            mine = mine
+                .Where(t => session.ExtraTxid is null
+                    ? DgbPaymentMatcher.IsAmount(DgbPaymentMatcher.PaidTo(t, option.Address), option.AmountSatoshis)
+                    : t.TxId == session.ExtraTxid)
+                .Take(1).ToList();
         }
-        return (sats, first);
+        return (mine.Sum(t => DgbPaymentMatcher.PaidTo(t, option.Address)), mine.FirstOrDefault()?.TxId);
     }
 
     /// <summary>Locks an unlocked buyer-choice payment to the first option with funds; DGB wins a tie. False when none has.</summary>
-    private async Task<bool> TryLockAsync(PaySession session, List<PaySessionOption> options, PayStore store, IServiceScope scope,
-        CheckoutNotifier notifier, DateTime now, CancellationToken ct)
+    private async Task<bool> TryLockAsync(PaySession session, List<PaySessionOption> options, PayStore store, DigiPayDbContext db,
+        IServiceScope scope, CheckoutNotifier notifier, DateTime now, CancellationToken ct)
     {
         foreach (var option in options.OrderBy(o => o.Currency == "DGB" ? 0 : 1))
         {
-            var (amount, _) = await ReceivedOnAsync(option, store, scope, ct);
-            if (amount <= 0) continue;
+            if (option.Currency == "DD")
+            {
+                // A source that can't be read counts as nothing received, so a DD outage never stops DGB detection (FR-015).
+                if (await ReadDdAsync(store.Network, option.Address, null, ct) is not { Cents: > 0 }) continue;
+            }
+            else
+            {
+                var txs = await ReadDgbAsync(store.Network, option.Address, ct);
+                if (!(await MatchDgbAsync(db, option.Address, txs, now, ct)).ContainsKey(session.Id)) continue;
+            }
             SessionOptionService.LockTo(session, option, now);
             _logger.LogInformation("Buyer-choice session {SessionId} locked to {Currency}", session.Id, option.Currency);
             await PublishAsync(notifier, session, ct);
@@ -335,12 +393,22 @@ public class InvoiceMonitor : BackgroundService
     /// Funds on the option a locked buyer-choice payment didn't lock to: recorded once as an extra payment (webhook and
     /// audit <c>session.extra_payment</c>), and its amount kept up to date afterwards without another event (FR-025).
     /// </summary>
-    private async Task CheckExtraPaymentAsync(PaySession session, List<PaySessionOption> options, PayStore store, IServiceScope scope,
-        WebhookDispatcher webhookDispatcher, AuditLogger auditLogger, DateTime now, CancellationToken ct)
+    private async Task CheckExtraPaymentAsync(PaySession session, List<PaySessionOption> options, PayStore store, DigiPayDbContext db,
+        IServiceScope scope, WebhookDispatcher webhookDispatcher, AuditLogger auditLogger, DateTime now, CancellationToken ct)
     {
         foreach (var option in options.Where(o => o.Currency != session.Currency))
         {
-            var (amount, txid) = await ReceivedOnAsync(option, store, scope, ct);
+            long amount;
+            string? txid;
+            if (option.Currency == "DD")
+            {
+                var dd = await ReadDdAsync(store.Network, option.Address, null, ct);
+                (amount, txid) = dd is null ? (0L, null) : (dd.Cents, dd.FirstTxid);
+            }
+            else
+            {
+                (amount, txid) = await ExtraDgbAsync(session, option, store, db, now, ct);
+            }
             if (amount <= 0) continue;
             var first = session.ExtraCurrency is null;
             if (!first && session.ExtraAmount == amount) continue;

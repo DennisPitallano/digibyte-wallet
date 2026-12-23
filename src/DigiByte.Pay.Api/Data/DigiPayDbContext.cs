@@ -87,6 +87,9 @@ public class DigiPayDbContext : DbContext
             e.Property(s => s.FiatCurrency).HasMaxLength(10);
             e.Property(s => s.PaidTxid).HasMaxLength(80);
             e.Property(s => s.Source).HasMaxLength(32);
+            e.Property(s => s.ShopperNote).HasMaxLength(60);
+            // specs/045: a store's open storefront checkouts, and the expired ones whose address may be used again.
+            e.HasIndex(s => new { s.StoreId, s.Source, s.Status, s.ExpiresAt });
             e.Property(s => s.RefundTxid).HasMaxLength(128);
             e.Property(s => s.RefundNote).HasMaxLength(512);
             // DigiDollar support. Currency defaults to "DGB" so existing rows

@@ -1,6 +1,7 @@
 @page "/merchant/signin"
 @rendermode InteractiveServer
 @implements IAsyncDisposable
+@using DigiByte.Pay.Web.Components.Shared.Ui
 @inject IHttpClientFactory HttpFactory
 @inject NavigationManager Nav
 @inject IJSRuntime JS
@@ -182,27 +183,14 @@
         await CheckDevSignInAsync();
     }
 
-    // Behind the hosting proxy the visitor is the rightmost X-Forwarded-For entry (the proxy appends it; anything to its
-    // left is what the caller claimed), as the API reads it (DigiByte.Server.Shared ClientAddress). Otherwise the socket.
-    public static string? VisitorAddressOf(HttpContext context)
-    {
-        var forwarded = context.Request.Headers["X-Forwarded-For"].ToString();
-        var last = forwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault();
-        if (last is not null && System.Net.IPAddress.TryParse(last, out var ip)) return ip.ToString();
-        return context.Connection.RemoteIpAddress?.ToString();
-    }
+    public static string? VisitorAddressOf(HttpContext context) => VisitorHeaders.AddressOf(context);
 
-    // Sign-in requests to the API. With DigiPay:TrustedClientKey set (on both apps) they carry the visitor's address, so
-    // the API's sign-in limit counts each visitor rather than this server, which every merchant signs in through.
+    // Sign-in requests to the API carry the visitor's address, so the sign-in limit counts each visitor rather than
+    // this server, which every merchant signs in through.
     private HttpRequestMessage SignInRequest(HttpMethod method, string path)
     {
         var request = new HttpRequestMessage(method, path);
-        var key = Config["DigiPay:TrustedClientKey"];
-        if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(VisitorAddress))
-        {
-            request.Headers.TryAddWithoutValidation("X-DigiPay-Client-Address", VisitorAddress);
-            request.Headers.TryAddWithoutValidation("X-DigiPay-Client-Key", key);
-        }
+        VisitorHeaders.Add(request, Config, VisitorAddress);
         return request;
     }
 

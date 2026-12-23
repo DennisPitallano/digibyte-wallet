@@ -243,6 +243,9 @@ builder.Services.AddSingleton<DdAvailability>();
 builder.Services.AddSingleton<IChainServiceProvider, ChainServiceProvider>();
 builder.Services.AddScoped<SessionOptionService>();
 builder.Services.AddScoped<DdAddressAllocator>();
+builder.Services.AddScoped<StoreAddressAllocator>();
+builder.Services.AddSingleton(_ => new StorefrontLimiter());
+builder.Services.AddScoped<StorefrontCheckoutService>();
 builder.Services.AddSingleton<DgbPriceService>();
 builder.Services.AddSingleton<AuthChallengeStore>();
 builder.Services.AddScoped<WebhookDispatcher>();
@@ -326,6 +329,8 @@ using (var scope = app.Services.CreateScope())
     {
         "ALTER TABLE \"WebhookDeliveries\" ADD COLUMN \"NextRetryAt\" TIMESTAMP NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"Source\" VARCHAR(32) NULL",
+        "ALTER TABLE \"Sessions\" ADD COLUMN \"ShopperNote\" VARCHAR(60) NULL",
+        "ALTER TABLE \"Stores\" ADD COLUMN \"PayPageEnabled\" INTEGER NOT NULL DEFAULT 0",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundTxid\" VARCHAR(128) NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundedAt\" TIMESTAMP NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundNote\" VARCHAR(512) NULL",
@@ -441,6 +446,14 @@ using (var scope = app.Services.CreateScope())
         await db.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS \"IX_DdAddresses_DdKeyId_Index\" ON \"DdAddresses\" (\"DdKeyId\", \"Index\")");
         await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_DdAddresses_SessionId\" ON \"DdAddresses\" (\"SessionId\")");
         await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_Stores_DdKeyId\" ON \"Stores\" (\"DdKeyId\")");
+
+        // ...and before AddStorefront (specs/045). The columns are added with the older ones below.
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(
+                "CREATE INDEX IF NOT EXISTS \"IX_Sessions_StoreId_Source_Status_ExpiresAt\" ON \"Sessions\" (\"StoreId\", \"Source\", \"Status\", \"ExpiresAt\")");
+        }
+        catch { /* a very old dev DB gets the columns from the loop below; the index follows on the next start */ }
     }
 
     // Backfill: legacy merchants had their API key on PayMerchant.ApiKeyPrefix/Hash.

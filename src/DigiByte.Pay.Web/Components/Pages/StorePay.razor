@@ -1,0 +1,235 @@
+@page "/pay/store/{StoreId}"
+@rendermode InteractiveServer
+@using DigiByte.Pay.Web.Components.Shared.Ui
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpFactory
+@inject PersistentComponentState AppState
+@inject NavigationManager Nav
+@inject IServiceProvider Services
+@inject ILogger<StorePay> Log
+@implements IDisposable
+
+<PageTitle>@(store is null ? "Pay · DigiPay" : $"Pay {store.StoreName} · DigiPay")</PageTitle>
+
+@* The page behind a printed storefront sign (specs/045). The shopper types an amount and gets the normal checkout.
+   Same shared layout as the other shopper pages; no Baku, no technical error text. *@
+<main id="main" class="ui-shopper-page page-enter">
+    <div class="w-full max-w-md">
+        @if (state == State.Loading)
+        {
+            <div class="card ui-checkout ui-checkout-center" aria-busy="true">
+                <h1 class="sr-only">Loading</h1>
+                <Loader Text="Loading…" />
+            </div>
+        }
+        else if (state == State.NotFound)
+        {
+            <div class="card ui-checkout ui-checkout-center">
+                <h1 class="page-title">Store not found</h1>
+                <p class="ui-checkout-muted">Check the link, or ask the shop for a new sign.</p>
+            </div>
+        }
+        else if (state == State.LoadFailed)
+        {
+            <div class="card ui-checkout ui-checkout-center">
+                <h1 class="page-title">This page could not be loaded</h1>
+                <p class="ui-checkout-muted">Check your connection and try again.</p>
+                <button type="button" class="btn-primary w-full" @onclick="LoadAsync">Try again</button>
+            </div>
+        }
+        else if (!store!.Available)
+        {
+            <div class="card ui-checkout ui-checkout-center">
+                <h1 class="page-title">@store.StoreName</h1>
+                <p class="ui-checkout-muted">This store isn't taking payments this way.</p>
+            </div>
+        }
+        else
+        {
+            <form class="card ui-checkout" @onsubmit="ContinueAsync" novalidate>
+                <div class="text-center">
+                    <p class="section-label">Pay with DigiByte</p>
+                    <h1 class="ui-checkout-label">@store.StoreName</h1>
+                </div>
+
+                @if (store.Network != "mainnet")
+                {
+                    <div class="ui-banner ui-banner-warning w-full" role="status">Test store. Don't send real DGB.</div>
+                }
+                @if (Unit == "DGB" && store.Currency != "DGB")
+                {
+                    <div class="ui-banner ui-banner-info w-full" role="status">Prices in @store.Currency aren't available right now, so enter the amount in DGB.</div>
+                }
+
+                <div class="field w-full">
+                    <label class="field-label" for="store-amount">Amount (@Unit)</label>
+                    <input id="store-amount" class="input text-2xl font-semibold tabular-nums" type="text" inputmode="decimal"
+                           autocomplete="off" placeholder="0" maxlength="20"
+                           aria-invalid="@(error is null ? "false" : "true")" aria-describedby="@(error is null ? null : "store-error")"
+                           value="@amount" @oninput="e => amount = e.Value?.ToString() ?? string.Empty" />
+                    @if (error is not null)
+                    {
+                        <p id="store-error" class="field-error" role="alert">@error</p>
+                    }
+                </div>
+
+                <div class="field w-full">
+                    <label class="field-label" for="store-note">Note for the shop (optional)</label>
+                    <input id="store-note" class="input" type="text" maxlength="60" autocomplete="off" placeholder="Table number or name"
+                           value="@note" @oninput="e => note = e.Value?.ToString() ?? string.Empty" />
+                </div>
+
+                <button type="submit" class="btn-primary w-full" disabled="@sending">@(sending ? "One moment…" : "Continue")</button>
+                <p class="ui-checkout-muted text-center">You'll see the amount in DGB and a QR code for your wallet next.</p>
+            </form>
+        }
+        <div class="ui-shopper-footer ui-no-print">
+            <ThemePicker Compact="true" />
+        </div>
+    </div>
+</main>
+
+@code {
+    [Parameter] public string StoreId { get; set; } = "";
+
+    private enum State { Loading, Ready, NotFound, LoadFailed }
+
+    public sealed record PayPage(string StoreName, string Network, bool Available, string Currency, bool RateAvailable);
+
+    private const string PersistKey = "digipay-store-pay";
+    private PersistingComponentStateSubscription? persisting;
+    private readonly CancellationTokenSource lifetime = new();
+    private State state = State.Loading;
+    private PayPage? store;
+    private string amount = "";
+    private string note = "";
+    private string? error;
+    private bool sending;
+
+    private string Unit => store!.Currency != "DGB" && !store.RateAvailable ? "DGB" : store.Currency;
+
+    // The page is rendered on the server first (shopper pages): hand what was fetched to the interactive copy.
+    protected override void OnInitialized() =>
+        persisting = AppState.RegisterOnPersisting(() =>
+        {
+            if (store is not null) AppState.PersistAsJson(PersistKey, store);
+            return Task.CompletedTask;
+        });
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (AppState.TryTakeFromJson<PayPage>(PersistKey, out var restored) && restored is not null)
+        {
+            store = restored;
+            state = State.Ready;
+            return;
+        }
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        state = State.Loading;
+        try
+        {
+            var http = HttpFactory.CreateClient("PayApi");
+            using var request = Request(HttpMethod.Get, "pay-page");
+            using var response = await http.SendAsync(request, lifetime.Token);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                state = State.NotFound;
+                return;
+            }
+            response.EnsureSuccessStatusCode();
+            store = await response.Content.ReadFromJsonAsync<PayPage>(lifetime.Token);
+            state = store is null ? State.LoadFailed : State.Ready;
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested)
+        {
+            Log.LogInformation(ex, "Store pay page could not load {StoreId}", StoreId);
+            state = State.LoadFailed;
+        }
+    }
+
+    private HttpRequestMessage Request(HttpMethod method, string tail)
+    {
+        var request = new HttpRequestMessage(method, $"/v1/pay/public/stores/{Uri.EscapeDataString(StoreId)}/{tail}");
+        var context = Services.GetService<IHttpContextAccessor>()?.HttpContext;
+        VisitorHeaders.Add(request, Services.GetService<IConfiguration>(), context is null ? null : VisitorHeaders.AddressOf(context));
+        return request;
+    }
+
+    private const string EnterAmount = "Enter an amount as a number, such as 150 or 150.50.";
+
+    private async Task ContinueAsync()
+    {
+        if (sending) return;
+        error = null;
+        if (string.IsNullOrWhiteSpace(amount))
+        {
+            error = EnterAmount;
+            return;
+        }
+        sending = true;
+        var leaving = false;
+        try
+        {
+            var http = HttpFactory.CreateClient("PayApi");
+            using var request = Request(HttpMethod.Post, "checkouts");
+            request.Content = JsonContent.Create(new { amount = amount.Trim(), unit = Unit, note = note.Trim() });
+            using var response = await http.SendAsync(request, lifetime.Token);
+            if (response.IsSuccessStatusCode)
+            {
+                var created = await response.Content.ReadFromJsonAsync<Created>(lifetime.Token);
+                if (created?.SessionId is { Length: > 0 } id)
+                {
+                    leaving = true;
+                    Nav.NavigateTo($"/pay/{Uri.EscapeDataString(id)}");
+                    return;
+                }
+            }
+            await ExplainAsync(response);
+        }
+        catch (Exception ex) when (!lifetime.IsCancellationRequested)
+        {
+            Log.LogInformation(ex, "Store pay page could not start a checkout for {StoreId}", StoreId);
+            error = ApiError.Network;
+        }
+        finally
+        {
+            // The button stays disabled while the checkout opens, so a second tap can't make a second payment.
+            sending = leaving;
+        }
+    }
+
+    private async Task ExplainAsync(HttpResponseMessage response)
+    {
+        string? code = null;
+        try { code = (await response.Content.ReadFromJsonAsync<Failed>(lifetime.Token))?.Error; }
+        catch (System.Text.Json.JsonException) { /* not JSON: the general sentence below */ }
+
+        // The store changed since the page loaded: show it as it is now.
+        if (code is "pay_page_off" or "not_found" or "no_rate" or "invalid_unit") await LoadAsync();
+
+        error = code switch
+        {
+            "invalid_amount" => EnterAmount,
+            "out_of_range" => "That amount is too small or too large to pay here.",
+            "invalid_note" => "Keep the note to 60 characters.",
+            "too_many_requests" => "Too many tries. Wait a minute, then try again.",
+            "busy" => "This shop has many payments waiting. Try again in a few minutes, or pay at the counter.",
+            "no_rate" or "invalid_unit" => "The price unit changed. Check the amount and try again.",
+            _ => ApiError.Network,
+        };
+    }
+
+    private sealed record Created(string? SessionId);
+    private sealed record Failed(string? Error);
+
+    public void Dispose()
+    {
+        lifetime.Cancel();
+        lifetime.Dispose();
+        persisting?.Dispose();
+    }
+}

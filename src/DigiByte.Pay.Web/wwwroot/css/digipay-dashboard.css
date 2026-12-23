@@ -433,3 +433,60 @@
 @media (prefers-reduced-motion: reduce) {
     .dchart-bar, .dchart-fill { animation: none; }
 }
+
+/* Storefront QR (specs/045): options beside the sheet on wide screens, under it on phones. */
+.storefront-designer { display: flex; flex-direction: column; gap: 1rem; }
+.storefront-preview, .storefront-options { display: flex; flex-direction: column; gap: 0.75rem; }
+.storefront-options fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.storefront-sheet svg {
+    display: block;
+    width: 100%;
+    max-width: 24rem;
+    height: auto;
+    margin-inline: auto;
+    border: 1px solid var(--ui-border, #e2e8f0);
+    border-radius: 0.5rem;
+}
+.storefront-colour { width: 4rem; height: 2.5rem; padding: 0.125rem; background: transparent; cursor: pointer; }
+@media (min-width: 1024px) {
+    .storefront-designer { display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: start; }
+    .storefront-options { order: -1; }
+}
+
+/* Printing with a sign on screen prints that sheet alone, at its true size, whatever the theme. The paper size and
+   --storefront-margin come from the panel. */
+@media print {
+    body:has(.storefront-print) *:not(:has(.storefront-print), .storefront-print, .storefront-print *) { display: none !important; }
+    html:has(.storefront-print), body:has(.storefront-print), body *:has(.storefront-print) {
+        display: block !important;
+        position: static !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        width: auto !important;
+        max-width: none !important;
+        min-height: 0 !important;
+        height: auto !important;
+        background: #ffffff !important;
+        box-shadow: none !important;
+        transform: none !important;
+        animation: none !important;
+        opacity: 1 !important;
+        overflow: visible !important;
+    }
+    .storefront-print {
+        width: 190mm;
+        height: 259mm;
+        margin: var(--storefront-margin, 10mm) auto 0 !important;
+        break-inside: avoid;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+    .storefront-print svg {
+        width: 190mm !important;
+        height: 259mm !important;
+        max-width: none !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+    }
+}

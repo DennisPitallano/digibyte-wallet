@@ -267,6 +267,20 @@
                 <InlineCode>session.paid</InlineCode> first.
             </p>
 
+            <DocsHeading Id="storefront-qr">Storefront QR sign</DocsHeading>
+            <p class="@P">
+                For a shop with no till software: open <em>Storefront QR</em> in the dashboard, turn on the pay page and print the sign. A shopper
+                scans it, enters the amount and pays at the usual checkout. The store needs an xpub, so each payment gets its own address. Check the
+                payment shows as <InlineCode>paid</InlineCode> or <InlineCode>confirmed</InlineCode> in your own dashboard before handing over goods:
+                the shopper types the amount.
+            </p>
+            <p class="@P">
+                These payments arrive with <InlineCode>source</InlineCode> <InlineCode>storefront</InlineCode> and the usual webhooks, except that one
+                nobody paid sends no <InlineCode>session.expired</InlineCode>. A checkout is good for 10 minutes, a store can have 15 unpaid ones open
+                at once, and tries are limited per visitor and per store. If your DigiDollar key has 400 addresses in a row that were never paid,
+                the pay page offers DGB only until a DigiDollar payment made another way (till or payment link) arrives.
+            </p>
+
             <DocsHeading Id="donation-button">Donation button</DocsHeading>
             <p class="@P">
                 A tip jar needs no server and no session. Link to DigiPay's hosted tip page with your address, or let the embed script draw the button.
@@ -349,6 +363,7 @@
         new("retries", "Safe retries"),
         new("webhooks", "Webhooks"),
         new("late-payments", "Late payments"),
+        new("storefront-qr", "Storefront QR sign"),
         new("donation-button", "Donation button"),
         new("digidollar", "DigiDollar (beta)"),
         new("sdks", "SDKs"),

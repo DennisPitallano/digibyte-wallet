@@ -235,7 +235,7 @@ else
                 </div>
                 <p class="@Muted mb-4 slide-up-delay-1">
                     Payments for <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong>, newest first.
-                    @if (PollingSessions) { <span>Updates on its own while a payment is in progress.</span> }
+                    @if (PollingSessions) { <span>@(activeStore.PayPageEnabled ? "New payments appear on their own." : "Updates on its own while a payment is in progress.")</span> }
                 </p>
 
                 @* Status filter: uses the API's ?status= and lives in the address (?status=underpaid),
@@ -300,6 +300,12 @@ else
                                                         <Icon Name="zap" Class="w-2.5 h-2.5" />POS
                                                     </span>
                                                 }
+                                                @if (s.Source == "storefront")
+                                                {
+                                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-dgb-500/10 text-dgb-500" title="Started by a shopper from your storefront QR sign" data-storefront-chip>
+                                                        Storefront
+                                                    </span>
+                                                }
                                                 @if (!string.IsNullOrWhiteSpace(s.ReturnUrl))
                                                 {
                                                     @* Buyer is sent back to the merchant's site after payment
@@ -317,6 +323,7 @@ else
                                                 }
                                             </div>
                                             @if (!string.IsNullOrEmpty(s.Label)) { <div class="@Muted">@s.Label</div> }
+                                            @if (!string.IsNullOrEmpty(s.ShopperNote)) { <div class="@Muted" data-shopper-note>Note: @s.ShopperNote</div> }
                                         </div>
                                         <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
                                             <StatusBadge Status="@s.Status" />
@@ -335,6 +342,12 @@ else
                         }
                     }
                 </section>
+            }
+            else if (activeTab == "storefront")
+            {
+                <StorefrontPanel StoreId="@activeStore.Id" StoreName="@activeStore.Name" Network="@activeStore.Network"
+                                 HasXpub="@(activeStore.ReceiveMode == "xpub")" PayPageEnabled="@activeStore.PayPageEnabled"
+                                 DefaultCurrency="@activeStore.DefaultCurrency" SetPayPage="SetPayPageAsync" />
             }
             else if (activeTab == "links")
             {
@@ -1573,9 +1586,12 @@ else
     private string? bootstrapError;
 
     // While a visible payment can still change (waiting, detected, received), the list refreshes
-    // itself every 12 seconds; it stops once none can.
+    // itself every 12 seconds; it stops once none can. A store with a pay page also gets payments the
+    // merchant didn't start (specs/045), so its list keeps refreshing, every 5 seconds, while on screen.
     private static readonly TimeSpan PollEvery = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan PayPagePollEvery = TimeSpan.FromSeconds(5);
     private System.Threading.Timer? sessionPoller;
+    private TimeSpan pollingEvery;
     private bool PollingSessions => sessionPoller is not null;
 
     private string receiveInput = "";
@@ -2090,28 +2106,57 @@ else
 
     private static readonly string[] LiveStatuses = ["pending", "seen", "paid"];
 
-    /// <summary>Starts or stops the list's auto-refresh: on while the Payments list shows a payment that can still change.</summary>
+    /// <summary>Starts or stops the list's auto-refresh (see <see cref="PollEvery"/>).</summary>
     private void UpdatePolling()
     {
+        var payPage = activeStore?.PayPageEnabled == true;
         var wanted = activeTab == "sessions"
             && sessions is not null
-            && sessions.Any(s => LiveStatuses.Contains(s.Status, StringComparer.OrdinalIgnoreCase));
-        if (wanted && sessionPoller is null)
-        {
-            sessionPoller = new System.Threading.Timer(_ => _ = InvokeAsync(PollSessionsAsync), null, PollEvery, PollEvery);
-        }
-        else if (!wanted && sessionPoller is not null)
+            && (payPage || sessions.Any(s => LiveStatuses.Contains(s.Status, StringComparer.OrdinalIgnoreCase)));
+        var every = payPage ? PayPagePollEvery : PollEvery;
+        if (sessionPoller is not null && (!wanted || every != pollingEvery))
         {
             sessionPoller.Dispose();
             sessionPoller = null;
         }
+        if (wanted && sessionPoller is null)
+        {
+            pollingEvery = every;
+            sessionPoller = new System.Threading.Timer(_ => _ = InvokeAsync(PollSessionsAsync), null, every, every);
+        }
     }
 
+    private bool polling;
+
+    /// <summary>A background refresh: no busy state, and the counts are only re-read when something changed.</summary>
     private async Task PollSessionsAsync()
     {
-        if (loadingSessions || loadingMore || activeTab != "sessions") { UpdatePolling(); return; }
-        await LoadSessionsAsync();
-        await LoadCountsAsync();
+        if (polling || loadingSessions || loadingMore || activeTab != "sessions" || activeStore is null) { UpdatePolling(); return; }
+        polling = true;
+        try
+        {
+            // A tab nobody is looking at asks nothing.
+            if (activeStore.PayPageEnabled && !await PageVisibleAsync()) return;
+            var store = activeStore.Id;
+            var filter = statusFilter;
+            var payload = await FetchSessionsAsync(0, Math.Clamp(sessions?.Count ?? PageSize, PageSize, 100), filter);
+            if (payload is null || activeStore?.Id != store || statusFilter != filter || loadingSessions) return;
+            var changed = payload.Total != sessionsTotal
+                || !payload.Sessions.Select(s => (s.Id, s.Status)).SequenceEqual((sessions ?? new()).Select(s => (s.Id, s.Status)));
+            sessions = payload.Sessions;
+            sessionsTotal = payload.Total;
+            if (changed) await LoadCountsAsync();
+            UpdatePolling();
+            StateHasChanged();
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Dashboard: refreshing payments failed"); }
+        finally { polling = false; }
+    }
+
+    private async Task<bool> PageVisibleAsync()
+    {
+        try { return await JS.InvokeAsync<bool>("digipayStorefront.visible"); }
+        catch (JSException) { return true; }
     }
 
     // CSV export: hit the same /sessions endpoint with ?format=csv, hand the
@@ -2325,6 +2370,26 @@ else
         StoreUpdateDto? dto = null;
         try { dto = await response.Content.ReadFromJsonAsync<StoreUpdateDto>(); } catch (System.Text.Json.JsonException) { }
         return (true, null, dto);
+    }
+
+    /// <summary>The Storefront QR section's on/off switch; returns why it couldn't, or null.</summary>
+    private async Task<string?> SetPayPageAsync(bool on)
+    {
+        try
+        {
+            var (ok, error, _) = await PatchStoreAsync(new { payPageEnabled = on });
+            if (!ok) return error;
+            await RefreshStoreAsync();
+            // The panel calls this as a plain function, so the page has to be told to draw the new setting.
+            StateHasChanged();
+            Toasts.Success(on ? "The pay page is on. Your sign is ready to print." : "The pay page is off.");
+            return null;
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Dashboard: changing the pay page failed");
+            return ApiError.Network;
+        }
     }
 
     private async Task SaveReceiveAsync()
@@ -3050,7 +3115,8 @@ else
         int? DefaultSessionExpiryMinutes, DateTime CreatedAt,
         bool DigiDollarEnabled = false, string? DefaultCurrency = null,
         string? DefaultCurrencyEffective = null, bool BuyerChoiceEnabled = true, string? DdDonationAddress = null,
-        DigiByte.Pay.Web.Components.Shared.DdKeyCard.DdKeyView? DdKey = null);
+        DigiByte.Pay.Web.Components.Shared.DdKeyCard.DdKeyView? DdKey = null,
+        bool PayPageEnabled = false);
 
     /// <summary>What PATCH /stores/{id} returns that the page needs: the secret, the first time one is made.</summary>
     private record StoreUpdateDto(string Id, string? WebhookSecret = null);
@@ -3068,7 +3134,7 @@ else
         long ReceivedSatoshis, int Confirmations, string? PaidTxid,
         string Uri, string CheckoutUrl, string? Source = null, string? ReturnUrl = null,
         string Currency = "DGB", long? AmountCentsDd = null,
-        bool BuyerChoice = false, DateTime? LockedAt = null, ExtraDto? Extra = null);
+        bool BuyerChoice = false, DateTime? LockedAt = null, ExtraDto? Extra = null, string? ShopperNote = null);
 
     private record ExtraDto(string Currency, long? Amount, string? Txid, DateTime? SeenAt);
 

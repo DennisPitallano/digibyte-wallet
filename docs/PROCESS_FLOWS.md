@@ -1074,6 +1074,19 @@ DD lands in the merchant's own wallet. DigiPay never holds DD or any private key
 Remove the key → DigiDollar off for the store; open DD payments still complete
 ```
 
+### DigiPay: storefront QR sign and store pay page (spec 045)
+
+```
+Dashboard → Storefront QR → (needs an xpub store) → Turn on pay page → choose format, style, logo
+  → Print / Save as PDF / Download PNG        the QR is {web base}/pay/store/{storeId}
+Shopper scans → /pay/store/{storeId} → amount + optional note → Continue
+  → POST /v1/pay/public/stores/{id}/checkouts   (off / limits / 15 open checked first)
+  → fresh address (or a proven-unused old one) → 10-minute session → /pay/{sessionId}
+Dashboard → Payments refreshes every 5 s while on screen; rows show "Storefront" and the note
+Never paid and expired → hidden from lists, counts and exports; no webhook
+Turn pay page off → the sign stops working until it is turned on again
+```
+
 ## DigiDollar guide and in-context help (spec 040)
 
 **Route**: `/help/digidollar` (`Pages/DigiDollarGuide.razor`), with `?ch=basics|mint|numbers|vault|redeem|questions`,

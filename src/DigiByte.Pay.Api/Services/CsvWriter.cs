@@ -28,6 +28,13 @@ public static class CsvWriter
         sb.Append("\r\n");
     }
 
+    /// <summary>
+    /// For text a stranger typed: a leading apostrophe stops a spreadsheet running it as a formula. Not for numbers or
+    /// the merchant's own fields, which are exported as they are.
+    /// </summary>
+    public static string? AsText(string? value) =>
+        value is { Length: > 0 } && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r' ? "'" + value : value;
+
     private static string Escape(object? value)
     {
         if (value is null) return string.Empty;

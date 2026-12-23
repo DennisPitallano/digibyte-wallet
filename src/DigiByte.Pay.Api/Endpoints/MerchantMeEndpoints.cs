@@ -172,6 +172,7 @@ public static class MerchantMeEndpoints
         DefaultCurrencyEffective = s.DefaultCurrency == "DD" && !(s.DigiDollarEnabled && ddSurfacesEnabled)
             ? "USD" : s.DefaultCurrency,
         s.BuyerChoiceEnabled,
+        s.PayPageEnabled,
         s.DdDonationAddress,
         // specs/035 contract S4: the key itself is never returned, only enough to check it against the wallet.
         DdKey = DdKeyDto(s, ddUnpaidRun),

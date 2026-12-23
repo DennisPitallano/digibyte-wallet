@@ -51,6 +51,12 @@ public class PayStore
     public string? DefaultCurrency { get; set; }
 
     /// <summary>
+    /// Whether anyone with the store's link may start a payment on its pay page (specs/045). Off by default and only
+    /// possible while the store receives on an <see cref="Xpub"/>.
+    /// </summary>
+    public bool PayPageEnabled { get; set; }
+
+    /// <summary>
     /// Whether fiat-priced payments let the buyer pick DGB or DD at checkout (specs/033 FR-029). On by default; it
     /// only has an effect while <see cref="DigiDollarEnabled"/> is on.
     /// </summary>

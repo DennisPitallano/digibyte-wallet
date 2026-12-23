@@ -15,17 +15,20 @@ public sealed class FakeChain : IBlockchainService, IChainServiceProvider
     /// <summary>When true, every lookup throws, like an unreachable explorer.</summary>
     public bool Down { get; set; }
 
+    /// <summary>How long every lookup takes, like a slow explorer.</summary>
+    public TimeSpan Delay { get; set; }
+
     public IBlockchainService For(string network) => this;
 
     /// <summary>Records a payment of <paramref name="sats"/> to <paramref name="address"/> and returns its txid.</summary>
-    public string Pay(string address, long sats, int confirmations = 0)
+    public string Pay(string address, long sats, int confirmations = 0, DateTime? at = null)
     {
         var txid = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
         var tx = new TransactionInfo
         {
             TxId = txid,
             Confirmations = confirmations,
-            Timestamp = DateTime.UtcNow,
+            Timestamp = at ?? DateTime.UtcNow,
             FeeSatoshis = 1000,
             Inputs = [],
             Outputs = [new TxOutput { Address = address, AmountSatoshis = sats, Index = 0 }],
@@ -34,11 +37,12 @@ public sealed class FakeChain : IBlockchainService, IChainServiceProvider
         return txid;
     }
 
-    public Task<List<TransactionInfo>> GetAddressTransactionsAsync(string address, int skip = 0, int take = 50)
+    public async Task<List<TransactionInfo>> GetAddressTransactionsAsync(string address, int skip = 0, int take = 50)
     {
+        if (Delay > TimeSpan.Zero) await Task.Delay(Delay);
         if (Down) throw new HttpRequestException("explorer down");
-        if (!_byAddress.TryGetValue(address, out var list)) return Task.FromResult(new List<TransactionInfo>());
-        lock (list) return Task.FromResult(list.Skip(skip).Take(take).ToList());
+        if (!_byAddress.TryGetValue(address, out var list)) return [];
+        lock (list) return list.Skip(skip).Take(take).ToList();
     }
 
     public Task<long> GetBalanceAsync(string address) => throw new NotSupportedException();

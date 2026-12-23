@@ -1,21 +1,18 @@
 <!--
-Sync Impact Report — 2026-11-17
-- Version change: 1.1.0 → 1.2.0 (MINOR: new permitted server role and auth exception)
-- Modified principles:
-  * II. In-Browser Cryptography — permitted server roles now include a
-    "co-signer coordination relay", with mandatory limits
+Sync Impact Report — 2026-12-23
+- Version change: 1.2.0 → 1.3.0 (MINOR: new auth exception)
+- Modified principles: none
 - Modified sections:
-  * Security & Custody Requirements → Auth boundary: adds an exception for co-signer
-    coordination relays; a connection is authorised for one session by a single-use,
-    connection-bound proof of co-signer key possession, until it disconnects
+  * Security & Custody Requirements → Auth boundary: adds an exception for anonymous,
+    owner-enabled DigiPay payment requests
 - Added sections: none
 - Removed sections: none
-- Motivation: specs/017-multisig-online-signing (real-time multisig signing rooms). Also
-  brings the existing multisig creation-room hub (/hubs/multisig-room) into compliance.
+- Motivation: specs/045-storefront-qr (store pay page behind a printed QR sign)
 - Templates requiring updates: none (plan-template.md Constitution Check reads this
   file directly)
 - Deferred / TODOs: the creation-room hub should adopt key-possession proof (separate change)
-- Previous reports: 2026-10-30 (1.0.0 → 1.1.0, public-contribution intake relay and
+- Previous reports: 2026-11-17 (1.1.0 → 1.2.0, co-signer coordination relay and its auth
+  exception); 2026-10-30 (1.0.0 → 1.1.0, public-contribution intake relay and
   raw.githubusercontent.com CSP exception); 2026-09-27 initial ratification, 1.0.0
 -->
 
@@ -160,6 +157,11 @@ works" from a nice-to-have into a review criterion.
   connection, only for that session, and only until the connection closes; reconnecting
   requires a new proof. Failed attempts MUST be rate-limited without revealing whether a
   session exists.
+  Exception: DigiPay MAY let an anonymous shopper create a payment request for a store, provided
+  the store's owner has turned this on (off by default), the request is rate-limited per visitor
+  and per store with a cap on open requests, the server alone chooses the receiving address and
+  exchange rate, it can move no funds, and it returns no merchant data beyond the store's name
+  and what is needed to pay.
 
 ## Development Workflow & Quality Gates
 
@@ -210,4 +212,4 @@ in the same PR that surfaces the conflict.
   `CONTRIBUTING.md` — that document is the runtime guide; this constitution is the
   set of rules a reviewer can block a PR on.
 
-**Version**: 1.2.0 | **Ratified**: 2026-09-27 | **Last Amended**: 2026-11-17
+**Version**: 1.3.0 | **Ratified**: 2026-09-27 | **Last Amended**: 2026-12-23

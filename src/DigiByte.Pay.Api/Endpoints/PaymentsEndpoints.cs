@@ -114,6 +114,7 @@ public static class PaymentsEndpoints
             HttpRequest http,
             DigiPayDbContext db,
             DdAddressAllocator ddAddresses,
+            StoreAddressAllocator storeAddresses,
             SessionOptionService options) =>
         {
             var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
@@ -233,9 +234,7 @@ public static class PaymentsEndpoints
             }
             else if (!string.IsNullOrEmpty(store.Xpub))
             {
-                index = store.NextAddressIndex;
-                store.NextAddressIndex = index + 1;
-                address = MerchantAddressService.DeriveAddress(store.Xpub, store.Network, index);
+                (index, address) = await storeAddresses.AllocateAsync(store);
             }
             else if (!string.IsNullOrEmpty(store.ReceiveAddress))
             {
@@ -374,6 +373,9 @@ public static class PaymentsEndpoints
             {
                 query = query.Where(s => s.Status == parsedStatus);
             }
+            // specs/045 FR-018: abandoned storefront checkouts are noise; the "expired" filter still shows them.
+            if (!string.Equals(status, "expired", StringComparison.OrdinalIgnoreCase))
+                query = query.Where(StorefrontCheckoutService.Listed);
 
             if (wantsCsv)
             {
@@ -388,7 +390,7 @@ public static class PaymentsEndpoints
                         s.FiatCurrency, s.FiatAmount, s.Label, s.Memo,
                         s.ReceivedSatoshis, s.Confirmations, s.PaidTxid,
                         s.CreatedAt, s.ExpiresAt, s.SeenAt, s.PaidAt, s.Source,
-                        s.Currency, s.AmountCentsDd,
+                        s.Currency, s.AmountCentsDd, s.ShopperNote,
                     })
                     .ToListAsync();
                 var sb = new System.Text.StringBuilder(64 + csvRows.Count * 256);
@@ -400,6 +402,7 @@ public static class PaymentsEndpoints
                     // specs/033: the session's own currency and amounts in it (DD in dollars). Appended so existing
                     // column positions don't move; amountDgb and receivedDgb are 0 for DigiDollar sessions.
                     "currency", "amount", "received",
+                    "shopperNote",
                 });
                 foreach (var s in csvRows)
                 {
@@ -414,6 +417,7 @@ public static class PaymentsEndpoints
                         s.Currency,
                         isDd ? (s.AmountCentsDd ?? 0) / 100m : s.AmountSatoshis / 100_000_000m,
                         isDd ? s.ReceivedSatoshis / 100m : s.ReceivedSatoshis / 100_000_000m,
+                        CsvWriter.AsText(s.ShopperNote),
                     });
                 }
                 var filename = $"digipay-sessions-{DateTime.UtcNow:yyyyMMdd}.csv";
@@ -432,7 +436,7 @@ public static class PaymentsEndpoints
                 total,
                 take,
                 skip,
-                sessions = rows.Select(s => ToDto(s, $"{checkoutBase}/pay/{s.Id}")),
+                sessions = rows.Select(s => ToDto(s, $"{checkoutBase}/pay/{s.Id}", forMerchant: true)),
             });
         }).AllowPosKey();
 
@@ -446,27 +450,32 @@ public static class PaymentsEndpoints
 
             var merchant = await db.Merchants.AsNoTracking().FirstOrDefaultAsync(m => m.Id == session.MerchantId);
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
+            var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == session.StoreId);
+            // specs/045: the read stays public; only the checkout's own merchant also gets the shopper's note.
+            var caller = session.ShopperNote is null ? null : await MerchantAuthenticator.GetCallerAsync(http, db);
+            var owns = caller is not null && caller.Merchant.Id == session.MerchantId && caller.CanUseStore(session.StoreId);
+            // A shopper who scanned a store's sign is told the store's name, not the merchant account's.
+            var merchantName = session.Source == StorefrontCheckoutService.Source ? store?.Name : merchant?.DisplayName;
 
             if (!session.BuyerChoice)
             {
                 return Results.Ok(new
                 {
-                    Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}"),
-                    MerchantName = merchant?.DisplayName,
+                    Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}", forMerchant: owns),
+                    MerchantName = merchantName,
                 });
             }
 
             // specs/033 contract C1: whether the buyer can still pick DD. False when the store or the DD surfaces
             // switch turned it off (even after a DD option was made), or when the node is down.
             var sessionOptions = await db.SessionOptions.AsNoTracking().Where(o => o.SessionId == session.Id).ToListAsync();
-            var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == session.StoreId);
             string? ddReason = store is null || !optionService.DdOffered(store) ? "dd_disabled"
                 : !await availability.IsAvailableAsync(store.Network) ? DdAvailability.UnavailableReason
                 : null;
             return Results.Ok(new
             {
-                Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}", sessionOptions),
-                MerchantName = merchant?.DisplayName,
+                Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}", sessionOptions, forMerchant: owns),
+                MerchantName = merchantName,
                 DdAvailable = ddReason is null,
                 DdReason = ddReason,
             });
@@ -550,7 +559,7 @@ public static class PaymentsEndpoints
             });
 
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
-            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}"));
+            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}", forMerchant: true));
         });
 
         // POST /v1/pay/sessions/{id}/void — cancel an unpaid session.
@@ -603,7 +612,7 @@ public static class PaymentsEndpoints
             });
 
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
-            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}"));
+            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}", forMerchant: true));
         }).AllowPosKey();
 
         return group;
@@ -643,8 +652,11 @@ public static class PaymentsEndpoints
         return new string(chars);
     }
 
-    private static object ToDto(PaySession s, string checkoutUrl, IReadOnlyList<PaySessionOption>? options = null) => new
+    private static object ToDto(PaySession s, string checkoutUrl, IReadOnlyList<PaySessionOption>? options = null,
+        bool forMerchant = false) => new
     {
+        // What the shopper wrote on the store pay page (specs/045); null for anyone but the merchant.
+        ShopperNote = forMerchant ? s.ShopperNote : null,
         s.Id,
         s.StoreId,
         s.Address,
