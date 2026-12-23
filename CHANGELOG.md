@@ -4,6 +4,10 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Storefront QR: your logo uploads, and your sign design is remembered** — Choosing a logo always answered "That image couldn't be read", and the format, style and other choices were lost on reload.
+
 ### Added
 - **DigiPay storefront QR signs** (spec 045) — A new **Storefront QR** section in the merchant dashboard makes a sign to print: poster, counter card, table tent or a sheet of stickers, in classic, bold or ink-saver style, with your colour, headline, message and logo, an optional border, and the DigiByte logo or yours in the middle of the QR code, on A4 or US Letter. Print it, save it as a PDF or download a PNG. A shopper who scans it types the amount (and a table number or name if they like) and gets the usual checkout; the payment appears in your list marked **Storefront**. The pay page needs a store with an xpub, is off until you turn it on, and can be turned off at any time. It is limited to protect your store, and checkouts nobody pays don't clutter your history.
 

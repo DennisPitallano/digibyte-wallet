@@ -38,9 +38,9 @@
         return `storefront-${slug || 'store'}-${format}.png`;
     }
 
-    const bytes = text => new TextEncoder().encode(text);
-    // .NET reads these as streams, so a logo isn't limited by the size of one interop message.
-    const stream = text => window.DotNet.createJSStreamReference(bytes(text));
+    // .NET reads these as streams, so a logo isn't limited by the size of one interop message. Return the bytes
+    // themselves: Blazor makes the stream reference from what it gets back.
+    const stream = text => new TextEncoder().encode(text);
 
     function imageFrom(url) {
         return new Promise((resolve, reject) => {
