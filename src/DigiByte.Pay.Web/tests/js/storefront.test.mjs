@@ -11,7 +11,7 @@ const source = readFileSync(join(here, '..', '..', 'wwwroot', 'storefront.js'), 
 
 function load(localStorage) {
     const window = { localStorage };
-    vm.runInNewContext(source, { window, document: { visibilityState: 'visible' } });
+    vm.runInNewContext(source, { window, document: { visibilityState: 'visible' }, TextEncoder });
     return window.digipayStorefront;
 }
 
@@ -56,4 +56,17 @@ test('the PNG is named after the store and format', () => {
     assert.equal(page.fileName('Corner Café & Bar!', 'card'), 'storefront-corner-cafe-bar-card.png');
     assert.equal(page.fileName('  ', 'poster'), 'storefront-store-poster.png');
     assert.equal(page.fileName('../../etc', 'tent'), 'storefront-etc-tent.png');
+});
+
+// .NET asks for these as an IJSStreamReference, and Blazor makes the reference itself from the bytes returned.
+// Handing it a reference already made throws "not a typed array or blob".
+test('what .NET reads as a stream is returned as bytes', async () => {
+    const page = load(memory({ 'digipay.storefront.sto_a': '{"format":"card"}' }));
+    const text = value => {
+        assert.ok(ArrayBuffer.isView(value), 'bytes, not a stream reference');
+        return new TextDecoder().decode(value);
+    };
+    assert.equal(text(page.load('sto_a')), '{"format":"card"}');
+    assert.equal(text(page.load('sto_b')), '');
+    assert.match(JSON.parse(text(await page.readLogo({ files: [], value: '' }))).error, /No file/);
 });

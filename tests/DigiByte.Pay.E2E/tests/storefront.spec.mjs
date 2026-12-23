@@ -32,6 +32,19 @@ test('storefront: turn on → print design → shopper scans and pays → mercha
     expect(new URL(payUrl).pathname).toBe(`/pay/store/${storeId}`);
     await expectNoSeriousA11yViolations(page);
 
+    // The merchant's own logo goes on the sign and into the code, and is still there after a reload.
+    await page.locator('#sf-logo').setInputFiles({
+        name: 'logo.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhWpW2QAAAABJRU5ErkJggg==', 'base64'),
+    });
+    await expect(page.locator('.storefront-sheet [data-logo]')).toHaveCount(1);
+    await page.locator('[data-qr-logo-option="mine"]').click();
+    await expect(page.locator('.storefront-sheet [data-qr-logo]')).toHaveAttribute('href', /^data:image\//);
+    await page.reload();
+    await expect(page.locator('.storefront-sheet [data-logo]')).toHaveCount(1);
+    await expect(page.locator('.storefront-sheet [data-border="rounded"]')).toHaveCount(1);
+
     // The picture is a real PNG of the whole sheet at 300 dpi (its size is in the file's header).
     const download = page.waitForEvent('download');
     await png.click();
