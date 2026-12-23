@@ -417,7 +417,7 @@ public static class PaymentsEndpoints
                         s.Currency,
                         isDd ? (s.AmountCentsDd ?? 0) / 100m : s.AmountSatoshis / 100_000_000m,
                         isDd ? s.ReceivedSatoshis / 100m : s.ReceivedSatoshis / 100_000_000m,
-                        s.ShopperNote,
+                        CsvWriter.AsText(s.ShopperNote),
                     });
                 }
                 var filename = $"digipay-sessions-{DateTime.UtcNow:yyyyMMdd}.csv";
