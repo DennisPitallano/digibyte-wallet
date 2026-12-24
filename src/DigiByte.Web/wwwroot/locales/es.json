@@ -815,6 +815,7 @@
   "send.slide.announce_armed": "Activa de nuevo en cinco segundos para confirmar.",
   "send.slide.announce_cancelled": "No confirmado.",
   "send.success.title": "Enviado",
+  "send.success.done": "Listo",
   "send.success.recipients": "a {0} destinatarios",
   "return_to_site.button": "Volver a {0}",
   "return_to_site.stay": "Quedarme en la billetera",

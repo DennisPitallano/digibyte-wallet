@@ -61,11 +61,13 @@ window.domHelpers = {
         if (!root) return;
         var selector = 'a[href], button:not([disabled]), textarea, input, select, [tabindex]:not([tabindex="-1"])';
         var handler = function (e) {
+            // A dialog removed without releaseFocus must not go on swallowing Tab.
+            if (!root.isConnected) { document.removeEventListener('keydown', handler, true); return; }
             if (e.key !== 'Tab') return;
             var items = Array.prototype.slice.call(root.querySelectorAll(selector)).filter(function (el) { return el.offsetParent !== null; });
             if (items.length === 0) { e.preventDefault(); return; }
             var first = items[0], last = items[items.length - 1];
-            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            if (e.shiftKey && (document.activeElement === first || document.activeElement === root)) { e.preventDefault(); last.focus(); }
             else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
             else if (!root.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
         };

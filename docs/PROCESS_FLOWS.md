@@ -393,7 +393,7 @@ Confirm:
        e. NBitcoin TransactionBuilder: build + sign
        f. FallbackBlockchainService.BroadcastTransactionAsync(rawHex) → node first
        g. TransactionTracker.RecordSendAsync() → IndexedDB
-    2. Success → green checkmark animation → navigate to /
+    2. Success → "Sent" card stays until Done, then /?refresh=1 (a website payment offers return or stay instead)
     3. Error → show error in modal
 ```
 

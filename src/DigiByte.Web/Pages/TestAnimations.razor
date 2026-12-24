@@ -465,7 +465,8 @@
 @* Success overlay *@
 @if (showSuccess)
 {
-    <TxSuccessOverlay Amount="42.1337m" TxId="abc123def456789abc123def456789abc123def456789abc123def456789abcd" />
+    <TxSuccessOverlay Amount="42.1337m" TxId="abc123def456789abc123def456789abc123def456789abc123def456789abcd"
+                      OnDone="() => showSuccess = false" />
 }
 
 @code {
@@ -560,14 +561,7 @@
         StateHasChanged();
     }
 
-    private async Task ShowSuccess()
-    {
-        showSuccess = true;
-        StateHasChanged();
-        await Task.Delay(3000);
-        showSuccess = false;
-        StateHasChanged();
-    }
+    private void ShowSuccess() => showSuccess = true;
 
     private async Task ReplayAnimations()
     {
