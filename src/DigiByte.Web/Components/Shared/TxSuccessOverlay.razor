@@ -2,11 +2,12 @@
 @inject SoundService Sounds
 @inject BakuService Baku
 @inject LocalizationService L
-@* A send that went out: the same raised card as the first-payment celebration (docs/UI_STYLE.md). The page that shows it
-   moves on by itself after a moment, so there is nothing to press, except when a site asked for the payment
-   (ReturnTo): then the card stays and offers "Return to {host}" and a way to stay in the wallet. *@
+@implements IAsyncDisposable
+@* A send that went out: the same raised card as the first-payment celebration (docs/UI_STYLE.md). It stays until the
+   person presses Done (spec 046): no timer, and neither Escape nor a tap outside closes it. When a site asked for the
+   payment (ReturnTo) it offers "Return to {host}" and a way to stay in the wallet instead. *@
 
-<div class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="tx-success-title" data-testid="tx-success">
+<div id="@DialogId" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="tx-success-title" tabindex="-1" data-testid="tx-success">
     <div class="card-raised celebrate-card">
         <div class="celebrate-medal" aria-hidden="true">
             @* Moving decoration: left out when the device asks for reduced motion. *@
@@ -68,6 +69,14 @@
                 <p>@L.BodyOf(line)</p>
             </div>
         }
+
+        @if (ReturnTo is null)
+        {
+            <button type="button" data-autofocus data-testid="tx-success-done" @ref="doneButton"
+                    class="btn-primary w-full mt-1" @onclick="DoneAsync">
+                @L.T("send.success.done")
+            </button>
+        }
     </div>
 </div>
 
@@ -76,6 +85,12 @@
     {
         if (firstRender)
         {
+            // Keyboard focus stays in the card, so the send form behind it can't be reached.
+            try { await JS.InvokeVoidAsync("domHelpers.trapFocus", DialogId); } catch { }
+            if (ReturnTo is null)
+            {
+                try { await doneButton.FocusAsync(); } catch { }
+            }
             try { await JS.InvokeVoidAsync("domHelpers.haptic", new[] { 15, 40, 25 }); } catch { }
             await Sounds.PlayAsync(Sound.Send);
         }
@@ -94,8 +109,28 @@
     /// <summary>"Stay in the wallet", shown with <see cref="ReturnTo"/>.</summary>
     [Parameter] public EventCallback OnStay { get; set; }
 
+    /// <summary>"Done", shown when no site asked for the payment.</summary>
+    [Parameter] public EventCallback OnDone { get; set; }
+
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    private const string DialogId = "tx-success-dialog";
+    private ElementReference doneButton;
+
+    private async Task DoneAsync()
+    {
+        await ReleaseFocusAsync();
+        await OnDone.InvokeAsync();
+    }
+
+    private async Task ReleaseFocusAsync()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.releaseFocus", DialogId); } catch { }
+    }
+
+    // The page can also be left without Done: a site's two buttons, auto-lock or browser Back.
+    public async ValueTask DisposeAsync() => await ReleaseFocusAsync();
 
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
 

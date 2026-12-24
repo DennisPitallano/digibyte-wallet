@@ -414,6 +414,14 @@ body:has(.modal-overlay) nav {
 }
 /* A denser backdrop than other dialogs: bright page content (a red button, a QR code) should not show through. */
 .modal-overlay:has(.celebrate-card) { background: rgba(0, 8, 20, 0.88); }
+/* A card taller than the screen scrolls, so its buttons stay reachable. "safe" centres only while it fits; a browser
+   without it keeps the plain centre. */
+.modal-overlay:has(.celebrate-card) {
+    overflow-x: hidden;
+    overflow-y: auto;
+    align-items: center;
+    align-items: safe center;
+}
 /* The shared card rule comes later in this file and would win with its smaller corner radius. */
 .card-raised.celebrate-card { border-radius: 1.5rem; }
 .celebrate-medal {

@@ -670,7 +670,8 @@ else
     @if (sentTxId != null)
     {
         <TxSuccessOverlay Amount="@(isBatchMode ? BatchTotal : amountDgb)" TxId="@sentTxId" RecipientCount="@(isBatchMode ? batchRecipients.Count : 1)" Note="@sentNote"
-                          ReturnTo="@siteReturn" OnStay="@(() => Nav.NavigateTo("/?refresh=1"))" />
+                          ReturnTo="@siteReturn" OnStay="@(() => Nav.NavigateTo("/?refresh=1"))"
+                          OnDone="@(() => Nav.NavigateTo("/?refresh=1"))" />
     }
 
     <QrScannerModal IsOpen="@showScanner" OnScanned="OnQrScanned" OnClosed="() => showScanner = false" />
@@ -1372,11 +1373,6 @@ else
                 : null;
             showConfirm = false;
             StateHasChanged();
-            // A payment a site asked for stays on the success card, which offers "Return to {host}" (never automatic).
-            if (siteReturn is not null) return;
-            // Show success briefly, then go home and trigger a fresh fetch
-            await Task.Delay(1200);
-            Nav.NavigateTo("/?refresh=1", forceLoad: false);
         }
         catch (Exception ex)
         {
