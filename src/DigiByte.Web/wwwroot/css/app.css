@@ -424,6 +424,9 @@ body:has(.modal-overlay) nav {
 }
 /* The shared card rule comes later in this file and would win with its smaller corner radius. */
 .card-raised.celebrate-card { border-radius: 1.5rem; }
+/* "Update available" would cover the card's button on a small phone, and updating reloads the app: it waits until the
+   card is closed. */
+body:has(.celebrate-card) .pwa-update-banner { visibility: hidden; }
 .celebrate-medal {
     position: absolute;
     top: -40px;

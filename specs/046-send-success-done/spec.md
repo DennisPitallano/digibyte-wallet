@@ -40,6 +40,7 @@ A person sends DGB from the Send page. The "Sent" card appears with the amount, 
 - **Tapping outside the card or pressing Escape**: the card stays open, so it can't be dismissed by accident.
 - **Done pressed twice**: the person ends on Home once, with no error.
 - **Enter held or repeated while confirming by keyboard**: the card must not close before the person has seen it.
+- **A new app version is waiting**: the "Update available" banner stays out of the way until the card is closed, so it can't cover Done.
 - **Wallet locks while the card is open**: the lock screen takes over as it does anywhere else, and the card does not offer a way past it.
 - **Person leaves with browser Back or reloads**: the payment is already sent and appears in history. Nothing is sent again.
 - **Card taller than a small phone screen** (long note and Baku message): Done can still be reached.
