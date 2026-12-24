@@ -24,7 +24,7 @@ Run the web app in Debug, open the animation test page and show the send success
 1. Send, wait 60 seconds: the card is still there (SC-001).
 2. Press Escape and tap outside: nothing happens. Tab stays on Done.
 3. Press Done: Home shows with refreshed balance and history.
-4. Send again using only the keyboard, holding Enter slightly long on confirm: the card stays.
+4. Send again using only the keyboard, holding Enter until the card appears: the card stays, and a fresh Enter closes it. Repeat with Space.
 5. Send from a payment link with a return address: the two existing choices, no Done.
 6. Let the wallet auto-lock with the card open: the unlock screen appears.
 7. Click the card's text, then press Shift+Tab a few times: focus stays in the card.

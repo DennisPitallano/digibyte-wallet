@@ -25,4 +25,4 @@
 
 **Label**: New key `send.success.done` ("Done" / "Listo"). *Rejected*: reusing `firstreceive.done`, which ties two features' wording together.
 
-**Held Enter key**: A keyboard user confirms a send, and focus then moves to Done. A held or repeated Enter could close the card at once. Check by hand; if it happens, ignore repeated key presses on Done.
+**Held Enter key**: A keyboard user confirms a send, and focus then moves to Done. A held or repeated Enter could close the card at once. By reading `ConfirmGestureBase`, it would: confirming is a 1-second hold, and a button clicks on every repeat of Enter. So Done ignores a click that comes from a repeated key; a fresh press closes the card.

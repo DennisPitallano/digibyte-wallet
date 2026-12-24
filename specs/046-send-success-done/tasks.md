@@ -30,7 +30,7 @@ description: "Task list for keeping the Sent card open until Done"
 - [X] T007 [P] Update the line "Success → green checkmark animation → navigate to /" under `Send` in `docs/PROCESS_FLOWS.md`: the card stays until Done, then Home; a website payment offers return or stay.
 - [X] T008 Run `dotnet build src/DigiByte.Web` and `dotnet test tests/DigiByte.Wallet.Tests`; both must pass.
 - [X] T009 Follow "Layout, without spending funds" in `specs/046-send-success-done/quickstart.md`, including the first-payment card at 320 × 480.
-- [ ] T010 Owner's manual check: follow "Real send" in `specs/046-send-success-done/quickstart.md`. If a held Enter closes the card at once, ignore repeated key presses on Done in `TxSuccessOverlay.razor`.
+- [ ] T010 Owner's manual check: follow "Real send" in `specs/046-send-success-done/quickstart.md`. Done ignores a held-over key (`TxSuccessOverlay.razor`); confirm it on a real send.
 
 ## Dependencies & Execution Order
 

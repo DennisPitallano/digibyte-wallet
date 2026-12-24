@@ -73,7 +73,7 @@
         @if (ReturnTo is null)
         {
             <button type="button" data-autofocus data-testid="tx-success-done" @ref="doneButton"
-                    class="btn-primary w-full mt-1" @onclick="DoneAsync">
+                    class="btn-primary w-full mt-1" @onkeydown="OnDoneKeyDown" @onclick="DoneAsync">
                 @L.T("send.success.done")
             </button>
         }
@@ -118,8 +118,23 @@
     private const string DialogId = "tx-success-dialog";
     private ElementReference doneButton;
 
-    private async Task DoneAsync()
+    // Enter or Space can still be down from confirming the send when Done takes focus. Its auto-repeat must not close
+    // the card before it has been seen: only a fresh press counts.
+    private bool heldKey;
+
+    private void OnDoneKeyDown(KeyboardEventArgs e)
     {
+        if (e.Key is "Enter" or " ") heldKey = e.Repeat;
+    }
+
+    private async Task DoneAsync(MouseEventArgs e)
+    {
+        // Detail 0 is a click made by a key; a pointer click always counts.
+        if (e.Detail == 0 && heldKey)
+        {
+            heldKey = false;
+            return;
+        }
         await ReleaseFocusAsync();
         await OnDone.InvokeAsync();
     }
