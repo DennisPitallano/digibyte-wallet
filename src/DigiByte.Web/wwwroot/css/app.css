@@ -531,7 +531,8 @@ body:has(.celebrate-card) .pwa-update-banner { visibility: hidden; }
 /* ----- First payment: the arrival sequence -----
    Card rises, the coin flips in and lands logo side up, a burst leaves it, the words follow, then it rests with a slow
    glow. All of it sits under "no-preference": with reduced motion the card is simply there. The amount is never counted
-   up, so a wrong figure is never on screen. */
+   up, so a wrong figure is never on screen. The buttons never fade in: Done has focus at once, and a press on an unseen
+   button would close a card that is shown only once. */
 .first-halo, .first-orbit, .first-glint, .first-burst { position: absolute; pointer-events: none; border-radius: 50%; }
 .first-halo { inset: -26px; z-index: -1; background: radial-gradient(circle, rgba(26, 117, 255, 0.55) 0%, rgba(26, 117, 255, 0) 68%); }
 .first-orbit {
@@ -572,13 +573,10 @@ body:has(.celebrate-card) .pwa-update-banner { visibility: hidden; }
     .celebrate-first > .celebrate-title,
     .celebrate-first > [aria-hidden="true"]:not(.celebrate-medal),
     .celebrate-first > .celebrate-hidden,
-    .celebrate-first > .celebrate-baku,
-    .celebrate-first > div:last-child > button { animation: first-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--at, 0.35s) both; }
+    .celebrate-first > .celebrate-baku { animation: first-rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) var(--at, 0.35s) both; }
     .celebrate-first .celebrate-amount { animation: first-amount 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) 0.45s both; }
     .celebrate-first > .celebrate-chip { --at: 0.62s; }
     .celebrate-first > .celebrate-baku { --at: 0.74s; }
-    .celebrate-first > div:last-child > button:nth-child(1) { --at: 0.86s; }
-    .celebrate-first > div:last-child > button:nth-child(2) { --at: 0.94s; }
     .celebrate-first .celebrate-baku img { animation: first-hop 0.7s ease-out 1.15s; }
     .celebrate-first .celebrate-chip.is-pending .celebrate-chip-dot { animation: first-ping 1.6s ease-out infinite; }
 }
