@@ -4,6 +4,10 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Changed
+
+- **A livelier first-payment celebration** — The coin spins in and lands logo side up with a burst of confetti, the details follow one by one, and the coin then floats in a soft glow. With reduced motion turned on, nothing moves.
+
 ### Fixed
 
 - **The "Sent" screen stays until you close it** — After a send it left for Home after about a second, too fast to read. It now stays until you press **Done**. A payment a website asked for still offers to return to the site or stay in the wallet.
