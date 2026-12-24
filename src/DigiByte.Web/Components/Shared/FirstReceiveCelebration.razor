@@ -19,20 +19,19 @@
     <div id="@DialogId" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="@TitleId" tabindex="-1"
          data-testid="first-receive-celebration" @onkeydown="OnKeyDown">
         @* One raised card, so nothing behind the overlay competes with it. The coin sits on the card's top edge. *@
-        <div class="card-raised celebrate-card">
+        <div class="card-raised celebrate-card celebrate-first">
             <div class="celebrate-medal" aria-hidden="true">
                 @* Moving decoration: left out entirely when the device asks for reduced motion (FR-020). *@
-                <div class="celebrate-decor confetti-container" style="top:50%; left:50%; transform:translate(-50%,-50%);">
-                    @for (int i = 0; i < 18; i++)
+                <div class="celebrate-decor first-halo"></div>
+                <div class="celebrate-decor first-orbit"></div>
+                <div class="celebrate-decor first-burst">
+                    @for (int i = 0; i < Particles; i++)
                     {
-                        var angle = i * 20;
-                        var distance = 50 + (i % 3) * 30;
-                        var delay = i * 0.04;
-                        var color = Colors[i % Colors.Length];
-                        var x = Math.Cos(angle * Math.PI / 180) * distance;
-                        var y = Math.Sin(angle * Math.PI / 180) * distance;
-                        <div class="confetti-particle"
-                             style="left:calc(50% + @(x.ToString("F0", Inv))px); top:calc(50% + @(y.ToString("F0", Inv))px); background:@color; animation-delay:@(delay.ToString("F2", Inv))s;"></div>
+                        var angle = i * (360.0 / Particles) * Math.PI / 180;
+                        var distance = 70 + (i % 4) * 28;
+                        var shape = (i % 3) switch { 0 => "is-dot", 1 => "is-strip", _ => "is-square" };
+                        <span class="first-piece @shape"
+                              style="--x:@((Math.Cos(angle) * distance).ToString("F0", Inv))px; --y:@((Math.Sin(angle) * distance).ToString("F0", Inv))px; --turn:@((i % 2 == 0 ? 1 : -1) * (180 + i * 23))deg; --delay:@((0.55 + (i % 5) * 0.03).ToString("F2", Inv))s; --piece:@Colors[i % Colors.Length];"></span>
                     }
                 </div>
                 <div class="celebrate-decor success-ring"></div>
@@ -40,6 +39,7 @@
                 <div class="celebrate-coin">
                     <SpinningCoin Size="72" />
                 </div>
+                <div class="celebrate-decor first-glint"></div>
             </div>
 
             <h3 id="@TitleId" class="celebrate-title" data-testid="first-receive-title">@L.T("firstreceive.title")</h3>
@@ -106,6 +106,7 @@
     private const string DialogId = "first-receive-celebration";
     private const string TitleId = "first-receive-title";
     private static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
+    private const int Particles = 32;
     private static readonly string[] Colors =
     [
         "#4ade80", "#22d3ee", "#a78bfa", "#fb923c",
