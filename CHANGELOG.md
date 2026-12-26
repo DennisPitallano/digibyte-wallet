@@ -4,20 +4,26 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
-### Changed
+## [0.14.0] - 2026-12-27
 
-- **A livelier first-payment celebration** — The coin spins in and lands logo side up with a burst of confetti, the details follow one by one, and the coin then floats in a soft glow. With reduced motion turned on, nothing moves.
+NFC tags and printed signs. DigiPay stores can print a **Storefront QR** sign and put the same link on an NFC tag, wallet users can write a tag that asks for a payment to them, and the scanner reads both. Writing and reading tags in the app needs Chrome on an Android phone with NFC. The "Sent" screen now stays until you close it, and DigiPay settles each transaction to one payment only.
 
 ### Added
-
 - **Tap a tag from the scanner** (spec 047) — In Chrome on an Android phone with NFC, the menu's scanner and Send have **Tap a tag** next to the camera. It works like scanning a code: you still review and confirm every payment.
 - **The scanner knows DigiPay store pages** (spec 047) — Scan or tap an official DigiPay store sign in the menu's scanner or Send, and the wallet names the site and offers to open it. Links to any other site still open nothing.
 - **Make an NFC tag that pays you** (spec 047) — **Write NFC tag** on Receive puts your payment link on a tag, for a tip jar or a business card, with an optional fixed amount and name. Each tag gets its own address, which everyone who taps it sees. You can write copies, write a lost tag again from **Your addresses**, and lock a tag for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. After restoring a wallet, payments to a tag still arrive, but the tag can't be written again.
 - **Pay from a wallet that's already on the phone** (spec 047) — The payment page shown when a browser finds no wallet now has **Copy payment link** and says how to paste it into the installed wallet.
 - **NFC tags for DigiPay storefronts** (spec 047) — The **Storefront QR** section can put the store's pay page link on an NFC tag, so shoppers tap to open it. It checks the tag after writing, asks before replacing anything already on it, and offers to lock it for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. The tag only opens the pay page: it isn't a contactless card payment.
+- **DigiPay storefront QR signs** (spec 045) — A new **Storefront QR** section in the merchant dashboard makes a sign to print: poster, counter card, table tent or a sheet of stickers, in classic, bold or ink-saver style, with your colour, headline, message and logo, an optional border, and the DigiByte logo or yours in the middle of the QR code, on A4 or US Letter. Print it, save it as a PDF or download a PNG. A shopper who scans it types the amount (and a table number or name if they like) and gets the usual checkout; the payment appears in your list marked **Storefront**. The pay page needs a store with an xpub, is off until you turn it on, and can be turned off at any time. It is limited to protect your store, and checkouts nobody pays don't clutter your history.
+- **The node status page shows the transaction index being built** — After a restart the page said "100% synced" while the node was still catching up. It now shows how far the transaction index is, its speed and the time left.
+
+### Changed
+- **A livelier first-payment celebration** — The coin spins in and lands logo side up with a burst of confetti, the details follow one by one, and the coin then floats in a soft glow. With reduced motion turned on, nothing moves.
+- **The Mint screen shows when a quote is on its way** — While a new lock period is priced, its tile shows a turning ring and the figures shimmer instead of showing dots. **Next** shows that it's working, and once your DGB covers the lock it says how much will be locked. With reduced motion turned on, nothing moves.
+- **Price answers are smaller and reused** — The price service compresses its answers and lets the browser reuse them for a minute, so pages load less data. It also accepts only the currencies the wallet offers, and limits how often one visitor can ask.
+- **The SPV gateway checks for reorganizations with less work** — It checked its whole block index for reorganizations every 20 seconds. After one full check at startup it now checks only the newest 2,000 blocks.
 
 ### Fixed
-
 - **A payment for another DigiByte network is refused** (spec 047) — In the menu's scanner and Send, a mainnet code in a test network wallet, or the other way round, now says so instead of filling in Send.
 - **Deleting a wallet now deletes its address names too** — The names you gave its addresses used to stay on the device.
 - **DigiPay no longer mistakes the last NFC tag for a new one** — Choosing **Write another** with the finished tag still against the phone said "Tag ready". It now says that nothing was written.
@@ -25,11 +31,6 @@ All notable changes to the DigiByte Wallet project.
 - **The docs no longer say NFC payments work** — The README and roadmap listed NFC tap-to-pay as a finished feature, but no screen ever offered it. They now say only what NFC tags really do (spec 047).
 - **The "Sent" screen stays until you close it** — After a send it left for Home after about a second, too fast to read. It now stays until you press **Done**. A payment a website asked for still offers to return to the site or stay in the wallet.
 - **Storefront QR: your logo uploads, and your sign design is remembered** — Choosing a logo always answered "That image couldn't be read", and the format, style and other choices were lost on reload.
-
-### Added
-- **DigiPay storefront QR signs** (spec 045) — A new **Storefront QR** section in the merchant dashboard makes a sign to print: poster, counter card, table tent or a sheet of stickers, in classic, bold or ink-saver style, with your colour, headline, message and logo, an optional border, and the DigiByte logo or yours in the middle of the QR code, on A4 or US Letter. Print it, save it as a PDF or download a PNG. A shopper who scans it types the amount (and a table number or name if they like) and gets the usual checkout; the payment appears in your list marked **Storefront**. The pay page needs a store with an xpub, is off until you turn it on, and can be turned off at any time. It is limited to protect your store, and checkouts nobody pays don't clutter your history.
-
-### Fixed
 - **DigiPay no longer marks a payment paid from someone else's transaction** — A store with one fixed receive address reuses it for every payment, so an earlier payment could mark a new one paid, and one payment could mark two. Each DGB transaction now settles one payment only, never one created after it was sent (2 minutes of block-clock slack), a matching amount goes to the payment asking for it, and buyer-choice locking and extra-payment notices follow the same rules.
 
 ## [0.13.0] - 2026-12-16

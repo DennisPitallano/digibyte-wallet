@@ -1,3 +1,35 @@
+# DigiByte Wallet v0.14.0 - NFC tags and storefront signs
+
+> Release date: December 2026
+> Live at: https://dgbwallet.app
+> Release page: https://github.com/DennisPitallano/digibyte-wallet/releases/tag/wallet-v0.14.0
+
+## Short post (~280 chars)
+
+🟦 DigiByte Wallet v0.14.0: write an NFC tag that asks for a payment to you, and read tags with the wallet's scanner (Chrome on Android). DigiPay stores can print a QR sign and put the same link on a tag. You still confirm every payment.
+
+→ https://dgbwallet.app
+
+---
+
+## Medium post
+
+**NFC tags and storefront signs**
+
+**A tag that asks for a payment to you.** **Write NFC tag** on Receive puts your payment link on an NFC tag, for a tip jar or a business card. Add a fixed amount and a name if you like. Each tag gets its own address, and the wallet reads the tag back before it says it's ready. You can write copies, or lock a tag for good. Everyone who taps a tag sees the same address, so anyone can look up its payments.
+
+**Tap a tag in the scanner.** The menu's scanner and Send can read a tag as well as a QR code. A tag only fills in Send: you still review and confirm every payment. The scanner also knows official DigiPay store signs, shows you the site and asks before opening it.
+
+**Which phones.** Writing tags, and reading them in the wallet's scanner, needs Chrome on an Android phone with NFC. Elsewhere, copy the link and write it with a tag-writing app.
+
+**Signs for DigiPay stores.** **Storefront QR** makes a poster, counter card, table tent or sheet of stickers with your colour, headline and logo. Shoppers scan it, type the amount and get the usual checkout. The same link can go on an NFC tag. It opens the store's pay page: it isn't a contactless card payment.
+
+**Fixes.** The "Sent" screen stays until you press **Done**. A payment for another DigiByte network is refused. DigiPay settles each DGB transaction to one payment only. Deleting a wallet also deletes the names you gave its addresses.
+
+Details: [`CHANGELOG.md`](https://github.com/DennisPitallano/digibyte-wallet/blob/main/CHANGELOG.md)
+
+---
+
 # DigiByte Wallet v0.13.0 - Everyone can mint DigiDollar
 
 > Release date: December 2026

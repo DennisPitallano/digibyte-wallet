@@ -48,7 +48,7 @@ A self-custodial DigiByte (DGB) wallet built as a Progressive Web App (PWA) with
 - **PWA** — Installable with a native install banner and an "Install app" entry in Settings (Android, iOS and desktop), offline-capable with service worker (network-first API, cache-first assets)
 - **Railway deployment** — Dockerized API + Blazor WASM with Nginx, ForwardedHeaders, config-driven CORS
 
-DigiPay merchants can write their store's pay page link to an NFC tag (Chrome on Android) that opens the page when tapped; it isn't contactless card payment. Wallet users can make a personal tag the same way from **Receive**, for a tip jar or business card: everyone who taps it sees the same address. The wallet's scanner can read these tags too, with **Tap a tag** (Chrome on Android). See the [roadmap](docs/ROADMAP.md#nfc-tags-specs047).
+DigiPay merchants can print a **Storefront QR** sign that shoppers scan to pay. They can also write their store's pay page link to an NFC tag (Chrome on Android) that opens the page when tapped; it isn't contactless card payment. Wallet users can make a personal tag the same way from **Receive**, for a tip jar or business card: everyone who taps it sees the same address. The wallet's scanner can read these tags too, with **Tap a tag** (Chrome on Android). See the [roadmap](docs/ROADMAP.md#nfc-tags-specs047).
 
 ## Architecture
 

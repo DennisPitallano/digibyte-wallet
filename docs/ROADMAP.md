@@ -145,9 +145,10 @@
 - [ ] Transaction confirmation detail view (inputs/outputs/fee)
 
 ### NFC Tags (specs/047)
-- [x] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag
-- [x] Personal tags: write a receive or tip link to a tag from Receive
-- [x] Tap a tag in the wallet's scanner
+- [x] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag (0.14.0)
+- [x] Personal tags: write a receive or tip link to a tag from Receive (0.14.0)
+- [x] Tap a tag in the wallet's scanner (0.14.0)
+- [ ] Checks with real phones and tags, which were not recorded as passed before 0.14.0 (specs/047 tasks T019, T035, T045 and T046)
 
 ### Advanced Features
 - [x] Multiple wallet support (switch between wallets)
