@@ -61,10 +61,11 @@ published or lapsed --operator hides--> hidden --operator restores--> published
 | ProofUrl | required, `https`, up to 500; operators only |
 | Status | `waiting`, `approved`, `rejected`, `removed`, `replaced` |
 | CreatedAt, CheckedAt | public only while checked within 6 months + 30 days |
+| RejectedAt | when it was rejected, for the deletion below |
 | Version | as above |
 
 Public when the map is open, `Status` is `approved` and the check is recent enough. `removed` rows are kept so that a later
-suggestion with a similar name is flagged in the same way. Rejected rows are deleted after 12 months.
+suggestion with a similar name is flagged in the same way. Rejected rows are deleted 12 months after `RejectedAt`.
 
 **Same place?** Names compared without case, accents or punctuation, in the same town (within 15 km of its
 centre) when suggested, and within 200 m when the operator approves. Compared with public listings and places that are not rejected. Approximate listings are compared by their public point, so the check reveals nothing.

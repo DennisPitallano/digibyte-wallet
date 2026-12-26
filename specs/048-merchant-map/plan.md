@@ -75,7 +75,7 @@ src/DigiByte.Pay.Web/
 ├── Components/Shared/  # new MapListingPanel.razor; SiteNav, Home, App.razor (public page list)
 ├── Components/Pages/Merchant/DashboardSections.cs
 ├── MapEndpoints.cs     # same-origin pass-through for listing data, search and submissions
-└── wwwroot/            # js/map/*.js, css/digipay-map.css, lib/map/ (vendored), data/map/ (borders, town names)
+└── wwwroot/            # js/map/*.js, css/digipay-map.css, vendor/maplibre/, data/map/ (borders, town names)
 scripts/map/            # build the borders and town-name data
 tests/DigiByte.Pay.Api.Tests/  tests/DigiByte.Pay.Web.Tests/  tests/DigiByte.Pay.E2E/  src/DigiByte.Pay.Web/tests/js/
 docs/ (ARCHITECTURE, PROCESS_FLOWS, new MERCHANT_MAP.md runbook), in-app /docs page, CHANGELOG.md, railway.toml

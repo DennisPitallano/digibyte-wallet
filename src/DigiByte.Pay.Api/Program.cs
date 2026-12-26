@@ -239,6 +239,9 @@ builder.Services.AddSingleton<IDdChainProvider, DdChainProvider>();
 
 builder.Services.AddSingleton<CheckoutNotifier>();
 builder.Services.AddSingleton<DdSurfacesGate>();
+// Public merchant map (specs/048).
+builder.Services.AddSingleton<OperatorGate>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
 builder.Services.AddSingleton<DdAvailability>();
 builder.Services.AddSingleton<IChainServiceProvider, ChainServiceProvider>();
 builder.Services.AddScoped<SessionOptionService>();
@@ -454,6 +457,9 @@ using (var scope = app.Services.CreateScope())
                 "CREATE INDEX IF NOT EXISTS \"IX_Sessions_StoreId_Source_Status_ExpiresAt\" ON \"Sessions\" (\"StoreId\", \"Source\", \"Status\", \"ExpiresAt\")");
         }
         catch { /* a very old dev DB gets the columns from the loop below; the index follows on the next start */ }
+
+        // ...and before AddMerchantMap (specs/048).
+        await DigiByte.Pay.Api.Services.Map.MapSqliteTables.CreateMissingAsync(db);
     }
 
     // Backfill: legacy merchants had their API key on PayMerchant.ApiKeyPrefix/Hash.

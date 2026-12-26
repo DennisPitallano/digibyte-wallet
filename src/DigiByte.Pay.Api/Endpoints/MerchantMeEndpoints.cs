@@ -13,7 +13,7 @@ public static class MerchantMeEndpoints
 {
     public static RouteGroupBuilder MapMerchantMeEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("", async (HttpRequest http, DigiPayDbContext db, DdSurfacesGate ddGate, DdAvailability ddAvailability) =>
+        group.MapGet("", async (HttpRequest http, DigiPayDbContext db, DdSurfacesGate ddGate, DdAvailability ddAvailability, OperatorGate operators) =>
         {
             var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
             if (caller is null) return Results.Unauthorized();
@@ -38,6 +38,8 @@ public static class MerchantMeEndpoints
                 DdSurfacesEnabled = ddGate.Enabled,
                 merchant.DdChoiceNoticePending,
                 DdUnavailableNetworks = ddDown,
+                // specs/048: shows the link to the merchant map's operator page. The page checks for itself.
+                IsOperator = operators.IsOperator(caller),
                 // A store-bound POS tablet only sees its own store.
                 Stores = stores.Where(s => caller.CanUseStore(s.Id))
                     .Select(s => StoreDto(s, http, s.DdKeyId is { } k && unpaidRuns.TryGetValue(k, out var run) ? run : 0)),

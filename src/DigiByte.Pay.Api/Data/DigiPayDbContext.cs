@@ -19,6 +19,12 @@ public class DigiPayDbContext : DbContext
     // DigiDollar on the merchant's own key (specs/035).
     public DbSet<DdKeySequence> DdKeySequences => Set<DdKeySequence>();
     public DbSet<DdAddress> DdAddresses => Set<DdAddress>();
+    // Public merchant map (specs/048).
+    public DbSet<MapListing> MapListings => Set<MapListing>();
+    public DbSet<MapPlace> MapPlaces => Set<MapPlace>();
+    public DbSet<MapReport> MapReports => Set<MapReport>();
+    public DbSet<MapOperatorAction> MapOperatorActions => Set<MapOperatorAction>();
+    public DbSet<MapSettings> MapSettings => Set<MapSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -195,6 +201,86 @@ public class DigiPayDbContext : DbContext
             e.Property(p => p.MerchantName).HasMaxLength(120).IsRequired();
             e.Property(p => p.DeviceLabel).HasMaxLength(80).IsRequired();
             e.Property(p => p.KeyPrefix).HasMaxLength(32).IsRequired();
+        });
+
+        modelBuilder.Entity<MapListing>(e =>
+        {
+            e.ToTable("MapListings");
+            e.HasKey(l => l.Id);
+            e.HasIndex(l => l.StoreId).IsUnique();
+            e.HasIndex(l => l.MerchantId);
+            e.HasIndex(l => l.PublishedAt);
+            e.HasIndex(l => l.ReviewedAt);
+            e.Property(l => l.Id).HasMaxLength(32);
+            e.Property(l => l.StoreId).HasMaxLength(32).IsRequired();
+            e.Property(l => l.MerchantId).HasMaxLength(32).IsRequired();
+            e.Property(l => l.Name).HasMaxLength(60).IsRequired();
+            e.Property(l => l.Category).HasMaxLength(20).IsRequired();
+            e.Property(l => l.Description).HasMaxLength(280);
+            e.Property(l => l.Website).HasMaxLength(200);
+            e.Property(l => l.Phone).HasMaxLength(30);
+            e.Property(l => l.Hours).HasMaxLength(500);
+            e.Property(l => l.TimeZone).HasMaxLength(60);
+            e.Property(l => l.Country).HasMaxLength(2).IsRequired();
+            e.Property(l => l.Address).HasMaxLength(200);
+            e.Property(l => l.PublicAddress).HasMaxLength(200);
+            e.Property(l => l.HiddenReason).HasMaxLength(280);
+            e.Property(l => l.ReplacesPlaceId).HasMaxLength(32);
+            e.Property(l => l.Version).IsConcurrencyToken();
+            e.HasOne<PayStore>().WithOne().HasForeignKey<MapListing>(l => l.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MapPlace>(e =>
+        {
+            e.ToTable("MapPlaces");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => p.Status);
+            e.Property(p => p.Id).HasMaxLength(32);
+            e.Property(p => p.Name).HasMaxLength(60).IsRequired();
+            e.Property(p => p.Category).HasMaxLength(20).IsRequired();
+            e.Property(p => p.Website).HasMaxLength(200);
+            e.Property(p => p.Country).HasMaxLength(2).IsRequired();
+            e.Property(p => p.Address).HasMaxLength(200).IsRequired();
+            e.Property(p => p.Town).HasMaxLength(200).IsRequired();
+            e.Property(p => p.ProofUrl).HasMaxLength(500).IsRequired();
+            e.Property(p => p.Status).HasMaxLength(16).IsRequired();
+            e.Property(p => p.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<MapReport>(e =>
+        {
+            e.ToTable("MapReports");
+            e.HasKey(r => r.Id);
+            e.HasIndex(r => r.TargetId);
+            e.HasIndex(r => r.ResolvedAt);
+            // One open report per target and reason; repeats raise its count.
+            e.HasIndex(r => new { r.TargetId, r.Reason }).IsUnique().HasFilter("\"ResolvedAt\" IS NULL");
+            e.Property(r => r.Id).HasMaxLength(32);
+            e.Property(r => r.TargetId).HasMaxLength(32).IsRequired();
+            e.Property(r => r.Reason).HasMaxLength(20).IsRequired();
+            // Room for 5 notes of 280 characters, escaped as JSON.
+            e.Property(r => r.Notes).HasMaxLength(9000);
+        });
+
+        modelBuilder.Entity<MapOperatorAction>(e =>
+        {
+            e.ToTable("MapOperatorActions");
+            e.HasKey(a => a.Id);
+            e.HasIndex(a => a.TargetId);
+            e.HasIndex(a => a.TargetMerchantId);
+            e.Property(a => a.Id).HasMaxLength(32);
+            e.Property(a => a.OperatorMerchantId).HasMaxLength(32).IsRequired();
+            e.Property(a => a.Action).HasMaxLength(20).IsRequired();
+            e.Property(a => a.TargetId).HasMaxLength(32);
+            e.Property(a => a.TargetMerchantId).HasMaxLength(32);
+            e.Property(a => a.Reason).HasMaxLength(280);
+        });
+
+        modelBuilder.Entity<MapSettings>(e =>
+        {
+            e.ToTable("MapSettings");
+            e.HasKey(m => m.Id);
+            e.Property(m => m.Id).ValueGeneratedNever();
         });
     }
 }

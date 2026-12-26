@@ -18,6 +18,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Towns and countries for the merchant map's search (specs/048). Rebuild: scripts/map/README.md -->
+    <EmbeddedResource Include="Resources\places.tsv.gz" LogicalName="DigiByte.Pay.Api.Resources.places.tsv.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\DigiByte.Crypto\DigiByte.Crypto.csproj" />
     <ProjectReference Include="..\DigiByte.Wallet\DigiByte.Wallet.csproj" />
     <ProjectReference Include="..\DigiByte.Server.Shared\DigiByte.Server.Shared.csproj" />

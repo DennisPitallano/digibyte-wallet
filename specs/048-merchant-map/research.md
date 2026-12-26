@@ -37,7 +37,7 @@ listings or the API.
 ## R2. Drawing the map
 
 **Decision**: `maplibre-gl` 6.23.1 (BSD-3-Clause), copied into
-`wwwroot/lib/map/` at a fixed version and loaded only on `/map` and in the pin picker. The pin icons are part of the site. No label fonts are shipped.
+`wwwroot/vendor/maplibre/` (not `wwwroot/lib/`, which `.dockerignore` leaves out of the live site) at a fixed version and loaded only on `/map` and in the pin picker. The pin icons are part of the site. No label fonts are shipped.
 
 **Rationale**: MapLibre has had a globe view since version 5, groups points itself, draws borders and labels from plain
 data files, and has keyboard control. The globe flattens as the visitor zooms in.
@@ -48,7 +48,8 @@ data files, and has keyboard control. The globe flattens as the visitor zooms in
 - After a filter change the new pins were drawn in 43 to 195 ms (limit: 500 ms). Phones are not tested yet.
 
 **Found, to handle when building**
-- Countries that cross the date line draw a stray line across the globe. The script that builds the borders must split them there.
+- Countries that cross the date line draw a stray line across the globe. The script that builds the borders splits them there
+  (done; a test checks it).
 - Asking the map which group circles are on screen returned 16 of 45; asking for their count labels returned all 45. Clicks must
   be tested on groups all over the globe, not only in the middle.
 - Groups crowd together at the globe's edge. Fade those near the edge.
@@ -162,6 +163,27 @@ compressed and cached with an ETag. The full card is fetched when opened. Pay.We
 
 **Rationale**: With 10,000 listings filters still answer at once, with no request per map move. A change shows within 5
 minutes: one minute on the API, up to one on Pay.Web and one in the browser.
+
+## R13. Security review of Phases 1 and 2 (T016, 2026-12-27)
+
+Nothing here is reachable by visitors yet: no new route, only `isOperator` on the signed-in `GET /v1/pay/me`. No problem found.
+
+| Checked | Result |
+|---|---|
+| Who passes `OperatorGate` | Only an unexpired `dps_` sign-in whose Digi-ID address is listed, compared exactly. `ApiKeys.Kind` can't be null, so no key passes as a sign-in. An address is stored only after its signature was verified. |
+| Empty setting | Nobody passes, including accounts without a Digi-ID address. |
+| What a refusal reveals | The gate returns the same null for every refusal. Endpoints added in Phase 3 must answer it with an empty 404. |
+| Private address | Separate fields. `MapVisibility` returns whole rows, so public code must pick fields; T018 and T038 must check this. |
+| Tests catch mistakes | Letting keys in, showing hidden listings and returning the exact point were each tried, and tests failed. |
+| MapLibre | The package's checksum matches the one npm publishes and the copies are identical. No `eval`, no request to another host while drawing. |
+| Data files | No `<` or `>` in any name. Still to be shown as text, never HTML. |
+
+**Remaining risk**: an operator's sign-in lasts 30 days after its last use, like every DigiPay sign-in. Whoever takes over that browser
+can act as operator until it is signed out.
+
+**Measured**: map data 546 KB and library 384 KB as gzip (497 KB and 352 KB as the site sends them to current browsers), once per
+visitor. Place search keeps 11.6 MB in memory, only after its first use, which takes about 0.9 s; later searches take 1.5 to 4 ms.
+Windows doesn't know 3 of the 371 time zones; the Linux image does.
 
 ## Sources
 
