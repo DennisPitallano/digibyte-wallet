@@ -50,7 +50,27 @@ public class AddressLabelService
             {
                 Label = label.Trim(),
                 UpdatedAt = DateTime.UtcNow,
+                Purpose = labels.GetValueOrDefault(address)?.Purpose,
             };
+        }
+        await SaveAsync(walletId, labels);
+    }
+
+    /// <summary>
+    /// Records what the wallet uses an address for (specs/047). A name it already has is kept; without one it gets
+    /// <paramref name="defaultLabel"/>. Removing the label removes the purpose too.
+    /// </summary>
+    public async Task MarkPurposeAsync(string walletId, string address, string purpose, string defaultLabel)
+    {
+        var labels = await GetAllAsync(walletId);
+        if (labels.TryGetValue(address, out var existing))
+        {
+            if (existing.Purpose == purpose) return;
+            existing.Purpose = purpose;
+        }
+        else
+        {
+            labels[address] = new AddressLabel { Label = defaultLabel, Purpose = purpose };
         }
         await SaveAsync(walletId, labels);
     }
@@ -88,4 +108,11 @@ public class AddressLabel
 {
     public required string Label { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>What the wallet uses the address for, or null: <see cref="NfcTag"/>. The text can be renamed or translated, so it can't tell.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Purpose { get; set; }
+
+    /// <summary>The address of a personal NFC tag (specs/047).</summary>
+    public const string NfcTag = "nfc-tag";
 }
