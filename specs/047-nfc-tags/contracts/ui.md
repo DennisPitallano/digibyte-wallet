@@ -19,7 +19,7 @@ Both sites use these meanings; the wallet's are in English and Spanish. No techn
 | `mismatch` | The tag doesn't hold the right link, so it isn't ready | **Write again**. Locking is not offered |
 | `stopped`, while writing or checking | Stopped waiting. No tag is reported as ready | **Try again** |
 | `different` | That isn't the tag you just wrote. Nothing was locked | **Try again** with the right tag, or **Not now** |
-| `stopped`, or any other failure, while locking | The tag works but isn't locked | **Try again**, or **Not now** |
+| `stopped`, or any other failure, while locking | The tag works but couldn't be locked. If it was locked before, there is nothing more to do | **Try again**, or **Not now** |
 
 In the wallet's scanner, "copy the link" is left out, the camera and paste stay available, and `unknown` says "The tag
 couldn't be read" with **Try again**, because nothing is being written.
