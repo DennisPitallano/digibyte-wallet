@@ -381,6 +381,17 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 - **NFC tags** (specs/047): `StorefrontNfc` writes the sign's link to a tag, reads it back, and offers to lock it. All browser NFC code is `digiNfc` in `DigiByte.UI/wwwroot/js/nfc.js` (Chrome on Android only; copy the link elsewhere). Chrome starts NFC only during the person's own tap and the dashboard runs on the server, so `digiNfc.bind` handles those buttons in the browser and reports each state to `OnNfcState`. Tags hold only the `https` link, never an address, key or amount.
 - With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
 
+## DigiPay merchant map (specs/048)
+
+Merchants list a store on a public world map; operators look listings over afterwards. The public page itself is not built yet. Running it: `docs/MERCHANT_MAP.md`.
+
+- **Private and public fields** are separate in `MapListing`: `Address`/`Lat`/`Lon` belong to the merchant, `Public*` is what others may get. For "Only the area" the public ones hold the centre of a grid cell about 1 km across (`AreaGrid`) and the town nearest to that centre (`MapArea`), so neither gives the real place away. Operators, audit entries and logs get only the public ones.
+- **Who may see what** is one query, `MapVisibility.Listings`: published, not hidden, not lapsed, mainnet and able to receive, and the map open. Everything public must go through it.
+- **Hidden is sticky**: only an operator clears `HiddenAt`. Removing a listing empties the row instead of deleting it, and the record of the hiding outlives the store.
+- **Operators** are the Digi-ID addresses in `DigiPay:OperatorAddresses`, with a sign-in token, never a key (`OperatorGate`). Everyone else gets the same empty 404 as for an unknown address. Each action and its `MapOperatorAction` are saved together, against the `Version` the operator saw.
+- **Places** come from GeoNames data in the API (`PlaceIndex`): town search, country, time zone. The optional address lookup (`AddressLookup`) is off until `DigiPay:AddressLookupUrl` is set.
+- **The map** is MapLibre with borders and town names from this site (`wwwroot/js/map/`), loaded only by pages that show it. No tiles, no street map, no other host. The preview, the operators' page and later the public page draw the same card (`card.js`), which adds everything typed by someone as text.
+
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 
 A payment priced in a regular currency can be paid in DGB or DD. It stays one `PaySession` with one `PaySessionOption` row per currency; the session's own `Currency`, `Address` and amounts always describe the currency in effect.

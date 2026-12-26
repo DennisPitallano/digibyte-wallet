@@ -96,7 +96,12 @@ variable. Only the typed address is sent.
 forbids typing-ahead, and requires an identifying User-Agent, a visible credit, caching, and being able to switch service
 without a software update. This design meets each point. Re-read the live page before release: the search result was an old copy.
 
-**If it is down or finds nothing**: search for the town (R4), then place the pin by hand. Nothing blocks publishing.
+**Off by default** (changed in Phase 3). The live policy, read 2026-12-27, says to use the public server only after a deliberate, informed
+decision by someone who takes responsibility for following it, and asks software written with AI to point that out. So no address is set
+until the maintainer does (`docs/MERCHANT_MAP.md`). It also says not to submit personal data: the form asks "exact or area" first, and
+for an area never offers the lookup.
+
+**If it is off, down or finds nothing**: search for the town (R4), then place the pin by hand. Nothing blocks publishing.
 
 The form says that the typed address is sent to OpenStreetMap to find it, and offers placing the pin by hand instead. This
 matters most to people working from home.
@@ -184,6 +189,30 @@ can act as operator until it is signed out.
 **Measured**: map data 546 KB and library 384 KB as gzip (497 KB and 352 KB as the site sends them to current browsers), once per
 visitor. Place search keeps 11.6 MB in memory, only after its first use, which takes about 0.9 s; later searches take 1.5 to 4 ms.
 Windows doesn't know 3 of the 371 time zones; the Linux image does.
+
+**Migration**: `AddMerchantMap` was run up and down on a throwaway Postgres 16 (2026-12-27): five tables and the filtered unique index
+created, then removed.
+
+## R14. Security review of Phase 3 (T036, 2026-12-27)
+
+The pull request is security-relevant: new operator rights, private addresses, and an optional outside service. No open problem found.
+
+| Checked | Result |
+|---|---|
+| Operator routes | Sign-in token of a listed Digi-ID only. API keys, tablet keys, other merchants and no sign-in get the same answer as an unknown address, also with a broken body: bodies are read after the check. |
+| Someone else's listing | Every merchant route looks the store up by account; others get 404. Tablet keys get 403. |
+| Private address of an area listing | In no operator answer, audit entry or public field. The public point is the grid centre and the area name comes from that centre, so neither can be traced back. Switching to an area drops the typed address. |
+| Logs | What is typed or pointed at travels in request bodies, not addresses. The lookup's own request log is off, and failures log only the kind of error. |
+| Text and links | Shown as text everywhere, reversing and invisible control characters removed. Only `https` links without a user name can be clicked, with `noopener noreferrer`. |
+| Address lookup | Off until set. `https` only, no redirects, 8 s and 512 KB at most. Sends the typed text and DigiPay's name, nothing about the merchant. |
+| Hiding | Editing, publishing, confirming, removing and filling in again were each tried: it stays hidden. An action needs the version the operator saw, and is saved together with its record. |
+| Limits | The existing limit for signed-in requests, and 10 lookups a minute per account. |
+
+**Tests catch mistakes**: publishing while hidden, the address in the audit log, the address shown to operators, another merchant's store,
+acting on an old version and a different answer to tablet keys were each tried in a copy, and tests failed.
+
+**Remaining risks**: the operator sign-in named in R13. An address typed under "Exact address" is public by the merchant's own choice,
+and goes to the lookup service if they press the button.
 
 ## Sources
 

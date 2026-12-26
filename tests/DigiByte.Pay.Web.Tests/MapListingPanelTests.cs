@@ -1,0 +1,246 @@
+using System.Net;
+using System.Text;
+using System.Text.Json.Nodes;
+using AngleSharp.Dom;
+using DigiByte.Pay.Web.Components.Pages.Merchant;
+using DigiByte.Pay.Web.Components.Shared;
+using DigiByte.Pay.Web.Components.Shared.Ui;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace DigiByte.Pay.Web.Tests;
+
+/// <summary>specs/048 T022: the dashboard's Merchant map section.</summary>
+public class MapListingPanelTests : BunitContext
+{
+    private readonly List<(string Method, string Path, JsonObject? Body)> sent = [];
+    private readonly BunitJSModuleInterop picker;
+    private readonly BunitJSModuleInterop card;
+    private JsonObject state = State();
+    private (HttpStatusCode Status, string Body)? putAnswer;
+
+    public MapListingPanelTests()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddLogging();
+        Services.AddScoped<ToastService>();
+        Services.AddScoped<LiveAnnouncer>();
+        picker = JSInterop.SetupModule("/js/map/pin-picker.js");
+        picker.Mode = JSRuntimeMode.Loose;
+        card = JSInterop.SetupModule("/js/map/card.js");
+        card.Mode = JSRuntimeMode.Loose;
+    }
+
+    private static JsonObject State(string name = "draft", bool filled = false, bool open = false, string[]? blockers = null, bool lookup = false,
+        string? reason = null, bool asked = false, bool approximate = false) => new()
+        {
+            ["state"] = name, ["hiddenReason"] = reason, ["reviewRequested"] = asked, ["mapOpen"] = open, ["addressLookup"] = lookup,
+            ["blockers"] = new JsonArray((blockers ?? []).Select(b => (JsonNode)b).ToArray()), ["dgb"] = true, ["dd"] = false, ["confirmDue"] = false,
+            ["listing"] = filled
+                ? new JsonObject { ["name"] = "Corner Cafe", ["category"] = "food", ["address"] = "Street 1", ["country"] = "DE", ["lat"] = 52.5, ["lon"] = 13.4, ["approximate"] = approximate }
+                : new JsonObject { ["name"] = "Corner Cafe", ["approximate"] = false },
+        };
+
+    private async Task<HttpResponseMessage> Answer(HttpMethod method, string path, object? body)
+    {
+        await Task.Yield();
+        var json = body is null ? null : System.Text.Json.JsonSerializer.SerializeToNode(body, System.Text.Json.JsonSerializerOptions.Web)!.AsObject();
+        lock (sent) sent.Add((method.Method, path, json));
+        HttpResponseMessage Ok(string text, HttpStatusCode status = HttpStatusCode.OK) => new(status) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
+        if (path.EndsWith("/near")) return Ok("""{"country":"DE","timeZone":"Europe/Berlin","timeZones":["Europe/Berlin","Europe/Busingen"],"area":"Near Berlin","areaLat":52.505,"areaLon":13.405}""");
+        if (path.EndsWith("/find-town")) return Ok("""[{"name":"Munich","region":"Bavaria","cc":"DE","lat":48.1,"lon":11.6,"isCountry":false}]""");
+        if (path.EndsWith("/find-address")) return Ok("""[{"label":"Street 1, Berlin","lat":52.51,"lon":13.41,"country":"DE","tz":"Europe/Berlin"}]""");
+        if (method == HttpMethod.Put && putAnswer is { } answer) return Ok(answer.Body, answer.Status);
+        return Ok(state.ToJsonString());
+    }
+
+    private IRenderedComponent<MapListingPanel> Show(JsonObject? loaded = null)
+    {
+        state = loaded ?? state;
+        var cut = Render<MapListingPanel>(p => p.Add(x => x.StoreId, "sto_1").Add(x => x.StoreName, "Corner Cafe").Add(x => x.Send, Answer));
+        // Loaded, with the questions it asks by itself answered, so that clicks aren't queued behind them.
+        var pinned = state["listing"]!["lat"] is not null;
+        cut.WaitForAssertion(() => Assert.Contains(pinned ? "Near Berlin" : "No pin yet", cut.Find("[data-pin-place]").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("can't show the map", cut.Markup));
+        return cut;
+    }
+
+    private static IElement Button(IRenderedComponent<MapListingPanel> cut, string text) => cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
+    private JsonObject LastPut { get { lock (sent) return sent.Last(s => s.Method == "PUT").Body!; } }
+    private bool Sent(string method) { lock (sent) return sent.Any(s => s.Method == method); }
+
+    [Fact]
+    public void The_section_has_its_own_address() => Assert.Equal("map", DashboardSections.ForSlug("map")?.Key);
+
+    [Fact]
+    public void Publishing_waits_for_the_preview()
+    {
+        var cut = Show(State(filled: true));
+        Assert.True(cut.Find("[data-publish]").HasAttribute("disabled"));
+        cut.Find("form").Submit();
+        Assert.False(Sent("PUT"));
+
+        cut.Find("[data-show-preview]").Click();
+        Assert.Contains("Everyone will be able to see this", cut.Markup);
+        cut.WaitForAssertion(() => Assert.NotEmpty(card.Invocations["show"]));
+        cut.Find("[data-publish]").Click();
+        cut.WaitForAssertion(() => Assert.True((bool)LastPut["publish"]!));
+        Assert.Equal("Street 1", (string?)LastPut["address"]);
+    }
+
+    [Fact]
+    public void Saving_a_draft_does_not_publish_it()
+    {
+        var cut = Show(State(filled: true));
+        cut.Find("[data-save]").Click();
+        cut.WaitForAssertion(() => Assert.False((bool)LastPut["publish"]!));
+    }
+
+    [Theory]
+    [InlineData("testnet", "test store")]
+    [InlineData("no_receive", "nowhere to receive")]
+    public void What_is_missing_is_said_and_blocks_publishing(string blocker, string text)
+    {
+        var cut = Show(State(filled: true, blockers: [blocker]));
+        Assert.Contains(text, cut.Find("[data-map-blocked]").TextContent);
+        cut.Find("[data-show-preview]").Click();
+        Assert.True(cut.Find("[data-publish]").HasAttribute("disabled"));
+        Assert.False(cut.Find("[data-save]").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void A_published_listing_that_isnt_shown_is_not_called_live()
+    {
+        var cut = Show(State("published", filled: true, open: true, blockers: ["no_receive"]));
+        Assert.Contains("isn't shown until then", cut.Find("[data-map-blocked]").TextContent);
+        Assert.Empty(cut.FindAll("[data-map-live]"));
+    }
+
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("published")]
+    public void A_closed_map_is_said(string name)
+    {
+        Assert.Contains("will appear when the map opens", Show(State(name, filled: true)).Find("[data-map-closed]").TextContent);
+        Assert.Empty(Render<MapListingPanel>(p => p.Add(x => x.StoreId, "x").Add(x => x.StoreName, "x").Add(x => x.Send, (_, _, _) =>
+            Task.FromResult(new HttpResponseMessage { Content = new StringContent(State(name, filled: true, open: true).ToJsonString(), Encoding.UTF8, "application/json") })))
+            .FindAll("[data-map-closed]"));
+    }
+
+    [Fact]
+    public void A_hidden_listing_shows_why_and_can_be_corrected_but_not_published()
+    {
+        var cut = Show(State("hidden", filled: true, reason: "Wrong <b>name</b>"));
+        Assert.Contains("Wrong <b>name</b>", cut.Find("[data-map-hidden]").TextContent);
+        Assert.Empty(cut.FindAll("[data-publish]"));
+
+        cut.Find("#map-name").Input("Right name");
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Equal(("Right name", false), ((string?)LastPut["name"], (bool)LastPut["publish"]!)));
+
+        // Asking keeps what was typed since.
+        cut.WaitForAssertion(() => Assert.Equal((false, "Corner Cafe"), (cut.Find("[data-save]").HasAttribute("disabled"), cut.Find("#map-name").GetAttribute("value"))));
+        cut.Find("#map-name").Input("Typed since");
+        state = State("hidden", filled: true, reason: "Wrong name", asked: true);
+        Button(cut, "Ask for another look").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Waiting for DigiPay", cut.Find("[data-map-hidden]").TextContent));
+        Assert.Equal("Typed since", cut.Find("#map-name").GetAttribute("value"));
+        Assert.DoesNotContain("Ask for another look", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.BadRequest, """{"error":"invalid_field","field":"website"}""", "https://")]
+    [InlineData(HttpStatusCode.Conflict, """{"error":"changed"}""", "changed somewhere else")]
+    [InlineData(HttpStatusCode.InternalServerError, "<html>", "couldn't do that")]
+    public void A_refusal_keeps_what_was_typed(HttpStatusCode status, string body, string message)
+    {
+        putAnswer = (status, body);
+        var cut = Show(State("published", filled: true));
+        cut.Find("#map-website").Input("example.org");
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Contains(message, cut.Find("[data-map-failure]").TextContent));
+        Assert.Equal("example.org", cut.Find("#map-website").GetAttribute("value"));
+        Assert.Equal(body.Contains("website") ? "true" : null, cut.Find("#map-website").GetAttribute("aria-invalid"));
+    }
+
+    [Fact]
+    public void For_an_area_the_address_is_neither_asked_for_nor_sent()
+    {
+        var cut = Show(State("published", filled: true, lookup: true));
+        Assert.NotEmpty(cut.FindAll("[data-find-address]"));
+        cut.Find("[data-approximate]").Click();
+        Assert.Empty(cut.FindAll("#map-address"));
+        Assert.Empty(cut.FindAll("[data-find-address]"));
+        Assert.DoesNotContain("openstreetmap.org/?", cut.Markup);
+        Assert.Contains("Visitors see: Near Berlin", cut.Find("[data-pin-place]").TextContent);
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Null(LastPut["address"]));
+        Assert.True((bool)LastPut["approximate"]!);
+    }
+
+    [Fact]
+    public void Looking_up_an_address_is_offered_only_when_it_is_on_and_says_where_it_goes()
+    {
+        Assert.Empty(Show(State(filled: true)).FindAll("[data-find-address]"));
+        var cut = Show(State(filled: true, lookup: true));
+        Assert.Contains("sends the address to OpenStreetMap", cut.Markup);
+        lock (sent) Assert.DoesNotContain(sent, s => s.Path.EndsWith("/find-address"));
+        cut.Find("[data-find-address]").Click();
+        cut.WaitForElement("[data-map-results] button").Click();
+        cut.WaitForAssertion(() => Assert.Equal("52.51", cut.Find("#map-lat").GetAttribute("value")));
+    }
+
+    [Fact]
+    public async Task Moving_the_pin_fills_in_country_and_time_zone_until_they_are_chosen_by_hand()
+    {
+        var cut = Show();
+        Assert.Contains("No pin yet", cut.Markup);
+        await cut.InvokeAsync(() => cut.Instance.OnPinMoved(52.52, 13.41));
+        cut.WaitForAssertion(() => Assert.Equal("DE", cut.Find("#map-country").GetAttribute("value")));
+        cut.Find("#map-country").Change("PL");
+        await cut.InvokeAsync(() => cut.Instance.OnPinMoved(52.53, 13.42));
+        cut.WaitForAssertion(() => { lock (sent) Assert.Equal("PL", (string?)sent.Last(s => s.Path.EndsWith("/near")).Body!["country"]); });
+        Assert.Equal("PL", cut.Find("#map-country").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Hours_are_sent_per_day_and_must_be_filled_in()
+    {
+        var cut = Show(State("published", filled: true));
+        cut.Find("#map-has-hours").Change(true);
+        cut.Find("[data-day=mon] button").Click();
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Contains("opening hours", cut.Find("[data-map-failure]").TextContent));
+        Assert.False(Sent("PUT"));
+
+        // The browser's script adds the seconds, as here.
+        cut.FindAll("[data-day=mon] input[type=time]")[1].Change("12:00:00");
+        cut.FindAll("[data-day=mon] input[type=time]")[2].Change("13:00:00");
+        cut.FindAll("[data-day=mon] input[type=time]")[3].Change("18:30:00");
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Equal("""["09:00-12:00","13:00-18:30"]""", LastPut["hours"]!["mon"]!.ToJsonString()));
+        Assert.Equal("Europe/Berlin", (string?)LastPut["timeZone"]);
+        Assert.False(LastPut["hours"]!.AsObject().ContainsKey("sat"));
+    }
+
+    [Fact]
+    public void Without_a_drawn_map_coordinates_and_towns_still_work()
+    {
+        // The loose fake answers false to "drawn", like a browser without WebGL.
+        var cut = Show();
+        cut.WaitForAssertion(() => Assert.Contains("can't show the map", cut.Markup));
+        cut.Find("#map-town").Input("munich");
+        cut.Find("[data-find-town]").Click();
+        cut.WaitForElement("[data-map-results] button").Click();
+        cut.WaitForAssertion(() => Assert.Equal("48.1", cut.Find("#map-lat").GetAttribute("value")));
+    }
+
+    [Fact]
+    public void Taking_it_off_asks_first()
+    {
+        var cut = Show(State("published", filled: true));
+        cut.Find("[data-remove]").Click();
+        Assert.False(Sent("DELETE"));
+        cut.FindAll(".ui-dialog button").Single(b => b.TextContent.Trim() == "Take off the map").Click();
+        cut.WaitForAssertion(() => Assert.True(Sent("DELETE")));
+    }
+}

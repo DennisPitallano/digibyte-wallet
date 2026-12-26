@@ -2,6 +2,7 @@
 import { expect, request } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { apiUrl } from '../servers.mjs';
+import { signMessage } from '../scripts/digi-id.mjs';
 
 export { apiUrl };
 
@@ -26,6 +27,23 @@ export async function devSignin(api) {
         cachedSignin = await json(await api.post('/v1/pay/dev/signin'), 'dev sign-in');
     }
     return cachedSignin;
+}
+
+/**
+ * Signs in with a throwaway Digi-ID key, the way a wallet does (specs/048), and gives the account's store an address to
+ * receive on. That makes it a mainnet store that can go on the merchant map.
+ */
+export async function digiIdSignin(api, identity) {
+    const challenge = await json(await api.get('/v1/pay/auth/challenge'), 'challenge');
+    await json(await api.post('/v1/pay/auth/callback', {
+        data: { address: identity.address, uri: challenge.uri, signature: signMessage(identity, challenge.uri) },
+    }), 'callback');
+    const signedIn = await json(await api.get(`/v1/pay/auth/poll/${challenge.nonce}`), 'poll');
+    const token = signedIn.token ?? signedIn.apiKey;
+    const me = await json(await api.get('/v1/pay/me/', { headers: bearer(token) }), 'me');
+    const storeId = me.stores[0].id;
+    await json(await api.patch(`/v1/pay/stores/${storeId}`, { headers: bearer(token), data: { addressOrXpub: identity.address } }), 'set address');
+    return { token, merchantId: me.id, storeId };
 }
 
 export const bearer = (token) => ({ Authorization: `Bearer ${token}` });

@@ -4,6 +4,10 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Added
+- **Merchant map listings in DigiPay** (spec 048) — A new **Merchant map** section in the merchant dashboard prepares a store's place on a public world map of merchants that take DigiByte: address or only the area, pin, category, hours and contact details, with a preview of what visitors will see. Nothing is shown until you publish it, and the map itself opens to visitors later.
+- **Review page for the merchant map** (spec 048) — The people who run DigiPay can look over listings, hide one with a reason the merchant sees, show it again, and open or close the map. It needs `DigiPay__OperatorAddresses`; see `docs/MERCHANT_MAP.md`.
+
 ## [0.14.0] - 2026-12-27
 
 NFC tags and printed signs. DigiPay stores can print a **Storefront QR** sign and put the same link on an NFC tag, wallet users can write a tag that asks for a payment to them, and the scanner reads both. Writing and reading tags in the app needs Chrome on an Android phone with NFC. The "Sent" screen now stays until you close it, and DigiPay settles each transaction to one payment only.

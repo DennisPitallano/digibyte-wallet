@@ -8,6 +8,7 @@ import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { operator } from './scripts/digi-id.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const repoRoot = resolve(here, '..', '..');
@@ -57,7 +58,10 @@ export function serverCommands() {
         `--DigiPay:DigiDollar:EsploraMainnetUrl=${nodeUrl}/api ` +
         `--DigiPay:DigiDollar:EsploraTestnetUrl=${nodeUrl}/testnet/api ` +
         `--DigiPay:Prices:CoinGeckoUrl=${quote(`${nodeUrl}/coingecko?vs_currencies=`)} ` +
-        `--DigiPay:Prices:FxUrl=${nodeUrl}/fx`;
+        `--DigiPay:Prices:FxUrl=${nodeUrl}/fx ` +
+        // Merchant map (specs/048): the test operator, and the fake address lookup.
+        `--DigiPay:OperatorAddresses=${operator.address} ` +
+        `--DigiPay:AddressLookupUrl=${nodeUrl}/nominatim`;
     const web =
         // /api/health, not /v1/pay/dev/status: the dev group shares the 10-per-minute "auth" rate limit
         // with the sign-ins the tests make.

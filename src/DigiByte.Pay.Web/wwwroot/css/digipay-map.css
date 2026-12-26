@@ -1,0 +1,38 @@
+/* Merchant map (specs/048): the map itself, its pins and the public card. Colours come from the shared tokens. */
+.map-frame { position: relative; height: 22rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); overflow: hidden; background: #dbe7f3; }
+.dark .map-frame { background: #001529; }
+.map-frame-small { height: 14rem; }
+.map-frame .maplibregl-canvas:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: -3px; }
+.map-frame .maplibregl-ctrl-attrib a { color: #334155; text-decoration: underline; }
+
+.map-pin { display: block; padding: 0; border: 0; background: none; cursor: grab; line-height: 0; border-radius: 0.5rem; }
+span.map-pin { cursor: default; }
+.map-pin svg { filter: drop-shadow(0 2px 3px rgba(0, 21, 41, 0.45)); }
+.map-pin path { fill: #0066cc; stroke: #ffffff; stroke-width: 2; }
+.map-pin circle { fill: #ffffff; }
+.map-pin:focus-visible { outline: 3px solid #0f172a; outline-offset: 2px; box-shadow: 0 0 0 7px #ffffff; }
+
+.map-card { display: flex; flex-direction: column; gap: 0.5rem; max-width: 26rem; padding: 1rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); box-shadow: var(--ui-shadow-card); overflow-wrap: anywhere; }
+.map-card p, .map-card dl, .map-card ul { margin: 0; }
+.map-card-kind { font-size: 0.75rem; font-weight: 600; color: var(--ui-text-muted); }
+.map-card-name { margin: 0; font-size: 1.25rem; font-weight: 800; line-height: 1.25; }
+.map-card-address, .map-card-text { font-size: 0.9375rem; }
+.map-card-muted, .map-card-note { font-size: 0.8125rem; color: var(--ui-text-muted); }
+.map-card-note { padding-top: 0.5rem; border-top: 1px solid var(--ui-border); }
+.map-card-marks { display: flex; flex-wrap: wrap; gap: 0.375rem; padding: 0; list-style: none; }
+.map-card-marks li { padding: 0.125rem 0.625rem; border-radius: 999px; border: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 600; }
+.map-card-marks .is-open { border-color: #047857; color: #047857; }
+.dark .map-card-marks .is-open { border-color: #34d399; color: #34d399; }
+.map-card-hours { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 1rem; font-size: 0.875rem; }
+.map-card-hours dd { margin: 0; }
+.map-card-contact { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9375rem; }
+.map-card-contact a { color: var(--ui-ghost-text); text-decoration: underline; }
+
+.map-hours-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.5rem 0; border-top: 1px solid var(--ui-border); }
+.map-hours-day { width: 8rem; display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; font-size: 0.9375rem; }
+.map-hours-span { display: flex; align-items: center; gap: 0.5rem; max-width: 100%; }
+.map-hours-row .input { flex: 0 1 10rem; width: 10rem; min-width: 0; padding-inline: 0.5rem; }
+.map-results { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.5rem 0 0; padding: 0; list-style: none; }
+.map-results button { width: 100%; justify-content: flex-start; text-align: left; }
+.map-operator-item { display: grid; gap: 1rem; }
+@media (min-width: 768px) { .map-operator-item { grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); } }

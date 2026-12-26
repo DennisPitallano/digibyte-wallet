@@ -45,9 +45,10 @@ reachable.
 
 Section in `DashboardSections` under Payments, key and slug `map`, not in the phone bottom menu.
 
-1. **Where**: address and "Find address", with "The address is sent to OpenStreetMap to find it. You can place the pin yourself
-   instead." Pin picker, with "Check this spot on OpenStreetMap" (new tab; says that it
-   shows them the spot). Exact address or approximate area.
+1. **Where**: first, exact address or only the area. For an area (often a home) the address is neither asked for nor looked up.
+   For an exact address: the address and, only while the lookup is on, "Find address", saying that it sends the address to OpenStreetMap
+   and that the pin can be placed by hand. Town search from DigiPay's own list. Pin picker, coordinates to type instead, and for an exact
+   address "Check this spot on OpenStreetMap" (new tab; says that it shows them the spot).
 2. **About**: name, category, description, hours, website, phone.
 3. **Recently paid**: a switch, off, explaining what visitors will and won't see.
 4. **Preview**: the public card, built by the same code as `/map`, and "Everyone will be able to see this."

@@ -41,7 +41,7 @@ else if (account == null)
 }
 else
 {
-    <DashboardShell ActiveKey="@(notFound || storeNotFound ? null : activeTab)" AccountName="@account.DisplayName" DigiIdAddress="@account.DigiIdAddress"
+    <DashboardShell ActiveKey="@(notFound || storeNotFound ? null : activeTab)" AccountName="@account.DisplayName" DigiIdAddress="@account.DigiIdAddress" IsMapOperator="@account.IsOperator"
                     Stores="@ShellStores" ActiveStoreId="@activeStoreId" OnStoreChanged="OnStoreSwitchedAsync"
                     Narrow="@(CurrentSection.Narrow && !notFound && !storeNotFound)">
         <ChildContent>
@@ -348,6 +348,10 @@ else
                 <StorefrontPanel StoreId="@activeStore.Id" StoreName="@activeStore.Name" Network="@activeStore.Network"
                                  HasXpub="@(activeStore.ReceiveMode == "xpub")" PayPageEnabled="@activeStore.PayPageEnabled"
                                  DefaultCurrency="@activeStore.DefaultCurrency" SetPayPage="SetPayPageAsync" />
+            }
+            else if (activeTab == "map")
+            {
+                <MapListingPanel @key="activeStore.Id" StoreId="@activeStore.Id" StoreName="@activeStore.Name" Send="SendAsync" />
             }
             else if (activeTab == "links")
             {
@@ -1969,6 +1973,10 @@ else
         return req;
     }
 
+    /// <summary>A signed-in call to the Pay API, for the sections that live in their own component.</summary>
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body) =>
+        HttpFactory.CreateClient("PayApi").SendAsync(AuthedRequest(method, path, body is null ? null : JsonContent.Create(body)));
+
     private async Task LoadAccountAsync()
     {
         var http = HttpFactory.CreateClient("PayApi");
@@ -3107,7 +3115,7 @@ else
     private record PosDeviceDto(string Id, string? Label, string Prefix, DateTime CreatedAt, DateTime? LastUsedAt, string? StoreId = null);
 
     private record AccountDto(string Id, string DisplayName, string? DigiIdAddress, DateTime CreatedAt, List<StoreDto>? Stores,
-        bool DdSurfacesEnabled = false, bool DdChoiceNoticePending = false, List<string>? DdUnavailableNetworks = null);
+        bool DdSurfacesEnabled = false, bool DdChoiceNoticePending = false, List<string>? DdUnavailableNetworks = null, bool IsOperator = false);
 
     private record StoreDto(string Id, string MerchantId, string Name, string Network,
         string ReceiveMode, bool HasReceive, string? ReceivePreview,

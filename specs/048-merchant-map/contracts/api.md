@@ -47,12 +47,14 @@ Per-visitor limits use `TrustedClient.AddressOf`, as the store pay page does.
 
 | Route | Does |
 |---|---|
-| `GET /v1/pay/stores/{id}/map-listing` | The merchant's own full listing, its state, hidden reason, whether confirmation is due, whether the map is open, and `blockers` (`testnet`, `no_receive`) |
-| `PUT /v1/pay/stores/{id}/map-listing` | Saves; `publish: true` also publishes. 409 `not_eligible` or `hidden` when publishing |
+| `GET /v1/pay/stores/{id}/map-listing` | The merchant's own full listing, its state, hidden reason, whether confirmation is due, whether the map is open, which currencies it takes, whether the address lookup is on, and `blockers` (`testnet`, `no_receive`) |
+| `PUT /v1/pay/stores/{id}/map-listing` | Saves; `publish: true` also publishes. 409 `not_eligible` or `hidden` when publishing, and then nothing is saved. Once public, a listing must stay complete: a bad or missing field gives 400 `invalid_field` with `field` |
 | `DELETE /v1/pay/stores/{id}/map-listing` | Takes it off the map and clears its content |
 | `POST .../map-listing/confirm` | Restarts the 6 months; restores a lapsed listing |
 | `POST .../map-listing/request-review` | Hidden listings only; 409 `not_hidden` otherwise. Asking again while a request is open changes nothing |
-| `POST /v1/pay/map/find-address` | `{ "q" }` to up to 5 `{ "label", "area", "lat", "lon", "country", "tz" }`. 503 `lookup_unavailable`; 10 a minute per account |
+| `POST /v1/pay/map/find-address` | `{ "q" }` to up to 5 `{ "label", "area", "lat", "lon", "country", "tz" }`. 503 `lookup_unavailable` when it is off or fails; 10 a minute per account |
+| `POST /v1/pay/map/find-town` | `{ "q" }` to up to 8 towns or countries from DigiPay's own list; nothing leaves the server |
+| `POST /v1/pay/map/near` | `{ "lat", "lon", "country"? }` to `{ "country", "timeZone", "timeZones", "area", "areaLat", "areaLon" }`: what a pin means, and what an approximate listing would show. A POST, so that positions stay out of request logs |
 
 Publish, remove and confirm write `AuditEvents`. Entries never include the exact address of an approximate listing.
 
@@ -92,5 +94,5 @@ Borders and town names are ordinary static files of the site.
 | App | Variable | Meaning |
 |---|---|---|
 | Pay.Api | `DigiPay__OperatorAddresses` | Digi-ID addresses, comma-separated. Empty = nobody |
-| Pay.Api | `DigiPay__AddressLookupUrl` | Default: the public Nominatim server. Empty = lookup off |
+| Pay.Api | `DigiPay__AddressLookupUrl` | Address of a Nominatim server. Empty, the default = lookup off (research R5) |
 | both | `DigiPay__TrustedClientKey` | Existing; needed for per-visitor limits |

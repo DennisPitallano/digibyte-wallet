@@ -1,0 +1,286 @@
+@page "/operator/map"
+@rendermode InteractiveServer
+@using System.Net
+@using System.Net.Http.Json
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IHttpClientFactory HttpFactory
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject ILogger<MapOperator> Log
+
+@* The operators' page of the merchant map (specs/048 contracts/ui.md). The API decides who is an operator; everyone else gets the
+   normal not-found page here. *@
+@if (missing)
+{
+    <NotFound />
+}
+else if (queue is null)
+{
+    <PageTitle>DigiPay</PageTitle>
+    <main id="main" class="ui-shopper-page">
+        @if (loadError is null)
+        {
+            <Loader />
+        }
+        else
+        {
+            <div class="card p-6 flex flex-col gap-3 items-center">
+                <p role="alert">@loadError</p>
+                <button type="button" class="btn-primary" @onclick="LoadAsync">Try again</button>
+            </div>
+        }
+    </main>
+}
+else
+{
+    <PageTitle>Review the map · DigiPay</PageTitle>
+    <div class="min-h-dvh bg-slate-50 dark:bg-dgb-950 text-slate-900 dark:text-white font-sans">
+    <main id="main" class="max-w-5xl mx-auto p-4 flex flex-col gap-4">
+        <a href="/merchant" class="back-btn self-start"><Icon Name="arrow-left" Class="w-5 h-5" /><span>Back to the dashboard</span></a>
+        <h1 class="page-title">Review the map</h1>
+
+        <section class="card p-4 flex flex-wrap items-center justify-between gap-3" aria-label="Map status">
+            <p data-map-open="@(queue.Open ? "true" : "false")">
+                @if (queue.Open) { <span><strong>The map is open.</strong> Everyone can see published listings.</span> }
+                else { <span><strong>The map is closed.</strong> Merchants can prepare listings, but visitors see nothing.</span> }
+            </p>
+            <button type="button" class="btn-secondary" data-switch-map @onclick="() => switching = true">@(queue.Open ? "Close the map" : "Open the map")</button>
+        </section>
+
+        <div class="segmented flex-wrap self-start" role="group" aria-label="Lists">
+            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@(hiddenTab ? "false" : "true")" data-tab="look" @onclick="() => ShowTab(false)">To look over (@queue.Counts.ToLookOver)</button>
+            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@(hiddenTab ? "true" : "false")" data-tab="hidden" @onclick="() => ShowTab(true)">Hidden (@queue.Counts.Hidden)</button>
+        </div>
+
+        @if (Items.Count == 0)
+        {
+            <p class="card p-6">@(hiddenTab ? "No hidden listings." : "Nothing to look over.")</p>
+        }
+        else if (Items.Count < Total)
+        {
+            <p class="text-sm" role="status">Showing the first @Items.Count of @Total. The rest follow as you finish these.</p>
+        }
+        @foreach (var item in Items)
+        {
+            <section class="card p-4 map-operator-item" @key="(item.Id, item.Version)" aria-label="@item.Name" data-map-item="@item.Id">
+                <div @ref="cards[item.Id]"></div>
+                <div class="flex flex-col gap-3 items-start">
+                    @if (item.AccountHasHidden)
+                    {
+                        <p class="ui-banner ui-banner-warning" data-account-hidden>This account has a hidden listing.</p>
+                    }
+                    <p class="text-sm">Published @(item.PublishedAt is { } at ? clock.Show(at) : "never, or since deleted by its merchant").</p>
+                    @if (item.HiddenAt is { } hiddenAt)
+                    {
+                        <p class="text-sm">Hidden @clock.Show(hiddenAt). Reason: @item.HiddenReason</p>
+                        @if (item.ReviewRequestedAt is { } asked)
+                        {
+                            <p class="ui-banner ui-banner-info">The merchant asked for another look on @clock.Show(asked).</p>
+                        }
+                    }
+                    @if (item is { Lat: not null, Lon: not null })
+                    {
+                        @if (shownMap == item.Id)
+                        {
+                            <div class="map-frame map-frame-small w-full" @ref="mapElement"></div>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn-ghost btn-sm" @onclick="() => ShowMapAsync(item.Id)">Show on a map</button>
+                        }
+                        <a class="btn-ghost btn-sm" href="@SpotLink(item)" target="_blank" rel="noopener noreferrer">Check @(item.Approx ? "the area" : "this spot") on OpenStreetMap</a>
+                    }
+                    <div class="flex gap-2 flex-wrap">
+                        @if (hiddenTab)
+                        {
+                            <button type="button" class="btn-primary" data-restore disabled="@busy" @onclick='() => ActAsync(item, "restore", null)'>Show it again</button>
+                            @if (item.ReviewRequestedAt is not null)
+                            {
+                                <button type="button" class="btn-secondary" data-keep-hidden disabled="@busy" @onclick="() => AskReason(item)">Keep hidden</button>
+                            }
+                        }
+                        else
+                        {
+                            <button type="button" class="btn-primary" data-reviewed disabled="@busy" @onclick='() => ActAsync(item, "reviewed", null)'>Looks good</button>
+                            <button type="button" class="btn-secondary" data-hide disabled="@busy" @onclick="() => AskReason(item)">Hide</button>
+                        }
+                    </div>
+                </div>
+            </section>
+        }
+    </main>
+    </div>
+
+    <ConfirmDialog Open="hiding is not null" Title="@(hiddenTab ? "Keep this listing hidden?" : "Hide this listing?")" ConfirmLabel="@(hiddenTab ? "Keep hidden" : "Hide")"
+                   Busy="busy" ConfirmDisabled="string.IsNullOrWhiteSpace(reason)" OnCancel="() => hiding = null" OnConfirm='() => ActAsync(hiding!, "hide", reason)'>
+        <p>Visitors won't see it, whatever the merchant changes, until an operator shows it again.</p>
+        <div class="field mt-3">
+            <label class="field-label" for="map-reason">Reason</label>
+            <textarea id="map-reason" class="input" rows="3" maxlength="280" @bind="reason" @bind:event="oninput"></textarea>
+            <p class="field-hint">The merchant sees this.</p>
+        </div>
+    </ConfirmDialog>
+    <ConfirmDialog Open="switching" Title="@(queue.Open ? "Close the map?" : "Open the map?")" ConfirmLabel="@(queue.Open ? "Close the map" : "Open the map")"
+                   Danger="queue.Open" Busy="busy" OnCancel="() => switching = false" OnConfirm="SwitchAsync">
+        <p>@(queue.Open ? "Visitors no longer see any listing. Nothing is deleted." : "Everyone on the internet can see the published listings.")</p>
+    </ConfirmDialog>
+}
+
+@code {
+    private const string Path = "/v1/pay/operator/map";
+
+    private readonly LocalClock clock = new();
+    private string? token, loadError, shownMap, mountedMap;
+    private bool missing, hiddenTab, busy, switching, cardsStale, disposed;
+    private string reason = "";
+    private QueueDto? queue;
+    private ItemDto? hiding;
+    private readonly Dictionary<string, ElementReference> cards = [];
+    private ElementReference mapElement;
+    private IJSObjectReference? cardModule, mapModule, map;
+
+    private List<ItemDto> Items => hiddenTab ? queue!.Hidden : queue!.ToLookOver;
+    private int Total => hiddenTab ? queue!.Counts.Hidden : queue!.Counts.ToLookOver;
+    private static string SpotLink(ItemDto i) => FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={i.Lat:0.#####}&mlon={i.Lon:0.#####}#map={(i.Approx ? 14 : 18)}/{i.Lat:0.#####}/{i.Lon:0.#####}");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed) return;
+        if (firstRender)
+        {
+            try { token = await JS.InvokeAsync<string?>("localStorage.getItem", "digipay-token"); }
+            catch (JSDisconnectedException) { return; }
+            await clock.InitAsync(JS);
+            await LoadAsync();
+            StateHasChanged();
+            return;
+        }
+        if (queue is null) return;
+        try
+        {
+            if (cardsStale)
+            {
+                cardsStale = false;
+                cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
+                foreach (var item in Items.ToList())
+                    if (cards.TryGetValue(item.Id, out var element)) await cardModule.InvokeVoidAsync("show", element, item);
+            }
+            if (shownMap != mountedMap) await MountMapAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { Log.LogWarning(ex, "The operator's map page couldn't be drawn"); }
+    }
+
+    // One map at a time: a browser allows only a few at once.
+    private async Task MountMapAsync()
+    {
+        mountedMap = shownMap;
+        await DisposeMapAsync();
+        if (Items.FirstOrDefault(i => i.Id == shownMap) is not { } item) return;
+        mapModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/pin-picker.js");
+        map = await mapModule.InvokeAsync<IJSObjectReference>("mountSpot", mapElement, new { lat = item.Lat, lon = item.Lon, approx = item.Approx });
+        if (await map.InvokeAsync<bool>("drawn")) return;
+        Toasts.Info("This browser can't show the map.");
+        shownMap = null;
+        StateHasChanged();
+    }
+
+    private void ShowMapAsync(string id) => shownMap = id;
+
+    private void ShowTab(bool hidden)
+    {
+        hiddenTab = hidden;
+        shownMap = null;
+        cardsStale = true;
+    }
+
+    private void AskReason(ItemDto item)
+    {
+        reason = "";
+        hiding = item;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        return await HttpFactory.CreateClient("PayApi").SendAsync(request);
+    }
+
+    private async Task LoadAsync()
+    {
+        loadError = null;
+        if (string.IsNullOrEmpty(token)) { missing = true; return; }
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Get, Path);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { missing = true; return; }
+            if (response.IsSuccessStatusCode)
+            {
+                queue = await response.Content.ReadFromJsonAsync<QueueDto>();
+                shownMap = null;
+                cardsStale = true;
+            }
+            else loadError = await ApiError.ReadAsync(response);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { loadError = ApiError.Network; }
+        if (loadError is not null && queue is not null) Toasts.Error(loadError);
+    }
+
+    private async Task ActAsync(ItemDto item, string action, string? why)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, $"{Path}/listings/{Uri.EscapeDataString(item.Id)}/{action}", new { version = item.Version, reason = why });
+            if (response.IsSuccessStatusCode) Toasts.Success(action switch { "hide" => "Hidden.", "restore" => "Shown again.", _ => "Marked as looked over." });
+            else if (response.StatusCode == HttpStatusCode.Conflict) Toasts.Warning("That listing changed in the meantime. Look at it again.");
+            else Toasts.Error(await ApiError.ReadAsync(response));
+            hiding = null;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Toasts.Error(ApiError.Network); }
+        finally { busy = false; }
+    }
+
+    private async Task SwitchAsync()
+    {
+        busy = true;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Put, $"{Path}/open", new { open = !queue!.Open });
+            if (!response.IsSuccessStatusCode) Toasts.Error(await ApiError.ReadAsync(response));
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Toasts.Error(ApiError.Network); }
+        finally { busy = switching = false; }
+    }
+
+    private async Task DisposeMapAsync()
+    {
+        if (map is not { } old) return;
+        map = null;
+        try
+        {
+            await old.InvokeVoidAsync("dispose");
+            await old.DisposeAsync();
+        }
+        catch { /* the page is already gone */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await DisposeMapAsync();
+        foreach (var module in new[] { cardModule, mapModule })
+            if (module is not null) try { await module.DisposeAsync(); } catch { /* the page is already gone */ }
+    }
+
+    private sealed record QueueDto(bool Open, CountsDto Counts, List<ItemDto> ToLookOver, List<ItemDto> Hidden);
+    private sealed record CountsDto(int ToLookOver, int Hidden);
+    private sealed record ItemDto(string Id, Guid Version, string Name, string Cat, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
+        string? Tz, string? Cc, bool Approx, string? Address, double? Lat, double? Lon, bool Dgb, bool Dd, DateTime? PublishedAt, DateTime? HiddenAt, string? HiddenReason,
+        DateTime? ReviewRequestedAt, bool AccountHasHidden);
+}

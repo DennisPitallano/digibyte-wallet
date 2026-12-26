@@ -1104,6 +1104,21 @@ Never paid and expired → hidden from lists, counts and exports; no webhook
 Turn pay page off → the sign and tags stop working until it is turned on again
 ```
 
+### DigiPay: merchant map listing and review (spec 048)
+
+```
+Dashboard → Merchant map → exact address or only the area
+  → find the address (if the lookup is on) or the town → place the pin (click, drag or arrow keys)
+      → POST /v1/pay/map/near → country, time zone, and what an area listing shows
+  → name, category, details, hours → Show preview → Publish
+      → PUT /v1/pay/stores/{id}/map-listing { publish: true }     (test store, no address, or hidden → refused)
+      → public once the map is open; waits under "To look over"
+Operator → /operator/map → Looks good | Hide (reason) → merchant sees the reason → corrects it → Ask for another look
+                                                       → operator: Show it again | Keep hidden (new reason)
+Name or location changed → back under "To look over"
+Take off the map → everything entered is deleted; a hidden listing stays hidden when filled in again
+```
+
 ## DigiDollar guide and in-context help (spec 040)
 
 **Route**: `/help/digidollar` (`Pages/DigiDollarGuide.razor`), with `?ch=basics|mint|numbers|vault|redeem|questions`,

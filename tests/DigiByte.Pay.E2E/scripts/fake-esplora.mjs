@@ -41,5 +41,11 @@ createServer((req, res) => {
     }
     if (path === '/fx') return json(res, 200, { result: 'success', base_code: 'USD', rates: { USD: 1, EUR: 0.92, PHP: 58.2 } });
 
+    // The merchant map's address lookup (specs/048): one made-up address in Berlin.
+    if (path === '/nominatim/search') {
+        const known = /teststrasse/i.test(url.searchParams.get('q') || '');
+        return json(res, 200, known ? [{ lat: '52.52437', lon: '13.41053', display_name: 'Teststrasse 12, Berlin, Germany' }] : []);
+    }
+
     json(res, 404, { error: 'not found' });
 }).listen(port, () => console.log(`fake Esplora on ${port}`));

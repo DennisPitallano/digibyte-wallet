@@ -153,6 +153,8 @@
     [Parameter] public string? ActiveKey { get; set; }
     [Parameter] public string AccountName { get; set; } = "";
     [Parameter] public string? DigiIdAddress { get; set; }
+    /// <summary>Shows the link to the merchant map's operator page (specs/048). The page checks for itself.</summary>
+    [Parameter] public bool IsMapOperator { get; set; }
     [Parameter] public IReadOnlyList<StoreOption> Stores { get; set; } = [];
     [Parameter] public string? ActiveStoreId { get; set; }
     /// <summary>The merchant picked another store in the switcher.</summary>
@@ -390,6 +392,12 @@
 
     private RenderFragment ResourceLinks => __builder =>
     {
+        @if (IsMapOperator)
+        {
+            <a href="/operator/map" class="dp-rail-item" data-label="Review the map" data-map-operator>
+                <Icon Name="shield" Class="w-5 h-5 shrink-0" /><span class="flex-1 dp-rail-label">Review the map</span>
+            </a>
+        }
         <a href="/docs" target="_blank" rel="noopener" class="dp-rail-item" data-label="How it works">
             <Icon Name="book" Class="w-5 h-5 shrink-0" /><span class="flex-1 dp-rail-label">How it works</span><Icon Name="external-link" Class="w-3.5 h-3.5 opacity-60" /><span class="sr-only">(opens in a new tab)</span>
         </a>

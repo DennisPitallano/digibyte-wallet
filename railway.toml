@@ -92,6 +92,11 @@
 #         "https://pay.dgbwallet.app,https://dgbwallet.app"
 #     ASPNETCORE_ENVIRONMENT=Production  — Railway sets this by default; gates
 #         off the /v1/pay/test/* demo endpoints.
+#   Optional env vars (docs/MERCHANT_MAP.md):
+#     DigiPay__OperatorAddresses — Digi-ID addresses of the merchant map's
+#         operators, comma-separated. Empty = nobody.
+#     DigiPay__AddressLookupUrl  — a Nominatim server for "Find address".
+#         Empty = off. Read its usage policy before setting it.
 #
 # Service 6: digipay-web
 #   Dockerfile: docker/pay-web/Dockerfile
