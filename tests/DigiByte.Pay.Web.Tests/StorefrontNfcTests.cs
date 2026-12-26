@@ -272,9 +272,9 @@ public class StorefrontNfcTests : BunitContext
 
     [Theory]
     [InlineData("failed", "different", "isn't the tag you just wrote")]
-    [InlineData("failed", "denied", "works but isn't locked")]
-    [InlineData("failed", "moved", "works but isn't locked")]
-    [InlineData("stopped", "", "works but isn't locked")]
+    [InlineData("failed", "denied", "works but couldn't be locked")]
+    [InlineData("failed", "moved", "works but couldn't be locked")]
+    [InlineData("stopped", "", "works but couldn't be locked")]
     public void A_problem_while_locking_never_says_locked_and_asks_again_before_retrying(string state, string detail, string says)
     {
         foreach (var started in new[] { true, false }) // the browser can refuse before it starts waiting
@@ -290,7 +290,8 @@ public class StorefrontNfcTests : BunitContext
             Assert.Single(cut.FindAll(".ui-dialog"));
             cut.FindAll(".ui-dialog button").Single(b => b.TextContent.Trim() == "Cancel").Click();
             Click(cut, "Not now");
-            Assert.Contains("isn't locked", cut.Markup);
+            Assert.Contains("Tag written", cut.Markup);
+            Assert.DoesNotContain("isn't locked", cut.Markup); // it may have been locked before
         }
     }
 

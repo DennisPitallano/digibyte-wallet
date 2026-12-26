@@ -280,7 +280,7 @@
             case "failed" when locking:
                 Go(Step.LockProblem, detail == "different"
                     ? new("Nothing was locked", "That isn't the tag you just wrote. Try again with the right tag.")
-                    : new("The tag works but isn't locked", "Shoppers can use it. Try again to lock it, holding it still."));
+                    : new("The tag works but couldn't be locked", "Shoppers can use it. If it was locked before, there is nothing more to do. Otherwise try again, holding it still."));
                 break;
             case "stopped":
                 Go(Step.WriteProblem, new("Stopped waiting", "No tag was checked. Try again when you have one ready.", "Try again"));
@@ -317,7 +317,8 @@
 
     private void AskToLock() => confirmingLock = true;
 
-    private void SkipLock() => Go(Step.Done, new("Tag written", "It works and isn't locked. " + Placing));
+    // A lock can also fail because the tag is locked already; the browser doesn't say which.
+    private void SkipLock() => Go(Step.Done, new("Tag written", (step == Step.LockProblem ? "It works. " : "It works and isn't locked. ") + Placing));
 
     private void StartOver()
     {

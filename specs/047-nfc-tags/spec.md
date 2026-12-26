@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-26
 
-**Status**: Draft
+**Status**: Built and live since 2026-12-27. The checks with real phones, real tags and a screen reader are still open, see tasks.md
 
 **Input**: User description: "Spec for all, not only for the storefront": NFC tags for DigiPay storefronts, personal
 receive and tip tags, and tapping a tag from the wallet, plus correcting the claim that NFC tap-to-pay already works.
