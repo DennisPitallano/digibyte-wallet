@@ -217,6 +217,8 @@
     private Message message = new("");
     private string announcement = "";
     private bool locking; // the running or last session is a lock, not a write
+    private bool finishedOne; // a tag was written and checked in this sheet, so the next write is a copy
+    private bool wrote; // something was written since the last finished tag
     private bool moveFocus = true;
     private bool bindButton;
     private bool closed;
@@ -458,9 +460,10 @@
                 Go(Step.Busy, new(L.T("nfc.state.waiting_lock"), L.T("nfc.state.waiting_lock_text")));
                 break;
             case "waiting":
-                Go(Step.Busy, new(L.T("nfc.state.waiting"), L.T("nfc.state.waiting_text")));
+                Go(Step.Busy, new(L.T("nfc.state.waiting"), L.T(finishedOne ? "nfc.state.waiting_copy_text" : "nfc.state.waiting_text")));
                 break;
             case "writing":
+                wrote = true;
                 Go(Step.Busy, new(L.T("nfc.state.writing"), L.T("nfc.state.keep_still")));
                 break;
             case "checking":
@@ -475,7 +478,13 @@
             case "occupied":
                 Go(Step.Occupied, new(L.T("nfc.state.occupied"), L.T("nfc.state.occupied_text")));
                 break;
+            // A copy that is ready without any writing: most likely the last tag is still against the phone.
+            case "ready" when finishedOne && !wrote:
+                Go(Step.Ready, new(L.T("nfc.state.same_tag"), L.T("nfc.state.same_tag_text")));
+                break;
             case "ready":
+                finishedOne = true;
+                wrote = false;
                 ShowReady();
                 await FinishAsync();
                 break;

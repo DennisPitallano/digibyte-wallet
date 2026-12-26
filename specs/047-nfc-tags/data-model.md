@@ -10,7 +10,8 @@ Nothing is stored on a server. DigiPay stores nothing new.
 | UpdatedAt | time | As today |
 | Purpose | text, optional | `nfc-tag` or missing. Missing in all older data |
 
-- Changing the text keeps `Purpose`. Removing the label removes the whole entry.
+- Changing the text keeps `Purpose`. Clearing the text of an address with a purpose puts back "NFC tag", in the wallet's
+  language, and keeps `Purpose`. Any other address loses its entry.
 - A name the address already has is kept, and only `Purpose` is added. This matters most for single-address wallets.
 - Otherwise the default text is "NFC tag", or "NFC tag: {name}" when a name was given, in the wallet's language.
 
@@ -37,7 +38,7 @@ none ──new tag──▶ draft ──write checked, or link copied──▶ n
   Single-address wallets have no address list, so they start a new tag instead, which uses the same address.
 - A draft that cannot be read, or whose address is not valid for the current network, is dropped and a new one made.
 - A single-address wallet's draft is created only after the person agrees to the warning.
-- Deleting a wallet deletes its draft.
+- Deleting a wallet deletes its draft and its address labels.
 - Labels, purposes and drafts stay on the device. Restoring from the recovery phrase does not bring them back.
 
 ## Tag session (in memory, in the script)

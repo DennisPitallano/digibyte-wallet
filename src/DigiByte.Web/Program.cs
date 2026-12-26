@@ -141,7 +141,8 @@ builder.Services.AddScoped<DigiByte.Web.Services.DdRecipientHandoff>(); // spec 
 builder.Services.AddScoped<DigiByte.Web.Services.SigningRoomClient>();
 builder.Services.AddScoped<BiometricService>();
 builder.Services.AddScoped<SpendingLimitService>();
-builder.Services.AddScoped<AddressLabelService>();
+builder.Services.AddScoped<AddressLabelService>(sp => new AddressLabelService(
+    sp.GetRequiredService<ISecureStorage>(), _ => sp.GetRequiredService<LocalizationService>().T("nfc.label")));
 builder.Services.AddScoped<MarketSnapshotService>();
 builder.Services.AddScoped<ClipboardService>();
 builder.Services.AddScoped<SoundService>();

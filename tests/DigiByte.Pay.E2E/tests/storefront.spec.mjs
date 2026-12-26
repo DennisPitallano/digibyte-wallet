@@ -150,10 +150,17 @@ test('storefront: the pay page link goes on an NFC tag, or can be copied where t
     await expect(card.getByRole('heading', { name: 'Tag locked' })).toBeFocused();
     expect(await merchant.evaluate(() => window.tag.locked)).toBe(true);
 
-    // Something else on the next tag: replaced only when asked.
+    // The tag just made is still against the phone: that is not another tag.
     await card.getByRole('button', { name: 'Write another' }).click();
-    await merchant.evaluate(() => { window.tag = { records: [{ recordType: 'text', data: new TextEncoder().encode('old') }], locked: false }; });
     await card.getByRole('button', { name: 'Write NFC tag' }).click();
+    await expect(card.getByText('Hold the next tag')).toBeVisible();
+    await hold();
+    await expect(card.getByRole('heading', { name: "This tag already has this store's link" })).toBeFocused();
+    await expectNoSeriousA11yViolations(merchant);
+
+    // Something else on the next tag: replaced only when asked.
+    await merchant.evaluate(() => { window.tag = { records: [{ recordType: 'text', data: new TextEncoder().encode('old') }], locked: false }; });
+    await card.getByRole('button', { name: 'Write another' }).click();
     await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
     await hold();
     await expect(card.getByRole('button', { name: 'Replace' })).toBeVisible();

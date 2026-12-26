@@ -81,11 +81,12 @@ single-key wallet makes it fail with `SingleAddress`, which leads to the warning
 
 ## R7. Recognising a tag's address later
 
-**Decision**: add an optional purpose, `nfc-tag`, to the stored address label. Renaming keeps it; removing the label
-removes it.
+**Decision**: add an optional purpose, `nfc-tag`, to the stored address label. Renaming keeps it, and so does
+clearing the name, which puts back the default "NFC tag".
 
 **Rationale**: the label text can be edited and translated, so it cannot be used as a marker. Older stored labels have no
-purpose and read as before.
+purpose and read as before. Dropping the purpose with the name (the first version) also hid the address and **Write tag
+again**, with no way back.
 
 ## R8. What fits on a tag
 

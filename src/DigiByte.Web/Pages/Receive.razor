@@ -870,14 +870,15 @@
     {
         if (address == null || WalletService.ActiveWallet == null) return;
         await LabelService.SetLabelAsync(WalletService.ActiveWallet.Id, address, addressLabel);
+        await LoadLabel(); // clearing a tag's name puts its default name back
         await LoadWalletLabelsAsync(); // the list shows the same name at once
     }
 
     private async Task ClearLabel()
     {
         if (address == null || WalletService.ActiveWallet == null) return;
-        addressLabel = "";
         await LabelService.RemoveLabelAsync(WalletService.ActiveWallet.Id, address);
+        await LoadLabel();
         await LoadWalletLabelsAsync();
     }
 
@@ -919,7 +920,7 @@
         else if (e.Key == "Escape") CancelRename();
     }
 
-    /// <summary>Sets, changes or (with an empty name) removes the label of a listed address.</summary>
+    /// <summary>Sets, changes or (with an empty name) removes the label of a listed address; a tag's goes back to its default.</summary>
     private async Task SaveRenameAsync(ReceiveAddressEntry entry)
     {
         if (WalletService.ActiveWallet is not { } wallet) return;
