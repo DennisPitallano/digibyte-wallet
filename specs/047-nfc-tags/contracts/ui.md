@@ -37,6 +37,7 @@ couldn't be read" with **Try again**, because nothing is being written.
 | Lock | Dialog: "Lock this tag for good?" It can never be changed or reused, even by you. Its confirm button starts the lock in the browser's own click (research R2) |
 | Waiting to lock | Hold the same tag to the phone again, and Cancel |
 | Locked, or Not now | Place it beside the printed sign and check it now and then; **Write another** |
+| Another: the tag held up already has the link | "This tag already has this store's link" and nothing was written, not "Tag ready". **Write another**, or **Lock tag** |
 
 The link comes from the same `PayUrl` as the sign. Copying the link for a tag is also off while the pay page is off.
 
