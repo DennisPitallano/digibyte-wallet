@@ -179,13 +179,18 @@ public class NfcTagServiceTests
     }
 
     [Fact]
-    public async Task DeletingTheWallet_DeletesItsDraft()
+    public async Task DeletingTheWallet_DeletesItsDraftAndAddressNames()
     {
         var s = await NewAsync();
         await s.Prepare();
-        var key = NfcTagService.DraftKey(s.Id);
+        await s.Labels.SetLabelAsync("another-wallet", "dgb1qaddr1", "Rent");
+        string[] keys = [NfcTagService.DraftKey(s.Id), AddressLabelService.StorageKey(s.Id)];
+        foreach (var key in keys) Assert.NotNull(await s.Env.Storage.GetAsync(key));
+
         await s.Wallet.DeleteWalletAsync(s.Id);
-        Assert.Null(await s.Env.Storage.GetAsync(key));
+
+        foreach (var key in keys) Assert.Null(await s.Env.Storage.GetAsync(key));
+        Assert.NotNull(await s.Env.Storage.GetAsync(AddressLabelService.StorageKey("another-wallet")));
     }
 
     [Fact]

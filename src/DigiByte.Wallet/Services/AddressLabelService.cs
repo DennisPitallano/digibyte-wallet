@@ -21,7 +21,7 @@ public class AddressLabelService
         _nameForPurpose = nameForPurpose ?? (_ => "NFC tag");
     }
 
-    private string StorageKey(string walletId) => $"address-labels:{walletId}";
+    public static string StorageKey(string walletId) => $"address-labels:{walletId}";
 
     public async Task<Dictionary<string, AddressLabel>> GetAllAsync(string walletId)
     {

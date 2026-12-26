@@ -52,7 +52,8 @@ Opens a sheet. Not offered for shared wallets or DigiDollar.
    shorten the name), test network note. The address is ready before **Write**
    appears. Where writing is not possible: **Copy payment link** and steps.
 4. **Waiting to ready**: as above. Then **Write another copy**, **Done**, and **Lock tag** as a plain link. The
-   sheet itself then asks the same question.
+   sheet itself then asks the same question. For a copy, the sheet asks for the next tag. If the one held up already has
+   the link, it says that nothing was written instead of "Tag ready".
 
 Also tells the person to keep the recovery phrase for as long as the tag is in use, and that after a restore payments still
 arrive but **Write tag again** is not available.
