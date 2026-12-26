@@ -107,6 +107,16 @@ Desktop users rarely hold a code up to a camera: it is on the same screen or alr
 - **`/pay` page and `PaymentHandoff`**: the payment stays after `#`, so the host only ever sees `GET /pay`. With a wallet, the page hands the payment to Send in memory (`PaymentHandoff`, one-shot, like `ProposalHandoff`); without one it shows a read-only page that cannot move funds.
 - **Installed app**: `manifest.webmanifest` registers `web+digibyte` → `/pay#%s` next to `web+digiid`. If a browser refuses a placeholder after `#`, the handler is removed rather than moved into the query.
 
+### Personal NFC tags (specs/047-nfc-tags)
+
+Receive can put this wallet's payment link on a tag. It uses the same browser code as DigiPay's storefront tags (`digiNfc`), so writing needs Chrome on Android; elsewhere the person copies the link for a tag-writing app.
+
+- **What a tag holds**: one `{base}pay#digibyte:…` link with an address, an optional fixed DGB amount and an optional public name (`NfcTagLink`). No message, price lock or return address. The payment details are after `#`, so the web host never gets them.
+- **Its own address**: `NfcTagService` hands one out as a request does, so Receive's address doesn't move, and marks it with `AddressLabel.Purpose = "nfc-tag"`. One draft per wallet (`nfc-tag-draft:{walletId}`) keeps that address until a tag has been checked or the link copied. A single-key wallet uses its only address, after a warning.
+- **Order**: `NfcTagSheet` prepares the address before it shows **Write**, because Chrome starts NFC only during the person's own tap.
+- **Privacy**: everyone who taps a tag sees the same address and can look up its payments.
+- **After a restore**: payments still arrive, since the address is within the normal search, but the label is gone, so **Write tag again** isn't offered.
+
 ### First-receive flow (specs/025-first-receive-flow)
 
 A new user's first session is built around getting a first payment.
@@ -258,7 +268,7 @@ Wallets created before the BIP84 fix used `m/44'/20'/...` derivation with SegWit
 | `LocalizationService` | Scoped | English and Spanish; text, number style and the saved choice (see Localization) |
 | `NetworkStatusService` | Singleton | Online/offline detection |
 | `NotificationService` | Singleton | Toast notification dispatch |
-| `NfcService` | Scoped | Not used: no screen calls it. The planned NFC tags replace it (specs/047-nfc-tags) |
+| `NfcTagService` | Scoped | A personal NFC tag's own address, unfinished draft and label (specs/047-nfc-tags) |
 | `BakuService` | Scoped | Baku presence mode and dismissed tips (localStorage `dgb-baku-mode`, `dgb-baku-dismissed`); picks the single message to show |
 
 ### Animation & UX Patterns

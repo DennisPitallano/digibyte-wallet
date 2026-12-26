@@ -79,6 +79,16 @@
                     </div>
                     break;
 
+                case Step.SameTag:
+                    <div class="storefront-nfc-actions">
+                        @WriteButton("Write another")
+                        @if (facts.CanLock)
+                        {
+                            <button type="button" class="btn-secondary" @onclick="AskToLock">Lock tag</button>
+                        }
+                    </div>
+                    break;
+
                 case Step.WriteProblem:
                     <div class="storefront-nfc-actions">
                         @if (message.Retry is { } retry)
@@ -116,7 +126,7 @@
     /// <summary>What the browser can do, from <c>digiNfc.facts()</c>.</summary>
     public sealed record NfcFacts(bool CanUse, bool CanLock);
 
-    private enum Step { Start, Busy, Occupied, Ready, WriteProblem, LockProblem, Done }
+    private enum Step { Start, Busy, Occupied, Ready, SameTag, WriteProblem, LockProblem, Done }
 
     /// <param name="Retry">The write button's label after a problem; null when trying again can't help.</param>
     private sealed record Message(string Title, string Text, string? Retry = null, bool OfferCopy = false);
@@ -132,6 +142,8 @@
     private Message message = new("", "");
     private bool confirmingLock;
     private bool locking; // the running or last session is a lock, not a write
+    private bool finishedOne; // a tag for this link was written and checked, so the next write is a copy
+    private bool wrote; // something was written since the last finished tag
     private string? shownUrl;
     private bool stopReader;
     private bool moveFocus;
@@ -160,6 +172,7 @@
         if (shownUrl is not null && (shownUrl != Url || (!PayPageEnabled && step != Step.Start)))
         {
             stopReader = true;
+            finishedOne = wrote = false;
             StartOver();
         }
         shownUrl = Url;
@@ -195,7 +208,7 @@
     private bool WriteShown => PayPageEnabled && IsTagLink(Url) && step switch
     {
         Step.Start => facts!.CanUse,
-        Step.Occupied => true,
+        Step.Occupied or Step.SameTag => true,
         Step.WriteProblem => message.Retry is not null,
         _ => false,
     };
@@ -228,9 +241,12 @@
                 Go(Step.Busy, new("Hold the same tag to your phone", "Hold the tag you just wrote to the back of the phone again and keep it still until it is locked."));
                 break;
             case "waiting":
-                Go(Step.Busy, new("Hold the tag to your phone", "Hold the tag against the back of the phone, near the top, and keep it there."));
+                Go(Step.Busy, new("Hold the tag to your phone", finishedOne
+                    ? "Hold the next tag against the back of the phone, near the top, and keep it there. Take the one you just wrote away first."
+                    : "Hold the tag against the back of the phone, near the top, and keep it there."));
                 break;
             case "writing":
+                wrote = true;
                 Go(Step.Busy, new("Writing…", "Keep the tag still."));
                 break;
             case "checking":
@@ -245,7 +261,13 @@
             case "occupied":
                 Go(Step.Occupied, new("This tag already has something on it", "Replacing it removes what is there now."));
                 break;
+            // A copy that is ready without any writing: most likely the last tag is still against the phone.
+            case "ready" when finishedOne && !wrote:
+                Go(Step.SameTag, new("This tag already has this store's link", "Nothing was written. If it is the tag you just made, take it away, choose Write another and hold the new one."));
+                break;
             case "ready":
+                finishedOne = true;
+                wrote = false;
                 Go(Step.Ready, new("Tag ready", "It was read back and opens this store's pay page."));
                 break;
             case "locked":

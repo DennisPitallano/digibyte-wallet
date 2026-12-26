@@ -37,6 +37,7 @@ couldn't be read" with **Try again**, because nothing is being written.
 | Lock | Dialog: "Lock this tag for good?" It can never be changed or reused, even by you. Its confirm button starts the lock in the browser's own click (research R2) |
 | Waiting to lock | Hold the same tag to the phone again, and Cancel |
 | Locked, or Not now | Place it beside the printed sign and check it now and then; **Write another** |
+| Another: the tag held up already has the link | "This tag already has this store's link" and nothing was written, not "Tag ready". **Write another**, or **Lock tag** |
 
 The link comes from the same `PayUrl` as the sign. Copying the link for a tag is also off while the pay page is off.
 
@@ -51,7 +52,9 @@ Opens a sheet. Not offered for shared wallets or DigiDollar.
 3. **Review**: address, DGB amount, name, tag type that fits (or that none of the common types does, and to
    shorten the name), test network note. The address is ready before **Write**
    appears. Where writing is not possible: **Copy payment link** and steps.
-4. **Waiting to ready**: as above. Then **Write another copy**, **Done**, and **Lock tag** as a plain link with the same dialog.
+4. **Waiting to ready**: as above. Then **Write another copy**, **Done**, and **Lock tag** as a plain link. The
+   sheet itself then asks the same question. For a copy, the sheet asks for the next tag. If the one held up already has
+   the link, it says that nothing was written instead of "Tag ready".
 
 Also tells the person to keep the recovery phrase for as long as the tag is in use, and that after a restore payments still
 arrive but **Write tag again** is not available.
@@ -71,7 +74,7 @@ arrive but **Write tag again** is not available.
 
 ## Wallet: `/pay` without a wallet
 
-Adds: "Already have DigiByte Wallet on this phone? Copy this, open your wallet, choose Paste / Scan and paste it." and
+Adds: "Already have DigiByte Wallet on this phone? Copy this, open your wallet, tap Scan in the menu, then Paste instead." and
 **Copy payment link**.
 
 All wallet text is in `en.json` and `es.json`. DigiPay's dashboard is in English only, as today.

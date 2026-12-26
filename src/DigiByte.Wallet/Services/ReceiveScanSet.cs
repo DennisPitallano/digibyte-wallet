@@ -22,10 +22,12 @@ public sealed class ReceiveScanSet
     private readonly HashSet<int> _contains;
     private readonly List<WatchedReceiveIndex> _watched;
     private readonly int _shown;
+    private readonly int _top;
 
     private ReceiveScanSet(int shown, int top, int used, int baseCount, List<WatchedReceiveIndex> watched)
     {
         _shown = shown;
+        _top = top;
         _watched = watched;
         BaseCount = baseCount;
 
@@ -115,6 +117,12 @@ public sealed class ReceiveScanSet
         .. Enumerable.Range(0, Math.Min(BaseCount, _shown + 1)),
         .. _watched.Where(w => w.Index <= _shown).Select(w => w.Index),
     ];
+
+    /// <summary>
+    /// Handed out past the address on show: to a payment request (spec 036) or an NFC tag (spec 047). "Your addresses"
+    /// adds the tags among them.
+    /// </summary>
+    public IReadOnlyList<int> HandedOutPastShown => [.. Indexes.Where(i => i > _shown && i <= _top)];
 
     /// <summary>
     /// What a search of the first <paramref name="upTo"/> addresses has to look up: every index below it that is not in the

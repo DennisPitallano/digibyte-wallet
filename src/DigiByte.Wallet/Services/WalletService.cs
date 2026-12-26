@@ -1898,6 +1898,13 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         return ActiveSession is { Hd: not null, Info: { } active } ? ScanSetOf(active).ListedIndexes : [];
     }
 
+    /// <summary>The receive indexes handed out past the address on show, among which a personal NFC tag's address is (spec 047).</summary>
+    public IReadOnlyList<int> GetReceiveIndexesPastShown()
+    {
+        EnsureUnlocked();
+        return ActiveSession is { Hd: not null, Info: { } active } ? ScanSetOf(active).HandedOutPastShown : [];
+    }
+
     /// <summary>
     /// Walks an address chain from <paramref name="from"/> until <paramref name="gapLimit"/> addresses in a row are unused and
     /// <paramref name="searchAtLeastTo"/> is reached. Returns one past the last used index, or <paramref name="from"/> if none is
@@ -2721,6 +2728,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         // How the wallet came to be here and whether its "search further" offer was answered (spec 027).
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.OriginKey(walletId));
         await _walletStore.Storage.RemoveAsync(SearchOfferStore.AnswerKey(walletId));
+        // The names given to addresses, tags' among them, and an NFC tag that was started and not finished (specs/047).
+        await _walletStore.Storage.RemoveAsync(AddressLabelService.StorageKey(walletId));
+        await _walletStore.Storage.RemoveAsync(NfcTagService.DraftKey(walletId));
         // Its DigiDollar data (specs 001, 016): addresses, mint attempts, pending redeems, vaults and watched Core keys. The store's
         // decrypted copy went with the sessions above (SessionsDropped).
         foreach (var key in DigiDollarStore.StorageKeys(walletId))

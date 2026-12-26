@@ -10,15 +10,18 @@ namespace DigiByte.Wallet.Services;
 public class AddressLabelService
 {
     private readonly ISecureStorage _storage;
+    private readonly Func<string, string> _nameForPurpose;
     private Dictionary<string, AddressLabel>? _cache;
     private string? _cachedWalletId;
 
-    public AddressLabelService(ISecureStorage storage)
+    /// <param name="nameForPurpose">The name an address with a purpose gets when its own is cleared, in the wallet's language.</param>
+    public AddressLabelService(ISecureStorage storage, Func<string, string>? nameForPurpose = null)
     {
         _storage = storage;
+        _nameForPurpose = nameForPurpose ?? (_ => "NFC tag");
     }
 
-    private string StorageKey(string walletId) => $"address-labels:{walletId}";
+    public static string StorageKey(string walletId) => $"address-labels:{walletId}";
 
     public async Task<Dictionary<string, AddressLabel>> GetAllAsync(string walletId)
     {
@@ -37,9 +40,15 @@ public class AddressLabelService
         return labels.TryGetValue(address, out var label) ? label.Label : null;
     }
 
+    /// <summary>
+    /// Names an address; an empty name removes it. An address with a purpose goes back to that purpose's name instead, so the
+    /// wallet still knows it is a tag's (specs/047).
+    /// </summary>
     public async Task SetLabelAsync(string walletId, string address, string label)
     {
         var labels = await GetAllAsync(walletId);
+        if (string.IsNullOrWhiteSpace(label) && labels.GetValueOrDefault(address)?.Purpose is { } purpose)
+            label = _nameForPurpose(purpose);
         if (string.IsNullOrWhiteSpace(label))
         {
             labels.Remove(address);
@@ -50,17 +59,33 @@ public class AddressLabelService
             {
                 Label = label.Trim(),
                 UpdatedAt = DateTime.UtcNow,
+                Purpose = labels.GetValueOrDefault(address)?.Purpose,
             };
         }
         await SaveAsync(walletId, labels);
     }
 
-    public async Task RemoveLabelAsync(string walletId, string address)
+    /// <summary>
+    /// Records what the wallet uses an address for (specs/047). A name it already has is kept; without one it gets
+    /// <paramref name="defaultLabel"/>. Clearing the name later keeps the purpose.
+    /// </summary>
+    public async Task MarkPurposeAsync(string walletId, string address, string purpose, string defaultLabel)
     {
         var labels = await GetAllAsync(walletId);
-        if (labels.Remove(address))
-            await SaveAsync(walletId, labels);
+        if (labels.TryGetValue(address, out var existing))
+        {
+            if (existing.Purpose == purpose) return;
+            existing.Purpose = purpose;
+        }
+        else
+        {
+            labels[address] = new AddressLabel { Label = defaultLabel, Purpose = purpose };
+        }
+        await SaveAsync(walletId, labels);
     }
+
+    /// <summary>The same as an empty name in <see cref="SetLabelAsync"/>.</summary>
+    public Task RemoveLabelAsync(string walletId, string address) => SetLabelAsync(walletId, address, "");
 
     public async Task<List<(string Address, string Label)>> SearchAsync(string walletId, string query)
     {
@@ -88,4 +113,11 @@ public class AddressLabel
 {
     public required string Label { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>What the wallet uses the address for, or null: <see cref="NfcTag"/>. The text can be renamed or translated, so it can't tell.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Purpose { get; set; }
+
+    /// <summary>The address of a personal NFC tag (specs/047).</summary>
+    public const string NfcTag = "nfc-tag";
 }

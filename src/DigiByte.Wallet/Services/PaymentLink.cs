@@ -20,7 +20,10 @@ public sealed record PaymentLinkData(string Address, decimal? AmountDgb, string?
     /// <paramref name="includeNote"/> false the label and message are left out, so a note never reaches a screen
     /// that would publish it (Send's memo is written on-chain).
     /// </summary>
-    public string ToBip21(bool includeNote = true) => new PaymentRequest
+    public string ToBip21(bool includeNote = true) => ToRequest(includeNote).ToUri();
+
+    /// <summary>The same payment as a request, for making a link again.</summary>
+    public PaymentRequest ToRequest(bool includeNote = true) => new()
     {
         Id = "link",
         Address = Address,
@@ -31,7 +34,7 @@ public sealed record PaymentLinkData(string Address, decimal? AmountDgb, string?
         FiatAmount = FiatAmount,
         FiatCurrency = FiatCurrency,
         ExpiresAt = PriceExpiresAt,
-    }.ToUri();
+    };
 }
 
 /// <summary>

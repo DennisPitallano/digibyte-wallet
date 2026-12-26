@@ -218,7 +218,7 @@ public partial class LocaleFilesTests
         "Pages/Welcome.razor", "Pages/CreateWallet.razor", "Pages/BackupSeed.razor", "Pages/RecoverWallet.razor",
         "Pages/Unlock.razor", "Components/Shared/UnlockWalletSheet.razor", "Components/BiometricEnrollPrompt.razor",
         "Pages/Home.razor", "Components/Wallet/WalletInfoRow.razor", "Components/Shared/WalletPickerSheet.razor",
-        "Components/Wallet/ReceiveEmptyState.razor", "Components/Wallet/SearchFurtherOffer.razor",
+        "Components/Wallet/ReceiveEmptyState.razor", "Components/Wallet/SearchFurtherOffer.razor", "Components/Wallet/NfcTagSheet.razor",
         "Pages/Receive.razor", "Pages/Send.razor", "Components/Shared/AmountAmbiguityChoice.razor",
         "Components/Shared/SendUnavailableNotice.razor", "Components/Shared/QrScannerModal.razor",
         "Components/Shared/SlideToConfirm.razor", "Components/Shared/TxSuccessOverlay.razor",

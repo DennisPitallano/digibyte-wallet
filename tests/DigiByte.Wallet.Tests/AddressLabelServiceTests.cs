@@ -192,6 +192,63 @@ public class AddressLabelServiceTests
         Assert.Equal("Persisted", label);
     }
 
+    // ── Purpose (specs/047, T021) ──
+
+    [Fact]
+    public async Task LabelsStoredBeforePurposesExisted_StillRead()
+    {
+        await _storage.SetAsync("address-labels:wallet1", """{"dgb1qaddr1":{"Label":"Rent","UpdatedAt":"2026-01-02T03:04:05Z"}}""");
+
+        var label = (await _sut.GetAllAsync("wallet1"))["dgb1qaddr1"];
+
+        Assert.Equal("Rent", label.Label);
+        Assert.Null(label.Purpose);
+    }
+
+    [Fact]
+    public async Task Renaming_KeepsThePurpose()
+    {
+        await _sut.MarkPurposeAsync("wallet1", "dgb1qaddr1", AddressLabel.NfcTag, "NFC tag");
+        await _sut.SetLabelAsync("wallet1", "dgb1qaddr1", "Tip jar");
+
+        var reloaded = (await new AddressLabelService(_storage).GetAllAsync("wallet1"))["dgb1qaddr1"];
+        Assert.Equal("Tip jar", reloaded.Label);
+        Assert.Equal("nfc-tag", reloaded.Purpose);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)] // the remove button
+    public async Task ClearingATagsName_PutsTheDefaultBack_AndItIsStillATag(string? cleared)
+    {
+        var sut = new AddressLabelService(_storage, purpose => $"Etiqueta {purpose}");
+        await sut.MarkPurposeAsync("wallet1", "dgb1qaddr1", AddressLabel.NfcTag, "NFC tag: Tip jar");
+        await sut.SetLabelAsync("wallet1", "dgb1qother", "Rent");
+
+        foreach (var address in new[] { "dgb1qaddr1", "dgb1qother" })
+        {
+            if (cleared is null) await sut.RemoveLabelAsync("wallet1", address);
+            else await sut.SetLabelAsync("wallet1", address, cleared);
+        }
+
+        var stored = Assert.Single(await new AddressLabelService(_storage).GetAllAsync("wallet1"));
+        Assert.Equal("dgb1qaddr1", stored.Key);
+        Assert.Equal("Etiqueta nfc-tag", stored.Value.Label);
+        Assert.Equal(AddressLabel.NfcTag, stored.Value.Purpose);
+    }
+
+    [Fact]
+    public async Task MarkingAPurpose_KeepsANameTheAddressAlreadyHas()
+    {
+        await _sut.SetLabelAsync("wallet1", "dgb1qaddr1", "Savings");
+        await _sut.MarkPurposeAsync("wallet1", "dgb1qaddr1", AddressLabel.NfcTag, "NFC tag");
+
+        var label = (await _sut.GetAllAsync("wallet1"))["dgb1qaddr1"];
+        Assert.Equal("Savings", label.Label);
+        Assert.Equal(AddressLabel.NfcTag, label.Purpose);
+    }
+
     private class InMemorySecureStorage : ISecureStorage
     {
         private readonly Dictionary<string, string> _store = new();

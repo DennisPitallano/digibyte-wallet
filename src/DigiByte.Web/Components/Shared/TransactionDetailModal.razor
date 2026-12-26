@@ -364,7 +364,7 @@
     {
         if (Tx?.CounterpartyAddress == null || WalletService.ActiveWallet == null) return;
         await LabelService.SetLabelAsync(WalletService.ActiveWallet.Id, Tx.CounterpartyAddress, editLabelText);
-        counterpartyLabel = string.IsNullOrWhiteSpace(editLabelText) ? null : editLabelText.Trim();
+        counterpartyLabel = await LabelService.GetLabelAsync(WalletService.ActiveWallet.Id, Tx.CounterpartyAddress);
         isEditingLabel = false;
     }
 

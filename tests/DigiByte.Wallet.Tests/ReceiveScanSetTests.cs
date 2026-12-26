@@ -268,6 +268,14 @@ public class ReceiveScanSetTests
     }
 
     [Fact]
+    public void HandedOutPastShown_AreOnlyThoseHandedOutAfterTheAddressOnShow()
+    {
+        Assert.Empty(ReceiveScanSet.From(2, 0, 0, null).HandedOutPastShown);
+        Assert.Equal([3, 4, 5], ReceiveScanSet.From(2, 0, 0, null, handedOutTop: 5).HandedOutPastShown);
+        Assert.Equal([3001, 3002], ReceiveScanSet.From(3000, 0, 20, [P(3000), U(3001), U(3002)], handedOutTop: 3002).HandedOutPastShown);
+    }
+
+    [Fact]
     public void Contains_AgreesWithIndexes()
     {
         var set = Set(34, 15, 0, P(3000), U(3500));

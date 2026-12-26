@@ -163,6 +163,40 @@ public class StorefrontNfcTests : BunitContext
     }
 
     [Fact]
+    public void Holding_up_the_tag_just_written_is_not_another_tag()
+    {
+        var cut = Show();
+        foreach (var state in new[] { "waiting", "writing", "checking", "ready" }) Send(cut, state);
+        Click(cut, "Not now");
+        Click(cut, "Write another");
+
+        Send(cut, "waiting");
+        Assert.Contains("Hold the next tag", cut.Markup);
+        Send(cut, "ready"); // it already holds the link, so the script writes nothing
+
+        Assert.DoesNotContain("Tag ready", cut.Markup);
+        Assert.Contains("Nothing was written", cut.Markup);
+        Assert.True(Has(cut, "Lock tag"));
+        Assert.Equal("Write another", cut.Find("[data-nfc-action=write]").TextContent.Trim());
+
+        foreach (var state in new[] { "waiting", "writing", "checking", "ready" }) Send(cut, state);
+        Assert.Contains("Tag ready", cut.Markup);
+    }
+
+    [Fact]
+    public void Another_stores_first_tag_is_not_a_copy()
+    {
+        var cut = Show();
+        Send(cut, "ready");
+        cut.Render(p => p.Add(x => x.Url, Link + "2"));
+
+        Send(cut, "waiting");
+        Assert.DoesNotContain("Hold the next tag", cut.Markup);
+        Send(cut, "ready");
+        Assert.Contains("Tag ready", cut.Markup);
+    }
+
+    [Fact]
     public void Without_lock_support_there_is_advice_instead_of_a_button()
     {
         var cut = Show(canLock: false);
