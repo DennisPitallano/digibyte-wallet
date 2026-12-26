@@ -10,7 +10,8 @@ Nothing is stored on a server. DigiPay stores nothing new.
 | UpdatedAt | time | As today |
 | Purpose | text, optional | `nfc-tag` or missing. Missing in all older data |
 
-- Changing the text keeps `Purpose`. Removing the label removes the whole entry.
+- Changing the text keeps `Purpose`. Clearing the text of an address with a purpose puts back "NFC tag", in the wallet's
+  language, and keeps `Purpose`. Any other address loses its entry.
 - A name the address already has is kept, and only `Purpose` is added. This matters most for single-address wallets.
 - Otherwise the default text is "NFC tag", or "NFC tag: {name}" when a name was given, in the wallet's language.
 

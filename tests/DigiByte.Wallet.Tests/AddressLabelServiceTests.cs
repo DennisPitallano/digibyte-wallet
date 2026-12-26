@@ -206,7 +206,7 @@ public class AddressLabelServiceTests
     }
 
     [Fact]
-    public async Task Renaming_KeepsThePurpose_AndRemovingTheLabelClearsIt()
+    public async Task Renaming_KeepsThePurpose()
     {
         await _sut.MarkPurposeAsync("wallet1", "dgb1qaddr1", AddressLabel.NfcTag, "NFC tag");
         await _sut.SetLabelAsync("wallet1", "dgb1qaddr1", "Tip jar");
@@ -214,10 +214,28 @@ public class AddressLabelServiceTests
         var reloaded = (await new AddressLabelService(_storage).GetAllAsync("wallet1"))["dgb1qaddr1"];
         Assert.Equal("Tip jar", reloaded.Label);
         Assert.Equal("nfc-tag", reloaded.Purpose);
+    }
 
-        await _sut.RemoveLabelAsync("wallet1", "dgb1qaddr1");
-        await _sut.SetLabelAsync("wallet1", "dgb1qaddr1", "Again");
-        Assert.Null((await _sut.GetAllAsync("wallet1"))["dgb1qaddr1"].Purpose);
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(null)] // the remove button
+    public async Task ClearingATagsName_PutsTheDefaultBack_AndItIsStillATag(string? cleared)
+    {
+        var sut = new AddressLabelService(_storage, purpose => $"Etiqueta {purpose}");
+        await sut.MarkPurposeAsync("wallet1", "dgb1qaddr1", AddressLabel.NfcTag, "NFC tag: Tip jar");
+        await sut.SetLabelAsync("wallet1", "dgb1qother", "Rent");
+
+        foreach (var address in new[] { "dgb1qaddr1", "dgb1qother" })
+        {
+            if (cleared is null) await sut.RemoveLabelAsync("wallet1", address);
+            else await sut.SetLabelAsync("wallet1", address, cleared);
+        }
+
+        var stored = Assert.Single(await new AddressLabelService(_storage).GetAllAsync("wallet1"));
+        Assert.Equal("dgb1qaddr1", stored.Key);
+        Assert.Equal("Etiqueta nfc-tag", stored.Value.Label);
+        Assert.Equal(AddressLabel.NfcTag, stored.Value.Purpose);
     }
 
     [Fact]
