@@ -20,8 +20,7 @@ public static class NfcTagLink
     /// <summary>The link, or null when it must not be offered: no secure site, or it would not read back the same.</summary>
     public static string? TryCreate(Uri walletBase, Network network, NfcTag tag)
     {
-        // The rule nfc.js applies too: https, or localhost while developing.
-        if (walletBase.Scheme != Uri.UriSchemeHttps && !(walletBase.Scheme == Uri.UriSchemeHttp && walletBase.Host == "localhost")) return null;
+        if (!CanUseSite(walletBase)) return null;
         if (tag.AmountDgb is { } amount && !IsValidAmount(amount)) return null;
         if (!IsValidName(tag.Name)) return null;
 
@@ -29,6 +28,10 @@ public static class NfcTagLink
         return PaymentLink.TryRead(link, walletBase, network, out var read)
             && read == new PaymentLinkData(tag.Address, tag.AmountDgb, tag.Name, null) ? link : null;
     }
+
+    /// <summary>Whether links to this site may go on a tag, the rule nfc.js applies too: https, or localhost while developing.</summary>
+    public static bool CanUseSite(Uri walletBase) =>
+        walletBase.Scheme == Uri.UriSchemeHttps || (walletBase.Scheme == Uri.UriSchemeHttp && walletBase.Host == "localhost");
 
     public static bool IsValidAmount(decimal amount) =>
         amount > 0 && amount < MaxAmount && decimal.Round(amount, 8) == amount;

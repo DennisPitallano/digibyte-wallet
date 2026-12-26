@@ -437,6 +437,15 @@ After a wider search has found addresses far along (spec 027):
   → GenerateNewAddress() hands out the index after the highest found one, and records it as a watched address
   → "Your addresses" lists WalletService.GetListedReceiveIndexes(): the run from the first address plus the watched
     addresses up to the one on show, not every index in between. Paging is by position in that list
+
+Write NFC tag (spec 047, NfcTagSheet; https or localhost only, not for shared wallets or DigiDollar):
+  → Details: optional amount (DGB or own currency, stored as fixed DGB) and public name
+  → Single-key wallet: warning that the tag shows the whole balance and history → I understand
+  → NfcTagService.PrepareAsync: the unfinished tag's address, or a new one; saved and labelled before Review
+  → Review → Write (Chrome on Android) → hold the tag → written → read back → Tag ready → Write another copy / Lock tag
+             other browsers: Copy payment link + steps for a tag-writing app
+  → Checked or copied: the draft ends. Cancelled or failed: the next try uses the same address
+  → "Your addresses" also lists tag addresses, which are past the one on show, with "Write tag again"
 ```
 
 ### Request a payment (`/payments`, spec 036)
@@ -613,7 +622,8 @@ OnInitializedAsync() (no AuthGuard), and again on every # change:
   → PaymentLink.TryRead(fragment, base, network): own host/port/path only; address valid for the network;
     0 < amount < 21,000,000,000, ≤ 8 decimals, point only; label/message ≤ 256 chars, control characters removed
   → Invalid → "Not a valid payment link", nothing filled in
-  → No wallet on the device → read-only page: amount, address, note, QR code, Copy address/amount, Set up this wallet
+  → No wallet on the device → read-only page: amount, address, note, QR code, Copy address/amount, Set up this wallet,
+    and Copy payment link for a wallet installed on the same phone (an iPhone opens tapped links in the browser)
   → Wallet → PaymentHandoff.Set(link) (memory only) → /send, or /unlock?returnUrl=%2Fsend when locked
      → Send.OnInitializedAsync takes the hand-off before reading its query; the note never reaches the memo
 ```

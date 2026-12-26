@@ -177,6 +177,17 @@
             }
         </div>
 
+        @if (CanMakeTags)
+        {
+            <button type="button" class="w-full flex items-center gap-2 px-3 py-2.5 text-left text-xs font-semibold text-slate-700 dark:text-slate-300 bg-white dark:bg-dgb-900 rounded-xl border border-slate-200 dark:border-dgb-800"
+                    data-testid="nfc-open" @ref="tagOpener" @onclick="() => OpenTag(null)">
+                <svg class="w-4 h-4 text-dgb-500" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 0 1 7.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 0 1 1.06 0Z" />
+                </svg>
+                @L.T("nfc.write")
+            </button>
+        }
+
         @if (fromMint?.MintTarget is { } mintTarget && arrived is not { Sats: > 0 })
         {
             @* Opened from the Mint notice: back to that mint, its amount and lock, priced again (spec 043 FR-007a). The address is
@@ -227,7 +238,7 @@
                             }
                             else
                             {
-                                <div @key="entry.Index" class="flex items-center rounded-lg transition-colors hover:bg-slate-50 dark:hover:bg-dgb-800 @(entry.IsOnShow ? "bg-dgb-50 dark:bg-dgb-800" : "")">
+                                <div @key="entry.Index" class="flex flex-wrap items-center rounded-lg transition-colors hover:bg-slate-50 dark:hover:bg-dgb-800 @(entry.IsOnShow ? "bg-dgb-50 dark:bg-dgb-800" : "")">
                                     <button type="button" aria-current="@(entry.IsOnShow ? "true" : "false")"
                                             class="flex-1 min-w-0 flex items-center justify-between gap-3 pl-2.5 pr-1 py-2 text-left"
                                             @onclick="() => SelectEntry(entry)">
@@ -257,6 +268,11 @@
                                             @onclick="() => StartRename(entry)">
                                         <svg class="w-3.5 h-3.5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="m16.862 4.487 1.687-1.688a1.875 1.875 0 1 1 2.652 2.652L6.832 19.82a4.5 4.5 0 0 1-1.897 1.13l-2.685.8.8-2.685a4.5 4.5 0 0 1 1.13-1.897L16.863 4.487Z" /></svg>
                                     </button>
+                                    @if (CanMakeTags && tagAddresses.Contains(entry.Address))
+                                    {
+                                        <button type="button" class="basis-full pl-2.5 pb-2 text-left text-[11px] font-semibold text-dgb-600 dark:text-dgb-400 hover:underline"
+                                                @onclick="() => OpenTag(entry.Address)">@L.T("nfc.write_tag_again")</button>
+                                    }
                                 </div>
                             }
                         }
@@ -318,8 +334,13 @@
     }
 </div>
 
-@* The wallet's first payment, celebrated once (spec 025). Receive has no dialog of its own that could be in the way. *@
-<FirstReceiveCelebration Blocked="false" />
+@* The wallet's first payment, celebrated once (spec 025). It waits while a tag is being made. *@
+<FirstReceiveCelebration Blocked="tagOpen" />
+
+@if (tagOpen)
+{
+    <NfcTagSheet ReplaceAddress="@tagToReplace" OnClosed="CloseTagAsync" />
+}
 </AuthGuard>
 
 @code {
@@ -556,8 +577,51 @@
         get
         {
             var listed = WalletService.IsUnlocked ? WalletService.GetListedReceiveIndexes() : [];
+            if (tagIndexes.Count > 0) listed = [.. listed.Union(tagIndexes).Order()];
             return listed.Count > 0 ? listed : [.. Enumerable.Range(0, (WalletService.ActiveWallet?.NextReceivingIndex ?? 0) + 1)];
         }
+    }
+
+    // ── Personal NFC tags (spec 047) ──
+    private bool tagOpen;
+    private string? tagToReplace;
+    private ElementReference tagOpener;
+    private HashSet<string> tagAddresses = [];
+    // A tag's address is handed out past the one on show, so the list has to be told about it.
+    private IReadOnlyList<int> tagIndexes = [];
+
+    private bool CanMakeTags => NfcTagLink.CanUseSite(new Uri(Nav.BaseUri));
+
+    private void OpenTag(string? replace)
+    {
+        tagToReplace = replace;
+        tagOpen = true;
+    }
+
+    private async Task CloseTagAsync()
+    {
+        tagOpen = false;
+        await LoadLabel();
+        await LoadWalletLabelsAsync();
+        // The list may just have gained the tag's address: show it, not only its place.
+        if (shownCount > 0) await ShowWindowAsync(Math.Min(Math.Max(shownCount, ReceiveAddressList.PageSize), GeneratedCount));
+        try { await tagOpener.FocusAsync(); } catch { }
+    }
+
+    /// <summary>Finds which addresses past the one on show belong to tags. Costs nothing in a wallet without tags.</summary>
+    private async Task FindTagsAsync(IReadOnlyDictionary<string, AddressLabel> labels)
+    {
+        tagAddresses = labels.Where(kv => kv.Value.Purpose == AddressLabel.NfcTag).Select(kv => kv.Key).ToHashSet();
+        if (isWifWallet || tagAddresses.Count == 0) { tagIndexes = []; return; }
+        var found = new List<int>();
+        foreach (var index in WalletService.GetReceiveIndexesPastShown())
+        {
+            if (!derivedByIndex.ContainsKey(index))
+                foreach (var (i, derived) in await WalletService.GetReceivingAddressesAsync(1, index))
+                    derivedByIndex[i] = derived;
+            if (derivedByIndex.TryGetValue(index, out var a) && tagAddresses.Contains(a)) found.Add(index);
+        }
+        tagIndexes = found;
     }
 
     /// <summary>How many receiving addresses the list has.</summary>
@@ -833,6 +897,7 @@
             var labels = await LabelService.GetAllAsync(wallet.Id);
             walletAddressLabels = ActivityAddressIndex.BuildLabelLookup(
                 labels.Select(kv => new KeyValuePair<string, string>(kv.Key, kv.Value.Label)));
+            await FindTagsAsync(labels);
             if (shownCount > 0) RebuildEntries();
             await InvokeAsync(StateHasChanged);
         }

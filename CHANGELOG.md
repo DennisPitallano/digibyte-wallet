@@ -10,6 +10,8 @@ All notable changes to the DigiByte Wallet project.
 
 ### Added
 
+- **Make an NFC tag that pays you** (spec 047) — **Write NFC tag** on Receive puts your payment link on a tag, for a tip jar or a business card, with an optional fixed amount and name. Each tag gets its own address, which everyone who taps it sees. You can write copies, write a lost tag again from **Your addresses**, and lock a tag for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. After restoring a wallet, payments to a tag still arrive, but the tag can't be written again.
+- **Pay from a wallet that's already on the phone** (spec 047) — The payment page shown when a browser finds no wallet now has **Copy payment link** and says how to paste it into the installed wallet.
 - **NFC tags for DigiPay storefronts** (spec 047) — The **Storefront QR** section can put the store's pay page link on an NFC tag, so shoppers tap to open it. It checks the tag after writing, asks before replacing anything already on it, and offers to lock it for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. The tag only opens the pay page: it isn't a contactless card payment.
 
 ### Fixed

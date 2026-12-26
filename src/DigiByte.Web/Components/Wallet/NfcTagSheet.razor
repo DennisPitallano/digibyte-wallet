@@ -1,0 +1,569 @@
+@* Makes a personal NFC tag (specs/047, contracts/ui.md): details, review, write and check, then copies or a lock. The page
+   renders it only while it is open. The tag's address is ready before any tag button appears: the browser only lets the
+   phone wait for a tag straight from a tap, so the buttons are wired by nfc.js, not by @onclick (research R2). *@
+@using DigiByte.Wallet.Services
+@implements IAsyncDisposable
+@inject NfcTagService Tags
+@inject WalletService WalletService
+@inject PriceQuoteService Prices
+@inject AppState AppState
+@inject ClipboardService Clipboard
+@inject NavigationManager Nav
+@inject LocalizationService L
+@inject IJSRuntime JS
+
+<div class="modal-overlay" @onclick="CloseIfIdleAsync" @onkeydown="OnKeyDown">
+    <div id="@SheetId" class="modal-card flex flex-col gap-4 max-h-full overflow-y-auto" role="dialog" aria-modal="true" aria-labelledby="@TitleId"
+         data-testid="nfc-sheet" @onclick:stopPropagation="true">
+        <h3 id="@TitleId" class="block-title outline-none" tabindex="-1" @ref="heading">@message.Title</h3>
+        <p class="sr-only" role="status" aria-live="polite">@announcement</p>
+        @if (message.Text.Length > 0)
+        {
+            <p class="text-sm text-slate-600 dark:text-slate-300">@message.Text</p>
+        }
+
+        @switch (step)
+        {
+            case Step.Details:
+                @if (hasDraft)
+                {
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("nfc.details.draft")</p>
+                }
+                @if (SingleAddress)
+                {
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("nfc.details.single_address")</p>
+                }
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="nfc-amount" class="text-xs font-semibold text-slate-700 dark:text-slate-300">@L.T("nfc.details.amount")</label>
+                        <div class="flex gap-1" role="group" aria-label="@L.T("nfc.details.currency")">
+                            <button type="button" class="@UnitClass(!inFiat)" aria-pressed="@(inFiat ? "false" : "true")" @onclick="() => SetFiat(false)">DGB</button>
+                            <button type="button" class="@UnitClass(inFiat)" aria-pressed="@(inFiat ? "true" : "false")" disabled="@(quote is null)" @onclick="() => SetFiat(true)">@Currency</button>
+                        </div>
+                    </div>
+                    <input id="nfc-amount" type="text" inputmode="decimal" autocomplete="off" class="input tabular-nums"
+                           placeholder="@L.T("nfc.details.amount_placeholder")" value="@amountText" @oninput="OnAmountInput" />
+                    @if (entry is { Kind: AmountEntryKind.Ambiguous } either)
+                    {
+                        <AmountAmbiguityChoice AsDecimal="either.AsDecimal!.Value" AsThousands="either.AsThousands!.Value"
+                                               Unit="@(inFiat ? Currency : "DGB")" OnPicked="PickAmount" />
+                    }
+                    else if (AmountError is { } amountError)
+                    {
+                        <p class="text-xs text-red-500 font-medium" role="alert">@amountError</p>
+                    }
+                    else if (inFiat && AmountDgb is { } dgb)
+                    {
+                        <p class="text-xs text-slate-500 dark:text-slate-400" data-testid="nfc-fixed-dgb">@L.T("nfc.details.fixed_dgb", DgbText(dgb))</p>
+                    }
+                    else if (priceMissing)
+                    {
+                        <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("nfc.details.no_price", Currency)</p>
+                    }
+                </div>
+                <div class="flex flex-col gap-1.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <label for="nfc-name" class="text-xs font-semibold text-slate-700 dark:text-slate-300">@L.T("nfc.details.name")</label>
+                        <span class="text-[11px] tabular-nums @(NameOk ? "text-slate-500 dark:text-slate-400" : "text-red-500")">@NfcTagLink.NameLength(CleanName)/@NfcTagLink.MaxNameLength</span>
+                    </div>
+                    <input id="nfc-name" type="text" autocomplete="off" class="input" placeholder="@L.T("nfc.details.name_placeholder")"
+                           value="@nameText" @oninput="OnNameInput" />
+                    @if (!NameOk)
+                    {
+                        <p class="text-xs text-red-500 font-medium" role="alert">@L.T("nfc.details.name_too_long")</p>
+                    }
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("nfc.details.public")</p>
+                @if (error is not null)
+                {
+                    <p class="text-xs text-red-500 font-medium" role="alert">@error</p>
+                }
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn-primary flex-1" disabled="@(preparing || !DetailsOk)" @onclick="ReviewAsync" data-testid="nfc-review">
+                        @(preparing ? L.T("nfc.details.preparing") : L.T("nfc.details.review"))
+                    </button>
+                    @CancelButton
+                </div>
+                break;
+
+            case Step.Warning:
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn-primary flex-1" disabled="@preparing" @onclick="AgreeAsync">@L.T("nfc.warning.agree")</button>
+                    @CancelButton
+                </div>
+                break;
+
+            case Step.Review:
+                <dl class="flex flex-col gap-2 text-sm">
+                    @Row(L.T("nfc.review.address"), tag!.Address, mono: true)
+                    @Row(L.T("nfc.review.amount"), tag.AmountDgb is { } amount ? DgbText(amount) : L.T("nfc.review.any_amount"))
+                    @if (tag.Name is { } name)
+                    {
+                        @Row(L.T("nfc.review.name"), name)
+                    }
+                    @Row(L.T("nfc.review.size"), NfcTagSize.SmallestFor(link!) is { } fits ? L.T("nfc.review.fits", fits) : L.T("nfc.review.too_big"))
+                </dl>
+                @if (AppState.IsTestnet)
+                {
+                    <p class="text-xs font-semibold text-amber-700 dark:text-amber-300">@L.T("nfc.review.testnet")</p>
+                }
+                @if (tag.AmountDgb is not null)
+                {
+                    <p class="text-xs text-slate-500 dark:text-slate-400">@L.T("nfc.review.fixed")</p>
+                }
+                <p class="text-xs text-slate-500 dark:text-slate-400">
+                    @(L.T("nfc.review.keep_phrase") + (SingleAddress ? "" : " " + L.T("nfc.review.no_rewrite")))
+                </p>
+                @if (facts.CanUse)
+                {
+                    @TagButton(L.T("nfc.write"))
+                }
+                else
+                {
+                    <ol class="list-decimal pl-5 flex flex-col gap-1 text-sm text-slate-600 dark:text-slate-300">
+                        <li>@L.T("nfc.copy.step1")</li>
+                        <li>@L.T("nfc.copy.step2")</li>
+                        <li>@L.T("nfc.copy.step3")</li>
+                    </ol>
+                    @CopyLink("btn-primary")
+                }
+                <div class="flex items-center gap-2">
+                    <button type="button" class="btn-secondary flex-1" @onclick="EditDetails">@L.T("nfc.review.edit")</button>
+                    @if (copied && !facts.CanUse)
+                    {
+                        @DoneButton
+                    }
+                    else
+                    {
+                        @CancelButton
+                    }
+                </div>
+                break;
+
+            case Step.Busy:
+                <button type="button" class="btn-secondary" @onclick="StopReaderAsync">@L.T("common.cancel")</button>
+                break;
+
+            case Step.Occupied:
+                @TagButton(L.T("nfc.replace"), replace: true)
+                @CancelButton
+                break;
+
+            case Step.Ready:
+                <button type="button" class="btn-primary" @onclick="CloseAsync">@L.T("nfc.done")</button>
+                @TagButton(L.T("nfc.write_copy"), css: "btn-secondary")
+                @if (facts.CanLock)
+                {
+                    <button type="button" class="self-center text-xs text-slate-500 dark:text-slate-400 underline" @onclick="AskToLock">@L.T("nfc.lock")</button>
+                }
+                break;
+
+            case Step.LockAsk:
+                @TagButton(L.T("nfc.lock.confirm"), action: "lock", css: "btn-danger")
+                <button type="button" class="btn-secondary" @onclick="NotNow">@L.T("nfc.lock.not_now")</button>
+                break;
+
+            case Step.LockProblem:
+                <button type="button" class="btn-primary" @onclick="AskToLock">@L.T("nfc.try_again")</button>
+                <button type="button" class="btn-secondary" @onclick="NotNow">@L.T("nfc.lock.not_now")</button>
+                break;
+
+            case Step.Locked:
+                <button type="button" class="btn-primary" @onclick="CloseAsync">@L.T("nfc.done")</button>
+                @TagButton(L.T("nfc.write_copy"), css: "btn-secondary")
+                break;
+
+            case Step.Problem:
+                @if (message.Retry is { } retry)
+                {
+                    @TagButton(retry)
+                }
+                @if (message.OfferCopy)
+                {
+                    @CopyLink("btn-secondary")
+                }
+                @if (copied)
+                {
+                    @DoneButton
+                }
+                else
+                {
+                    @CancelButton
+                }
+                break;
+        }
+    </div>
+</div>
+
+@code {
+    /// <summary>What the browser can do, from <c>digiNfc.facts()</c>.</summary>
+    public sealed record NfcFacts(bool CanUse, bool CanLock);
+
+    private enum Step { Details, Warning, Review, Busy, Occupied, Ready, LockAsk, LockProblem, Locked, Problem }
+
+    /// <param name="Retry">The write button's label after a problem; null when trying again can't help.</param>
+    private sealed record Message(string Title, string Text = "", string? Retry = null, bool OfferCopy = false);
+
+    /// <summary>"Write tag again": the tag's address, already marked as one. Null for a new tag.</summary>
+    [Parameter] public string? ReplaceAddress { get; set; }
+    [Parameter] public EventCallback OnClosed { get; set; }
+    [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
+
+    private readonly string SheetId = "nfc-tag-" + Guid.NewGuid().ToString("N")[..8];
+    private string TitleId => SheetId + "-title";
+
+    private NfcFacts facts = new(false, false);
+    private Step step = Step.Details;
+    private Message message = new("");
+    private string announcement = "";
+    private bool locking; // the running or last session is a lock, not a write
+    private bool moveFocus = true;
+    private bool bindButton;
+    private bool closed;
+    private ElementReference heading;
+    private ElementReference tagButton;
+    private DotNetObjectReference<NfcTagSheet>? self;
+
+    private string walletId = "";
+    private string? fixedAddress; // no new address and no draft: a replacement, or this sheet's finished tag
+    private bool hasDraft;
+    private bool agreed;
+    private bool preparing;
+    private bool copied;
+    private string? error;
+    private NfcTag? tag;
+    private string? link;
+
+    private string amountText = "";
+    private decimal? typed;
+    private AmountEntryResult? entry;
+    private bool inFiat;
+    private PriceQuote? quote;
+    private bool priceMissing;
+    private string nameText = "";
+
+    private bool SingleAddress => WalletService.ActiveWallet?.WalletType == "privatekey";
+    private string Currency => quote?.Currency ?? AppState.FiatCurrency;
+    private string? CleanName => NfcTagLink.CleanName(nameText);
+    private bool NameOk => NfcTagLink.IsValidName(CleanName);
+    private int Decimals => inFiat ? FiatCurrencies.DecimalsFor(Currency) : 8;
+
+    // The link must ask for less than this, not exactly this.
+    private const decimal MaxEntry = ReceiveRoutes.MaxDgb - 0.00000001m;
+
+    private decimal? AmountDgb => typed is not { } value ? null
+        : inFiat ? (quote is { } q ? RequestAmounts.ToDgb(value, q.Price, q.Currency) : null)
+        : value;
+
+    private string? AmountError =>
+        entry is { Kind: AmountEntryKind.Invalid } bad ? AmountEntryText.Error(L, bad, Decimals, ReceiveRoutes.MaxDgb)
+        : typed is not null && (AmountDgb is not { } dgb || !NfcTagLink.IsValidAmount(dgb)) ? L.T("nfc.details.amount_unusable")
+        : null;
+
+    private bool DetailsOk => NameOk && AmountError is null && entry is not { Kind: AmountEntryKind.Ambiguous };
+
+    private static string DgbText(decimal dgb) =>
+        dgb.ToString("#,##0.########", System.Globalization.CultureInfo.CurrentCulture) + " DGB";
+
+    private static string UnitClass(bool on) =>
+        "px-2.5 py-1 rounded-full text-xs font-semibold border disabled:opacity-50 "
+        + (on ? "bg-dgb-500 border-dgb-500 text-white" : "border-slate-200 dark:border-dgb-700 text-slate-600 dark:text-slate-300");
+
+    private RenderFragment Row(string term, string value, bool mono = false) =>
+        @<div>
+            <dt class="text-xs text-slate-500 dark:text-slate-400">@term</dt>
+            <dd class="font-semibold text-slate-900 dark:text-white break-words @(mono ? "font-mono text-xs break-all" : "")">@value</dd>
+        </div>;
+
+    private RenderFragment TagButton(string label, bool replace = false, string action = "write", string css = "btn-primary") =>
+        @<button type="button" class="@css" data-nfc-action="@action" data-nfc-url="@link" data-nfc-replace="@(replace ? "true" : "false")"
+                 data-testid="nfc-tag-button" @ref="tagButton">@label</button>;
+
+    private RenderFragment CopyLink(string css) =>
+        @<button type="button" class="@css" @onclick="CopyAsync">@(copied ? L.T("receive.copied") : L.T("nfc.copy"))</button>;
+
+    private RenderFragment CancelButton =>
+        @<button type="button" class="btn-secondary" @onclick="CloseAsync">@L.T("common.cancel")</button>;
+
+    private RenderFragment DoneButton =>
+        @<button type="button" class="btn-secondary" @onclick="CloseAsync">@L.T("nfc.done")</button>;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ShowDetails();
+        walletId = WalletService.ActiveWallet?.Id ?? "";
+        fixedAddress = ReplaceAddress;
+        try
+        {
+            if (fixedAddress is null && await Tags.GetDraftAsync(walletId, WalletService.CurrentNetworkPublic) is { } draft)
+            {
+                hasDraft = !SingleAddress;
+                nameText = draft.Name ?? "";
+                // Not read back as typed text: "1.234" would be asked about.
+                typed = draft.AmountDgb;
+                amountText = draft.AmountDgb?.ToString("0.########", System.Globalization.CultureInfo.CurrentCulture) ?? "";
+            }
+        }
+        catch { /* the form starts empty; the address is still reused */ }
+        quote = await Prices.GetAsync();
+        priceMissing = quote is null;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            await CallAsync(async () => { await JS.InvokeVoidAsync("domHelpers.trapFocus", SheetId); return true; });
+            facts = await CallAsync(() => JS.InvokeAsync<NfcFacts?>("digiNfc.facts")) ?? facts;
+            StateHasChanged();
+        }
+        if (bindButton && self is not null)
+        {
+            bindButton = false;
+            if (tagButton.Id is not null) // the script ignores a button that is gone
+                await CallAsync(async () => { await JS.InvokeVoidAsync("digiNfc.bind", tagButton, self); return true; });
+        }
+        if (moveFocus)
+        {
+            moveFocus = false;
+            await CallAsync(async () => { await heading.FocusAsync(); return true; });
+        }
+    }
+
+    private void SetFiat(bool fiat)
+    {
+        if (inFiat == fiat) return;
+        inFiat = fiat;
+        amountText = "";
+        typed = null;
+        entry = null;
+    }
+
+    private void OnAmountInput(ChangeEventArgs e)
+    {
+        amountText = (e.Value?.ToString() ?? "").Trim();
+        entry = AmountEntry.Parse(amountText, Decimals, MaxEntry);
+        typed = entry.Kind == AmountEntryKind.Value ? entry.Amount : null;
+    }
+
+    private void PickAmount(decimal value)
+    {
+        typed = value;
+        entry = null;
+    }
+
+    private void OnNameInput(ChangeEventArgs e) => nameText = e.Value?.ToString() ?? "";
+
+    private void ShowDetails() =>
+        Go(Step.Details, new(ReplaceAddress is null ? L.T("nfc.title") : L.T("nfc.title_again"), L.T("nfc.details.intro")));
+
+    private void EditDetails() => ShowDetails();
+
+    private Task AgreeAsync()
+    {
+        agreed = true;
+        return ReviewAsync();
+    }
+
+    /// <summary>Gets the tag's address, so that writing can start in the tap itself.</summary>
+    private async Task ReviewAsync()
+    {
+        if (preparing || !DetailsOk) return;
+        preparing = true;
+        error = null;
+        try
+        {
+            if (inFiat && typed is not null)
+            {
+                quote = await Prices.GetAsync(fresh: true) ?? quote;
+                if (!DetailsOk) return;
+            }
+            if (WalletService.ActiveWallet?.Id != walletId) { await CloseAsync(); return; }
+
+            var network = WalletService.CurrentNetworkPublic;
+            if (SingleAddress && !agreed)
+            {
+                Go(Step.Warning, new(L.T("nfc.warning.title"), L.T("nfc.warning.text")));
+                return;
+            }
+            tag = fixedAddress is { } address
+                ? await Tags.ReplaceAsync(walletId, network, address, AmountDgb, CleanName)
+                : await Tags.PrepareAsync(walletId, network, AmountDgb, CleanName, DefaultLabel, agreed);
+            link = NfcTagLink.TryCreate(new Uri(Nav.BaseUri), network, tag);
+            copied = false;
+            if (link is null) { Fail(L.T("nfc.error.prepare")); return; }
+            Go(Step.Review, facts.CanUse
+                ? new(L.T("nfc.review.title"), L.T("nfc.review.text"))
+                : new(L.T("nfc.review.title"), L.T("nfc.copy.text")));
+        }
+        catch (ReceiveAddressException ex)
+        {
+            var text = L.T(LocaleReasonKeys.For(ex.Reason), WalletService.ReceiveGapLimit);
+            if (ex.Reason is ReceiveAddressFailure.TooManyUnusedPastLastUsed or ReceiveAddressFailure.TooManyUnusedPastLastPaid)
+                text += " " + L.T("nfc.error.too_many_unused");
+            Fail(text);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[NFC] Could not prepare a tag: {ex.GetType().Name}");
+            Fail(L.T("nfc.error.prepare"));
+        }
+        finally { preparing = false; }
+    }
+
+    private void Fail(string text)
+    {
+        ShowDetails();
+        error = text;
+    }
+
+    private string DefaultLabel(string? name) => name is null ? L.T("nfc.label") : L.T("nfc.label_named", name);
+
+    private async Task CopyAsync()
+    {
+        if (link is null) return;
+        try { await Clipboard.CopyAsync(link, toast: false); }
+        catch
+        {
+            announcement = L.T("common.copy_failed");
+            return;
+        }
+        copied = true;
+        announcement = L.T("receive.copied");
+        await FinishAsync();
+    }
+
+    /// <summary>The tag is made: the next one gets a new address, but this sheet goes on with this one.</summary>
+    private async Task FinishAsync()
+    {
+        if (tag is null) return;
+        fixedAddress = tag.Address;
+        try { await Tags.CompleteAsync(walletId, tag.Address); }
+        catch (Exception ex) { Console.WriteLine($"[NFC] Could not end the draft: {ex.GetType().Name}"); }
+    }
+
+    /// <summary>A state from nfc.js. The names are in specs/047-nfc-tags/contracts/nfc-script.md.</summary>
+    [JSInvokable]
+    public Task OnNfcState(string state, string detail) => InvokeAsync(async () =>
+    {
+        if (closed) return;
+        // Only the lock question's button starts a lock. The browser can refuse it before it starts waiting.
+        if (step == Step.LockAsk) locking = true;
+        else if (state == "waiting") locking = detail == "lock";
+
+        switch (state)
+        {
+            case "waiting" when locking:
+                Go(Step.Busy, new(L.T("nfc.state.waiting_lock"), L.T("nfc.state.waiting_lock_text")));
+                break;
+            case "waiting":
+                Go(Step.Busy, new(L.T("nfc.state.waiting"), L.T("nfc.state.waiting_text")));
+                break;
+            case "writing":
+                Go(Step.Busy, new(L.T("nfc.state.writing"), L.T("nfc.state.keep_still")));
+                break;
+            case "checking":
+                Go(Step.Busy, new(L.T("nfc.state.checking"), L.T("nfc.state.checking_text")));
+                break;
+            case "retry": // the reader goes on with what it was doing
+                Go(Step.Busy, new(L.T("nfc.state.retry"), L.T("nfc.state.retry_text")));
+                break;
+            case "locking":
+                Go(Step.Busy, new(L.T("nfc.state.locking"), L.T("nfc.state.keep_still")));
+                break;
+            case "occupied":
+                Go(Step.Occupied, new(L.T("nfc.state.occupied"), L.T("nfc.state.occupied_text")));
+                break;
+            case "ready":
+                ShowReady();
+                await FinishAsync();
+                break;
+            case "locked":
+                Go(Step.Locked, new(L.T("nfc.state.locked"), L.T("nfc.state.locked_text")));
+                break;
+            case "mismatch":
+                Go(Step.Problem, new(L.T("nfc.state.mismatch"), L.T("nfc.state.mismatch_text"), L.T("nfc.write_again")));
+                break;
+            case "stopped" when locking:
+            case "failed" when locking:
+                Go(Step.LockProblem, detail == "different"
+                    ? new(L.T("nfc.state.different"), L.T("nfc.state.different_text"))
+                    : new(L.T("nfc.state.not_locked"), L.T("nfc.state.not_locked_text")));
+                break;
+            case "stopped":
+                Go(Step.Problem, new(L.T("nfc.state.stopped"), L.T("nfc.state.stopped_text"), L.T("nfc.try_again")));
+                break;
+            case "failed":
+                Go(Step.Problem, WriteFailure(detail));
+                break;
+            default:
+                return; // a newer script's state: nothing here to say about it
+        }
+        StateHasChanged();
+    });
+
+    private Message WriteFailure(string reason) => reason switch
+    {
+        "denied" => new(L.T("nfc.fail.denied"), L.T("nfc.fail.denied_text"), L.T("nfc.try_again"), true),
+        "unavailable" => new(L.T("nfc.fail.unavailable"), L.T("nfc.fail.unavailable_text"), L.T("nfc.try_again"), true),
+        "moved" => new(L.T("nfc.fail.moved"), L.T("nfc.fail.moved_text"), L.T("nfc.try_again")),
+        "unreadable" => new(L.T("nfc.fail.unreadable"),
+            L.T("nfc.fail.unreadable_text", (link is null ? null : NfcTagSize.SmallestFor(link)) ?? "NTAG216"), L.T("nfc.try_again"), true),
+        "invalid" => new(L.T("nfc.fail.invalid"), L.T("nfc.fail.invalid_text")),
+        _ => new(L.T("nfc.fail.unknown"), L.T("nfc.fail.unknown_text"), L.T("nfc.try_another"), true),
+    };
+
+    private void ShowReady() => Go(Step.Ready, new(L.T("nfc.state.ready"), L.T("nfc.state.ready_text")));
+
+    private void AskToLock() => Go(Step.LockAsk, new(L.T("nfc.lock.title"), L.T("nfc.lock.text")));
+
+    private void NotNow() => ShowReady();
+
+    private void Go(Step next, Message text)
+    {
+        moveFocus = step != next || message.Title != text.Title;
+        step = next;
+        message = text;
+        announcement = $"{text.Title}. {text.Text}";
+        error = null;
+        bindButton = true;
+    }
+
+    // While the phone waits for a tag the script answers with "stopped", which moves the sheet on.
+    private Task StopReaderAsync() =>
+        CallAsync(async () => { await JS.InvokeVoidAsync("digiNfc.cancel"); return true; });
+
+    private static async Task<T?> CallAsync<T>(Func<ValueTask<T>> call)
+    {
+        try { return await call(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { return default; }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape") return;
+        if (step == Step.Busy) await StopReaderAsync();
+        else await CloseAsync();
+    }
+
+    private async Task CloseIfIdleAsync()
+    {
+        // A tap beside the sheet must not lose what was typed, or a session in progress.
+        if (step is Step.Ready or Step.Locked) await CloseAsync();
+    }
+
+    private async Task CloseAsync()
+    {
+        closed = true;
+        await OnClosed.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        closed = true;
+        if (self is null) return;
+        await StopReaderAsync();
+        self.Dispose();
+    }
+}

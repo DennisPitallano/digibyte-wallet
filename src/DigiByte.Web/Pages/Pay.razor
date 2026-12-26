@@ -96,6 +96,13 @@ else if (state == State.ReadOnly && link is not null)
         </div>
 
         <p class="text-sm text-slate-600 dark:text-slate-300 text-center">@L.T("pay.any_wallet")</p>
+        @* On iPhone a tapped tag or link opens the browser, never the installed wallet (spec 047, FR-021). *@
+        <div class="card p-4 flex flex-col gap-3">
+            <p class="text-sm text-slate-600 dark:text-slate-300">@L.T("pay.have_wallet")</p>
+            <button type="button" class="btn-secondary btn-sm" data-testid="pay-copy-link" @onclick="CopyLinkAsync">
+                @(copiedLink ? L.T("receive.copied") : L.T("pay.copy_link"))
+            </button>
+        </div>
         <a href="/welcome" class="btn-secondary btn-sm self-center">@L.T("pay.set_up")</a>
     </div>
 }
@@ -119,6 +126,7 @@ else if (state == State.ReadOnly && link is not null)
     private bool wrongNetwork;
     private bool copiedAddress;
     private bool copiedAmount;
+    private bool copiedLink;
 
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
@@ -139,7 +147,7 @@ else if (state == State.ReadOnly && link is not null)
             link = null;
             wrongNetwork = false;
             qrDataUrl = null;
-            copiedAddress = copiedAmount = false;
+            copiedAddress = copiedAmount = copiedLink = false;
             StateHasChanged();
             await ReadAsync();
             StateHasChanged();
@@ -194,6 +202,13 @@ else if (state == State.ReadOnly && link is not null)
     {
         if (link is null) return;
         try { await Clipboard.CopyAsync(link.Address, toast: false); copiedAddress = true; } catch { }
+    }
+
+    private async Task CopyLinkAsync()
+    {
+        if (link is null) return;
+        var text = PaymentLink.Create(new Uri(Nav.BaseUri), link.ToRequest());
+        try { await Clipboard.CopyAsync(text, toast: false); copiedLink = true; } catch { }
     }
 
     private async Task CopyAmountAsync()

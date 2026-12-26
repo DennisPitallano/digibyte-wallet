@@ -1898,6 +1898,13 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         return ActiveSession is { Hd: not null, Info: { } active } ? ScanSetOf(active).ListedIndexes : [];
     }
 
+    /// <summary>The receive indexes handed out past the address on show, among which a personal NFC tag's address is (spec 047).</summary>
+    public IReadOnlyList<int> GetReceiveIndexesPastShown()
+    {
+        EnsureUnlocked();
+        return ActiveSession is { Hd: not null, Info: { } active } ? ScanSetOf(active).HandedOutPastShown : [];
+    }
+
     /// <summary>
     /// Walks an address chain from <paramref name="from"/> until <paramref name="gapLimit"/> addresses in a row are unused and
     /// <paramref name="searchAtLeastTo"/> is reached. Returns one past the last used index, or <paramref name="from"/> if none is

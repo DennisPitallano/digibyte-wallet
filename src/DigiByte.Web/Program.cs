@@ -399,7 +399,8 @@ builder.Services.AddScoped<AppState>(sp => new AppState(
     () => sp.GetRequiredService<WalletService>()));
 builder.Services.AddScoped<ThemeService>();
 builder.Services.AddScoped<BakuService>();
-builder.Services.AddScoped<NfcService>();
+builder.Services.AddScoped<NfcTagService>(sp => new NfcTagService(
+    sp.GetRequiredService<ISecureStorage>(), sp.GetRequiredService<WalletService>(), sp.GetRequiredService<AddressLabelService>()));
 builder.Services.AddSingleton<NotificationService>();
 builder.Services.AddScoped<LocalizationService>();
 builder.Services.AddScoped<NetworkStatusService>();

@@ -51,7 +51,8 @@ Opens a sheet. Not offered for shared wallets or DigiDollar.
 3. **Review**: address, DGB amount, name, tag type that fits (or that none of the common types does, and to
    shorten the name), test network note. The address is ready before **Write**
    appears. Where writing is not possible: **Copy payment link** and steps.
-4. **Waiting to ready**: as above. Then **Write another copy**, **Done**, and **Lock tag** as a plain link with the same dialog.
+4. **Waiting to ready**: as above. Then **Write another copy**, **Done**, and **Lock tag** as a plain link. The
+   sheet itself then asks the same question.
 
 Also tells the person to keep the recovery phrase for as long as the tag is in use, and that after a restore payments still
 arrive but **Write tag again** is not available.
@@ -71,7 +72,7 @@ arrive but **Write tag again** is not available.
 
 ## Wallet: `/pay` without a wallet
 
-Adds: "Already have DigiByte Wallet on this phone? Copy this, open your wallet, choose Paste / Scan and paste it." and
+Adds: "Already have DigiByte Wallet on this phone? Copy this, open your wallet, tap Scan in the menu, then Paste instead." and
 **Copy payment link**.
 
 All wallet text is in `en.json` and `es.json`. DigiPay's dashboard is in English only, as today.
