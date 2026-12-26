@@ -242,6 +242,14 @@ builder.Services.AddSingleton<DdSurfacesGate>();
 // Public merchant map (specs/048).
 builder.Services.AddSingleton<OperatorGate>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.AddressLookup>();
+// No logging: request addresses hold what the merchant typed.
+builder.Services.AddHttpClient(DigiByte.Pay.Api.Services.Map.AddressLookup.HttpClientName, client =>
+{
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", DigiByte.Pay.Api.Services.Map.AddressLookup.UserAgent);
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = 512 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 builder.Services.AddSingleton<DdAvailability>();
 builder.Services.AddSingleton<IChainServiceProvider, ChainServiceProvider>();
 builder.Services.AddScoped<SessionOptionService>();
@@ -550,6 +558,11 @@ app.MapGroup("/v1/pay").MapPaymentsEndpoints(app.Configuration).WithTags("Sessio
 app.MapGroup("/v1/pay/auth").MapAuthEndpoints(app.Configuration).ExcludeFromDescription().RequireRateLimiting("auth");
 app.MapGroup("/v1/pay/me").MapMerchantMeEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 app.MapGroup("/v1/pay/stores").MapStoresEndpoints().WithTags("Stores & webhooks").RequireRateLimiting("authenticated");
+// Public merchant map (specs/048). Dashboard and operators only, so not in the API description. Operators' routes are opened to
+// tablet keys so that OperatorGate answers those too, with the same 404 as anyone else.
+app.MapGroup("/v1/pay/stores").MapMapListingEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/map").MapMapLocationEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/operator/map").MapMapOperatorEndpoints().ExcludeFromDescription().AllowPosKey().RequireRateLimiting("authenticated");
 app.MapGroup("/v1/pay/api-keys").MapApiKeysEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 // POS device pairing. /claim is unauthed (it's how a new tablet bootstraps)
 // but rate-limited to blunt brute-force on the 6-char pairing code; the

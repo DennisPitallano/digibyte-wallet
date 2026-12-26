@@ -11,25 +11,6 @@ namespace DigiByte.Pay.Api.Tests;
 /// <summary>Who counts as an operator of the merchant map (specs/048 FR-035, research R10).</summary>
 public class MapOperatorGateTests
 {
-    private static async Task<(string Id, string ApiKey, string Token)> SignedIn(PayFactory factory, HttpClient client, string? digiId, DateTime? expires = null)
-    {
-        var (apiKey, storeId) = await factory.RegisterMerchant(client);
-        var (prefix, secret, hash) = MerchantAuthenticator.GenerateSessionToken();
-        var id = "";
-        await factory.WithDb(async db =>
-        {
-            id = (await db.Stores.FirstAsync(s => s.Id == storeId)).MerchantId;
-            (await db.Merchants.FirstAsync(m => m.Id == id)).DigiIdAddress = digiId;
-            db.MerchantSessions.Add(new MerchantSession
-            {
-                Id = $"sess_{Guid.NewGuid():N}"[..21], MerchantId = id, TokenPrefix = prefix, TokenHash = hash,
-                ExpiresAt = expires ?? DateTime.UtcNow.AddDays(1),
-            });
-            await db.SaveChangesAsync();
-        });
-        return (id, apiKey, $"{prefix}_{secret}");
-    }
-
     private static async Task<string?> Ask(PayFactory factory, string? token)
     {
         using var scope = factory.Services.CreateScope();
@@ -48,12 +29,12 @@ public class MapOperatorGateTests
         string digiId = PayFactory.NewAddress(), second = PayFactory.NewAddress();
         await using var factory = Factory($" {digiId} , {second},");
         var client = factory.CreateClient();
-        var named = await SignedIn(factory, client, digiId);
-        var alsoNamed = await SignedIn(factory, client, second);
-        var other = await SignedIn(factory, client, PayFactory.NewAddress());
-        var noDigiId = await SignedIn(factory, client, null);
-        var emptyDigiId = await SignedIn(factory, client, "");
-        var differentCase = await SignedIn(factory, client, digiId.ToLowerInvariant());
+        var named = await MapTestHost.SignedIn(factory, client, digiId);
+        var alsoNamed = await MapTestHost.SignedIn(factory, client, second);
+        var other = await MapTestHost.SignedIn(factory, client, PayFactory.NewAddress());
+        var noDigiId = await MapTestHost.SignedIn(factory, client, null);
+        var emptyDigiId = await MapTestHost.SignedIn(factory, client, "");
+        var differentCase = await MapTestHost.SignedIn(factory, client, digiId.ToLowerInvariant());
 
         Assert.Equal(named.Id, await Ask(factory, named.Token));
         Assert.Equal(alsoNamed.Id, await Ask(factory, alsoNamed.Token));
@@ -72,7 +53,7 @@ public class MapOperatorGateTests
     {
         var digiId = PayFactory.NewAddress();
         await using var factory = Factory(digiId);
-        var expired = await SignedIn(factory, factory.CreateClient(), digiId, DateTime.UtcNow.AddMinutes(-1));
+        var expired = await MapTestHost.SignedIn(factory, factory.CreateClient(), digiId, DateTime.UtcNow.AddMinutes(-1));
         Assert.Null(await Ask(factory, expired.Token));
     }
 
@@ -84,9 +65,9 @@ public class MapOperatorGateTests
     {
         await using var factory = Factory(operators);
         var client = factory.CreateClient();
-        Assert.Null(await Ask(factory, (await SignedIn(factory, client, PayFactory.NewAddress())).Token));
-        Assert.Null(await Ask(factory, (await SignedIn(factory, client, "")).Token));
-        Assert.Null(await Ask(factory, (await SignedIn(factory, client, null)).Token));
+        Assert.Null(await Ask(factory, (await MapTestHost.SignedIn(factory, client, PayFactory.NewAddress())).Token));
+        Assert.Null(await Ask(factory, (await MapTestHost.SignedIn(factory, client, "")).Token));
+        Assert.Null(await Ask(factory, (await MapTestHost.SignedIn(factory, client, null)).Token));
     }
 
     [Fact]
@@ -95,8 +76,8 @@ public class MapOperatorGateTests
         var digiId = PayFactory.NewAddress();
         await using var factory = Factory(digiId);
         var client = factory.CreateClient();
-        var named = await SignedIn(factory, client, digiId);
-        var other = await SignedIn(factory, client, PayFactory.NewAddress());
+        var named = await MapTestHost.SignedIn(factory, client, digiId);
+        var other = await MapTestHost.SignedIn(factory, client, PayFactory.NewAddress());
 
         async Task<bool> IsOperator(string token)
         {

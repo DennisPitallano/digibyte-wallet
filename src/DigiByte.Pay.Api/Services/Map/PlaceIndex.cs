@@ -31,7 +31,21 @@ public sealed class PlaceIndex
 
     public static bool IsValidQuery(string? query) => query?.Trim().Length is >= MinQuery and <= MaxQuery;
 
-    public IEnumerable<string> TimeZones => _data.Value.Zones.Distinct().Select(z => _data.Value.Shared[z]).Where(z => z.Length > 0);
+    private IReadOnlySet<string>? _timeZones;
+
+    public IReadOnlySet<string> TimeZones => _timeZones ??= ZonesWhere(_ => true);
+
+    /// <summary>The time zones used by a country's towns.</summary>
+    public IReadOnlySet<string> TimeZonesOf(string country) => ZonesWhere(row => _data.Value.Shared[_data.Value.Countries[row]] == country);
+
+    private HashSet<string> ZonesWhere(Func<int, bool> wanted)
+    {
+        var data = _data.Value;
+        var zones = new HashSet<string>(StringComparer.Ordinal);
+        for (var i = 0; i < data.Names.Length; i++)
+            if (data.Shared[data.Zones[i]] is { Length: > 0 } zone && !zones.Contains(zone) && wanted(i)) zones.Add(zone);
+        return zones;
+    }
 
     /// <summary>Up to 8 places whose name starts with the text: full matches first, then larger ones. "Paris, Texas" narrows.</summary>
     public IReadOnlyList<FoundPlace> Search(string query)
@@ -48,14 +62,17 @@ public sealed class PlaceIndex
     }
 
     /// <summary>The town closest to a point: a good guess for its country and time zone.</summary>
-    public FoundPlace Nearest(double lat, double lon)
+    public FoundPlace Nearest(double lat, double lon) => Nearest(lat, lon, null)!;
+
+    /// <summary>The closest town of one country; null when the list has none there.</summary>
+    public FoundPlace? Nearest(double lat, double lon, string? country)
     {
         var data = _data.Value;
         var widthOfDegree = Math.Cos(lat * Math.PI / 180);
         var (best, bestDistance) = (-1, double.MaxValue);
         for (var i = 0; i < data.Names.Length; i++)
         {
-            if (data.Shared[data.Zones[i]].Length == 0) continue;
+            if (data.Shared[data.Zones[i]].Length == 0 || (country is not null && data.Shared[data.Countries[i]] != country)) continue;
             var dLat = data.Lats[i] - lat;
             var dLon = Math.Abs(data.Lons[i] - lon);
             if (dLon > 180) dLon = 360 - dLon;
@@ -63,7 +80,7 @@ public sealed class PlaceIndex
             var distance = dLat * dLat + dLon * dLon;
             if (distance < bestDistance) (best, bestDistance) = (i, distance);
         }
-        return At(data, best);
+        return best < 0 ? null : At(data, best);
     }
 
     // Rows are stored countries first, then by size, so the first matches are the ones to show.
