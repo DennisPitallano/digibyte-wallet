@@ -436,7 +436,8 @@
 
 /* Storefront QR (specs/045): options beside the sheet on wide screens, under it on phones. */
 .storefront-designer { display: flex; flex-direction: column; gap: 1rem; }
-.storefront-preview, .storefront-options { display: flex; flex-direction: column; gap: 0.75rem; }
+.storefront-output { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+.storefront-preview, .storefront-options, .storefront-nfc, .storefront-nfc-step { display: flex; flex-direction: column; gap: 0.75rem; }
 .storefront-options fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .storefront-sheet svg {
     display: block;
@@ -447,6 +448,12 @@
     border: 1px solid var(--ui-border, #e2e8f0);
     border-radius: 0.5rem;
 }
+/* NFC tag card (specs/047). Printing a sign leaves it out, by the rule below. */
+.storefront-nfc-heading { margin: 0; font-size: 1rem; font-weight: 600; color: var(--ui-text); }
+.storefront-nfc-heading:focus { outline: none; } /* focused by the page, to move screen readers along */
+.storefront-nfc-link { font-size: 0.8125rem; color: var(--ui-text-muted); overflow-wrap: anywhere; }
+.storefront-nfc-steps { list-style: decimal; margin: 0; padding-left: 1.25rem; font-size: 0.875rem; display: grid; gap: 0.25rem; }
+.storefront-nfc-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .storefront-colour { width: 4rem; height: 2.5rem; padding: 0.125rem; background: transparent; cursor: pointer; }
 @media (min-width: 1024px) {
     .storefront-designer { display: grid; grid-template-columns: 20rem minmax(0, 1fr); align-items: start; }

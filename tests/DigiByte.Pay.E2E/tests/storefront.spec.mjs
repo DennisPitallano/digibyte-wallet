@@ -86,3 +86,96 @@ test('storefront: turn on → print design → shopper scans and pays → mercha
     await phone.close();
     await api.dispose();
 });
+
+// specs/047: the merchant puts the same link on an NFC tag. The reader is a fake; real tags need a phone (quickstart.md).
+test('storefront: the pay page link goes on an NFC tag, or can be copied where tags cannot be written', async ({ page, browser }) => {
+    const api = await apiContext();
+    const { token, merchantId } = await devSignin(api);
+    const res = await api.patch(`/v1/pay/stores/${storeId}`, { headers: bearer(token), data: { payPageEnabled: true } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+
+    // This browser has no NFC: the link and the steps for another app, and no write button.
+    await seedMerchant(page, { token, merchantId });
+    await page.goto('/merchant/storefront-qr');
+    const plain = page.locator('[data-nfc-card]');
+    await expect(plain.getByRole('button', { name: 'Copy link for the tag' })).toBeVisible();
+    await expect(plain.locator('[data-nfc-action]')).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+
+    // One with a reader. Like Chrome, it refuses to start outside the person's own click.
+    const phone = await browser.newContext({ viewport: { width: 375, height: 812 } });
+    const merchant = await phone.newPage();
+    await merchant.addInitScript(() => {
+        window.tag = { records: [], locked: false };
+        window.NDEFReader = class extends EventTarget {
+            async scan({ signal }) {
+                if (!navigator.userActivation.isActive) throw new DOMException('no click', 'NotAllowedError');
+                window.holdTag = () => {
+                    if (signal.aborted) return;
+                    const event = new Event('reading');
+                    event.message = { records: window.tag.records };
+                    this.dispatchEvent(event);
+                };
+            }
+            async write({ records }) {
+                window.tag.records = records.map(r => ({ recordType: r.recordType, data: new TextEncoder().encode(r.data) }));
+            }
+            async makeReadOnly() { window.tag.locked = true; }
+        };
+    });
+    await seedMerchant(merchant, { token, merchantId });
+    await merchant.goto('/merchant/storefront-qr');
+    const card = merchant.locator('[data-nfc-card]');
+    const hold = () => merchant.evaluate(() => window.holdTag());
+
+    // Written, then ready only once it has been read back.
+    await card.getByRole('button', { name: 'Write NFC tag' }).click();
+    await expect(card.getByRole('heading', { name: 'Hold the tag to your phone' })).toBeFocused();
+    await hold();
+    await expect(card.getByRole('heading', { name: 'Checking the tag' })).toBeVisible();
+    await hold();
+    await expect(card.getByRole('heading', { name: 'Tag ready' })).toBeVisible();
+    const written = await merchant.evaluate(() => new TextDecoder().decode(window.tag.records[0].data));
+    expect(written).toBe(await merchant.locator('.storefront-sheet [data-qr]').getAttribute('data-url'));
+    await expectNoSeriousA11yViolations(merchant);
+
+    // Locking asks first, then needs the same tag.
+    await card.getByRole('button', { name: 'Lock tag' }).click();
+    await expect(merchant.getByRole('alertdialog').or(merchant.getByRole('dialog'))).toBeVisible();
+    await expectNoSeriousA11yViolations(merchant);
+    expect(await merchant.evaluate(() => window.tag.locked)).toBe(false);
+    await merchant.getByRole('button', { name: 'Lock for good' }).click();
+    await expect(card.getByRole('heading', { name: 'Hold the same tag to your phone' })).toBeVisible();
+    await hold();
+    await expect(card.getByRole('heading', { name: 'Tag locked' })).toBeFocused();
+    expect(await merchant.evaluate(() => window.tag.locked)).toBe(true);
+
+    // Something else on the next tag: replaced only when asked.
+    await card.getByRole('button', { name: 'Write another' }).click();
+    await merchant.evaluate(() => { window.tag = { records: [{ recordType: 'text', data: new TextEncoder().encode('old') }], locked: false }; });
+    await card.getByRole('button', { name: 'Write NFC tag' }).click();
+    await expect(card.getByRole('button', { name: 'Cancel' })).toBeVisible();
+    await hold();
+    await expect(card.getByRole('button', { name: 'Replace' })).toBeVisible();
+    expect(await merchant.evaluate(() => window.tag.records[0].recordType)).toBe('text');
+    await card.getByRole('button', { name: 'Replace' }).click();
+    await expect(card.getByRole('heading', { name: 'Hold the tag to your phone' })).toBeVisible();
+    await hold();
+    await expect(card.getByRole('heading', { name: 'Checking the tag' })).toBeVisible();
+    await hold();
+    await expect(card.getByRole('heading', { name: 'Tag ready' })).toBeVisible();
+
+    // A tag that never comes: Cancel stops waiting.
+    await card.getByRole('button', { name: 'Not now' }).click();
+    await card.getByRole('button', { name: 'Write another' }).click();
+    await card.getByRole('button', { name: 'Write NFC tag' }).click();
+    await card.getByRole('button', { name: 'Cancel' }).click();
+    await expect(card.getByRole('heading', { name: 'Stopped waiting' })).toBeVisible();
+
+    // The printed sheet never includes the card.
+    await merchant.emulateMedia({ media: 'print' });
+    await expect(card).toBeHidden();
+
+    await phone.close();
+    await api.dispose();
+});

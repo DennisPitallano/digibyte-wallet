@@ -1,0 +1,312 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject LiveAnnouncer Announcer
+
+@* The dashboard's "NFC tag" card (specs/047, contracts/ui.md): writes the store's pay page link to a tag, checks it and
+   offers to lock it. Chrome starts NFC only during the person's own tap, and this page runs on the server, so the write
+   and lock buttons are handled in the browser by nfc.js (digiNfc.bind), which then reports each state to OnNfcState. *@
+<section class="card p-4 storefront-nfc" aria-labelledby="nfc-title" data-nfc-card>
+    <h2 id="nfc-title" class="block-title">NFC tag</h2>
+
+    @if (!PayPageEnabled)
+    {
+        <p class="text-sm">Turn on the pay page first. Then you can put its link on a tag that shoppers tap.</p>
+    }
+    else if (!IsTagLink(Url))
+    {
+        <p class="text-sm">Tags need a secure address. Open DigiPay at its https address to write one.</p>
+    }
+    else if (facts is not null)
+    {
+        <div class="storefront-nfc-step" data-nfc-step="@step.ToString().ToLowerInvariant()">
+            @if (step != Step.Start)
+            {
+                <h3 class="storefront-nfc-heading" tabindex="-1" @ref="heading">@message.Title</h3>
+                <p class="text-sm">@message.Text</p>
+            }
+            @switch (step)
+            {
+                case Step.Start:
+                    <p class="text-sm">Shoppers tap the tag with their phone to open the pay page for <strong>@StoreName</strong>.</p>
+                    @if (Network != "mainnet")
+                    {
+                        <p class="ui-banner ui-banner-info text-sm" data-nfc-test>This is a test store. Its tag opens a pay page that takes no real money.</p>
+                    }
+                    <p id="nfc-link" class="storefront-nfc-link">@Url</p>
+                    <p class="field-hint">Put the tag beside the printed sign, so phones without NFC can still scan.</p>
+                    @if (facts.CanUse)
+                    {
+                        @WriteButton("Write NFC tag")
+                    }
+                    else
+                    {
+                        <p class="text-sm">This browser can't write tags. Open this page in Chrome on an Android phone with NFC, or use another app:</p>
+                        <ol class="storefront-nfc-steps" data-nfc-other-app>
+                            <li>Copy the link and send it to a phone with NFC.</li>
+                            <li>In a tag-writing app, add one record of type URL or link, and paste it.</li>
+                            <li>Write the tag, then tap it to check that this store's pay page opens.</li>
+                        </ol>
+                        @CopyLink
+                    }
+                    break;
+
+                case Step.Busy:
+                    <button type="button" class="btn-secondary self-start" @onclick="CancelAsync">Cancel</button>
+                    break;
+
+                case Step.Occupied:
+                    <div class="storefront-nfc-actions">
+                        @WriteButton("Replace", replace: true)
+                        <button type="button" class="btn-secondary" @onclick="StartOver">Cancel</button>
+                    </div>
+                    break;
+
+                case Step.Ready:
+                    @if (facts.CanLock)
+                    {
+                        <p class="text-sm"><strong>Recommended:</strong> lock it. Until you do, anyone with a phone can rewrite a tag left in public and send your shoppers somewhere else.</p>
+                    }
+                    else
+                    {
+                        <p class="text-sm">This browser can't lock tags. Anyone with a phone can rewrite an unlocked tag left in public, so lock it with a tag-writing app, or keep it where you can see it.</p>
+                    }
+                    <div class="storefront-nfc-actions">
+                        @if (facts.CanLock)
+                        {
+                            <button type="button" class="btn-primary" @onclick="AskToLock">Lock tag</button>
+                        }
+                        <button type="button" class="btn-secondary" @onclick="SkipLock">@(facts.CanLock ? "Not now" : "Done")</button>
+                    </div>
+                    break;
+
+                case Step.WriteProblem:
+                    <div class="storefront-nfc-actions">
+                        @if (message.Retry is { } retry)
+                        {
+                            @WriteButton(retry)
+                        }
+                        @if (message.OfferCopy)
+                        {
+                            @CopyLink
+                        }
+                    </div>
+                    break;
+
+                case Step.LockProblem:
+                    <div class="storefront-nfc-actions">
+                        <button type="button" class="btn-primary" @onclick="AskToLock">Try again</button>
+                        <button type="button" class="btn-secondary" @onclick="SkipLock">Not now</button>
+                    </div>
+                    break;
+
+                case Step.Done:
+                    <button type="button" class="btn-secondary self-start" @onclick="StartOver">Write another</button>
+                    break;
+            }
+        </div>
+    }
+</section>
+
+<ConfirmDialog Open="confirmingLock" Title="Lock this tag for good?" ConfirmLabel="Lock for good"
+               ConfirmAttributes="LockAttributes" OnConfirmReady="BindAsync" OnCancel="() => confirmingLock = false">
+    <p>A locked tag can never be changed or used for anything else, even by you. It keeps opening this store's pay page.</p>
+</ConfirmDialog>
+
+@code {
+    /// <summary>What the browser can do, from <c>digiNfc.facts()</c>.</summary>
+    public sealed record NfcFacts(bool CanUse, bool CanLock);
+
+    private enum Step { Start, Busy, Occupied, Ready, WriteProblem, LockProblem, Done }
+
+    /// <param name="Retry">The write button's label after a problem; null when trying again can't help.</param>
+    private sealed record Message(string Title, string Text, string? Retry = null, bool OfferCopy = false);
+
+    /// <summary>The same link as the printed sign.</summary>
+    [Parameter, EditorRequired] public string Url { get; set; } = "";
+    [Parameter, EditorRequired] public string StoreName { get; set; } = "";
+    [Parameter] public string Network { get; set; } = "mainnet";
+    [Parameter] public bool PayPageEnabled { get; set; }
+
+    private NfcFacts? facts;
+    private Step step = Step.Start;
+    private Message message = new("", "");
+    private bool confirmingLock;
+    private bool locking; // the running or last session is a lock, not a write
+    private string? shownUrl;
+    private bool stopReader;
+    private bool moveFocus;
+    private bool bindWrite;
+    private ElementReference heading;
+    private ElementReference writeButton;
+    private DotNetObjectReference<StorefrontNfc>? self;
+
+    private Dictionary<string, object> LockAttributes => new() { ["data-nfc-action"] = "lock", ["data-nfc-url"] = Url };
+
+    private RenderFragment WriteButton(string label, bool replace = false) =>
+        @<button type="button" class="btn-primary self-start" data-nfc-action="write" data-nfc-url="@Url"
+                 data-nfc-replace="@(replace ? "true" : "false")" @ref="writeButton">@label</button>;
+
+    private RenderFragment CopyLink =>
+        @<CopyButton Value="@Url" Label="Copy link for the tag" Text="Copy link" TargetId="nfc-link" Class="self-start" />;
+
+    // The rule nfc.js applies too: https, or localhost while developing.
+    private static bool IsTagLink(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var link)
+        && (link.Scheme == Uri.UriSchemeHttps || (link.Scheme == Uri.UriSchemeHttp && link.Host == "localhost"));
+
+    protected override void OnParametersSet()
+    {
+        // Another store, or the page turned off: whatever the reader was doing no longer applies.
+        if (shownUrl is not null && (shownUrl != Url || (!PayPageEnabled && step != Step.Start)))
+        {
+            stopReader = true;
+            StartOver();
+        }
+        shownUrl = Url;
+        bindWrite = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            self = DotNetObjectReference.Create(this);
+            facts = await CallAsync(() => JS.InvokeAsync<NfcFacts?>("digiNfc.facts")) ?? new(false, false);
+            StateHasChanged();
+            return;
+        }
+        if (stopReader)
+        {
+            stopReader = false;
+            await StopReaderAsync();
+        }
+        if (bindWrite && facts is not null)
+        {
+            bindWrite = false;
+            if (WriteShown) await BindAsync(writeButton);
+        }
+        if (moveFocus)
+        {
+            moveFocus = false;
+            if (step != Step.Start) await CallAsync(async () => { await heading.FocusAsync(); return true; });
+        }
+    }
+
+    private bool WriteShown => PayPageEnabled && IsTagLink(Url) && step switch
+    {
+        Step.Start => facts!.CanUse,
+        Step.Occupied => true,
+        Step.WriteProblem => message.Retry is not null,
+        _ => false,
+    };
+
+    private Task BindAsync(ElementReference button) =>
+        CallAsync(async () => { await JS.InvokeVoidAsync("digiNfc.bind", button, self); return true; });
+
+    private Task StopReaderAsync() =>
+        CallAsync(async () => { await JS.InvokeVoidAsync("digiNfc.cancel"); return true; });
+
+    private static async Task<T?> CallAsync<T>(Func<ValueTask<T>> call)
+    {
+        try { return await call(); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { return default; }
+    }
+
+    /// <summary>A state from nfc.js. The names are in specs/047-nfc-tags/contracts/nfc-script.md.</summary>
+    [JSInvokable]
+    public Task OnNfcState(string state, string detail) => InvokeAsync(() =>
+    {
+        if (!PayPageEnabled) return;
+        // Only the dialog's button starts a lock. The browser can refuse it before it starts waiting.
+        if (confirmingLock) locking = true;
+        else if (state == "waiting") locking = detail == "lock";
+        confirmingLock = false;
+
+        switch (state)
+        {
+            case "waiting" when locking:
+                Go(Step.Busy, new("Hold the same tag to your phone", "Hold the tag you just wrote to the back of the phone again and keep it still until it is locked."));
+                break;
+            case "waiting":
+                Go(Step.Busy, new("Hold the tag to your phone", "Hold the tag against the back of the phone, near the top, and keep it there."));
+                break;
+            case "writing":
+                Go(Step.Busy, new("Writing…", "Keep the tag still."));
+                break;
+            case "checking":
+                Go(Step.Busy, new("Checking the tag", "If nothing happens, lift the tag and hold it to the phone again."));
+                break;
+            case "locking":
+                Go(Step.Busy, new("Locking…", "Keep the tag still."));
+                break;
+            case "occupied":
+                Go(Step.Occupied, new("This tag already has something on it", "Replacing it removes what is there now."));
+                break;
+            case "ready":
+                Go(Step.Ready, new("Tag ready", "It was read back and opens this store's pay page."));
+                break;
+            case "locked":
+                Go(Step.Done, new("Tag locked", "It is locked for good. " + Placing));
+                break;
+            case "mismatch":
+                Go(Step.WriteProblem, new("The tag isn't ready", "It doesn't hold the right link. Write it again.", "Write again"));
+                break;
+            case "stopped" when locking:
+            case "failed" when locking:
+                Go(Step.LockProblem, detail == "different"
+                    ? new("Nothing was locked", "That isn't the tag you just wrote. Try again with the right tag.")
+                    : new("The tag works but isn't locked", "Shoppers can use it. Try again to lock it, holding it still."));
+                break;
+            case "stopped":
+                Go(Step.WriteProblem, new("Stopped waiting", "No tag was checked. Try again when you have one ready.", "Try again"));
+                break;
+            case "failed":
+                Go(Step.WriteProblem, WriteFailure(detail));
+                break;
+            default:
+                return; // a newer script's state: nothing here to say about it
+        }
+        Announcer.Announce($"{message.Title}. {message.Text}");
+        StateHasChanged();
+    });
+
+    private static Message WriteFailure(string reason) => reason switch
+    {
+        "denied" => new("Chrome isn't allowed to use NFC", "The browser isn't allowed to use NFC on this site. Tap the icon beside the address, open Permissions and allow NFC. Then try again, or copy the link for another app.", "Try again", true),
+        "unavailable" => new("NFC isn't available", "This phone has no NFC, or it is switched off. Check the phone's settings and try again, or copy the link for another app.", "Try again", true),
+        "moved" => new("The tag moved away too soon", "Hold it still until it is checked.", "Try again"),
+        "unreadable" => new("This kind of tag can't be used", "Try another one. NTAG215 tags work well.", "Try another tag"),
+        "invalid" => new("This link can't be put on a tag", "Reload the page and try again."),
+        _ => new("The tag couldn't be written", "It may be full or locked. Try another tag, or copy the link for another app.", "Try another tag", true),
+    };
+
+    private const string Placing = "Place it beside the printed sign, and tap it now and then to check that it still opens your store.";
+
+    private void Go(Step next, Message text)
+    {
+        moveFocus = step != next || message.Title != text.Title;
+        step = next;
+        message = text;
+        bindWrite = true;
+    }
+
+    private void AskToLock() => confirmingLock = true;
+
+    private void SkipLock() => Go(Step.Done, new("Tag written", "It works and isn't locked. " + Placing));
+
+    private void StartOver()
+    {
+        Go(Step.Start, new("", ""));
+        confirmingLock = locking = false;
+    }
+
+    // The script answers with "stopped", which moves the card on.
+    private Task CancelAsync() => StopReaderAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        if (self is null) return;
+        await StopReaderAsync();
+        self.Dispose();
+    }
+}

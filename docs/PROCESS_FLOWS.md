@@ -1079,12 +1079,14 @@ Remove the key → DigiDollar off for the store; open DD payments still complete
 ```
 Dashboard → Storefront QR → (needs an xpub store) → Turn on pay page → choose format, style, logo
   → Print / Save as PDF / Download PNG        the QR is {web base}/pay/store/{storeId}
-Shopper scans → /pay/store/{storeId} → amount + optional note → Continue
+  → NFC tag card: Write (Chrome on Android) → hold the tag → written → read back → Tag ready → Lock (recommended) or Not now
+                  other browsers: Copy link + steps for a tag-writing app        same link as the QR
+Shopper scans or taps → /pay/store/{storeId} → amount + optional note → Continue
   → POST /v1/pay/public/stores/{id}/checkouts   (off / limits / 15 open checked first)
   → fresh address (or a proven-unused old one) → 10-minute session → /pay/{sessionId}
 Dashboard → Payments refreshes every 5 s while on screen; rows show "Storefront" and the note
 Never paid and expired → hidden from lists, counts and exports; no webhook
-Turn pay page off → the sign stops working until it is turned on again
+Turn pay page off → the sign and tags stop working until it is turned on again
 ```
 
 ## DigiDollar guide and in-context help (spec 040)

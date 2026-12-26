@@ -73,6 +73,7 @@ public class StorefrontPanelTests : BunitContext
 
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Turn off pay page").Click();
         Assert.Empty(switched);
+        Assert.Contains("NFC tags", cut.Find(".ui-dialog").TextContent);
         cut.FindAll(".ui-dialog button").Single(b => b.TextContent.Trim() == "Turn off").Click();
 
         Assert.Equal([false], switched);
@@ -88,6 +89,16 @@ public class StorefrontPanelTests : BunitContext
         var expected = $"{Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>().BaseUri.TrimEnd('/')}/pay/store/sto_abc";
         Assert.Equal(expected, cut.Find("[data-qr]").GetAttribute("data-url"));
         Assert.Contains("Corner Cafe", cut.Find("svg[data-format]").TextContent);
+    }
+
+    [Fact]
+    public void The_nfc_tag_gets_the_same_link_as_the_sign_and_waits_for_the_pay_page()
+    {
+        var cut = Show();
+        Assert.Equal(cut.Find("[data-qr]").GetAttribute("data-url"), cut.FindComponent<StorefrontNfc>().Instance.Url);
+        Assert.Empty(cut.FindAll(".storefront-print [data-nfc-card]"));
+
+        Assert.Contains("Turn on the pay page first", Show(on: false).Find("[data-nfc-card]").TextContent);
     }
 
     [Fact]

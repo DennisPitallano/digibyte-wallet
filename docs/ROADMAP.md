@@ -20,7 +20,6 @@
 - [x] Fiat/DGB amount toggle with CoinGecko pricing
 - [x] Multi-currency fiat — USD ($), EUR (€), GBP (£), PHP (₱), JPY (¥)
 - [x] Remittances with fee comparison
-- [x] NFC tap-to-pay (Web NFC API)
 
 ### Phase 4 — Infrastructure
 - [x] Node API (87 RPC methods + Scalar docs)
@@ -144,6 +143,11 @@
 - [x] Biometric send confirmation (WebAuthn assertion)
 - [x] Batch send UI (TransactionBuilder supports it)
 - [ ] Transaction confirmation detail view (inputs/outputs/fee)
+
+### NFC Tags (specs/047)
+- [x] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag
+- [ ] Personal tags: write a receive or tip link to a tag from Receive
+- [ ] Tap a tag in the wallet's scanner
 
 ### Advanced Features
 - [x] Multiple wallet support (switch between wallets)
