@@ -1,17 +1,20 @@
 <!--
-Sync Impact Report — 2026-12-23
-- Version change: 1.2.0 → 1.3.0 (MINOR: new auth exception)
-- Modified principles: none
+Sync Impact Report — 2026-12-27
+- Version change: 1.3.0 → 1.4.0 (MINOR: new intake storage and auth exception)
+- Modified principles:
+  * II. In-Browser Cryptography → public-contribution intake: DigiPay may keep merchant-map
+    suggestions and reports in its own database
 - Modified sections:
-  * Security & Custody Requirements → Auth boundary: adds an exception for anonymous,
-    owner-enabled DigiPay payment requests
+  * Security & Custody Requirements → Auth boundary: the intake exception also covers those
+    suggestions and reports
 - Added sections: none
 - Removed sections: none
-- Motivation: specs/045-storefront-qr (store pay page behind a printed QR sign)
+- Motivation: specs/048-merchant-map (public merchant map with community suggestions)
 - Templates requiring updates: none (plan-template.md Constitution Check reads this
   file directly)
 - Deferred / TODOs: the creation-room hub should adopt key-possession proof (separate change)
-- Previous reports: 2026-11-17 (1.1.0 → 1.2.0, co-signer coordination relay and its auth
+- Previous reports: 2026-12-23 (1.2.0 → 1.3.0, anonymous owner-enabled DigiPay payment
+  requests); 2026-11-17 (1.1.0 → 1.2.0, co-signer coordination relay and its auth
   exception); 2026-10-30 (1.0.0 → 1.1.0, public-contribution intake relay and
   raw.githubusercontent.com CSP exception); 2026-09-27 initial ratification, 1.0.0
 -->
@@ -52,6 +55,11 @@ repository with the least privilege needed to create review items (never to merg
 publish); MUST validate, rate-limit, and size-limit every submission; MUST NOT publish
 anything without maintainer review; and MUST NOT be a dependency of any core wallet flow
 (balance, receive, send, history).
+
+DigiPay MAY keep public contributions to its merchant map (suggested places and reports) in
+its own database instead of forwarding them, provided they are visible only to named
+operators, nothing is published without an operator's approval, no submitter identity is
+stored, and every other intake rule in this principle applies.
 
 A **co-signer coordination relay** passes public data (public keys, unsigned or partially
 signed transactions, signatures, display names, participant status) between the co-signers
@@ -150,6 +158,8 @@ works" from a nice-to-have into a review criterion.
   only create a review item that cannot publish, move funds, or touch keys or merchant
   data, and provided it is rate-limited, size-limited, deduplicated, validated against
   the same rules as the client, and its forwarding credential cannot merge or publish.
+  The same exception covers DigiPay's merchant-map suggestions and reports, which create only
+  operator review items.
   Exception: a co-signer coordination relay (Principle II) MAY accept anonymous connections,
   provided a connection can neither see nor change session data until it presents a fresh,
   single-use proof that it holds one of the session's co-signer keys (a signature over a
@@ -212,4 +222,4 @@ in the same PR that surfaces the conflict.
   `CONTRIBUTING.md` — that document is the runtime guide; this constitution is the
   set of rules a reviewer can block a PR on.
 
-**Version**: 1.3.0 | **Ratified**: 2026-09-27 | **Last Amended**: 2026-12-23
+**Version**: 1.4.0 | **Ratified**: 2026-09-27 | **Last Amended**: 2026-12-27
