@@ -599,12 +599,17 @@ Every scan button (the menu's middle button and 10 pages) opens QrScannerModal:
   → Paste view: field (Enter or paste submits), Paste from clipboard, picture paste and drag-and-drop, Upload image,
     Scan from screen (where getDisplayMedia exists), Use camera
   → Camera view: as before, plus Paste instead
+  → Menu and Send, where the browser can read NFC (spec 047): Tap a tag → the camera stops → digiNfc.read → hold the tag
+    → its text goes through HandOffAsync like a code. Reading stops on a tag, closing, leaving or a hidden page
 
 Pictures and screen frames are read in qrscanner.js (jsQR); only the decoded text reaches .NET.
 Scan from screen samples ~4 frames/s and stops on a code, Stop, close, leaving, the browser's own Stop, or 60 s.
 
 HandOffAsync(raw) acts on ScanHandOff.Decide (tested):
   → PastedCode.Clean (white space, one pair of quotes, ≤ 8,192 chars)
+  → Menu and Send (spec 047): {MerchantDashboardUrl}/pay/store/{id} → "Open {host}?" → a new tab
+                             a payment for another DigiByte network → refused, nothing filled in
+                             from a tag: a secret or unknown text is refused and never shown
   → Menu only: PastedCode.LooksSecret → clear the field, "cleared and not used", nothing routed
   → Menu only: text ScanRouter cannot open stays in the field with a message
   → Other pages: this wallet's own payment link → its digibyte: request without label/message (FR-011a)

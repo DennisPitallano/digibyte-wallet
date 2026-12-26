@@ -175,4 +175,93 @@ public class ScanHandOffTests
         Assert.Equal(("scan.dd_other_network", (string?)"testnet"),
             ScanHandOff.UnknownMessage(string.Format(format, DdMainnet), "testnet"));
     }
+
+    // ----- The menu and Send: store links, another network, and NFC tags (spec 047, T037) -----
+
+    private const string Pay = "https://pay.dgbwallet.app";
+    private const string Store = Pay + "/pay/store/st_1";
+    private static readonly PaymentScan Scan = new(DigiByteNetwork.Mainnet, Pay);
+    private static readonly PaymentScan Tag = Scan with { FromTag = true };
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_store_link_is_recognised_only_where_the_page_allows_it(bool menu, bool keepOpen)
+    {
+        foreach (var scan in new[] { Scan, Tag })
+            Assert.Equal(new HandOffDecision(HandOffOutcome.StoreLink, Store), ScanHandOff.Decide(Store, menu, keepOpen, App, null, scan));
+        Assert.NotEqual(HandOffOutcome.StoreLink, ScanHandOff.Decide(Store, menu, keepOpen, App).Outcome);
+        Assert.NotEqual(HandOffOutcome.StoreLink, ScanHandOff.Decide("https://evil.example/pay/store/st_1", menu, keepOpen, App, null, Scan).Outcome);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_secret_on_a_tag_is_never_handed_on(bool menu)
+    {
+        foreach (var secret in new[] { Phrase, Wif, new string('a', 64) })
+            Assert.Equal(new HandOffDecision(HandOffOutcome.SecretCleared, null), ScanHandOff.Decide(secret, menu, true, App, null, Tag));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Unknown_text_on_a_tag_is_not_kept(bool menu)
+    {
+        foreach (var text in new[] { "hello world", "https://example.com/", "digibyte:nonsense" })
+            Assert.Equal(new HandOffDecision(HandOffOutcome.Unknown, null), ScanHandOff.Decide(text, menu, true, App, null, Tag));
+    }
+
+    [Fact]
+    public void A_login_code_on_a_tag_opens_from_the_menu_but_never_fills_in_Send()
+    {
+        const string login = "digiid://example.com/callback?x=abc123";
+        Assert.Equal(new HandOffDecision(HandOffOutcome.HandOver, login), ScanHandOff.Decide(login, true, true, App, null, Tag));
+        Assert.Equal(HandOffOutcome.Unknown, ScanHandOff.Decide(login, false, true, App, null, Tag).Outcome);
+    }
+
+    [Fact]
+    public void A_payment_for_another_network_is_refused_from_every_route()
+    {
+        var other = new Key().PubKey;
+        var testnet = other.GetAddress(ScriptPubKeyType.Segwit, DigiByteNetwork.Testnet).ToString();
+        var regtest = other.GetAddress(ScriptPubKeyType.Segwit, DigiByteNetwork.Regtest).ToString();
+        var legacy = other.GetAddress(ScriptPubKeyType.Legacy, DigiByteNetwork.Testnet).ToString();
+
+        foreach (var address in new[] { testnet, regtest, legacy })
+        foreach (var code in new[] { address, $"digibyte:{address}?amount=2", $"{App}pay#digibyte:{address}?amount=2" })
+        foreach (var menu in new[] { true, false })
+        foreach (var keepOpen in new[] { true, false })
+        {
+            Assert.Equal(new HandOffDecision(HandOffOutcome.WrongNetwork, code), ScanHandOff.Decide(code, menu, keepOpen, App, null, Scan));
+            Assert.Equal(new HandOffDecision(HandOffOutcome.WrongNetwork, null), ScanHandOff.Decide(code, menu, keepOpen, App, null, Tag));
+            Assert.Equal(HandOffOutcome.HandOver, ScanHandOff.Decide(code, menu, keepOpen, App).Outcome); // other pages, as before
+        }
+        Assert.Equal(HandOffOutcome.HandOver, ScanHandOff.Decide(testnet, true, true, App, null, Scan with { Network = DigiByteNetwork.Testnet }).Outcome);
+        Assert.Equal(HandOffOutcome.WrongNetwork, ScanHandOff.Decide(Address, true, true, App, null, Scan with { Network = DigiByteNetwork.Testnet }).Outcome);
+    }
+
+    [Fact]
+    public void A_personal_tag_decides_exactly_as_the_same_QR_code()
+    {
+        var link = DigiByte.Wallet.Services.NfcTagLink.TryCreate(new Uri(App), DigiByteNetwork.Mainnet, new(Address, 12.5m, "Tip jar"))!;
+        foreach (var menu in new[] { true, false })
+        {
+            var scanned = ScanHandOff.Decide(link, menu, false, App);
+            Assert.Equal(HandOffOutcome.HandOver, scanned.Outcome);
+            Assert.Equal(scanned, ScanHandOff.Decide(link, menu, false, App, null, Scan));
+            Assert.Equal(scanned, ScanHandOff.Decide(link, menu, true, App, null, Tag));
+        }
+    }
+
+    [Fact]
+    public void Without_a_tag_the_menu_and_Send_treat_everything_else_as_before()
+    {
+        foreach (var menu in new[] { true, false })
+        foreach (var keepOpen in new[] { true, false })
+        foreach (var text in new[] { "", "hello world", Phrase, Wif, Address, "digiid://example.com/callback?x=abc123", "https://example.com/" })
+            Assert.Equal(ScanHandOff.Decide(text, menu, keepOpen, App), ScanHandOff.Decide(text, menu, keepOpen, App, null, Scan));
+    }
 }

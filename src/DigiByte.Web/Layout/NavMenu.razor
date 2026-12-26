@@ -182,7 +182,7 @@
     }
 </nav>
 
-<QrScannerModal IsOpen="@showScanner" OnScanned="OnScannedAsync" OnClosed="CloseScanner" FromMenu="true"
+<QrScannerModal IsOpen="@showScanner" OnScanned="OnScannedAsync" OnClosed="CloseScanner" FromMenu="true" PaymentScan="true"
                 DigiDollarNetwork="@(DigiDollar ? AppState.NetworkMode : null)" />
 
 <SharedWalletSwitcher IsOpen="@(showSwitcher && Shared)" CurrentId="@Context.SharedWalletId" OnClosed="CloseSwitcher" />

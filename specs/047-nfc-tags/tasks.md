@@ -110,18 +110,18 @@ On branch `feature/nfc-scanner`, made from `main` after release 3.
 
 ### Tests
 
-- [ ] T036 [P] [US3] Write `tests/DigiByte.Wallet.Tests/DigiPayStoreLinkTests.cs`: accepts the official link; refuses a look-alike host, another port, `http`, a user name in the address, a query, a fragment, an extra path, and ids that are empty, over 64 characters or outside letters, digits, `_` and `-`
-- [ ] T037 [P] [US3] Extend `tests/DigiByte.Wallet.Tests/ScanHandOffTests.cs`: a store link is recognised only when the page allows it; a recovery phrase or private key from a tag is never handed on from the menu or Send; unknown tag text is not kept; a payment for another network is refused from every route, for the menu and Send, and other pages behave as before (use mainnet against a test network, or `dgbt1`/`dgbrt1` addresses: older-style testnet and regtest addresses are identical, so both are accepted on either); personal tag content decides exactly as the same QR code
+- [X] T036 [P] [US3] Write `tests/DigiByte.Wallet.Tests/DigiPayStoreLinkTests.cs`: accepts the official link; refuses a look-alike host, another port, `http`, a user name in the address, a query, a fragment, an extra path, and ids that are empty, over 64 characters or outside letters, digits, `_` and `-`
+- [X] T037 [P] [US3] Extend `tests/DigiByte.Wallet.Tests/ScanHandOffTests.cs`: a store link is recognised only when the page allows it; a recovery phrase or private key from a tag is never handed on from the menu or Send; unknown tag text is not kept; a payment for another network is refused from every route, for the menu and Send, and other pages behave as before (use mainnet against a test network, or `dgbt1`/`dgbrt1` addresses: older-style testnet and regtest addresses are identical, so both are accepted on either); personal tag content decides exactly as the same QR code
 
 ### Implementation
 
-- [ ] T038 [US3] Create `src/DigiByte.Web/Services/DigiPayStoreLink.cs`, comparing with the `MerchantDashboardUrl` setting (research R10), to pass T036
-- [ ] T039 [US3] Extend `src/DigiByte.Web/Services/ScanHandOff.cs` with the store link outcome, the tag source and a wrong-network outcome that takes the wallet's current network, to pass T037; leave `ScanRouter.cs` unchanged
-- [ ] T040 [US3] Add this story's wording, including the scanner's own `unknown` message, to `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json`
-- [ ] T041 [US3] In `src/DigiByte.Web/Components/Shared/QrScannerModal.razor`, add an off-by-default parameter for tags, store links and the network check, the tag view (**Tap a tag**, shown only when `canUse`; the camera stops first) and the "Open {host}?" view (new tab, no access back); stop reading on accept, close, hide and dispose
-- [ ] T042 [US3] Turn the parameter on in `src/DigiByte.Web/Layout/NavMenu.razor` and `src/DigiByte.Web/Pages/Send.razor` only
-- [ ] T043 [P] [US3] Update `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `docs/ROADMAP.md`, `README.md` and `CHANGELOG.md` for the scanner, including that scanned codes for another network are now refused and official store links are recognised, and flag the new store link rule as security-relevant in the pull request description
-- [ ] T044 [US3] Run the wallet groups in `quickstart.md`, checking that the camera, paste, picture and screen routes behave as before, except that in the menu's scanner and Send a payment for another network is now refused and an official store link is recognised. If this release changes `src/DigiByte.UI`, take the screenshots listed in T018 before and after the change
+- [X] T038 [US3] Create `src/DigiByte.Web/Services/DigiPayStoreLink.cs`, comparing with the `MerchantDashboardUrl` setting (research R10), to pass T036
+- [X] T039 [US3] Extend `src/DigiByte.Web/Services/ScanHandOff.cs` with the store link outcome, the tag source and a wrong-network outcome that takes the wallet's current network, to pass T037; leave `ScanRouter.cs` unchanged
+- [X] T040 [US3] Add this story's wording, including the scanner's own `unknown` message, to `src/DigiByte.Web/wwwroot/locales/en.json` and `es.json`
+- [X] T041 [US3] In `src/DigiByte.Web/Components/Shared/QrScannerModal.razor`, add an off-by-default parameter for tags, store links and the network check, the tag view (**Tap a tag**, shown only when `canUse`; the camera stops first) and the "Open {host}?" view (new tab, no access back); stop reading on accept, close, hide and dispose
+- [X] T042 [US3] Turn the parameter on in `src/DigiByte.Web/Layout/NavMenu.razor` and `src/DigiByte.Web/Pages/Send.razor` only
+- [X] T043 [P] [US3] Update `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `docs/ROADMAP.md`, `README.md` and `CHANGELOG.md` for the scanner, including that scanned codes for another network are now refused and official store links are recognised, and flag the new store link rule as security-relevant in the pull request description
+- [X] T044 [US3] Run the wallet groups in `quickstart.md`, checking that the camera, paste, picture and screen routes behave as before, except that in the menu's scanner and Send a payment for another network is now refused and an official store link is recognised. If this release changes `src/DigiByte.UI`, take the screenshots listed in T018 before and after the change
 - [ ] T045 [US3] **(phone)** Run "End to end" step 3 of `quickstart.md` and record the results there. Then run step 4 and the T047 checks on this release's screens before it ships
 
 **Checkpoint**: Release 4 can ship.
@@ -131,6 +131,11 @@ On branch `feature/nfc-scanner`, made from `main` after release 3.
 - [ ] T046 [P] **(phone)** Run "End to end" step 4 of `quickstart.md` on an iPhone, Samsung Internet, Firefox for Android and a desktop: no action that cannot work (SC-006)
 - [ ] T047 [P] Check the new screens with keyboard and screen reader, light, dark, reduced motion and Spanish, against `contracts/ui.md`
 - [ ] T048 Compare every NFC statement in `README.md`, `docs/` and the DigiPay docs page with the released behaviour (SC-007), and set the status in `specs/047-nfc-tags/spec.md`
+
+Progress on 2026-12-26, before releases 3 and 4 ship:
+
+- T047: the wallet's scanner and tag sheet pass with the keyboard, in light and dark, with reduced motion, in English and Spanish, at 320 px, with a simulated reader. Left: a real screen reader, and DigiPay's card in the final pass.
+- T048: the statements match what is built. Left: compare again and set the spec's status once both releases are live.
 
 T019, T035 and T045 run these checks for each release's own screens. T046 and T047 repeat them once for everything together.
 

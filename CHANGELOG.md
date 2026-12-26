@@ -10,12 +10,15 @@ All notable changes to the DigiByte Wallet project.
 
 ### Added
 
+- **Tap a tag from the scanner** (spec 047) — In Chrome on an Android phone with NFC, the menu's scanner and Send have **Tap a tag** next to the camera. It works like scanning a code: you still review and confirm every payment.
+- **The scanner knows DigiPay store pages** (spec 047) — Scan or tap an official DigiPay store sign in the menu's scanner or Send, and the wallet names the site and offers to open it. Links to any other site still open nothing.
 - **Make an NFC tag that pays you** (spec 047) — **Write NFC tag** on Receive puts your payment link on a tag, for a tip jar or a business card, with an optional fixed amount and name. Each tag gets its own address, which everyone who taps it sees. You can write copies, write a lost tag again from **Your addresses**, and lock a tag for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. After restoring a wallet, payments to a tag still arrive, but the tag can't be written again.
 - **Pay from a wallet that's already on the phone** (spec 047) — The payment page shown when a browser finds no wallet now has **Copy payment link** and says how to paste it into the installed wallet.
 - **NFC tags for DigiPay storefronts** (spec 047) — The **Storefront QR** section can put the store's pay page link on an NFC tag, so shoppers tap to open it. It checks the tag after writing, asks before replacing anything already on it, and offers to lock it for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. The tag only opens the pay page: it isn't a contactless card payment.
 
 ### Fixed
 
+- **A payment for another DigiByte network is refused** (spec 047) — In the menu's scanner and Send, a mainnet code in a test network wallet, or the other way round, now says so instead of filling in Send.
 - **Deleting a wallet now deletes its address names too** — The names you gave its addresses used to stay on the device.
 - **DigiPay no longer mistakes the last NFC tag for a new one** — Choosing **Write another** with the finished tag still against the phone said "Tag ready". It now says that nothing was written.
 - **Writing an NFC tag no longer gives up after one bad read** — If the phone lost contact with a tag for a moment, DigiPay said that kind of tag can't be used. It now keeps looking and asks you to hold the tag there again, and after three failed reads says what may be wrong.
