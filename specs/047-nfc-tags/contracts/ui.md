@@ -12,7 +12,8 @@ Both sites use these meanings; the wallet's are in English and Spanish. No techn
 | `denied` | The browser isn't allowed to use NFC | How to allow it in the site's settings, **Try again**, copy the link |
 | `unavailable` | This phone has no NFC, or it is switched off | Check the phone's settings, **Try again**, copy the link |
 | `moved` | The tag moved away too soon | Hold it still, **Try again** |
-| `unreadable` | This kind of tag can't be used | Use another tag; the suggested type is named |
+| `retry` | Couldn't read the tag. The phone is still looking | Lift it and hold it still again, or Cancel |
+| `unreadable` | The phone couldn't read this tag. It may be held in the wrong place, or be a type that can't hold a link | **Try again**, another tag (the suggested type is named), copy the link |
 | `invalid` | This link can't be put on a tag | Reload the page |
 | `unknown` | The tag couldn't be written. It may be full or locked | Try another tag, or copy the link |
 | `mismatch` | The tag doesn't hold the right link, so it isn't ready | **Write again**. Locking is not offered |

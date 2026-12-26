@@ -103,6 +103,7 @@ public class StorefrontNfcTests : BunitContext
     [InlineData("waiting", "Hold the tag")]
     [InlineData("writing", "Keep the tag still")]
     [InlineData("checking", "lift the tag")]
+    [InlineData("retry", "still looking")]
     public void While_it_works_it_says_what_to_do_and_can_be_cancelled(string state, string says)
     {
         var cut = Show();
@@ -132,7 +133,7 @@ public class StorefrontNfcTests : BunitContext
     [Fact]
     public void Only_the_ready_state_says_the_tag_is_ready()
     {
-        foreach (var state in new[] { "waiting", "writing", "checking", "occupied", "mismatch", "stopped", "failed", "nonsense" })
+        foreach (var state in new[] { "waiting", "writing", "checking", "retry", "occupied", "mismatch", "stopped", "failed", "nonsense" })
         {
             var cut = Show();
             Send(cut, state, state == "failed" ? "unknown" : "");
@@ -207,7 +208,7 @@ public class StorefrontNfcTests : BunitContext
     [InlineData("failed", "denied", "isn't allowed to use NFC", true)]
     [InlineData("failed", "unavailable", "no NFC, or it is switched off", true)]
     [InlineData("failed", "moved", "moved away too soon", false)]
-    [InlineData("failed", "unreadable", "can't be used", false)]
+    [InlineData("failed", "unreadable", "couldn't read this tag", true)]
     [InlineData("failed", "unknown", "may be full or locked", true)]
     [InlineData("failed", "NotSupportedError: raw", "may be full or locked", true)]
     [InlineData("mismatch", "", "isn't ready", false)]

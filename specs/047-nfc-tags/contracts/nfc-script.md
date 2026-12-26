@@ -28,7 +28,7 @@
 
 ## States sent to the page
 
-`waiting`, `writing`, `checking`, `ready`, `occupied`, `mismatch`, `locking`, `locked`, `stopped`, `failed`, and for
+`waiting`, `writing`, `checking`, `retry`, `ready`, `occupied`, `mismatch`, `locking`, `locked`, `stopped`, `failed`, and for
 `read`: `content` with the text of the first link or text record, at most 4,096 characters.
 
 | `failed` detail | Meaning | Typical browser cause |
@@ -36,10 +36,12 @@
 | `denied` | Permission refused | `NotAllowedError` with the permission not granted |
 | `unavailable` | No NFC, or it is switched off | `NotSupportedError`, `NotReadableError` |
 | `moved` | The transfer broke off | `NetworkError` |
-| `unreadable` | Not a tag type that can be used | `readingerror` event |
+| `unreadable` | Three reads in a row failed. The browser doesn't say whether the tag type can't be used or contact was lost | `readingerror` event |
 | `different` | `lock` only: the tag does not hold `url`. Nothing was locked | Own check |
 | `invalid` | Not a link this script writes | Own check |
 | `unknown` | Anything else, including a full or locked tag the browser does not name | Any other error |
+
+`retry` means one read failed and the reader goes on with what it was doing. A good read starts the count of three again.
 
 Detail for `waiting` is `lock` during a lock, otherwise empty. Detail for `occupied` is empty: a stranger's tag
 content is not shown.

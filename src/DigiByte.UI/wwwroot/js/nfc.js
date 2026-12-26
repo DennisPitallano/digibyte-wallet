@@ -8,6 +8,7 @@
 
     const WAIT_MS = 60000;
     const MAX_TEXT = 4096;
+    const MAX_READ_ERRORS = 3;
 
     let current = null; // the running session, or null
     const bound = new WeakMap();
@@ -44,9 +45,13 @@
         send(session.sink, state, detail);
     }
 
-    function step(session, state, detail) {
+    function watch(session) {
         window.clearTimeout(session.timer);
         session.timer = window.setTimeout(() => end(session, 'stopped'), WAIT_MS);
+    }
+
+    function step(session, state, detail) {
+        watch(session);
         session.state = state;
         send(session.sink, state, detail);
     }
@@ -73,15 +78,22 @@
     // Must reach scan() without waiting for anything: Chrome allows it only during the person's own tap.
     function start(sink, waitingDetail, onTag) {
         if (current) drop(current);
-        const session = { sink, abort: new AbortController(), timer: 0, state: 'starting', reader: null };
+        const session = { sink, abort: new AbortController(), timer: 0, state: 'starting', reader: null, readErrors: 0 };
         current = session;
         try {
             session.reader = new window.NDEFReader();
             session.reader.addEventListener('reading', event => {
-                if (current === session) onTag(session, event.message?.records ?? []);
+                if (current !== session) return;
+                session.readErrors = 0;
+                onTag(session, event.message?.records ?? []);
             });
+            // Fired for a tag type Chrome can't use, but also when contact is lost for a moment. It doesn't say which
+            // and keeps looking, so let the person hold the tag there again before giving up.
             session.reader.addEventListener('readingerror', () => {
-                if (session.state !== 'writing' && session.state !== 'locking') end(session, 'failed', 'unreadable');
+                if (current !== session || session.state === 'writing' || session.state === 'locking') return;
+                if (++session.readErrors >= MAX_READ_ERRORS) return end(session, 'failed', 'unreadable');
+                watch(session);
+                send(session.sink, 'retry');
             });
             session.reader.scan({ signal: session.abort.signal }).then(
                 () => { if (current === session && session.state === 'starting') step(session, 'waiting', waitingDetail); },

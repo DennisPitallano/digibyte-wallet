@@ -51,6 +51,8 @@ idle ──start──▶ waiting ──blank──▶ writing ──▶ checkin
 ready ──lock──▶ waiting (to lock) ──same link──▶ locking ──▶ locked
                    └──anything else──▶ failed(different), nothing locked
 
+waiting or checking ──read error──▶ same state (page is told `retry`); third in a row ──▶ failed(unreadable)
+
 any waiting state ──cancel, hidden page, 60 s──▶ stopped        any state ──error──▶ failed(reason)
 ```
 
