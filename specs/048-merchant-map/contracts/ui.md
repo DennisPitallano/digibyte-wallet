@@ -1,0 +1,65 @@
+# UI contracts
+
+## `/map` (public)
+
+**Wide screens**: list on the left (about 380 px), map on the right. **Phones**: map fills the screen, results in a sheet with
+three heights (peek, half, full); the map stays visible at peek and half.
+
+| Part | Behaviour |
+|---|---|
+| Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it. Reduced motion: still |
+| Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
+| Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
+| Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on |
+| Pins | DigiPay store: filled drop with the DigiPay mark. Community place: outlined diamond. Groups: circle with a count. Approximate: soft circle, no point |
+| Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
+| Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
+| Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |
+| Surprise me | Flies to a random match and opens its card; never the same twice in a row. Reduced motion: jumps |
+| Suggest a place | Opens a form in a dialog: name, address, town (picked from search), category, currencies, proof link, website. No pin to place |
+
+**Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the
+community. DigiPay hasn't verified payments here. Last checked {date}."
+
+**Address of a view**: `/map#q=&cat=food,shopping&cur=dgb,dd&open=1&paid=1&dp=1&at={lat},{lon},{zoom}&id={listing}`. After "Near
+me", `at` is left out until the visitor moves the map themselves. Unknown values are ignored. Everything is after `#`, so it is never sent to
+DigiPay.
+
+**States**
+
+| Situation | Shown |
+|---|---|
+| Map closed | "The merchant map isn't available." No data, no menu link. A signed-in operator sees the map once the script has checked, marked "Only operators can see this" |
+| Listing data fails | Message with Retry; no empty world |
+| Borders or town names fail to load | Pins on a plain map, list and filters work, with "Some of the map couldn't load" and Retry |
+| No WebGL | List, search and filters, with "This browser can't show the map" |
+| Filters match nothing | Nearest match, or "Clear filters" |
+| Linked listing gone | "This place is no longer on the map", rest of the page works |
+| No listings at all | "Be the first": link for merchants |
+
+**Keyboard and screen readers**: the list offers everything the pins do; opening a card moves focus into it and closing returns it.
+The map has a text label and arrow and +/- keys. Credits for Natural Earth and GeoNames, and for OpenStreetMap (address lookup), are always
+reachable.
+
+## Dashboard: "Merchant map" (`/merchant/map`)
+
+Section in `DashboardSections` under Payments, key and slug `map`, not in the phone bottom menu.
+
+1. **Where**: address and "Find address", with "The address is sent to OpenStreetMap to find it. You can place the pin yourself
+   instead." Pin picker, with "Check this spot on OpenStreetMap" (new tab; says that it
+   shows them the spot). Exact address or approximate area.
+2. **About**: name, category, description, hours, website, phone.
+3. **Recently paid**: a switch, off, explaining what visitors will and won't see.
+4. **Preview**: the public card, built by the same code as `/map`, and "Everyone will be able to see this."
+5. **Publish**, then Save, Take off the map, View on the map.
+
+Banners: what to finish first (test network, no receiving address); map not open yet; hidden, with the reason and "Ask for another
+look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back".
+
+## `/operator/map` (operators)
+
+Tabs with counts: Suggestions, Reports, To look over, Due a check, Hidden. Each item shows the card (reports: reason, count and notes), its place on a small map, and
+its actions; hide, reject and remove ask for a reason. A suggestion gets "Find address" and the pin picker; Approve is available once the pin is
+set. Proof links open in a new tab without a referrer. "This account has a hidden listing"
+is shown where it applies. A switch opens or closes the map, with a confirmation and a "View as operator" link. Others see the
+normal "not found" page.
