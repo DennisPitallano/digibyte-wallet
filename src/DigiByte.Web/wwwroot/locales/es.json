@@ -4085,5 +4085,21 @@
   "nfc.error.prepare": "No se pudo preparar la etiqueta. Reintenta.",
   "nfc.error.too_many_unused": "Aún puedes volver a escribir una etiqueta desde su dirección en Tus direcciones.",
   "pay.have_wallet": "¿Ya tienes DigiByte Wallet en este teléfono? Copia esto, abre tu billetera, toca Escanear en el menú y luego Pegar en su lugar.",
-  "pay.copy_link": "Copiar enlace de pago"
+  "pay.copy_link": "Copiar enlace de pago",
+  "scan.tag": "Leer una etiqueta",
+  "scan.tag.waiting": "Pon la etiqueta NFC contra la parte trasera del teléfono, cerca de la parte superior, y mantenla ahí.",
+  "scan.tag.empty": "Esta etiqueta está vacía.",
+  "scan.tag.secret": "Esta etiqueta contiene lo que parece una frase de recuperación o una clave privada. No se usó. Cualquiera que lea la etiqueta puede verla.",
+  "scan.tag.not_payment": "Esta etiqueta no contiene un pago que esta billetera pueda usar. No se abrió nada.",
+  "scan.tag.stopped": "Se dejó de esperar una etiqueta.",
+  "scan.tag.denied": "Chrome no tiene permiso para usar NFC. Toca el icono junto a la dirección, abre Permisos y permite NFC. En la aplicación instalada, búscalo en los ajustes de la aplicación en tu teléfono.",
+  "scan.tag.unavailable": "Este teléfono no tiene NFC o está desactivado. Revisa los ajustes del teléfono.",
+  "scan.tag.unreadable": "El teléfono no pudo leer esta etiqueta. Puede que no toque el punto correcto o que sea de un tipo que no admite enlaces.",
+  "scan.tag.unknown": "No se pudo leer la etiqueta.",
+  "scan.other_network.title": "Otra red de DigiByte",
+  "scan.other_network": "Este pago es para otra red de DigiByte. Esta billetera está en {0}. No se completó nada.",
+  "scan.scan_another": "Escanear otro código",
+  "scan.store.title": "¿Abrir {0}?",
+  "scan.store.text": "Es la página de pago de una tienda DigiPay. Se abre en una pestaña nueva y no se paga nada hasta que confirmes.",
+  "scan.store.open": "Abrir"
 }

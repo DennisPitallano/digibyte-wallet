@@ -147,7 +147,7 @@
 ### NFC Tags (specs/047)
 - [x] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag
 - [x] Personal tags: write a receive or tip link to a tag from Receive
-- [ ] Tap a tag in the wallet's scanner
+- [x] Tap a tag in the wallet's scanner
 
 ### Advanced Features
 - [x] Multiple wallet support (switch between wallets)

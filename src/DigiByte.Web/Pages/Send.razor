@@ -674,7 +674,7 @@ else
                           OnDone="@(() => Nav.NavigateTo("/?refresh=1"))" />
     }
 
-    <QrScannerModal IsOpen="@showScanner" OnScanned="OnQrScanned" OnClosed="() => showScanner = false" />
+    <QrScannerModal IsOpen="@showScanner" OnScanned="OnQrScanned" OnClosed="() => showScanner = false" PaymentScan="true" />
 </div>
 }
 </AuthGuard>

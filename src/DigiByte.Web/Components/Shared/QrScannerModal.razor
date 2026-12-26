@@ -4,6 +4,8 @@
 @inject IJSRuntime JS
 @inject LocalizationService L
 @inject NavigationManager Nav
+@inject WalletService WalletService
+@inject IConfiguration Config
 
 @*
     The one scan panel (specs/030-desktop-paste-scan). On a desktop it opens on Paste: a field, Paste from clipboard,
@@ -54,6 +56,10 @@
                     {
                         <button type="button" class="btn-ghost btn-sm" data-testid="scan-use-camera" @onclick="UseCameraAsync">@L.T("scan.use_camera")</button>
                     }
+                    @if (canTapTag)
+                    {
+                        <button type="button" class="btn-ghost btn-sm" data-testid="scan-tap-tag" @onclick="TapTagAsync">@L.T("scan.tag")</button>
+                    }
                 </div>
 
                 <p class="scan-status" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
@@ -76,6 +82,71 @@
                     <p class="text-sm" role="status" aria-live="polite">@L.T("scan.screen_looking")</p>
                 </div>
                 <button type="button" class="btn-secondary btn-sm self-start" data-testid="scan-screen-stop" @onclick="StopScreenAsync">@L.T("scan.screen_stop")</button>
+            </div>
+        }
+        else if (view == View.Tag)
+        {
+            @* An NFC tag instead of the camera (spec 047, FR-022). Reading starts from the tap on Tap a tag or Try again. *@
+            <div class="scan-panel scale-in" data-testid="scan-tag-panel">
+                <div class="scan-panel-head">
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.tag")</h2>
+                    <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
+                        <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
+                <div class="scan-actions">
+                    @if (!readingTag)
+                    {
+                        <button type="button" class="btn-primary btn-sm" data-testid="scan-tag-again" @onclick="TapTagAsync">@L.T("nfc.try_again")</button>
+                    }
+                    @if (facts.HasCamera != false)
+                    {
+                        <button type="button" class="btn-ghost btn-sm" @onclick="LeaveTagForCameraAsync">@L.T("scan.use_camera")</button>
+                    }
+                    <button type="button" class="btn-ghost btn-sm" @onclick="LeaveTagForPasteAsync">@L.T("scan.paste_instead")</button>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="CloseAsync">@L.T("common.cancel")</button>
+                </div>
+            </div>
+        }
+        else if (view == View.Store)
+        {
+            <div class="scan-panel scale-in" data-testid="scan-store-panel">
+                <div class="scan-panel-head">
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.store.title", storeLink!.Host)</h2>
+                    <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
+                        <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-sm" role="status" aria-live="polite">@L.T("scan.store.text")</p>
+                <div class="scan-actions">
+                    <a href="@storeLink.AbsoluteUri" target="_blank" rel="noopener noreferrer" class="btn-primary btn-sm no-underline"
+                       data-testid="scan-store-open" @onclick="CloseAsync">@L.T("scan.store.open")</a>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="CloseAsync">@L.T("common.cancel")</button>
+                </div>
+            </div>
+        }
+        else if (view == View.Refused)
+        {
+            @* The camera stops at the code it found, so a refused one gets its own view and a way to scan another. *@
+            <div class="scan-panel scale-in" data-testid="scan-refused-panel">
+                <div class="scan-panel-head">
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.other_network.title")</h2>
+                    <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
+                        <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+                <p class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
+                <div class="scan-actions">
+                    <button type="button" class="btn-primary btn-sm" @onclick="ScanAnotherAsync">@L.T("scan.scan_another")</button>
+                    <button type="button" class="btn-ghost btn-sm" @onclick="CloseAsync">@L.T("common.cancel")</button>
+                </div>
             </div>
         }
         else if (view == View.Camera)
@@ -107,6 +178,10 @@
                 <button type="button" class="scan-dark-btn press-effect" data-testid="scan-paste-instead" @onclick="PasteInsteadAsync">
                     @L.T("scan.paste_instead")
                 </button>
+                @if (canTapTag)
+                {
+                    <button type="button" class="scan-dark-btn press-effect" data-testid="scan-tap-tag" @onclick="TapTagAsync">@L.T("scan.tag")</button>
+                }
                 <label class="scan-dark-btn press-effect cursor-pointer flex items-center gap-2">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5" />
@@ -139,17 +214,25 @@
     /// <summary>The network while the menu is in DigiDollar mode, so a DigiDollar code is handed on (spec 039, FR-010).</summary>
     [Parameter] public string? DigiDollarNetwork { get; set; }
 
+    /// <summary>
+    /// For the menu and Send only: NFC tags, the official store link and the check for a payment on another network
+    /// (spec 047, FR-022 to FR-024). Other pages leave it off and behave as before.
+    /// </summary>
+    [Parameter] public bool PaymentScan { get; set; }
+
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     private const string PanelId = "qr-panel";
     private const string StorageKey = "dgb-scan-mode";
 
-    private enum View { Paste, Camera, Screen }
+    private enum View { Paste, Camera, Screen, Tag, Store, Refused }
 
     // What the browser reports, as JS sends it (camelCase is matched case-insensitively).
     private sealed record JsFacts(bool FinePointer, bool? HasCamera, bool CanCaptureScreen, bool CanReadClipboardText,
         bool CanReadClipboardImages, bool IsMac);
+
+    private sealed record JsNfc(bool CanUse);
 
     private sealed record JsClip(string Kind, string? Text);
 
@@ -162,6 +245,12 @@
     private bool attached;
     private bool focusField;
     private bool dragOver;
+
+    private bool canTapTag;
+    private bool readingTag;
+    private Uri? storeLink;
+    private ElementReference viewHeading;
+    private bool focusHeading;
 
     // The field's text. It is emptied when its content is handed on, on close, and at once for a secret (FR-027).
     private string fieldText = "";
@@ -190,6 +279,7 @@
             attached = false;
 
             facts = await ReadFactsAsync();
+            canTapTag = PaymentScan && await CanUseNfcAsync();
             var remembered = ScanInputMode.ParseRemembered(await ReadStoredAsync());
             var entry = ScanInputMode.Decide(
                 new DeviceFacts(facts.FinePointer, facts.HasCamera, facts.CanCaptureScreen, facts.CanReadClipboardText, facts.CanReadClipboardImages),
@@ -218,6 +308,18 @@
             focusField = false;
             try { await JS.InvokeVoidAsync("qrScanner.focusField", panelRef); } catch (Exception) { }
         }
+        if (focusHeading)
+        {
+            focusHeading = false;
+            try { await viewHeading.FocusAsync(); } catch (Exception) { }
+        }
+    }
+
+    // Asks no permission: the browser does that only once Tap a tag is chosen.
+    private async Task<bool> CanUseNfcAsync()
+    {
+        try { return (await JS.InvokeAsync<JsNfc>("digiNfc.facts")).CanUse; }
+        catch (Exception) { return false; }
     }
 
     private async Task<JsFacts> ReadFactsAsync()
@@ -256,6 +358,89 @@
         SetStatus(null);
         view = View.Paste;
         focusField = true;
+    }
+
+    // ----- Tap a tag -----
+
+    private async Task TapTagAsync()
+    {
+        await StopCamerasAsync();
+        focusHeading = view != View.Tag;
+        view = View.Tag;
+        readingTag = true;
+        SetStatus("scan.tag.waiting");
+        // Straight from the tap: the browser refuses to start NFC later (research R2).
+        try { await JS.InvokeVoidAsync("digiNfc.read", objRef); }
+        catch (Exception) { TagProblem("scan.tag.unknown"); }
+    }
+
+    private void TagProblem(string key, object? arg = null)
+    {
+        readingTag = false;
+        SetStatus(key, arg);
+    }
+
+    /// <summary>A state from nfc.js. The names are in specs/047-nfc-tags/contracts/nfc-script.md.</summary>
+    [JSInvokable]
+    public async Task OnNfcState(string state, string detail)
+    {
+        if (view != View.Tag || !readingTag) return; // left the view: a late answer changes nothing
+        switch (state)
+        {
+            case "waiting":
+                SetStatus("scan.tag.waiting");
+                break;
+            case "retry":
+                SetStatus("nfc.state.retry_text");
+                break;
+            case "content" when string.IsNullOrWhiteSpace(detail):
+                TagProblem("scan.tag.empty");
+                break;
+            case "content":
+                await HandOffAsync(detail, keepOpenIfUnknown: true, fromTag: true);
+                return;
+            case "stopped":
+                TagProblem("scan.tag.stopped");
+                break;
+            case "failed":
+                TagProblem(detail switch
+                {
+                    "denied" => "scan.tag.denied",
+                    "unavailable" => "scan.tag.unavailable",
+                    "unreadable" => "scan.tag.unreadable",
+                    _ => "scan.tag.unknown",
+                });
+                break;
+            default:
+                return;
+        }
+        StateHasChanged();
+    }
+
+    private async Task LeaveTagForCameraAsync()
+    {
+        readingTag = false;
+        await StopTagAsync();
+        await UseCameraAsync();
+    }
+
+    private async Task LeaveTagForPasteAsync()
+    {
+        readingTag = false;
+        await PasteInsteadAsync();
+    }
+
+    private async Task ScanAnotherAsync()
+    {
+        SetStatus(null);
+        view = View.Camera;
+        await StartCameraAsync();
+    }
+
+    private async Task StopTagAsync()
+    {
+        if (!canTapTag) return;
+        try { await JS.InvokeVoidAsync("digiNfc.cancel"); } catch (Exception) { }
     }
 
     // ----- Scan from screen -----
@@ -410,6 +595,7 @@
     [JSInvokable]
     public void OnScanError(string error)
     {
+        if (view != View.Camera) return; // left while it was starting: not a problem to report
         SetStatus("scan.camera_failed", error);
         isLoading = false;
         StateHasChanged();
@@ -421,10 +607,24 @@
     /// Cleans the value, checks it, hands it to the page that opened the panel, then closes. The page's own handler
     /// runs before OnClosed, as it did when the camera found a code.
     /// </summary>
-    private async Task HandOffAsync(string raw, bool keepOpenIfUnknown)
+    private async Task HandOffAsync(string raw, bool keepOpenIfUnknown, bool fromTag = false)
     {
         // The rules live in ScanHandOff so they are tested; this only acts on the decision.
-        var decision = ScanHandOff.Decide(raw, FromMenu, keepOpenIfUnknown, Nav.BaseUri, DigiDollarNetwork);
+        var decision = ScanHandOff.Decide(raw, FromMenu, keepOpenIfUnknown, Nav.BaseUri, DigiDollarNetwork,
+            PaymentScan ? new(WalletService.CurrentNetworkPublic, Config["MerchantDashboardUrl"] ?? "https://pay.dgbwallet.app", fromTag) : null);
+        if (fromTag && decision.Outcome is not (HandOffOutcome.HandOver or HandOffOutcome.StoreLink))
+        {
+            // Nothing from a tag is shown or put in the field: a stranger may have written it.
+            TagProblem(decision.Outcome switch
+            {
+                HandOffOutcome.SecretCleared => "scan.tag.secret",
+                HandOffOutcome.WrongNetwork => "scan.other_network",
+                HandOffOutcome.Unknown when FromMenu => ScanHandOff.UnknownMessage(raw, DigiDollarNetwork).Key,
+                _ => "scan.tag.not_payment",
+            }, decision.Outcome == HandOffOutcome.WrongNetwork ? NetworkName : DigiDollarNetwork);
+            StateHasChanged();
+            return;
+        }
         switch (decision.Outcome)
         {
             case HandOffOutcome.Nothing:
@@ -442,6 +642,29 @@
                 // Never left on screen, never routed (FR-027).
                 await ClearFieldAsync();
                 SetStatus("scan.secret_cleared");
+                StateHasChanged();
+                return;
+
+            case HandOffOutcome.StoreLink:
+                await StopStreamsAsync();
+                await ClearFieldAsync();
+                SetStatus(null);
+                storeLink = new Uri(decision.Value!);
+                readingTag = false;
+                view = View.Store;
+                focusHeading = true;
+                StateHasChanged();
+                return;
+
+            case HandOffOutcome.WrongNetwork:
+                SetStatus("scan.other_network", NetworkName);
+                if (view == View.Camera)
+                {
+                    await StopStreamsAsync();
+                    view = View.Refused;
+                    focusHeading = true;
+                }
+                else fieldText = decision.Value ?? "";
                 StateHasChanged();
                 return;
 
@@ -464,6 +687,10 @@
         await CloseAsync();
     }
 
+    private string NetworkName =>
+        WalletService.CurrentNetworkPublic == DigiByte.Crypto.Networks.DigiByteNetwork.Mainnet ? "mainnet"
+        : WalletService.CurrentNetworkPublic == DigiByte.Crypto.Networks.DigiByteNetwork.Regtest ? "regtest" : "testnet";
+
     private async Task ClearFieldAsync()
     {
         fieldText = "";
@@ -471,6 +698,13 @@
     }
 
     private async Task StopStreamsAsync()
+    {
+        readingTag = false;
+        await StopTagAsync();
+        await StopCamerasAsync();
+    }
+
+    private async Task StopCamerasAsync()
     {
         // Best effort: a stream that was never started, or a page being torn down, must not stop the close.
         // Both the camera and a shared screen stop here, so closing or leaving always ends sharing (FR-017).

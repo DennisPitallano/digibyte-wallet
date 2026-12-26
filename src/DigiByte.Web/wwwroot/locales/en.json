@@ -4085,5 +4085,21 @@
   "nfc.error.prepare": "The tag couldn't be prepared. Try again.",
   "nfc.error.too_many_unused": "You can still write a tag again from its address in Your addresses.",
   "pay.have_wallet": "Already have DigiByte Wallet on this phone? Copy this, open your wallet, tap Scan in the menu, then Paste instead.",
-  "pay.copy_link": "Copy payment link"
+  "pay.copy_link": "Copy payment link",
+  "scan.tag": "Tap a tag",
+  "scan.tag.waiting": "Hold the NFC tag against the back of the phone, near the top, and keep it there.",
+  "scan.tag.empty": "This tag is empty.",
+  "scan.tag.secret": "This tag holds what looks like a recovery phrase or private key. It wasn't used. Anyone who taps the tag can read it.",
+  "scan.tag.not_payment": "This tag doesn't hold a payment this wallet can use. Nothing was opened.",
+  "scan.tag.stopped": "Stopped waiting for a tag.",
+  "scan.tag.denied": "Chrome isn't allowed to use NFC. Tap the icon beside the address, open Permissions and allow NFC. In the installed app, look in the app's settings on your phone.",
+  "scan.tag.unavailable": "This phone has no NFC, or it is switched off. Check the phone's settings.",
+  "scan.tag.unreadable": "The phone couldn't read this tag. It may not touch the right spot, or it may be a type that can't hold a link.",
+  "scan.tag.unknown": "The tag couldn't be read.",
+  "scan.other_network.title": "Another DigiByte network",
+  "scan.other_network": "This payment is for another DigiByte network. This wallet is on {0}. Nothing was filled in.",
+  "scan.scan_another": "Scan another code",
+  "scan.store.title": "Open {0}?",
+  "scan.store.text": "This is a DigiPay store's payment page. It opens in a new tab, and nothing is paid until you confirm.",
+  "scan.store.open": "Open"
 }

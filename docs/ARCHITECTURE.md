@@ -117,6 +117,14 @@ Receive can put this wallet's payment link on a tag. It uses the same browser co
 - **Privacy**: everyone who taps a tag sees the same address and can look up its payments.
 - **After a restore**: payments still arrive, since the address is within the normal search, but the label is gone, so **Write tag again** isn't offered.
 
+### Tapping a tag, store links and other networks in the scanner (specs/047-nfc-tags)
+
+Only the menu's scanner (also Home's) and Send turn these on (`QrScannerModal.PaymentScan`). The other scan buttons behave as before. The rules are in `ScanHandOff` and tested; `ScanRouter` is unchanged.
+
+- **Tap a tag** shows only where the browser can read tags (Chrome on Android), and permission is asked only once it is chosen. A tag is untrusted: its text is never shown or put in the field, a recovery phrase or private key is refused, and Send takes nothing but a payment.
+- **Store link** (security-relevant): `DigiPayStoreLink` accepts exactly `{MerchantDashboardUrl}/pay/store/{id}`, from any route. The panel names the site and opens it in a new tab, without access back, only after the person agrees. Every other web link still goes nowhere.
+- **Another DigiByte network**: a payment for one is refused from every route and nothing is filled in. Older-style addresses are identical on testnet and regtest, so those two can't be told apart.
+
 ### First-receive flow (specs/025-first-receive-flow)
 
 A new user's first session is built around getting a first payment.
