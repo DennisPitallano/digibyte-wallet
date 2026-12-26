@@ -236,6 +236,9 @@
             case "checking":
                 Go(Step.Busy, new("Checking the tag", "If nothing happens, lift the tag and hold it to the phone again."));
                 break;
+            case "retry": // the reader goes on with what it was doing
+                Go(Step.Busy, new("Couldn't read the tag", "Lift it, then hold it still against the back of the phone, near the top. Take off a thick case. The phone is still looking."));
+                break;
             case "locking":
                 Go(Step.Busy, new("Locking…", "Keep the tag still."));
                 break;
@@ -275,7 +278,7 @@
         "denied" => new("Chrome isn't allowed to use NFC", "The browser isn't allowed to use NFC on this site. Tap the icon beside the address, open Permissions and allow NFC. Then try again, or copy the link for another app.", "Try again", true),
         "unavailable" => new("NFC isn't available", "This phone has no NFC, or it is switched off. Check the phone's settings and try again, or copy the link for another app.", "Try again", true),
         "moved" => new("The tag moved away too soon", "Hold it still until it is checked.", "Try again"),
-        "unreadable" => new("This kind of tag can't be used", "Try another one. NTAG215 tags work well.", "Try another tag"),
+        "unreadable" => new("The phone couldn't read this tag", "It may not touch the right spot, or it may be a type that can't hold a link, such as some cards and key fobs. Try again, or use another tag: NTAG213 and NTAG215 work well.", "Try again", true),
         "invalid" => new("This link can't be put on a tag", "Reload the page and try again."),
         _ => new("The tag couldn't be written", "It may be full or locked. Try another tag, or copy the link for another app.", "Try another tag", true),
     };

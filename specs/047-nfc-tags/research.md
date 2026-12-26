@@ -63,6 +63,11 @@ within the same moment; what is locked was matching a moment earlier.
 **Rationale**: browser names overlap and change; whether "NFC is switched off" has its own name is not documented
 **(phone)**. When unsure, the message names both the missing-hardware and the switched-off case.
 
+**Found on a phone (2026-12-26)**: the first tag tried ended at once as "This kind of tag can't be used". Chrome's source
+(`NfcImpl.java`) sends the same `readingerror` for an unsupported tag and for contact lost while reading, without a reason,
+and keeps looking for tags. One such event now asks the person to hold the tag there again (`retry`); three in a row end
+as `unreadable`, which names both causes. Chrome can use a tag only if Android offers it as `Ndef` or `NdefFormatable`.
+
 ## R6. The personal tag's address
 
 **Decision**: use `HandOutRequestAddressAsync`, which payment requests use. Keep one unfinished draft per wallet so that a

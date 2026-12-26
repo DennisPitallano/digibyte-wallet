@@ -165,10 +165,52 @@ for (const [error, permission, detail] of [
     });
 }
 
-test('a tag that cannot be read fails as unreadable', async () => {
+// Chrome fires readingerror both for a tag type it can't use and for a moment's lost contact, and keeps looking.
+test('a read error keeps the reader going, and the next good read carries on', async () => {
     const e = await started();
     e.reader.fire('readingerror');
+    assert.deepEqual(e.last(), ['retry', '']);
+    assert.equal(e.reader.signal.aborted, false);
+    assert.deepEqual(e.timeouts(), [60000]);
+    await e.reader.tap();
+    e.reader.fire('readingerror');
+    await e.reader.tap(url(LINK));
+    assert.deepEqual(e.names(), ['waiting', 'retry', 'writing', 'checking', 'retry', 'ready']);
+    assert.equal(e.reader.writes.length, 1);
+});
+
+test('three read errors in a row fail as unreadable; a good read starts the count again', async () => {
+    const e = await started();
+    e.reader.fire('readingerror');
+    e.reader.fire('readingerror');
+    await e.reader.tap();
+    e.reader.fire('readingerror');
+    e.reader.fire('readingerror');
+    assert.equal(e.last()[0], 'retry');
+    e.reader.fire('readingerror');
     assert.deepEqual(e.last(), ['failed', 'unreadable']);
+    assert.equal(e.reader.signal.aborted, true);
+    e.reader.fire('readingerror');
+    assert.equal(e.last()[0], 'failed');
+});
+
+test('a read error during a write, or from an old session, is ignored', async () => {
+    const e = await started({ holdWrite: true });
+    await e.reader.tap();
+    e.reader.fire('readingerror');
+    assert.equal(e.last()[0], 'writing');
+    e.nfc.write(LINK, e.sink);
+    await settle();
+    e.readers[0].fire('readingerror');
+    assert.equal(e.last()[0], 'waiting');
+});
+
+test('a read error while waiting to lock still needs the right tag', async () => {
+    const e = await started({}, e => e.nfc.lock(LINK, e.sink));
+    e.reader.fire('readingerror');
+    await e.reader.tap(url(LINK + '2'));
+    assert.deepEqual(e.last(), ['failed', 'different']);
+    assert.equal(e.reader.locks, 0);
 });
 
 test('a browser without NFC fails as unavailable instead of throwing', async () => {
