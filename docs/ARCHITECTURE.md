@@ -360,6 +360,7 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 - **Unpaid storefront checkouts** that expired are left out of lists, counts, CSV and analytics, and send no `session.expired` webhook. A late payment brings one back as usual.
 - **DigiDollar cutoff:** with 400 or more unpaid DD addresses in a row on the store's key, new storefront checkouts offer DGB only, keeping strangers short of the wallet's 500-address search.
 - **The sign** is one SVG sized in millimetres (`StorefrontSheet`), used for the preview, print, Save as PDF and the 300 dpi PNG. Design choices and the logo stay in the merchant's browser (`storefront.js`).
+- **NFC tags** (specs/047): `StorefrontNfc` writes the sign's link to a tag, reads it back, and offers to lock it. All browser NFC code is `digiNfc` in `DigiByte.UI/wwwroot/js/nfc.js` (Chrome on Android only; copy the link elsewhere). Chrome starts NFC only during the person's own tap and the dashboard runs on the server, so `digiNfc.bind` handles those buttons in the browser and reports each state to `OnNfcState`. Tags hold only the `https` link, never an address, key or amount.
 - With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
 
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)

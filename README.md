@@ -48,7 +48,7 @@ A self-custodial DigiByte (DGB) wallet built as a Progressive Web App (PWA) with
 - **PWA** — Installable with a native install banner and an "Install app" entry in Settings (Android, iOS and desktop), offline-capable with service worker (network-first API, cache-first assets)
 - **Railway deployment** — Dockerized API + Blazor WASM with Nginx, ForwardedHeaders, config-driven CORS
 
-Planned, not available yet: NFC tags that open a payment page when tapped. See the [roadmap](docs/ROADMAP.md#nfc-tags-specs047).
+DigiPay merchants can write their store's pay page link to an NFC tag (Chrome on Android) that opens the page when tapped; it isn't contactless card payment. Planned, not available yet: tags for personal wallets. See the [roadmap](docs/ROADMAP.md#nfc-tags-specs047).
 
 ## Architecture
 

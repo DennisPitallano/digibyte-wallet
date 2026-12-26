@@ -8,9 +8,13 @@ All notable changes to the DigiByte Wallet project.
 
 - **A livelier first-payment celebration** — The coin spins in and lands logo side up with a burst of confetti, the details follow one by one, and the coin then floats in a soft glow. With reduced motion turned on, nothing moves.
 
+### Added
+
+- **NFC tags for DigiPay storefronts** (spec 047) — The **Storefront QR** section can put the store's pay page link on an NFC tag, so shoppers tap to open it. It checks the tag after writing, asks before replacing anything already on it, and offers to lock it for good. Writing needs Chrome on an Android phone with NFC; elsewhere, copy the link for a tag-writing app. The tag only opens the pay page: it isn't a contactless card payment.
+
 ### Fixed
 
-- **The docs no longer say NFC payments work** — The README and roadmap listed NFC tap-to-pay as a finished feature, but no screen ever offered it. NFC tags are now listed as planned (spec 047).
+- **The docs no longer say NFC payments work** — The README and roadmap listed NFC tap-to-pay as a finished feature, but no screen ever offered it. They now say only what NFC tags really do (spec 047).
 - **The "Sent" screen stays until you close it** — After a send it left for Home after about a second, too fast to read. It now stays until you press **Done**. A payment a website asked for still offers to return to the site or stay in the wallet.
 - **Storefront QR: your logo uploads, and your sign design is remembered** — Choosing a logo always answered "That image couldn't be read", and the format, style and other choices were lost on reload.
 

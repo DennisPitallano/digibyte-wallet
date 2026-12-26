@@ -145,7 +145,7 @@
 - [ ] Transaction confirmation detail view (inputs/outputs/fee)
 
 ### NFC Tags (specs/047)
-- [ ] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag
+- [x] Storefront tags: a merchant writes their DigiPay store's pay page link to a tag
 - [ ] Personal tags: write a receive or tip link to a tag from Receive
 - [ ] Tap a tag in the wallet's scanner
 

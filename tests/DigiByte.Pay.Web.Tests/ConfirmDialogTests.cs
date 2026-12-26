@@ -66,4 +66,22 @@ public class ConfirmDialogTests : BunitContext
         var cut = Render<ConfirmDialog>(p => p.Add(x => x.Open, false).Add(x => x.Title, "x"));
         Assert.Empty(cut.FindAll("[role=dialog]"));
     }
+
+    [Fact]
+    public void A_confirm_button_that_starts_in_the_browser_does_not_go_through_the_server()
+    {
+        var ready = 0;
+        var cut = Render<ConfirmDialog>(p => p.Add(x => x.Open, true).Add(x => x.Title, "x").Add(x => x.ConfirmLabel, "Go")
+            .Add(x => x.ConfirmAttributes, new Dictionary<string, object> { ["data-nfc-action"] = "lock" })
+            .Add(x => x.OnConfirmReady, _ => ready++));
+
+        var confirm = cut.Find("[data-nfc-action=lock]");
+        Assert.Equal("Go", confirm.TextContent.Trim());
+        Assert.False(confirm.HasAttribute("blazor:onclick"));
+        Assert.Equal(1, ready);
+
+        cut.Render(p => p.Add(x => x.Open, false));
+        cut.Render(p => p.Add(x => x.Open, true));
+        Assert.Equal(2, ready);
+    }
 }

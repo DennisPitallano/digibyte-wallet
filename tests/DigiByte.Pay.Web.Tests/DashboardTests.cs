@@ -22,6 +22,7 @@ public class DashboardTests : BunitContext
         Services.AddLogging();
         Services.AddSingleton<IHttpClientFactory>(api);
         Services.AddScoped<ToastService>();
+        Services.AddScoped<LiveAnnouncer>();
     }
 
     private IRenderedComponent<Dashboard> RenderSection(string? section, string? query = null)
