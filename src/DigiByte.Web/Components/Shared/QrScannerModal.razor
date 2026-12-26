@@ -79,7 +79,7 @@
                 </div>
                 <div class="flex items-center gap-3">
                     <div class="w-6 h-6 border-3 border-dgb-400 border-t-transparent rounded-full animate-spin flex-shrink-0" aria-hidden="true"></div>
-                    <p class="text-sm" role="status" aria-live="polite">@L.T("scan.screen_looking")</p>
+                    <p id="qr-panel-status" class="text-sm" role="status" aria-live="polite">@L.T("scan.screen_looking")</p>
                 </div>
                 <button type="button" class="btn-secondary btn-sm self-start" data-testid="scan-screen-stop" @onclick="StopScreenAsync">@L.T("scan.screen_stop")</button>
             </div>
@@ -89,14 +89,14 @@
             @* An NFC tag instead of the camera (spec 047, FR-022). Reading starts from the tap on Tap a tag or Try again. *@
             <div class="scan-panel scale-in" data-testid="scan-tag-panel">
                 <div class="scan-panel-head">
-                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.tag")</h2>
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" aria-describedby="qr-panel-status" @ref="viewHeading">@L.T("scan.tag")</h2>
                     <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
                         <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
-                <p class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
+                <p id="qr-panel-status" class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
                 <div class="scan-actions">
                     @if (!readingTag)
                     {
@@ -115,14 +115,14 @@
         {
             <div class="scan-panel scale-in" data-testid="scan-store-panel">
                 <div class="scan-panel-head">
-                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.store.title", storeLink!.Host)</h2>
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" aria-describedby="qr-panel-status" @ref="viewHeading">@L.T("scan.store.title", storeLink!.Host)</h2>
                     <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
                         <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
-                <p class="text-sm" role="status" aria-live="polite">@L.T("scan.store.text")</p>
+                <p id="qr-panel-status" class="text-sm" role="status" aria-live="polite">@L.T("scan.store.text")</p>
                 <div class="scan-actions">
                     <a href="@storeLink.AbsoluteUri" target="_blank" rel="noopener noreferrer" class="btn-primary btn-sm no-underline"
                        data-testid="scan-store-open" @onclick="CloseAsync">@L.T("scan.store.open")</a>
@@ -135,14 +135,14 @@
             @* The camera stops at the code it found, so a refused one gets its own view and a way to scan another. *@
             <div class="scan-panel scale-in" data-testid="scan-refused-panel">
                 <div class="scan-panel-head">
-                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" @ref="viewHeading">@L.T("scan.other_network.title")</h2>
+                    <h2 id="qr-panel-title" class="block-title outline-none" tabindex="-1" aria-describedby="qr-panel-status" @ref="viewHeading">@L.T("scan.other_network.title")</h2>
                     <button type="button" class="icon-btn -mr-2" aria-label="@L.T("more.close")" @onclick="CloseAsync">
                         <svg class="w-5 h-5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                         </svg>
                     </button>
                 </div>
-                <p class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
+                <p id="qr-panel-status" class="text-sm" role="status" aria-live="polite" data-testid="scan-status">@StatusText</p>
                 <div class="scan-actions">
                     <button type="button" class="btn-primary btn-sm" @onclick="ScanAnotherAsync">@L.T("scan.scan_another")</button>
                     <button type="button" class="btn-ghost btn-sm" @onclick="CloseAsync">@L.T("common.cancel")</button>
@@ -365,7 +365,7 @@
     private async Task TapTagAsync()
     {
         await StopCamerasAsync();
-        focusHeading = view != View.Tag;
+        focusHeading = true; // also after Try again, which goes away and would take the focus with it
         view = View.Tag;
         readingTag = true;
         SetStatus("scan.tag.waiting");

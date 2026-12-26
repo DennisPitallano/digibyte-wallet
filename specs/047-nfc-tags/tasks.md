@@ -132,6 +132,11 @@ On branch `feature/nfc-scanner`, made from `main` after release 3.
 - [ ] T047 [P] Check the new screens with keyboard and screen reader, light, dark, reduced motion and Spanish, against `contracts/ui.md`
 - [ ] T048 Compare every NFC statement in `README.md`, `docs/` and the DigiPay docs page with the released behaviour (SC-007), and set the status in `specs/047-nfc-tags/spec.md`
 
+Progress on 2026-12-26, before releases 3 and 4 ship:
+
+- T047: the wallet's scanner and tag sheet pass with the keyboard, in light and dark, with reduced motion, in English and Spanish, at 320 px, with a simulated reader. Left: a real screen reader, and DigiPay's card in the final pass.
+- T048: the statements match what is built. Left: compare again and set the spec's status once both releases are live.
+
 T019, T035 and T045 run these checks for each release's own screens. T046 and T047 repeat them once for everything together.
 
 ## Dependencies
