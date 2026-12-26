@@ -22,10 +22,10 @@ need. Each release is its own branch from `main` and its own pull request. Mergi
 
 **Independent test**: every NFC statement in the repository's documentation matches the released apps, which have none.
 
-- [ ] T002 [P] [US4] In `README.md`, remove the "NFC tap-to-pay" feature line and mention NFC tags only as planned, linking `docs/ROADMAP.md`
-- [ ] T003 [P] [US4] In `docs/ROADMAP.md`, replace the checked "NFC tap-to-pay (Web NFC API)" with unchecked items for storefront tags, personal tags and tapping in the scanner (specs/047)
-- [ ] T004 [P] [US4] In `docs/ARCHITECTURE.md`, correct the `NfcService` row: present but unused, to be replaced by specs/047
-- [ ] T005 [US4] Add the correction to `CHANGELOG.md` under Unreleased, then search the repository for "nfc", "tap-to-pay" and "contactless" to confirm no other claim is left
+- [X] T002 [P] [US4] In `README.md`, remove the "NFC tap-to-pay" feature line and mention NFC tags only as planned, linking `docs/ROADMAP.md`
+- [X] T003 [P] [US4] In `docs/ROADMAP.md`, replace the checked "NFC tap-to-pay (Web NFC API)" with unchecked items for storefront tags, personal tags and tapping in the scanner (specs/047)
+- [X] T004 [P] [US4] In `docs/ARCHITECTURE.md`, correct the `NfcService` row: present but unused, to be replaced by specs/047
+- [X] T005 [US4] Add the correction to `CHANGELOG.md` under Unreleased, then search the repository for "nfc", "tap-to-pay" and "contactless" to confirm no other claim is left
 
 **Checkpoint**: Release 1 can ship.
 

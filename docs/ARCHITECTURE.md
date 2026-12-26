@@ -258,7 +258,7 @@ Wallets created before the BIP84 fix used `m/44'/20'/...` derivation with SegWit
 | `LocalizationService` | Scoped | English and Spanish; text, number style and the saved choice (see Localization) |
 | `NetworkStatusService` | Singleton | Online/offline detection |
 | `NotificationService` | Singleton | Toast notification dispatch |
-| `NfcService` | Scoped | NFC tap-to-pay (Web NFC API) |
+| `NfcService` | Scoped | Not used: no screen calls it. The planned NFC tags replace it (specs/047-nfc-tags) |
 | `BakuService` | Scoped | Baku presence mode and dismissed tips (localStorage `dgb-baku-mode`, `dgb-baku-dismissed`); picks the single message to show |
 
 ### Animation & UX Patterns

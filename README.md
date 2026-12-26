@@ -43,11 +43,12 @@ A self-custodial DigiByte (DGB) wallet built as a Progressive Web App (PWA) with
 - **Node API** — 87 RPC methods wrapped as REST endpoints with Scalar docs, plus a public status page, read-only test console and DigiDollar vault list at https://nodeapi.dgbwallet.app
 - **Docker** — Regtest (instant mining), Testnet, and Mainnet pruned node configs
 - **M-of-N multisig wallets** — Create multisig wallets, co-signer management, PSBT signing workflow, real-time signing rooms, 2 to 20 recipients per proposal, import via redeem script
-- **NFC tap-to-pay** — Web NFC API (experimental)
 - **Remittance** — Fee comparison with traditional services
 - **Analytics** — Market data, network stats, 7-day price chart from CoinGecko
 - **PWA** — Installable with a native install banner and an "Install app" entry in Settings (Android, iOS and desktop), offline-capable with service worker (network-first API, cache-first assets)
 - **Railway deployment** — Dockerized API + Blazor WASM with Nginx, ForwardedHeaders, config-driven CORS
+
+Planned, not available yet: NFC tags that open a payment page when tapped. See the [roadmap](docs/ROADMAP.md#nfc-tags-specs047).
 
 ## Architecture
 

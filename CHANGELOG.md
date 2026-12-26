@@ -10,6 +10,7 @@ All notable changes to the DigiByte Wallet project.
 
 ### Fixed
 
+- **The docs no longer say NFC payments work** — The README and roadmap listed NFC tap-to-pay as a finished feature, but no screen ever offered it. NFC tags are now listed as planned (spec 047).
 - **The "Sent" screen stays until you close it** — After a send it left for Home after about a second, too fast to read. It now stays until you press **Done**. A payment a website asked for still offers to return to the site or stay in the wallet.
 - **Storefront QR: your logo uploads, and your sign design is remembered** — Choosing a logo always answered "That image couldn't be read", and the format, style and other choices were lost on reload.
 
