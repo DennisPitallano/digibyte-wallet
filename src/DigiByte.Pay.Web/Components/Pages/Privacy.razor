@@ -1,0 +1,154 @@
+@page "/privacy"
+@layout SiteLayout
+
+<PageTitle>Privacy — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="Privacy" Description="What DigiPay stores about shoppers, merchants and visitors of the merchant map, why, for how long, and who else is involved." /></HeadContent>
+
+@* What DigiPay stores and why. Every statement describes what the code does today: change this page (and LastChanged) in the same
+   change that stores something new, sends data to another service or keeps it for longer. Keep docs/ARCHITECTURE.md in step. *@
+<main id="main" class="flex-1 page-enter">
+    <article class="dp-docs-article mx-auto px-4 sm:px-6 py-8 sm:py-12">
+        <h1 class="dp-docs-title">Privacy</h1>
+        <p class="dp-docs-lead">What DigiPay stores, why, for how long, and who else is involved.</p>
+        <p class="@Text">Last changed: <time datetime="@LastChanged.ToString("yyyy-MM-dd")">@LastChanged.ToString("d MMMM yyyy", System.Globalization.CultureInfo.InvariantCulture)</time></p>
+        <p class="@Text">
+            DigiPay lets merchants accept DigiByte. It is run by @RunBy, @Country, and is open source, so anyone can check what is written here
+            in <a href="https://github.com/DennisPitallano/digibyte-wallet" target="_blank" rel="noopener">the code<span class="sr-only"> (opens in a new tab)</span></a>.
+        </p>
+
+        <DocsHeading Id="in-short">In short</DocsHeading>
+        <ul class="@List">
+            <li>We don't use advertising or analytics, and we don't sell data.</li>
+            <li>Payments go straight to the merchant's own wallet. We never hold money or private keys.</li>
+            <li>You don't need an account to pay, to look at the merchant map, to suggest a place or to report one.</li>
+            <li>What is on the DigiByte blockchain is public for good. Nobody can delete it, and neither can we.</li>
+        </ul>
+
+        <DocsHeading Id="paying">When you pay a merchant</DocsHeading>
+        <p class="@Text">
+            We store the payment for the merchant: the amount, currency, address it goes to, status and times, the transaction's number on the
+            blockchain, and any label or memo the merchant added. If you type a note on a store's pay page, such as a table number, we store
+            it and only the merchant sees it. Don't put anything private in it.
+        </p>
+        <p class="@Text">
+            We don't ask for your name, email address or phone number. A merchant can put such details into the label or memo, and what the
+            merchant does with your order is up to them, so ask them about it.
+        </p>
+        <p class="@Text">
+            <strong>Anyone who has the link to a payment can open it</strong> and see its amount, status, label, memo and transaction number.
+            The payment page and the receipt stop working when the merchant deletes their account.
+        </p>
+
+        <DocsHeading Id="merchants">When you have a merchant account</DocsHeading>
+        <div class="dp-table-wrap">
+            <table class="dp-table dp-table-text">
+                <thead><tr><th scope="col">What we store</th><th scope="col">Why</th></tr></thead>
+                <tbody>
+                    <tr><td>Your Digi-ID address and the name you choose for the account</td><td>To sign you in. There is no password, and we don't ask for an email address.</td></tr>
+                    <tr><td>Your stores: name, receiving address or public key (xpub), DigiDollar key, settings and webhook address</td><td>To create payments that go to your wallet. With a public key we can see the addresses that belong to it, but never spend from them.</td></tr>
+                    <tr><td>Your payments, refunds and payment notes</td><td>To show them to you and to watch for the money.</td></tr>
+                    <tr><td>API keys and sign-ins</td><td>To recognise you. The secret part is stored only as a fingerprint (hash), which can't be turned back.</td></tr>
+                    <tr><td>Messages sent to your webhook, and the start of your server's answer</td><td>To send them again if they fail, and to help you find mistakes.</td></tr>
+                    <tr><td>An activity log: what was changed, when, with which key or sign-in, and your network address if we know it</td><td>So that you can see if somebody else used your account. You find it in your dashboard.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="@Text">A sign-in ends 30 days after you last used it, or when you sign out.</p>
+
+        <DocsHeading Id="map">The merchant map</DocsHeading>
+        <p class="@Text">
+            <strong>If you list your store</strong>, everything in the preview becomes public: name, category, description, opening hours,
+            contact details and place. With "Only the area", visitors see an area about 1 km across. Your exact address and pin are then
+            stored for you alone, and even the people who review the map don't see them on their review page.
+        </p>
+        <p class="@Text">
+            If you turn on "Recently paid with DGB", your listing says that you had a completed payment in the last 30 days, but never how
+            much, how many or when. You can take your listing off at any time. That deletes what you entered. If we hid the listing, we keep
+            that fact and the reason.
+        </p>
+        <p class="@Text">
+            <strong>If you look at the map</strong>, "Near me" uses your position only in your browser. It isn't sent to us. We do receive the
+            text of a town search and which place you open, but we don't store them.
+        </p>
+        <p class="@Text">
+            <strong>If you suggest or report a place</strong>, we store what you typed and when, and nothing about who you are. To stop abuse
+            we remember your network address for a while, in memory only and apart from what you sent, to limit how much one visitor can send
+            in an hour. Because we don't know who sent what, we can't reply. Please don't put personal details in a note.
+        </p>
+        <p class="@Text">
+            <strong>If your business is on the map and you don't want it there</strong>, choose "Report" on its card and then "This is my
+            business, please remove it".
+        </p>
+
+        <DocsHeading Id="browser">What stays in your browser</DocsHeading>
+        <p class="@Text">
+            DigiPay sets one cookie. It protects forms against misuse by other websites, holds no information about you and goes away when you
+            close the browser.
+        </p>
+        <p class="@Text">
+            Your browser also remembers settings, such as light or dark, and for merchants the sign-in, the menu, the till's settings and the
+            design of the storefront sign. We don't use any of this to follow you. You can delete it in your browser; you are then signed out.
+        </p>
+
+        <DocsHeading Id="others">Who else is involved</DocsHeading>
+        <div class="dp-table-wrap">
+            <table class="dp-table dp-table-text">
+                <thead><tr><th scope="col">Who</th><th scope="col">What they get</th></tr></thead>
+                <tbody>
+                    <tr><td>Railway, which hosts DigiPay</td><td>Everything DigiPay stores and sends passes through its servers, which may be in another country than yours. It also keeps technical logs for a limited time, which can hold network addresses.</td></tr>
+                    <tr><td>digiexplorer.info, a public DigiByte explorer</td><td>The payment addresses we check for incoming money. The question comes from our server, not from you.</td></tr>
+                    <tr><td>CoinGecko and ExchangeRate-API</td><td>Only the question what DigiByte or a currency is worth now.</td></tr>
+                    <tr><td>The merchant's own server</td><td>News about their payments, if they set up a webhook.</td></tr>
+                    <tr><td>GitHub, on the About page only</td><td>Your browser loads pictures of the people who built DigiPay from there, so GitHub sees your network address.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="@Text">
+            Links to other websites, such as directions, a store's website or a block explorer, open only when you choose them. Their own rules
+            apply there.
+        </p>
+
+        <DocsHeading Id="how-long">How long we keep it</DocsHeading>
+        <div class="dp-table-wrap">
+            <table class="dp-table dp-table-text">
+                <thead><tr><th scope="col">What</th><th scope="col">How long</th></tr></thead>
+                <tbody>
+                    <tr><td>Accounts, stores, payments, webhook messages and the activity log</td><td>Until you delete your account. There is no other limit.</td></tr>
+                    <tr><td>Your map listing</td><td>Until you remove it, or delete the store or your account. After about 7 months without a sign of life it leaves the map, and stays in your dashboard.</td></tr>
+                    <tr><td>Reports about places</td><td>12 months after they were dealt with.</td></tr>
+                    <tr><td>Suggestions we turned down</td><td>12 months.</td></tr>
+                    <tr><td>Suggested places on the map, or removed from it</td><td>As long as the map exists, so that a place that was removed isn't added again by mistake.</td></tr>
+                    <tr><td>What the people who review the map did, and why</td><td>Without a limit, also after you delete your account. It refers to the account and listing only by random numbers.</td></tr>
+                    <tr><td>How many addresses of your public key were used, with a fingerprint (hash) of the key</td><td>Without a limit, also after you delete your account, so that an address is never given to a second shopper.</td></tr>
+                    <tr><td>Trial payments made with the public demo</td><td>About a day.</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="@Text">
+            Deleting a store removes its settings and map listing. Its past payments, webhook messages and activity log entries stay
+            until you delete your account. An account always keeps at least one store.
+        </p>
+        <p class="@Text">Backups may still hold deleted data for a limited time, until they expire.</p>
+
+        <DocsHeading Id="your-choices">Your choices</DocsHeading>
+        <p class="@Text">
+            You can change or remove most things yourself in the dashboard. Under Settings, "Delete account" deletes your account with its stores,
+            payments, keys, activity log and map listings, for good. You can download your payments there first. It waits until no payment is
+            in progress.
+        </p>
+        <p class="@Text">
+            To get a copy of other data, or if you can't delete the account yourself, write to <a href="@($"mailto:{Contact}")">@Contact</a>. We
+            answer within 30 days. We will ask you to show that the account is yours, for example by signing in with the same Digi-ID.
+        </p>
+        <p class="@Text">Depending on where you live, you may have more rights, such as complaining to your data protection authority.</p>
+
+        <DocsHeading Id="changes">Changes</DocsHeading>
+        <p class="@Text">If this page changes in a way that matters, we say so here and change the date at the top. Older versions are in the public code.</p>
+    </article>
+</main>
+
+@code {
+    private const string RunBy = "Dennis Pitallano", Country = "Philippines", Contact = "privacy@dgbwallet.app";
+    private const string Text = "text-sm leading-relaxed mb-3", List = "list-disc pl-5 text-sm leading-relaxed mb-3";
+    private static readonly DateOnly LastChanged = new(2026, 12, 27);
+}

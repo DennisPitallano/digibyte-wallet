@@ -109,6 +109,7 @@ public class MerchantMapTests : BunitContext
     [Theory]
     [InlineData("/", "share-digipay")]
     [InlineData("/docs", "share-digipay")]
+    [InlineData("/privacy", "share-digipay")]
     [InlineData("/map", "share-map")]
     public async Task A_shared_link_shows_a_title_and_a_picture(string address, string picture)
     {

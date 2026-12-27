@@ -2,7 +2,7 @@
 // in both themes.
 import { test, expect } from '@playwright/test';
 
-const pages = ['/', '/use-cases', '/docs', '/docs/api', '/features'];
+const pages = ['/', '/use-cases', '/docs', '/docs/api', '/features', '/privacy'];
 const widths = [375, 820, 1280];
 const themes = ['light', 'dark'];
 
@@ -33,9 +33,8 @@ for (const theme of themes) {
                     // Still pinned to the top after scrolling down.
                     await page.evaluate(() => window.scrollTo(0, Math.min(1200, document.body.scrollHeight)));
                     await expect
-                        .poll(async () => (await nav.boundingBox())?.y ?? -999, { message: `${path}: header stays at the top` })
+                        .poll(async () => Math.abs((await nav.boundingBox())?.y ?? 999), { message: `${path}: header stays at the top` })
                         .toBeLessThanOrEqual(1);
-                    expect((await nav.boundingBox()).y).toBeGreaterThanOrEqual(-1);
                 });
             }
         });
