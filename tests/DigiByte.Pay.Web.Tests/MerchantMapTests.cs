@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
@@ -108,6 +109,20 @@ public class MerchantMapTests : BunitContext
         Assert.DoesNotContain("href=\"/map\"", html);
         Assert.DoesNotContain("href=\"/map\"", await Browser(site).GetStringAsync("/"));
         Assert.Equal(0, api.Count("/listings"));
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/map")]
+    public async Task A_shared_links_position_is_taken_out_before_blazor_can_send_it(string page)
+    {
+        // Both are deferred, so they run in this order (specs/048 FR-009). On every page: Back can lead to the map from anywhere.
+        await using var site = new Site(api);
+        var html = await Browser(site).GetStringAsync(page);
+        var ours = Regex.Match(html, """<script src="js/map/link[^"]*" defer""");
+        var blazor = Regex.Match(html, """<script src="_framework/blazor\.web[^"]*" defer""");
+        Assert.True(ours.Success && blazor.Success);
+        Assert.True(ours.Index < blazor.Index);
     }
 
     [Theory]

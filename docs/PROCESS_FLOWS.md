@@ -1130,6 +1130,13 @@ Menu or home page (only while the map is open) → /map
       → choose a town → map and list show what is close to it, closest first
   → Near me → the browser asks for permission → closest first (the position stays in the browser); refused → search
   → tap a group → zooms in; places at one address → a short list
+  → filters (open now, category, DGB, DigiDollar, recently paid, DigiPay stores only) → map, list and count change at once
+      only filters that make a difference on this map are offered; any of the chosen categories, and all of the rest
+      nothing fits here → "Go to the closest" or "Clear the filters"
+  → Share → a link to this view, or on a card to the place: phones share it, elsewhere it is copied
+      after Near me the link leaves out where the map is, until the visitor moves it
+  → open such a link → js/map/link.js takes the view out of the address before Blazor connects → same filters, position and place
+      not found any more → "This place is no longer on the map."
   → tap a place → card (GET /map/data/listings/{id}) → Directions in Apple Maps, Google Maps or OpenStreetMap | Pay this store
 ```
 

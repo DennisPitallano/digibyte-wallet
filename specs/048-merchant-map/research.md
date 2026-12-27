@@ -69,7 +69,8 @@ would send the visitor's position to DigiPay, which FR-003 forbids. It also keep
 keeps working if the live connection drops.
 
 The whole map is downloaded at once (R1), so moving around it sends nothing to DigiPay either. The shareable view goes after `#`
-in the address, which browsers never send to the server; after `?`, opening or reloading a link would send the map position.
+in the address, which browsers never send to the server; after `?`, opening or reloading a link would send the map position. Blazor's own
+script does send it, which needed more care: see R16.
 
 The sign-in token is in the browser's storage, so the server can't tell an operator when it first draws `/map`. While the map is
 closed the page shows the closed message; if a token is stored, the script asks for the listings with it and shows the map on success.
@@ -252,7 +253,25 @@ The pull request is security-relevant: new public routes, and a sign-in token pa
 Six faults put in on purpose, one at a time (closed map answering everyone, exact point in the list, exact address on the card, store id
 on the card, hidden listing shown, no search limit) were each caught by the API tests.
 
-## Sources
+## R16. Phase 5: links and filters, 2026-12-27
+
+**Found while building**: `blazor.web.js` passes the complete address, with what is after `#`, to the server when it connects or resumes, and
+on Back and Forward. A link with `at=` would have told DigiPay the map position, against FR-009.
+
+**Decision**: a small script that runs before it takes the view out of the address and hands it to the map. While the page is used, the
+address bar gets search text, filters and open place, never the position; that goes into links people share and into the browser's
+history entry, of which Blazor sends only its own part. So the position never reaches DigiPay. Filters and search text aren't
+sent on opening either, but may be when a paused connection resumes.
+
+**After "Near me"** the position is left out until the visitor moves the map by dragging or with the arrow keys. Zooming doesn't count: the
+middle would still be where they are.
+
+**Timing**: with 10,000 made-up places on a desktop PC, the list and count changed 55 to 76 ms after a filter was pressed (limit: 500 ms); before,
+drawing the new pins took up to 195 ms (R2). Moving the map only filters what is already loaded. A real phone has not been measured (T055).
+
+**Checked**: a browser test reads everything the page sends, the live connection included, while a link is opened, reloaded, returned to with Back
+and followed by another. With `link.js` blocked on purpose it fails, showing the position in Blazor's `StartCircuit` message.
+
 
 - [Natural Earth](https://www.naturalearthdata.com/), packaged as [world-atlas](https://github.com/topojson/world-atlas)
 - For the option kept for later: [Protomaps downloads](https://docs.protomaps.com/basemaps/downloads),

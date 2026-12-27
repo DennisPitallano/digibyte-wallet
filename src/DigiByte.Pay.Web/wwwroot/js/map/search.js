@@ -110,7 +110,9 @@ export function searchBox(input, options, { names, towns, choose, say, cleared, 
             e.preventDefault();
             if (active >= 0) pick(active);
             else if (pending) takeFirst = true;
-            else pick(0);
+            else if (items.length) pick(0);
+            // The text came with a link and hasn't been searched for yet.
+            else if (input.value.trim()) { pending = takeFirst = true; search(); }
         } else if (e.key === 'Escape') {
             e.preventDefault();
             input.value = '';

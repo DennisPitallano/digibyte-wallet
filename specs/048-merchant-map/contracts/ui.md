@@ -10,7 +10,7 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it. Reduced motion: still |
 | Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
 | Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
-| Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on |
+| Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on. Any of the chosen categories, and all of the rest. A filter that would change nothing on this map isn't offered |
 | Pins | DigiPay store: filled drop with the DigiPay mark. Community place: outlined diamond. Groups: circle with a count. Approximate: soft circle, no point |
 | Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
@@ -22,8 +22,9 @@ three heights (peek, half, full); the map stays visible at peek and half.
 community. DigiPay hasn't verified payments here. Last checked {date}."
 
 **Address of a view**: `/map#q=&cat=food,shopping&cur=dgb,dd&open=1&paid=1&dp=1&at={lat},{lon},{zoom}&id={listing}`. After "Near
-me", `at` is left out until the visitor moves the map themselves. Unknown values are ignored. Everything is after `#`, so it is never sent to
-DigiPay.
+me", `at` is left out until the visitor moves the map themselves. Unknown values are ignored. Everything is after `#`, which browsers don't send;
+`js/map/link.js` takes it out of the address before Blazor could (research R16). The address bar keeps the view without `at`; a reload finds the
+position in the browser's history entry. Share on a card gives only `id`.
 
 **States**
 
@@ -33,7 +34,7 @@ DigiPay.
 | Listing data fails | Message with Retry; no empty world |
 | Borders or town names fail to load | Pins on a plain map, list and filters work, with "Some of the map couldn't load" and Retry |
 | No WebGL | List, search and filters, with "This browser can't show the map" |
-| Filters match nothing | Nearest match, or "Clear filters" |
+| Filters match nothing | Nearest match, or "Clear the filters" |
 | Linked listing gone | "This place is no longer on the map", rest of the page works |
 | No listings at all | "Be the first": link for merchants |
 

@@ -79,6 +79,3 @@ export function box(points) {
     const lons = points.map(({ lon }) => first + ((lon - first + 540) % 360) - 180);
     return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
 }
-
-/** The place a link such as /map#id=lst_abc asks for. */
-export const linkedId = hash => new URLSearchParams(hash.replace(/^#/, '')).get('id') || null;

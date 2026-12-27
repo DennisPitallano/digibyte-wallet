@@ -110,6 +110,14 @@ test('find a place by town, by zooming and at a shared address', async ({ page }
     if (shots) { await page.waitForTimeout(5000); await page.screenshot({ path: `${shots}/map-world.png` }); }
     await expectNoSeriousA11yViolations(page);
 
+    // The menu fits with "Map" in it: as links where there is room, otherwise behind the button.
+    for (const [width, links] of [[820, false], [1139, false], [1140, true]]) {
+        await page.setViewportSize({ width, height: 720 });
+        await expect(page.locator('nav.dp-sitenav a[href="/map"]')).toBeVisible({ visible: links });
+        expect(await page.locator('nav.dp-sitenav').evaluate((nav) => nav.scrollWidth <= nav.clientWidth && nav.offsetHeight < 76), `${width}`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+
     // By town.
     await page.getByRole('combobox').fill('Berlin');
     await page.getByRole('option', { name: /^Berlin.*Germany/ }).first().click();
@@ -169,8 +177,9 @@ test('groups open wherever they are on the globe', async ({ page }) => {
     const spots = [[25, 10], [25, -45], [25, 65], [70, 10], [-25, 10]];
     await page.route(DATA, (r) => r.fulfill({ json: list(spots.flatMap(([lat, lon], i) => [{ name: `West ${i}`, lat, lon }, { name: `East ${i}`, lat, lon: lon + 2 }])) }));
     for (const [i, [lat, lon]] of spots.entries()) {
+        // Opening the same address again is a reload, which goes back to where the map was.
+        await page.goto('about:blank');
         await page.goto('/map');
-        if (i) await page.reload();
         await ready(page);
         await drawn(page);
         await expect(rows(page)).toHaveCount(10);
@@ -242,6 +251,161 @@ test('near me stays in the browser, and refusing it leads to the search', async 
     await refusing.close();
 });
 
+const title = (page) => page.locator('[data-map-title]');
+const chip = (page, name) => page.getByRole('group', { name: 'Filters' }).getByRole('button', { name, exact: true });
+const VARIED = [
+    { name: 'Always Cafe', lat: 48.8566, lon: 2.3522, cc: 'FR', dd: true, tz: 'Europe/Paris', hours: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, ['00:00-00:00']])) },
+    { name: 'Lyon Lunch', lat: 45.764, lon: 4.8357, cc: 'FR', dd: true },
+    { name: 'Paris Books', lat: 48.86, lon: 2.35, cc: 'FR', cat: 'shopping', dd: true },
+    { name: 'Sydney Shop', lat: -33.8688, lon: 151.2093, cc: 'AU', cat: 'shopping' },
+];
+
+test('filters narrow map and list down, and a link opens the same view without telling DigiPay where', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    // By keyboard: each acts at once, the count is announced, and the focus stays on the filter.
+    await chip(page, 'Food and drink').focus();
+    await page.keyboard.press('Space');
+    await expect(chip(page, 'Food and drink')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'Food and drink')).toBeFocused();
+    await expect(rows(page)).toHaveText(['Always Cafe', 'Lyon Lunch']);
+    await expect(title(page)).toHaveText('All 2 matching places');
+    await expect(title(page)).toHaveAttribute('aria-live', 'polite');
+    await chip(page, 'Open now').click();
+    await expect(rows(page)).toHaveText(['Always Cafe']);
+    await expect(title(page)).toHaveText('1 matching place');
+    if (shots) { await page.waitForTimeout(2500); await page.screenshot({ path: `${shots}/map-filters.png` }); }
+    await expectNoSeriousA11yViolations(page);
+    await chip(page, 'Open now').click();
+    await chip(page, 'Shopping').click();
+    await chip(page, 'Takes DigiDollar').click();
+    await expect(rows(page)).toHaveText(['Always Cafe', 'Lyon Lunch', 'Paris Books']);
+
+    // Nothing fits here: the closest that does, or no filters.
+    await page.getByRole('combobox').fill('Sydney');
+    await page.getByRole('option', { name: /^Sydney.*Australia/ }).filter({ hasNotText: 'Store' }).first().click();
+    await expect(title(page)).toHaveText('No matching places in this part of the map');
+    await expect(page.getByRole('button', { name: /^Go to the closest: / })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear the filters' }).click();
+    await expect(rows(page)).toHaveText(['Sydney Shop']);
+    await expect(title(page)).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Clear all' })).toBeHidden();
+
+    // A view of Paris, as a link.
+    await chip(page, 'Food and drink').click();
+    await chip(page, 'Shopping').click();
+    await page.getByRole('combobox').fill('Paris');
+    await page.getByRole('option', { name: /^Paris.*France/ }).filter({ hasNotText: 'Store' }).first().click();
+    await expect(rows(page)).toHaveCount(2);
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Share this view of the map' }).click();
+    await expect(page.getByText('Link copied.')).toBeVisible();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(link).search).toBe('');
+    expect(link).toMatch(/\/map#q=Paris&cat=food,shopping&at=48\.\d+,2\.\d+,\d+(\.\d)?$/);
+    // The address keeps the view, but never the position.
+    expect(page.url()).toContain('cat=food,shopping');
+    expect(page.url()).not.toContain('&at=');
+    await context.close();
+
+    const other = await browser.newContext({ reducedMotion: 'reduce' });
+    const friend = await other.newPage();
+    const seen = watch(friend);
+    await friend.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await friend.route('**/map/data/listings/lst_3', (r) => r.fulfill({ json: list(VARIED).items[3] }));
+    const same = async () => {
+        await ready(friend);
+        await drawn(friend);
+        await expect(rows(friend)).toHaveText(['Always Cafe', 'Paris Books']);
+        await expect(title(friend)).toHaveText('2 matching places in this part of the map');
+        await expect(chip(friend, 'Shopping')).toHaveAttribute('aria-pressed', 'true');
+        await expect(friend.getByRole('combobox')).toHaveValue('Paris');
+    };
+    await friend.goto(link);
+    await same();
+    await friend.reload();
+    await same();
+    // Away inside the site and Back again.
+    await friend.locator('nav.dp-sitenav a[href="/about"]').click();
+    await expect(friend).toHaveURL(/\/about$/);
+    await friend.goBack();
+    await same();
+    // Another link in the same tab, with a place open.
+    await friend.evaluate(() => { location.hash = '#cat=shopping&at=-33.8688,151.2093,11&id=lst_3'; });
+    await expect(friend.locator('.map-card-name')).toHaveText('Sydney Shop');
+    await friend.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(rows(friend)).toHaveText(['Sydney Shop']);
+    // Blazor did connect, and had something to say about this page.
+    expect(seen.bodies.some((b) => !/^http/.test(b) && b.includes('/map'))).toBe(true);
+    for (const part of ['&at=', '%26at', link.match(/at=(48\.\d+)/)[1], '-33.8688']) expect(seen.bodies.filter((b) => b.includes(part)), part).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await other.close();
+});
+
+test('a link after "Near me" does not say where you are, until you move the map', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const context = await browser.newContext({ reducedMotion: 'reduce', geolocation: { latitude: 48.85432, longitude: 2.34567 }, permissions: ['geolocation', 'clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const share = async () => {
+        await page.evaluate(() => navigator.clipboard.writeText(''));
+        await page.getByRole('button', { name: 'Share this view of the map' }).click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('/map');
+        return page.evaluate(async () => `${await navigator.clipboard.readText()} ${JSON.stringify(history.state)}`);
+    };
+    await page.getByRole('button', { name: 'Near me' }).click();
+    await expect(title(page)).toContainText('closest to you first');
+    // Zooming in keeps the middle where it is.
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(600);
+    expect(await share()).not.toMatch(/[#&]at=|48\.8|2\.3/);
+    await expect(page.getByText("It doesn't say where you are.")).toBeVisible();
+    // Nor after opening a link that only has filters.
+    await page.evaluate(() => { location.hash = '#cat=food'; });
+    await expect(chip(page, 'Food and drink')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(600);
+    expect(await share()).not.toMatch(/[#&]at=|48\.8|2\.3/);
+    await page.locator('[data-map-canvas] canvas').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+    expect(await share()).toMatch(/at=4\d\./);
+    await context.close();
+});
+
+test('10,000 places filter and move at once', async ({ page }) => {
+    test.setTimeout(90_000);
+    const hours = VARIED[0].hours, zones = ['Europe/Berlin', 'Asia/Manila', 'America/New_York', 'Africa/Lagos'];
+    await page.route(DATA, (r) => r.fulfill({ json: list(Array.from({ length: 10_000 }, (_, i) => ({
+        name: `Shop ${i}`, lat: ((i * 37) % 1100) / 10 - 50, lon: ((i * 91) % 3500) / 10 - 175, cat: ['food', 'shopping', 'services'][i % 3], dd: i % 2 === 0, hours: i % 4 ? hours : null, tz: zones[i % 4],
+    }))) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await page.waitForTimeout(3000);
+    // From the press until the new list has been painted.
+    const timed = (selector) => page.evaluate(async (wanted) => {
+        const heading = document.querySelector('[data-map-title]'), before = heading.textContent, start = performance.now();
+        document.querySelector(wanted).click();
+        while (heading.textContent === before && performance.now() - start < 5000) await new Promise(requestAnimationFrame);
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        return Math.round(performance.now() - start);
+    }, selector);
+    for (const [what, selector] of [['category', '[data-filter="cat=food"]'], ['open now', '[data-filter="open=1"]'], ['clear', '.map-chip-clear']]) {
+        const took = await timed(selector);
+        console.log(`10,000 places, ${what}: ${took} ms`);
+        expect(took, what).toBeLessThan(500);
+    }
+});
+
 test('what fails is said, and the rest keeps working', async ({ page, browser }) => {
     test.setTimeout(120_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -268,8 +432,8 @@ test('what fails is said, and the rest keeps working', async ({ page, browser })
     await page.keyboard.press('Enter');
     await expect(page.locator('.map-card-name')).toHaveText('Corner Cafe');
     // A link to a place that has gone.
+    await page.goto('about:blank');
     await page.goto('/map#id=lst_gone');
-    await page.reload();
     await expect(page.getByText('This place is no longer on the map.')).toBeVisible();
     await expect(rows(page)).toHaveCount(4);
     // Nothing at all yet.
@@ -332,8 +496,8 @@ test('the whole story by keyboard, on a phone, in the dark', async ({ browser })
     await page.keyboard.type('Berlin');
     await page.keyboard.press('Enter');
     await expect(rows(page)).toHaveText(['Corner Cafe', 'Upstairs Books']);
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    // Past "Near me", the filters and Share.
+    for (let i = 0; i < 12 && !(await page.locator('.map-row').first().evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
     await expect(page.locator('.map-row').first()).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('button', { name: 'Back to the list' })).toBeFocused();

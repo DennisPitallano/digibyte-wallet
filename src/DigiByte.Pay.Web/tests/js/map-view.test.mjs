@@ -1,7 +1,7 @@
 // node --test for what the merchant map shows (specs/048 US1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { box, byName, directions, distance, distanceText, inView, linkedId, nearest, rows, searchNames, toPoints } from '../../wwwroot/js/map/view.js';
+import { box, byName, directions, distance, distanceText, inView, nearest, rows, searchNames, toPoints } from '../../wwwroot/js/map/view.js';
 
 const place = (id, name, lat, lon, more) => ({ id, name, lat, lon, approx: false, ...more });
 const berlin = place('b', 'Café Berlin', 52.52, 13.405);
@@ -64,11 +64,4 @@ test('a box around points takes the short way round', () => {
     [2.352, 48.857, 13.405, 52.52].forEach((edge, i) => assert.ok(Math.abs(europe[i] - edge) < 1e-9));
     const [[west], [east]] = box([suva, apia]);
     assert.ok(east - west < 15);
-});
-
-test('a link can name a place', () => {
-    assert.equal(linkedId('#id=lst_abc'), 'lst_abc');
-    assert.equal(linkedId('#q=x&id=lst_abc&at=1,2,3'), 'lst_abc');
-    assert.equal(linkedId(''), null);
-    assert.equal(linkedId('#main'), null);
 });

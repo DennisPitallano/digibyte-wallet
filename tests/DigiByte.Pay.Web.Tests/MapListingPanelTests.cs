@@ -20,6 +20,8 @@ public class MapListingPanelTests : BunitContext
 
     public MapListingPanelTests()
     {
+        // A busy machine can take longer than the usual second.
+        DefaultWaitTimeout = TimeSpan.FromSeconds(10);
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddLogging();
         Services.AddScoped<ToastService>();

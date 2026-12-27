@@ -2,10 +2,11 @@
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
 import { buildCard, countryName, CATEGORIES } from './card.js';
+import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
 import { searchBox } from './search.js';
-import { box, byName, directions, distanceText, linkedId, nearest, rows, searchNames } from './view.js';
+import { box, byName, directions, distanceText, nearest, rows, searchNames } from './view.js';
 
 const DATA = '/map/data';
 const PAGE_OF_ROWS = 50;
@@ -36,12 +37,15 @@ export async function mount(root) {
     const panel = part('panel'), list = part('list'), cardBox = part('card'), input = part('search');
 
     let places = [], byId = new Map();
+    let filters = new Set(), shown = places;   // what is on, and the places that fit
     let token = null;      // an operator's, while the map is closed
     let base = null, pins = null, showArea = null;
     let from = null;       // { lat, lon, name }: distances are from here
     let picked = null;     // the places of a group that zooming can't separate
     let limit = PAGE_OF_ROWS;
     let opened = null, me = null;
+    // Where the map is, for a link; null while it is where it started, or where "Near me" put it (FR-009).
+    let at = null, atMe = false, moved = false;
 
     const phone = () => window.matchMedia('(max-width: 767px)').matches;
     const say = (text, quiet = false) => {
@@ -115,7 +119,7 @@ export async function mount(root) {
     async function startMap() {
         part('undrawn').hidden = true;
         const made = await createMap(part('canvas'), {
-            label: 'Map of places that take DigiByte. The list has the same places.', zoom: phone() ? 0.6 : 1.4,
+            label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? (phone() ? 0.6 : 1.4), ...(at && { center: [at.lon, at.lat] }),
             onPartial: () => { part('partial').hidden = false; },
             onTheme: () => { pins?.recolour(); if (base) recolourArea(base.map); },
         }).catch(() => null);
@@ -124,18 +128,30 @@ export async function mount(root) {
         const area = addArea(made.map), drawn = await addPins(made.map);
         if (signal.aborted) { made.dispose(); return; }
         [base, pins, showArea] = [made, drawn, area];
-        pins.set(places);
+        pins.set(shown);
         const { map } = base;
         makeRoom();
         on(window, 'resize', makeRoom);
-        map.on('moveend', () => { if (!picked && !opened) drawList(); });
-        map.on('dragstart', () => { if (picked) { picked = null; drawList(); } });
+        map.on('moveend', e => {
+            if (e.originalEvent) moved = true;
+            if (moved && !atMe) {
+                const { lng: lon, lat } = map.getCenter().wrap();
+                at = { lat, lon, zoom: map.getZoom() };
+                keep();
+            }
+            if (!picked && !opened) drawList();
+        });
+        // Zooming in on where "Near me" put the map would still give away where that is; moving away from it is a choice.
+        const away = () => { moved = true; atMe = false; };
+        map.on('dragstart', () => { away(); if (picked) { picked = null; drawList(); } });
+        on(map.getCanvas(), 'keydown', e => { if (e.key.startsWith('Arrow')) away(); });
         map.on('click', async e => {
             const hit = pins.at(e.point);
             if (hit?.ids) choose(hit.ids);
             else if (hit) {
                 const { zoom, ids } = await pins.open(hit.group);
                 const [lon, lat] = hit.group.geometry.coordinates;
+                moved = true;
                 goTo(map, lat, lon, Math.min(zoom, LAST_GROUPED_ZOOM + 1));
                 if (zoom > LAST_GROUPED_ZOOM) choose(ids);
             }
@@ -172,15 +188,16 @@ export async function mount(root) {
     function drawList() {
         // The map may be ready, or move, while there is no list to show: a message stands there then.
         if (root.dataset.mapState !== 'ready') return;
-        const shown = picked ? rows(picked, null, from) : rows(places, bounds(), from);
-        const title = part('title'), hint = part('hint'), count = shown.length.toLocaleString('en');
-        const many = shown.length === 1 ? 'place' : 'places';
+        const listed = picked ? rows(picked, null, from) : rows(shown, bounds(), from);
+        const title = part('title'), hint = part('hint'), count = listed.length.toLocaleString('en');
+        const many = `${filters.size && !picked ? 'matching ' : ''}${listed.length === 1 ? 'place' : 'places'}`;
         const text = !places.length ? 'No places are on the map yet'
             : picked ? `${count} ${many} here`
-            : !shown.length ? 'No places in this part of the map'
-            : shown.length === places.length ? `All ${count} ${many}` : `${count} ${many} in this part of the map`;
+            : !shown.length ? 'No places match'
+            : !listed.length ? `No ${filters.size ? 'matching ' : ''}places in this part of the map`
+            : listed.length === shown.length ? `${listed.length === 1 ? '' : 'All '}${count} ${many}` : `${count} ${many} in this part of the map`;
         // Only when it changes, so it isn't read out again.
-        const heading = from && shown.length ? `${text}, closest to ${from.name} first` : text;
+        const heading = from && listed.length ? `${text}, closest to ${from.name} first` : text;
         if (title.textContent !== heading) title.textContent = heading;
 
         hint.replaceChildren();
@@ -190,14 +207,15 @@ export async function mount(root) {
             hint.append(make('p', '', 'Do you take DigiByte? Be the first.'), link);
         } else if (picked) {
             hint.append(button('btn-ghost btn-sm', 'Show the other places too', () => { picked = null; drawList(); title.focus(); }));
-        } else if (!shown.length) {
+        } else if (shown.length && !listed.length) {
             const middle = base.map.getCenter();
-            const [closest] = nearest(places, from ?? { lat: middle.lat, lon: middle.lng });
+            const [closest] = nearest(shown, from ?? { lat: middle.lat, lon: middle.lng });
             hint.append(button('btn-secondary', `Go to the closest: ${closest.place.name}, ${distanceText(closest.km, closest.place.approx)} away`, () => openCard(closest.place.id)));
         }
-        const more = shown.length > limit
+        if (places.length && !listed.length && filters.size) hint.append(button('btn-secondary', 'Clear the filters', () => clearFilters()));
+        const more = listed.length > limit
             ? [make('li')] : [];
-        more[0]?.append(button('btn-ghost map-more', `Show ${Math.min(PAGE_OF_ROWS, shown.length - limit)} more`, () => {
+        more[0]?.append(button('btn-ghost map-more', `Show ${Math.min(PAGE_OF_ROWS, listed.length - limit)} more`, () => {
             const next = limit;
             limit += PAGE_OF_ROWS;
             drawList();
@@ -205,8 +223,117 @@ export async function mount(root) {
         }));
         // The map may come to rest while someone is on a row: they stay there.
         const focused = part('rows').contains(document.activeElement) ? document.activeElement.dataset.id : null;
-        part('rows').replaceChildren(...shown.slice(0, limit).map(row), ...more);
+        part('rows').replaceChildren(...listed.slice(0, limit).map(row), ...more);
         if (focused) (rowOf(focused) ?? title).focus({ preventScroll: true });
+    }
+
+    // ----- Filters -----
+
+    const chips = part('filters');
+    function drawFilters() {
+        const wanted = new Set(offered(places, filters).map(idOf));
+        if (!chips.children.length) {
+            chips.append(...FILTERS.map(filter => {
+                const chip = button('map-chip', filter.label, () => {
+                    const next = new Set(filters);
+                    if (!next.delete(idOf(filter))) next.add(idOf(filter));
+                    setFilters(next);
+                    // What is on comes first when they are in one row to swipe.
+                    if (next.has(idOf(filter))) chips.scrollLeft = 0;
+                });
+                chip.dataset.filter = idOf(filter);
+                return chip;
+            }), button('map-chip map-chip-clear', 'Clear all', () => clearFilters()));
+        }
+        for (const chip of chips.children) {
+            const id = chip.dataset.filter;
+            chip.hidden = id ? !wanted.has(id) : !filters.size;
+            if (id) chip.setAttribute('aria-pressed', String(filters.has(id)));
+        }
+        chips.hidden = !wanted.size;
+    }
+
+    /** Works out which places fit and shows them on the map and in the list. */
+    function filter() {
+        const before = shown;
+        shown = matching(places, filters);
+        if (shown.length !== before.length || shown.some((p, i) => p !== before[i])) pins?.set(shown);
+    }
+
+    function setFilters(next) {
+        filters = next;
+        picked = null;
+        limit = PAGE_OF_ROWS;
+        say('');
+        filter();
+        drawFilters();
+        drawList();
+        keep();
+    }
+
+    function clearFilters() {
+        setFilters(new Set());
+        // The button is gone now.
+        part('title').focus();
+    }
+
+    // Places open and close while the page is on screen.
+    const clock = setInterval(() => {
+        if (root.dataset.mapState !== 'ready' || opened || picked) return;
+        if (filters.has('open=1')) filter();
+        drawList();
+    }, 60_000);
+    signal.addEventListener('abort', () => clearInterval(clock));
+
+    // ----- The link to a view -----
+
+    /** What was searched for, unless the list has since gone to "you". */
+    const searched = () => from?.me ? '' : input.value.trim();
+
+    /**
+     * Keeps the view in the address, so it survives a reload. The position isn't put there: blazor.web.js may send the
+     * address to DigiPay. It is kept with the browser's history entry instead.
+     */
+    function keep() {
+        // The map may still move while another page is on its way.
+        if (root.dataset.mapState !== 'ready' || !root.isConnected || !/^\/map\/?$/i.test(location.pathname)) return;
+        const link = writeLink({ q: searched(), on: filters, id: opened });
+        // Some browsers refuse too many changes in a short time.
+        try { history.replaceState({ ...history.state, digipayMapAt: at ? writeAt(at) : undefined }, '', location.pathname + link); } catch { /* the next one will do */ }
+    }
+
+    async function share(link, title, note = '') {
+        const url = `${location.origin}/map${link}`;
+        // Phones have a good menu for this; elsewhere copying is quicker.
+        if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+            try { await window.digipayShareLink({ title, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+        }
+        say(await window.digipayClipboard.copy(url) ? `Link copied.${note}` : `Copy this link: ${url}`);
+    }
+    on(part('share'), 'click', () => share(writeLink({ q: searched(), on: filters, at }), 'Places that take DigiByte', atMe ? " It doesn't say where you are." : ''));
+
+    /** Shows the view a link asks for. */
+    function showView({ q, on: wanted, at: spot, id }) {
+        closeCard(false);
+        from = picked = null;
+        input.value = q;
+        at = spot;
+        // Without a position the map stays where it is, which may be where "Near me" put it.
+        if (spot) [moved, atMe] = [true, false];
+        if (base && spot) goTo(base.map, spot.lat, spot.lon, spot.zoom);
+        setFilters(wanted);
+        if (!id) return;
+        if (byId.has(id)) openCard(id, !spot);
+        else say('This place is no longer on the map.');
+    }
+
+    /** The view asked for by the address: link.js took it out, or it came with a link inside DigiPay. */
+    function linkedView() {
+        const hash = window.digipayMapView ?? location.hash;
+        delete window.digipayMapView;
+        if (!isView(hash)) return null;
+        const view = readLink(hash);
+        return { ...view, at: view.at ?? readAt(history.state?.digipayMapAt) };
     }
 
     // ----- The card -----
@@ -231,16 +358,21 @@ export async function mount(root) {
             pay.href = place.payUrl;
             go.append(pay);
         }
+        const send = button('btn-ghost btn-sm', 'Share', () => share(writeLink({ id: place.id }), place.name));
+        send.append(make('span', 'sr-only', ` ${place.name}`));
+        go.append(send);
         if (note) go.append(make('p', 'map-card-muted', note));
         card.querySelector('.map-card-note').before(go);
         cardBox.querySelector('.map-card')?.remove();
         cardBox.append(card);
     }
 
-    async function openCard(id) {
+    async function openCard(id, go = true) {
         const place = byId.get(id);
         if (!place) return;
         opened = id;
+        say('');
+        keep();
         list.hidden = true;
         cardBox.hidden = false;
         const back = button('btn-ghost btn-sm', 'Back to the list', () => closeCard());
@@ -253,7 +385,8 @@ export async function mount(root) {
         if (base) {
             pins.choose(place);
             showArea(place.approx ? place : null);
-            goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), 12));
+            moved = true;
+            if (go) goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), 12));
         }
         try {
             const whole = await read(`/listings/${encodeURIComponent(id)}`);
@@ -269,6 +402,8 @@ export async function mount(root) {
         if (!opened) return;
         const id = opened;
         opened = null;
+        say('');
+        keep();
         cardBox.hidden = true;
         cardBox.replaceChildren();
         list.hidden = false;
@@ -286,19 +421,21 @@ export async function mount(root) {
     function goNear(spot, { zoom = 11, within = 50, atLeast = 0 } = {}) {
         from = spot;
         picked = null;
+        [moved, atMe, at] = [true, !!spot.me, null];
         limit = PAGE_OF_ROWS;
         closeCard(false);
-        const close = nearest(places, spot).filter((p, i) => i < atLeast || (i < 5 && p.km <= within)).map(p => p.place);
+        const close = nearest(shown, spot).filter((p, i) => i < atLeast || (i < 5 && p.km <= within)).map(p => p.place);
         if (phone() && size() !== 'half') resize('half');
         fit([spot, ...close], zoom);
         drawList();
+        keep();
     }
 
     searchBox(input, part('options'), {
         signal, say,
         names: text => searchNames(places, text),
         towns: (q, abort) => read('/places', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }), signal: abort }),
-        cleared: () => { if (from && !from.me) { from = null; drawList(); } },
+        cleared: () => { if (from && !from.me) { from = null; drawList(); } keep(); },
         choose({ place, town }) {
             say('');
             if (place) { picked = null; openCard(place.id); }
@@ -328,12 +465,10 @@ export async function mount(root) {
     // ----- Starting -----
 
     const state = value => { root.dataset.mapState = value; };
-    const openLinked = () => {
-        const id = linkedId(location.hash);
-        if (!id) return;
-        if (byId.has(id)) openCard(id);
-        else say('This place is no longer on the map.');
-    };
+    let view = linkedView();
+    // Without a link: a reload, or Back, to where the map was.
+    at = view ? view.at : readAt(history.state?.digipayMapAt);
+    moved = !!at;
 
     async function load() {
         const data = await read('/listings');
@@ -341,11 +476,14 @@ export async function mount(root) {
         byId = new Map(places.map(p => [p.id, p]));
         part('counts').textContent = !places.length ? ''
             : `${data.stores.toLocaleString('en')} ${data.stores === 1 ? 'place' : 'places'} in ${data.countries.toLocaleString('en')} ${data.countries === 1 ? 'country' : 'countries'}`;
-        pins?.set(places);
+        shown = matching(places, filters);
+        pins?.set(shown);
         if (me) pins?.me(me);
         state('ready');
+        part('share').hidden = !places.length;
+        drawFilters();
         drawList();
-        openLinked();
+        if (view) { showView(view); view = null; }
     }
 
     async function start() {
@@ -366,7 +504,7 @@ export async function mount(root) {
             const place = byId.get(opened);
             pins.choose(place);
             showArea(place.approx ? place : null);
-            goTo(base.map, place.lat, place.lon, 12);
+            if (!at) goTo(base.map, place.lat, place.lon, 12);
         }
     }
 
@@ -388,7 +526,10 @@ export async function mount(root) {
         await start();
     }
 
-    on(window, 'hashchange', openLinked);
+    on(window, 'digipay-map-view', () => {
+        view = linkedView();
+        if (view && root.dataset.mapState === 'ready') { showView(view); view = null; }
+    });
     if (root.dataset.mapState === 'closed') closed();
     else {
         part('title').textContent = 'Loading places';

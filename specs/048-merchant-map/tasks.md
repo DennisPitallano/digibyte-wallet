@@ -110,11 +110,11 @@ directions.
 
 **Independent test**: combine filters, copy the link, open it on another device and see the same view.
 
-- [ ] T052 [P] [US3] Write `src/DigiByte.Pay.Web/tests/js/map-filters.test.mjs`: each filter alone and combined; "open now" in the store's time zone, past midnight, with two spans and without hours; link written after `#` and read back, nothing after `?`; unknown values ignored; after "Near me" the link has no `at` until the visitor moves the map
-- [ ] T053 [US3] Create `src/DigiByte.Pay.Web/wwwroot/js/map/filters.js`: category, DGB, DigiDollar, open now, recently paid, DigiPay stores only; and reading and writing the link in `contracts/ui.md`, all of it after `#`
-- [ ] T054 [US3] Add filter chips, "Clear all", the announced result count, "nearest match" when nothing fits, and Share (reuse `wwwroot/share-link.js`) to `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor` and `wwwroot/js/map/map-page.js`
+- [x] T052 [P] [US3] Write `src/DigiByte.Pay.Web/tests/js/map-filters.test.mjs`: each filter alone and combined; "open now" in the store's time zone, past midnight, with two spans and without hours; link written after `#` and read back, nothing after `?`; unknown values ignored; after "Near me" the link has no `at` until the visitor moves the map
+- [x] T053 [US3] Create `src/DigiByte.Pay.Web/wwwroot/js/map/filters.js`: category, DGB, DigiDollar, open now, recently paid, DigiPay stores only; and reading and writing the link in `contracts/ui.md`, all of it after `#`
+- [x] T054 [US3] Add filter chips, "Clear all", the announced result count, "nearest match" when nothing fits, and Share (reuse `wwwroot/share-link.js`) to `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor` and `wwwroot/js/map/map-page.js`
 - [ ] T055 [US3] Extend `tests/DigiByte.Pay.E2E/tests/map.spec.mjs`: a shared link opens the same view, and neither opening nor reloading it sends coordinates in any request; filters by keyboard; 10,000 made-up listings filter and move within 0.5 s (SC-004). Repeat the timing by hand on a real phone
-- [ ] T056 [US3] Document filters and shared links in `docs/PROCESS_FLOWS.md` and `CHANGELOG.md`
+- [x] T056 [US3] Document filters and shared links in `docs/PROCESS_FLOWS.md` and `CHANGELOG.md`
 
 **Checkpoint**: Stories 1 to 3 work together.
 
