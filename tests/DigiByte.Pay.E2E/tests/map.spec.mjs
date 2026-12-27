@@ -70,13 +70,16 @@ async function patiently(signin) {
 }
 
 test('while closed only an operator sees the map; then it opens', async ({ page, browser }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(300_000);
     const api = await apiContext();
     await setOpen(api, false);
+    // Pay.Web reads whether the map is open once a minute, so after a failed run (a retry) it may still think so.
+    const linked = async () => (await (await page.request.get('/')).text()).includes('href="/map"');
+    await expect.poll(linked, { timeout: 75_000, intervals: [1000, 3000] }).toBe(false);
     await page.goto('/map');
     await expect(page.getByRole('heading', { name: "The merchant map isn't available." })).toBeVisible();
     await expect(page.locator('a[href="/map"]')).toHaveCount(0);
-    expect((await page.request.get('/map/data/listings')).status()).toBe(404);
+    await expect.poll(async () => (await page.request.get('/map/data/listings')).status(), { timeout: 75_000, intervals: [1000, 3000] }).toBe(404);
     await expectNoSeriousA11yViolations(page);
 
     const context = await browser.newContext({ reducedMotion: 'reduce' });
@@ -91,9 +94,8 @@ test('while closed only an operator sees the map; then it opens', async ({ page,
     await expect(op.locator('[data-map-card]')).toContainText('Teststrasse 12, Berlin');
     await context.close();
 
-    // Pay.Web reads whether the map is open once a minute.
     await setOpen(api, true);
-    await expect.poll(async () => (await (await page.request.get('/')).text()).includes('href="/map"'), { timeout: 75_000, intervals: [3000] }).toBe(true);
+    await expect.poll(linked, { timeout: 75_000, intervals: [3000] }).toBe(true);
     await expect.poll(async () => (await page.request.get('/map/data/listings')).status(), { timeout: 10_000 }).toBe(200);
 });
 
@@ -767,6 +769,8 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     await expect(report).toBeHidden();
     await op.reload();
     await op.locator('[data-tab="reports"]').click();
+    // The items of the tab before are there until the page has switched.
+    await expect(item).toHaveCount(1);
     await expect(item).toContainText('Someone says it is their business');
     await item.locator('[data-remove-place]').click();
     await op.getByLabel('Reason').fill('The owner asked for it');
