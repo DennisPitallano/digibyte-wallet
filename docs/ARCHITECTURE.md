@@ -401,6 +401,17 @@ Merchants list a store on a public world map; operators look listings over after
 - **Reports** are anonymous (constitution 1.4.0): `MapReportIntake` keeps the limit per visitor in memory only, merges reports for the same place and reason into one row and stops at 500 open ones. A report never changes what is shown.
 - **While the map is closed** the API answers 404 to everyone but an operator, and `/map` shows a plain message. The page's script then asks once with the stored sign-in token; Pay.Web passes it on and never keeps or shares what comes back.
 
+## DigiPay audit log addresses
+
+`AuditLogger` records who did what and the merchant's network address (`AuditEvent.ActorIp`). Dashboard and POS pages call Pay.Api from Pay.Web's server, so the socket address alone would be a server's. `TrustedClient.AuditAddressOf` decides what to store:
+
+- **Pay.Web names the visitor** (`X-DigiPay-Client-Address` with the matching `X-DigiPay-Client-Key`): that address. Pay.Web takes it from the page's live connection (`VisitorConnection`, one per circuit, read again after a reconnect) and sends it on signed-in calls that change something (`VisitorHeaders.AddToChange`).
+- **A dashboard session or POS tablet key without that:** null, shown as "Unknown". Without `DigiPay:TrustedClientKey` on both apps this is every dashboard and POS entry. The address header without the right key is ignored.
+- **Any other API key:** the caller's address as the rate limits read it (`ClientAddress.Of`, the rightmost `X-Forwarded-For` entry). A merchant API key typed into the POS page by hand looks the same as a direct call, so without the trusted key its entries show Pay.Web's address.
+- **Background jobs:** null, shown as "—".
+
+Entries written before this rule keep the address they were stored with.
+
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 
 A payment priced in a regular currency can be paid in DGB or DD. It stays one `PaySession` with one `PaySessionOption` row per currency; the session's own `Currency`, `Address` and amounts always describe the currency in effect.
