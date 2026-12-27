@@ -36,7 +36,7 @@ else if (account is null)
 else
 {
     @* Inside the dashboard's navigation, with Payments as the current section. *@
-    <DashboardShell ActiveKey="sessions" AccountName="@account.DisplayName" DigiIdAddress="@account.DigiIdAddress"
+    <DashboardShell ActiveKey="sessions" AccountName="@account.DisplayName" DigiIdAddress="@account.DigiIdAddress" IsMapOperator="@account.IsOperator" MapWaiting="@(account.MapWaiting ?? 0)"
                     Stores="@ShellStores" ActiveStoreId="@(session?.StoreId)" OnStoreChanged="OnStoreSwitched">
         <ChildContent>
     @if (bootstrapError != null)
@@ -789,7 +789,7 @@ else
 
     private record StoreDto(string Id, string Name, string Network);
 
-    private record AccountDto(string Id, string DisplayName, string? DigiIdAddress, List<StoreDto>? Stores);
+    private record AccountDto(string Id, string DisplayName, string? DigiIdAddress, List<StoreDto>? Stores, bool IsOperator = false, int? MapWaiting = null);
 
     private record SessionDto(string Id, string StoreId, string Address, long AmountSatoshis, decimal Amount,
         string? FiatCurrency, decimal? FiatAmount, string? Label, string? Memo,

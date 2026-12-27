@@ -34,6 +34,7 @@ public static class DashboardSections
         new("sessions",  "sessions",  "Payments",        "list",      2, false, false, Payments),
         new("links",     "links",     "Payment links",   "link",      4, false, false, Payments),
         new("storefront", "storefront-qr", "Storefront QR", "printer",  0, false, false, Payments),
+        new("map",       "map",       "Merchant map",    "map-pin",   0, false, false, Payments),
         new("pos",       "pos",       "POS tablets",     "zap",       0, false, false, Payments),
         new("donation",  "donation",  "Donation button", "gift",      0, false, false, Payments),
         new("analytics", "analytics", "Analytics",       "chart",     0, false, false, Insights),

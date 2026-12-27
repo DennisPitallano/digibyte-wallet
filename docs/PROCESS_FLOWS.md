@@ -1104,6 +1104,91 @@ Never paid and expired → hidden from lists, counts and exports; no webhook
 Turn pay page off → the sign and tags stop working until it is turned on again
 ```
 
+### DigiPay: merchant map listing and review (spec 048)
+
+```
+Dashboard → Merchant map → exact address or only the area
+  → find the address (if the lookup is on) or the town → place the pin (click, drag or arrow keys)
+      → POST /v1/pay/map/near → country, time zone, and what an area listing shows
+  → name, category, details, hours → Show preview → Publish
+      → PUT /v1/pay/stores/{id}/map-listing { publish: true }     (test store, no address, or hidden → refused)
+      → public once the map is open; waits under "To look over"
+Operator → /operator/map → Looks good | Hide (reason) → merchant sees the reason → corrects it → Ask for another look
+                                                       → operator: Show it again | Keep hidden (new reason)
+Name or location changed → back under "To look over"
+Take off the map → everything entered is deleted; a hidden listing stays hidden when filled in again
+```
+
+### DigiPay: keeping the merchant map true (spec 048)
+
+```
+Once a day, shortly after midnight UTC (and at startup, which makes up for a missed day) → MapDailyJob
+  → "Recently paid with DGB": on if the merchant turned it on and a DGB payment was completed in the 30 days before today
+      not for DigiDollar, simulated or refunded payments; payments of today count from tomorrow
+  → quiet for 6 months + 30 days → the listing leaves the map
+      quiet = not published, edited or confirmed, and no completed payment in DGB or DigiDollar
+  → deletes reports 12 months after they were closed, and suggestions 12 months after they were rejected
+Quiet for 6 months → a notice on the dashboard's first page, and "Is this still right?" in Merchant map
+  → Yes, it's still right → POST .../map-listing/confirm → 6 more months
+Left the map → "Put it back" (the same call); a new payment alone doesn't bring it back
+
+Visitor → card → Report → reason, optional note → POST /map/data/reports (Pay.Web → POST /v1/pay/public/map/reports)
+  → same place and reason as an open report → its count goes up; first 2 and latest 3 notes are kept
+  → more than 5 an hour, or 500 open ones → refused; what was typed stays
+  → nothing is hidden by a report, and nothing about the visitor is stored
+Operator → /operator/map → Reports → Hide the listing (reason) | Done with this report
+      → reported again since the page was loaded → shown again first
+```
+
+### DigiPay: suggesting a place for the merchant map (spec 048)
+
+```
+Visitor → /map → "Suggest it" → name, category, address, town (chosen from the search), DGB / DigiDollar, proof link, website
+  → POST /map/data/suggestions (Pay.Web → POST /v1/pay/public/map/suggestions)
+  → no https proof link → refused with why
+  → similar name on the public map within 15 km of the town → "Is it this one?" → show it | send anyway
+  → more than 5 an hour, or 200 waiting → refused; what was typed stays
+  → stored as waiting, not public, nothing about the visitor
+
+Operator → /operator/map → Suggestions → proof link, similar places (also hidden, waiting and removed ones)
+  → Check and approve → correct it, place the pin (Find address, by hand or coordinates) → on the map as "Community place"
+        → similar name within 200 m of the pin → asked first
+        → a store that shows only its area, anywhere in that area → warned: approving the same business gives its address away
+  → Reject (reason) → never shown, deleted after 12 months
+6 months after the last check → "Due a check" → Still right | Change the details | Remove (reason)
+  → 30 more days without a check → leaves the map; a check puts it back
+Removed → kept, so a new suggestion of it is flagged with the reason
+
+Owner joins DigiPay → publishes → Merchant map → "Is your store already on the map?" → This is the same place
+  → the listing is under "To look over" again
+  → operator: Same place: replace it → only the owner's listing stays
+            | Looks good, but another place → both stay
+```
+
+### DigiPay: finding a place on the merchant map (spec 048)
+
+```
+Menu or home page (only while the map is open) → /map
+  → GET /map/data/listings (Pay.Web → GET /v1/pay/public/map/listings)
+      failed → message and Try again    closed → "The merchant map isn't available."; an operator sees the map after a check
+  → the globe turns slowly, once around at most → any touch, scroll, key or typing stops it (reduced motion: it never turns)
+  → Surprise me → flies to a random place that fits the filters and opens its card; not the same twice in a row (reduced motion: jumps)
+      nothing fits the filters → a message
+  → move or zoom the map → the list shows the places in view; "New" marks what was listed or suggested in the last 30 days
+  → type → store names from the list, at once; towns from POST /map/data/places
+      → choose a town → map and list show what is close to it, closest first
+  → Near me → the browser asks for permission → closest first (the position stays in the browser); refused → search
+  → tap a group → zooms in; places at one address → a short list
+  → filters (open now, category, DGB, DigiDollar, recently paid, DigiPay stores only) → map, list and count change at once
+      only filters that make a difference on this map are offered; any of the chosen categories, and all of the rest
+      nothing fits here → "Go to the closest" or "Clear the filters"
+  → Share → a link to this view, or on a card to the place: phones share it, elsewhere it is copied
+      after Near me the link leaves out where the map is, until the visitor moves it
+  → open such a link → js/map/link.js takes the view out of the address before Blazor connects → same filters, position and place
+      not found any more → "This place is no longer on the map."
+  → tap a place → card (GET /map/data/listings/{id}) → Directions in Apple Maps, Google Maps or OpenStreetMap | Pay this store | Share | Report
+```
+
 ## DigiDollar guide and in-context help (spec 040)
 
 **Route**: `/help/digidollar` (`Pages/DigiDollarGuide.razor`), with `?ch=basics|mint|numbers|vault|redeem|questions`,

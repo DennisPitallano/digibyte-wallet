@@ -182,6 +182,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("claim",         ctx => PerIp(ctx, 20, TimeSpan.FromMinutes(1)));
     // Anonymous checkout and tip-page calls that may create a DD address or read donation options (specs/033).
     options.AddPolicy("checkout-option", ctx => PerIp(ctx, 30, TimeSpan.FromMinutes(1)));
+    // The public merchant map (specs/048). Pay.Web keeps the list for a minute, so visitors mostly count for opened cards.
+    options.AddPolicy(MapPublicEndpoints.ReadLimit,   ctx => PerIp(ctx, 120, TimeSpan.FromMinutes(1)));
+    options.AddPolicy(MapPublicEndpoints.SearchLimit, ctx => PerIp(ctx, 60, TimeSpan.FromMinutes(1)));
     options.AddPolicy("authenticated", ctx => PerToken(ctx, 120, TimeSpan.FromMinutes(1)));
 });
 
@@ -239,6 +242,20 @@ builder.Services.AddSingleton<IDdChainProvider, DdChainProvider>();
 
 builder.Services.AddSingleton<CheckoutNotifier>();
 builder.Services.AddSingleton<DdSurfacesGate>();
+// Public merchant map (specs/048).
+builder.Services.AddSingleton<OperatorGate>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.AddressLookup>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSnapshot>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapReportIntake>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSuggestionIntake>();
+// No logging: request addresses hold what the merchant typed.
+builder.Services.AddHttpClient(DigiByte.Pay.Api.Services.Map.AddressLookup.HttpClientName, client =>
+{
+    client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", DigiByte.Pay.Api.Services.Map.AddressLookup.UserAgent);
+    client.Timeout = TimeSpan.FromSeconds(8);
+    client.MaxResponseContentBufferSize = 512 * 1024;
+}).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
 builder.Services.AddSingleton<DdAvailability>();
 builder.Services.AddSingleton<IChainServiceProvider, ChainServiceProvider>();
 builder.Services.AddScoped<SessionOptionService>();
@@ -254,6 +271,7 @@ builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddHostedService<InvoiceMonitor>();
 builder.Services.AddHostedService<DemoDataJanitor>();
 builder.Services.AddHostedService<WebhookRetrier>();
+builder.Services.AddHostedService<DigiByte.Pay.Api.Services.Map.MapDailyJob>();
 
 // CORS scoped to the Pay.Web origin (and whatever else gets added via ClientOrigin).
 builder.Services.AddCors(options =>
@@ -454,6 +472,9 @@ using (var scope = app.Services.CreateScope())
                 "CREATE INDEX IF NOT EXISTS \"IX_Sessions_StoreId_Source_Status_ExpiresAt\" ON \"Sessions\" (\"StoreId\", \"Source\", \"Status\", \"ExpiresAt\")");
         }
         catch { /* a very old dev DB gets the columns from the loop below; the index follows on the next start */ }
+
+        // ...and before AddMerchantMap (specs/048).
+        await DigiByte.Pay.Api.Services.Map.MapSqliteTables.CreateMissingAsync(db);
     }
 
     // Backfill: legacy merchants had their API key on PayMerchant.ApiKeyPrefix/Hash.
@@ -544,6 +565,12 @@ app.MapGroup("/v1/pay").MapPaymentsEndpoints(app.Configuration).WithTags("Sessio
 app.MapGroup("/v1/pay/auth").MapAuthEndpoints(app.Configuration).ExcludeFromDescription().RequireRateLimiting("auth");
 app.MapGroup("/v1/pay/me").MapMerchantMeEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 app.MapGroup("/v1/pay/stores").MapStoresEndpoints().WithTags("Stores & webhooks").RequireRateLimiting("authenticated");
+// Public merchant map (specs/048). Dashboard and operators only, so not in the API description. Operators' routes are opened to
+// tablet keys so that OperatorGate answers those too, with the same 404 as anyone else.
+app.MapGroup("/v1/pay/stores").MapMapListingEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/map").MapMapLocationEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/operator/map").MapMapOperatorEndpoints().ExcludeFromDescription().AllowPosKey().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/public/map").MapMapPublicEndpoints().ExcludeFromDescription().AllowPosKey();
 app.MapGroup("/v1/pay/api-keys").MapApiKeysEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 // POS device pairing. /claim is unauthed (it's how a new tablet bootstraps)
 // but rate-limited to blunt brute-force on the 6-char pairing code; the

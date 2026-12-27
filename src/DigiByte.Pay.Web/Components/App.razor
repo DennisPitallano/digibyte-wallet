@@ -27,6 +27,7 @@
            holding up the first paint; they are in place long before an in-app link opens the dashboard. *@
         <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" media="print" onload="this.media='all'" />
         <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" media="print" onload="this.media='all'" />
+        <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" media="print" onload="this.media='all'" />
         <noscript>
             <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" />
             <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" />
@@ -36,6 +37,7 @@
     {
         <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" />
         <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" />
+        <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" />
     }
     <link rel="stylesheet" href="@Assets["css/digipay-docs.css"]" />
     @* Inter is used by every page, so fetch it early; JetBrains Mono loads on demand (FR-013a). *@
@@ -70,6 +72,8 @@
     <script src="@Assets["storefront.js"]" defer></script>
     @* NFC tags (specs/047): shared with the wallet, so it comes from DigiByte.UI. *@
     <script src="@Assets["_content/DigiByte.UI/js/nfc.js"]" defer></script>
+    @* Takes the view out of a shared merchant map link before Blazor would send it to the server (specs/048). *@
+    <script src="@Assets["js/map/link.js"]" defer></script>
     @* Copy buttons, confirmation dialogs and the skip link (spec 032). *@
     <script src="@Assets["clipboard.js"]" defer></script>
     <script src="@Assets["dialog.js"]" defer></script>
@@ -123,5 +127,5 @@
         return p.StartsWith("/docs/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static readonly string[] PublicPages = ["/features", "/use-cases", "/about", "/sdks", "/docs"];
+    private static readonly string[] PublicPages = ["/features", "/use-cases", "/map", "/about", "/sdks", "/docs"];
 }

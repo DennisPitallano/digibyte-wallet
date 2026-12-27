@@ -1,0 +1,874 @@
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject ILogger<MapListingPanel> Log
+
+@* The dashboard's "Merchant map" section (specs/048 contracts/ui.md): a store's listing on the public map. The preview is drawn
+   by the same script as the public card, so the merchant sees what visitors will see. *@
+<div class="flex items-baseline justify-between gap-3 flex-wrap mb-1">
+    <h1 class="text-2xl font-extrabold tracking-tight">Merchant map</h1>
+</div>
+<p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
+    A public world map of places that take DigiByte. Choose what it shows about <strong class="text-slate-900 dark:text-white">@StoreName</strong>.
+</p>
+
+@if (state is null)
+{
+    <section class="card p-4" aria-busy="@(loadError is null ? "true" : null)">
+        @if (loadError is null)
+        {
+            <Loader Text="Loading your listing…" />
+        }
+        else
+        {
+            <p role="alert">@loadError</p>
+            <button type="button" class="btn-secondary self-start mt-3" @onclick="LoadAsync">Try again</button>
+        }
+    </section>
+}
+else
+{
+    @if (state.State == "hidden")
+    {
+        <div class="ui-banner ui-banner-warning mb-4 flex-col items-start" role="status" data-map-hidden>
+            <p><strong>DigiPay has hidden this listing.</strong> Reason: @state.HiddenReason</p>
+            @if (state.ReviewRequested)
+            {
+                <p>You asked for another look. Waiting for DigiPay.</p>
+            }
+            else
+            {
+                <p>You can correct it below and save it. It stays hidden until DigiPay shows it again.</p>
+                <button type="button" class="btn-secondary btn-sm" disabled="@busy" @onclick="AskAgainAsync">Ask for another look</button>
+            }
+        </div>
+    }
+    else if (state.Blockers.Count > 0)
+    {
+        <div class="ui-banner ui-banner-info mb-4 flex-col items-start" role="status" data-map-blocked>
+            <p><strong>This store can't be on the map yet.</strong></p>
+            @if (state.Blockers.Contains("testnet"))
+            {
+                <p>It is a test store. Only stores on mainnet, which take real DigiByte, can be shown.</p>
+            }
+            @if (state.Blockers.Contains("no_receive"))
+            {
+                <p>It has nowhere to receive payments. <a class="underline" href="/merchant/settings#receive">Add an address or xpub in Settings</a>.</p>
+            }
+            <p>@(Published ? "Its listing isn't shown until then." : "You can already fill in the details and save them.")</p>
+        </div>
+    }
+    @if (Lapsed)
+    {
+        <div class="ui-banner ui-banner-warning mb-4 flex-col items-start" role="status" data-map-lapsed>
+            <p><strong>This listing left the map.</strong> For more than 7 months it wasn't changed or confirmed, and the store had no completed payment. Check the details below. If they are still right, put it back.</p>
+            <button type="button" class="btn-primary btn-sm" data-put-back disabled="@busy" @onclick='() => ConfirmListingAsync("Your listing is back.")'>Put it back</button>
+        </div>
+    }
+    else if (state.ConfirmDue)
+    {
+        <div class="ui-banner ui-banner-warning mb-4 flex-col items-start" role="status" data-map-confirm>
+            <p><strong>Is this still right?</strong> For 6 months this listing wasn't changed or confirmed, and the store had no completed payment. It will soon leave the map unless you confirm it.</p>
+            <button type="button" class="btn-primary btn-sm" data-confirm-listing disabled="@busy" @onclick='() => ConfirmListingAsync("Thanks. Your listing stays on the map.")'>Yes, it's still right</button>
+        </div>
+    }
+    @if (Hidden || Lapsed || state.Blockers.Count > 0) { }
+    else if (!state.MapOpen)
+    {
+        <div class="ui-banner ui-banner-info mb-4" role="status" data-map-closed>
+            <p>The map isn't open to visitors yet. @(Published ? "Your listing will appear when the map opens." : "You can publish now, and your listing will appear when the map opens.")</p>
+        </div>
+    }
+    else if (Published)
+    {
+        <div class="ui-banner ui-banner-info mb-4" role="status" data-map-live>
+            <p>This store is on the map. <a class="underline" href="/map#id=@state.Listing.Id" data-view-on-map>View on the map</a></p>
+        </div>
+    }
+
+    @if (state.SamePlaces is { Count: > 0 } samePlaces)
+    {
+        <div class="ui-banner ui-banner-info mb-4 flex-col items-start" role="group" aria-labelledby="map-same-title" data-map-same>
+            <p id="map-same-title"><strong>Is your store already on the map?</strong> Visitors suggested @(samePlaces.Count == 1 ? "this place" : "these places") nearby. If it is yours, only your own listing stays once DigiPay has checked it.</p>
+            @foreach (var place in samePlaces)
+            {
+                <div class="flex gap-2 flex-wrap items-center" data-same="@place.Id">
+                    <span>@place.Name, @place.Address</span>
+                    @if (place.Chosen)
+                    {
+                        <span>You said this is the same place. Waiting for DigiPay.</span>
+                        <button type="button" class="btn-ghost btn-sm" disabled="@busy" @onclick='() => SendForStateAsync("same-place", null, new { placeId = (string?)null })'>It isn't, undo</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-secondary btn-sm" disabled="@busy" @onclick='() => SendForStateAsync("same-place", "Thanks. DigiPay will check it.", new { placeId = place.Id })'>This is the same place<span class="sr-only">: @place.Name</span></button>
+                    }
+                </div>
+            }
+        </div>
+    }
+
+    <form class="flex flex-col gap-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
+        <section class="card p-4 flex flex-col gap-4" aria-labelledby="map-where">
+            <h2 class="block-title" id="map-where">1. Where it is</h2>
+            <fieldset class="field">
+                <legend class="field-label">What visitors see</legend>
+                <div class="segmented flex-wrap">
+                    <button type="button" class="segmented-item" data-exact aria-pressed="@(approximate ? "false" : "true")" @onclick="() => SetApproximateAsync(false)">Exact address</button>
+                    <button type="button" class="segmented-item" data-approximate aria-pressed="@(approximate ? "true" : "false")" @onclick="() => SetApproximateAsync(true)">Only the area</button>
+                </div>
+                <p class="field-hint">
+                    @(approximate
+                        ? "Visitors see an area about 1 km across, never your address or your pin."
+                        : "Working from home? Choose \"Only the area\" to keep your address private.")
+                </p>
+            </fieldset>
+
+            @if (!approximate)
+            {
+                <div class="field">
+                    <label class="field-label" for="map-address">Address</label>
+                    <input id="map-address" class="input" maxlength="200" autocomplete="street-address" @bind="address" @bind:event="oninput" @bind:after="ChangedAsync"
+                           aria-invalid="@Invalid("address")" aria-describedby="map-address-note" />
+                    <div id="map-address-note">
+                        @FieldError("address")
+                        @if (state.AddressLookup)
+                        {
+                            <p class="field-hint">
+                                "Find address" sends the address to OpenStreetMap to look it up. You can place the pin yourself instead.
+                                Results are from <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.
+                            </p>
+                        }
+                        else
+                        {
+                            <p class="field-hint">Visitors see this address as you type it here.</p>
+                        }
+                    </div>
+                    @if (state.AddressLookup)
+                    {
+                        <button type="button" class="btn-secondary btn-sm self-start" data-find-address disabled="@(searching || address.Trim().Length < 3)" @onclick="FindAddressAsync">Find address</button>
+                    }
+                    @SearchResults(true)
+                </div>
+            }
+
+            <div class="field">
+                <label class="field-label" for="map-town">Go to a town</label>
+                <div class="flex gap-2">
+                    <input id="map-town" class="input flex-1" maxlength="60" autocomplete="off" @bind="town" @bind:event="oninput" @onkeydown="TownKeyAsync" @onkeydown:preventDefault="townEnter" />
+                    <button type="button" class="btn-secondary" data-find-town disabled="@(searching || town.Trim().Length < 2)" @onclick="FindTownAsync">Search</button>
+                </div>
+                @SearchResults(false)
+            </div>
+
+            <div class="field">
+                <p class="field-label" id="map-pin-label">Your pin</p>
+                @if (mapDrawn == false)
+                {
+                    <p class="field-hint" role="status">This browser can't show the map. Search for your town, or enter the coordinates below.</p>
+                }
+                else
+                {
+                    <p class="field-hint">Click the map to place the pin, then drag it or move it with the arrow keys.</p>
+                    <div class="map-frame" @key="mapKey" @ref="mapElement" data-pin-map></div>
+                    <div class="flex gap-2 flex-wrap items-center">
+                        <button type="button" class="btn-secondary btn-sm" data-pin-middle disabled="@(picker is null)" @onclick="PlaceInMiddleAsync">Put the pin in the middle</button>
+                        @if (HasPin && !approximate)
+                        {
+                            <a class="btn-ghost btn-sm" href="@OpenStreetMapLink" target="_blank" rel="noopener noreferrer">Check this spot on OpenStreetMap</a>
+                        }
+                    </div>
+                    @if (HasPin && !approximate)
+                    {
+                        <p class="field-hint">This map has no streets. The OpenStreetMap link opens a new tab and shows them this spot.</p>
+                    }
+                    @if (mapPartial)
+                    {
+                        <p class="field-hint" role="status">Some of the map couldn't load. You can still place the pin.</p>
+                    }
+                }
+                <p class="text-sm" role="status" data-pin-place>@PinText</p>
+                @FieldError("location")
+                <details open="@(mapDrawn == false)">
+                    <summary class="text-sm">Enter coordinates instead</summary>
+                    <div class="flex gap-2 flex-wrap mt-2">
+                        <div class="field">
+                            <label class="field-label" for="map-lat">Latitude</label>
+                            <input id="map-lat" class="input" inputmode="decimal" value="@Coordinate(lat)" @onchange="e => TypeCoordinateAsync(e.Value?.ToString(), true)" />
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="map-lon">Longitude</label>
+                            <input id="map-lon" class="input" inputmode="decimal" value="@Coordinate(lon)" @onchange="e => TypeCoordinateAsync(e.Value?.ToString(), false)" />
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            <div class="field">
+                <label class="field-label" for="map-country">Country</label>
+                <select id="map-country" class="input" value="@country" @onchange="CountryChosenAsync" aria-invalid="@Invalid("country")" aria-describedby="map-country-note">
+                    <option value="">Choose a country</option>
+                    @foreach (var (iso, label) in Countries)
+                    {
+                        <option value="@iso">@label</option>
+                    }
+                    @if (country.Length > 0 && !Countries.Any(c => c.Code == country))
+                    {
+                        <option value="@country">@country</option>
+                    }
+                </select>
+                <div id="map-country-note">@FieldError("country")<p class="field-hint">Filled in from the pin. Change it if it's wrong.</p></div>
+            </div>
+        </section>
+
+        <section class="card p-4 flex flex-col gap-4" aria-labelledby="map-about">
+            <h2 class="block-title" id="map-about">2. About the store</h2>
+            <div class="field">
+                <label class="field-label" for="map-name">Name on the map</label>
+                <input id="map-name" class="input" maxlength="60" @bind="name" @bind:event="oninput" @bind:after="ChangedAsync" aria-invalid="@Invalid("name")" aria-describedby="map-name-note" />
+                <div id="map-name-note">@FieldError("name")</div>
+            </div>
+            <div class="field">
+                <label class="field-label" for="map-category">Category</label>
+                <select id="map-category" class="input" @bind="category" @bind:after="ChangedAsync" aria-invalid="@Invalid("category")" aria-describedby="map-category-note">
+                    <option value="">Choose a category</option>
+                    @foreach (var (value, label) in Categories)
+                    {
+                        <option value="@value">@label</option>
+                    }
+                </select>
+                <div id="map-category-note">@FieldError("category")</div>
+            </div>
+            <div class="field">
+                <label class="field-label" for="map-description">Description (optional)</label>
+                <textarea id="map-description" class="input" rows="3" maxlength="280" @bind="description" @bind:event="oninput" @bind:after="ChangedAsync"
+                          aria-invalid="@Invalid("description")" aria-describedby="map-description-note"></textarea>
+                <div id="map-description-note">@FieldError("description")<p class="field-hint">What you sell or do, in a sentence or two. @(280 - description.Length) characters left.</p></div>
+            </div>
+            <div class="field">
+                <label class="field-label" for="map-website">Website (optional)</label>
+                <input id="map-website" class="input" type="url" maxlength="200" placeholder="https://" autocomplete="url" @bind="website" @bind:event="oninput" @bind:after="ChangedAsync"
+                       aria-invalid="@Invalid("website")" aria-describedby="map-website-note" />
+                <div id="map-website-note">@FieldError("website")</div>
+            </div>
+            <div class="field">
+                <label class="field-label" for="map-phone">Phone (optional)</label>
+                <input id="map-phone" class="input" type="tel" maxlength="30" autocomplete="tel" @bind="phone" @bind:event="oninput" @bind:after="ChangedAsync"
+                       aria-invalid="@Invalid("phone")" aria-describedby="map-phone-note" />
+                <div id="map-phone-note">@FieldError("phone")<p class="field-hint">Everyone can see this number.</p></div>
+            </div>
+
+            <div class="field">
+                <label class="inline-flex items-center gap-2 font-semibold">
+                    <input type="checkbox" id="map-has-hours" checked="@hasHours" @onchange="ToggleHoursAsync" /> Show opening hours
+                </label>
+                @if (hasHours)
+                {
+                    <div role="group" aria-label="Opening hours">
+                        @foreach (var day in days)
+                        {
+                            <div class="map-hours-row" data-day="@day.Key">
+                                <label class="map-hours-day"><input type="checkbox" checked="@(day.Spans.Count > 0)" @onchange="() => ToggleDayAsync(day)" /> @day.Label</label>
+                                @if (day.Spans.Count == 0)
+                                {
+                                    <span class="dp-muted">Closed</span>
+                                }
+                                @foreach (var span in day.Spans)
+                                {
+                                    var second = day.Spans.IndexOf(span) > 0;
+                                    <span class="map-hours-span">
+                                        <input class="input" type="time" aria-label="@($"{day.Label}, opens{(second ? " again" : "")}")" @bind="span.From" @bind:after="ChangedAsync" />
+                                        <span>to</span>
+                                        <input class="input" type="time" aria-label="@($"{day.Label}, closes{(second ? " again" : "")}")" @bind="span.To" @bind:after="ChangedAsync" />
+                                    </span>
+                                }
+                                @if (day.Spans.Count == 1)
+                                {
+                                    <button type="button" class="btn-ghost btn-sm" aria-label="@($"Add a break on {day.Label}")" @onclick="() => AddSpanAsync(day)">Add a break</button>
+                                }
+                                else if (day.Spans.Count == 2)
+                                {
+                                    <button type="button" class="btn-ghost btn-sm" aria-label="@($"Remove break on {day.Label}")" @onclick="() => RemoveSpanAsync(day)">Remove break</button>
+                                }
+                            </div>
+                        }
+                    </div>
+                    <button type="button" class="btn-ghost btn-sm self-start" @onclick="CopyMondayAsync">Copy Monday to every day</button>
+                    <p class="field-hint">A closing time before the opening time counts as the next day. From 00:00 to 00:00 means all day.</p>
+                    @FieldError("hours")
+                    <label class="field-label" for="map-zone">Time zone</label>
+                    <select id="map-zone" class="input" value="@timeZone" @onchange="ZoneChosenAsync" aria-invalid="@Invalid("timeZone")" aria-describedby="map-zone-note">
+                        <option value="">Place the pin first, or choose</option>
+                        @foreach (var zone in Zones)
+                        {
+                            <option value="@zone">@zone.Replace('_', ' ')</option>
+                        }
+                    </select>
+                    <div id="map-zone-note">@FieldError("timeZone")</div>
+                }
+            </div>
+        </section>
+
+        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-paid">
+            <h2 class="block-title" id="map-paid">3. Recently paid</h2>
+            <label class="inline-flex items-center gap-2 font-semibold">
+                <input type="checkbox" id="map-show-paid" aria-describedby="map-show-paid-note" @bind="showRecentlyPaid" @bind:after="ChangedAsync" /> Show when customers have recently paid with DGB
+            </label>
+            <p class="field-hint" id="map-show-paid-note">
+                While you had a completed DGB payment in the last 30 days, visitors see "Recently paid with DGB". They never see amounts, how many, or when.
+                It is updated once a day, so it can take until tomorrow to appear.
+            </p>
+        </section>
+
+        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-preview">
+            <h2 class="block-title" id="map-preview">4. Preview</h2>
+            @if (!previewing)
+            {
+                <p class="text-sm">See what visitors will see before you publish.</p>
+                <button type="button" class="btn-secondary self-start" data-show-preview @onclick="ShowPreviewAsync">Show preview</button>
+            }
+            else
+            {
+                <p class="text-sm"><strong>Everyone will be able to see this.</strong> The preview follows your changes.</p>
+            }
+            <div @ref="cardElement" data-map-preview></div>
+        </section>
+
+        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-publish">
+            <h2 class="block-title" id="map-publish">5. @(Published || Hidden ? "Save" : "Publish")</h2>
+            @if (failure is not null)
+            {
+                <p class="field-error" role="alert" data-map-failure>@failure</p>
+            }
+            <div class="flex gap-2 flex-wrap">
+                @if (Published || Hidden)
+                {
+                    <button type="submit" class="btn-primary" data-save disabled="@busy" aria-busy="@(busy ? "true" : null)">Save changes</button>
+                }
+                else
+                {
+                    <button type="submit" class="btn-primary" data-publish disabled="@(busy || !previewing || state.Blockers.Count > 0)" aria-busy="@(busy ? "true" : null)">Publish</button>
+                    <button type="button" class="btn-secondary" data-save disabled="@busy" @onclick="() => SaveAsync(false)">Save without publishing</button>
+                }
+                @if (state.Listing.Category is not null)
+                {
+                    <button type="button" class="btn-ghost" data-remove disabled="@busy" @onclick="() => removing = true">@RemoveLabel</button>
+                }
+            </div>
+            @if (!Published && !Hidden && !previewing && state.Blockers.Count == 0)
+            {
+                <p class="field-hint">Look at the preview first, then publish.</p>
+            }
+        </section>
+    </form>
+}
+
+<ConfirmDialog Open="removing" Title="@($"{RemoveLabel}?")" ConfirmLabel="@RemoveLabel" Busy="busy" OnCancel="() => removing = false" OnConfirm="RemoveAsync">
+    <p>Everything you entered here is deleted@(Published ? " and visitors no longer see it" : ""). You can fill it in again later.</p>
+</ConfirmDialog>
+
+@code {
+    [Parameter, EditorRequired] public string StoreId { get; set; } = "";
+    [Parameter, EditorRequired] public string StoreName { get; set; } = "";
+    /// <summary>A signed-in call to the Pay API.</summary>
+    [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
+
+    internal static readonly (string Value, string Label)[] Categories =
+    [
+        ("food", "Food and drink"), ("shopping", "Shopping"), ("services", "Services"), ("travel", "Travel and stays"),
+        ("health", "Health and beauty"), ("entertainment", "Entertainment"), ("other", "Other"),
+    ];
+
+    internal static readonly (string Code, string Label)[] Countries = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
+        .Select(c => { try { return new RegionInfo(c.Name); } catch (ArgumentException) { return null; } })
+        .Where(r => r is { TwoLetterISORegionName.Length: 2 } && r.TwoLetterISORegionName.All(char.IsAsciiLetterUpper))
+        .Select(r => (Code: r!.TwoLetterISORegionName, Label: r.EnglishName)).DistinctBy(r => r.Code)
+        .OrderBy(r => r.Label, StringComparer.InvariantCultureIgnoreCase).ToArray();
+
+    private static readonly Dictionary<string, string> Problems = new()
+    {
+        ["name"] = "Enter a name of 2 to 60 characters.",
+        ["category"] = "Choose a category.",
+        ["description"] = "Keep the description to 280 characters.",
+        ["website"] = "Enter a full address that starts with https://, up to 200 characters.",
+        ["phone"] = "Use only digits, spaces and + - ( ), up to 30 characters.",
+        ["hours"] = "Check the opening hours. Fill in every time, and make sure two times on a day don't overlap.",
+        ["timeZone"] = "Choose the time zone the opening hours are in.",
+        ["address"] = "Enter the address, up to 200 characters.",
+        ["country"] = "Choose the country.",
+        ["location"] = "Place the pin on the map.",
+    };
+
+    private StateDto? state;
+    private string? loadError, failure, badField, searchNote;
+    private bool busy, searching, searchedAddress, removing, previewing, hasHours, townEnter;
+    private bool approximate, showRecentlyPaid, countryChosen, zoneChosen;
+    private string name = "", category = "", description = "", website = "", phone = "", address = "", country = "", timeZone = "", town = "";
+    private double? lat, lon;
+    private List<Day> days = NewDays();
+    private NearDto? near;
+    private List<Result> results = [];
+
+    private ElementReference mapElement, cardElement;
+    private int mapKey, mountedKey = -1, nearCall;
+    private bool? mapDrawn;
+    private bool mapPartial, cardStale, disposed;
+    private IJSObjectReference? pickerModule, cardModule, picker;
+    private DotNetObjectReference<MapListingPanel>? self;
+
+    private bool Published => state?.State == "published";
+    private bool Hidden => state?.State == "hidden";
+    private bool Lapsed => state?.State == "lapsed";
+    private bool HasPin => lat is not null && lon is not null;
+    private string RemoveLabel => Published ? "Take off the map" : "Delete these details";
+    private string Path => $"/v1/pay/stores/{Uri.EscapeDataString(StoreId)}/map-listing";
+    private string OpenStreetMapLink => FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={lat:0.#####}&mlon={lon:0.#####}#map=18/{lat:0.#####}/{lon:0.#####}");
+    private string PinText => !HasPin ? "No pin yet." : near is null ? "Pin placed." : approximate ? $"Visitors see: {near.Area}." : $"Pin placed. {near.Area}.";
+    private IEnumerable<string> Zones => (near?.TimeZones ?? []).Append(timeZone).Where(z => z.Length > 0).Distinct();
+
+    private static string Coordinate(double? value) => value?.ToString("0.#####", CultureInfo.InvariantCulture) ?? "";
+    private string? Invalid(string field) => badField == field ? "true" : null;
+    private RenderFragment FieldError(string field) => @<text>@if (badField == field) { <p class="field-error">@Problems[field]</p> }</text>;
+
+    /// <summary>Under the box that was searched: what was found, or that nothing was.</summary>
+    private RenderFragment SearchResults(bool forAddress) => @<text>
+        <div role="status">
+            @if (searchNote is not null && searchedAddress == forAddress)
+            {
+                <p class="field-hint">@searchNote</p>
+            }
+        </div>
+        @if (results.Count > 0 && searchedAddress == forAddress)
+        {
+            <ul class="map-results" data-map-results>
+                @foreach (var result in results)
+                {
+                    <li><button type="button" class="btn-ghost btn-sm" @onclick="() => PickAsync(result)">@result.Label</button></li>
+                }
+            </ul>
+        }
+    </text>;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        loadError = null;
+        try
+        {
+            using var response = await Send(HttpMethod.Get, Path, null);
+            if (response.IsSuccessStatusCode) Use((await response.Content.ReadFromJsonAsync<StateDto>())!);
+            else loadError = await ApiError.ReadAsync(response);
+        }
+        catch (Exception ex) when (IsTransport(ex)) { loadError = ApiError.Network; }
+        if (state is not null) await LookAroundAsync();
+    }
+
+    private static bool IsTransport(Exception ex) => ex is HttpRequestException or TaskCanceledException or JsonException;
+
+    private void Use(StateDto loaded)
+    {
+        state = loaded;
+        var l = loaded.Listing;
+        (name, category, description, website, phone) = (l.Name ?? "", l.Category ?? "", l.Description ?? "", l.Website ?? "", l.Phone ?? "");
+        (address, country, timeZone, lat, lon) = (l.Address ?? "", l.Country ?? "", l.TimeZone ?? "", l.Lat, l.Lon);
+        (approximate, showRecentlyPaid) = (l.Approximate, l.ShowRecentlyPaid);
+        (countryChosen, zoneChosen) = (country.Length > 0, timeZone.Length > 0);
+        hasHours = l.Hours is { Count: > 0 };
+        days = NewDays();
+        foreach (var day in days)
+            day.Spans = (l.Hours?.GetValueOrDefault(day.Key) ?? []).Select(s => new Span { From = TimeOnly.ParseExact(s[..5], "HH:mm"), To = TimeOnly.ParseExact(s[6..], "HH:mm") }).ToList();
+        badField = failure = null;
+        cardStale = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (state is null || disposed) return;
+        if (mapDrawn != false && mountedKey != mapKey)
+        {
+            mountedKey = mapKey;
+            await MountMapAsync();
+        }
+        if (previewing && cardStale)
+        {
+            cardStale = false;
+            await DrawCardAsync();
+        }
+    }
+
+    private async Task MountMapAsync()
+    {
+        try
+        {
+            self ??= DotNetObjectReference.Create(this);
+            pickerModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/pin-picker.js");
+            picker = await pickerModule.InvokeAsync<IJSObjectReference>("mount", mapElement, self, new { lat, lon });
+            mapDrawn = await picker.InvokeAsync<bool>("drawn");
+            await ShowAreaAsync();
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Log.LogWarning(ex, "The merchant map couldn't be drawn");
+            mapDrawn = false;
+        }
+        if (!disposed) StateHasChanged();
+    }
+
+    private async Task PickerAsync(string method, params object?[] arguments)
+    {
+        if (picker is null) return;
+        try { await picker.InvokeVoidAsync(method, arguments); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { /* the form still works */ }
+    }
+
+    private Task ShowAreaAsync() => approximate && near is not null ? PickerAsync("area", near.AreaLat, near.AreaLon) : PickerAsync("area", null, null);
+
+    [JSInvokable]
+    public Task OnMapPartial()
+    {
+        mapPartial = true;
+        return InvokeAsync(StateHasChanged);
+    }
+
+    [JSInvokable]
+    public Task OnPinMoved(double atLat, double atLon) => InvokeAsync(async () =>
+    {
+        if (!double.IsFinite(atLat) || !double.IsFinite(atLon)) return;
+        await MovePinAsync(atLat, atLon);
+        StateHasChanged();
+    });
+
+    private Task MovePinAsync(double atLat, double atLon)
+    {
+        (lat, lon) = (Math.Round(atLat, 6), Math.Round(atLon, 6));
+        if (badField == "location") badField = null;
+        return LookAroundAsync();
+    }
+
+    /// <summary>Asks what the pin means: country, time zones, and what an approximate listing would show.</summary>
+    private async Task LookAroundAsync()
+    {
+        cardStale = true;
+        if (!HasPin) { near = null; return; }
+        var call = ++nearCall;
+        try
+        {
+            using var response = await Send(HttpMethod.Post, "/v1/pay/map/near", new { lat, lon, country = countryChosen ? country : null });
+            if (call != nearCall || !response.IsSuccessStatusCode) return;
+            near = await response.Content.ReadFromJsonAsync<NearDto>();
+            if (!countryChosen) country = near!.Country;
+            if (!zoneChosen) timeZone = near!.TimeZone;
+            await ShowAreaAsync();
+        }
+        catch (Exception ex) when (IsTransport(ex)) { /* country and time zone can be chosen by hand */ }
+    }
+
+    private Task ChangedAsync()
+    {
+        cardStale = true;
+        return Task.CompletedTask;
+    }
+
+    private Task SetApproximateAsync(bool value)
+    {
+        approximate = value;
+        results = [];
+        searchNote = badField = null;
+        cardStale = true;
+        return ShowAreaAsync();
+    }
+
+    private Task CountryChosenAsync(ChangeEventArgs e)
+    {
+        country = e.Value?.ToString() ?? "";
+        countryChosen = country.Length > 0;
+        zoneChosen = false;
+        return LookAroundAsync();
+    }
+
+    private void ZoneChosenAsync(ChangeEventArgs e)
+    {
+        timeZone = e.Value?.ToString() ?? "";
+        zoneChosen = timeZone.Length > 0;
+        cardStale = true;
+    }
+
+    private Task TypeCoordinateAsync(string? typed, bool isLat)
+    {
+        double? value = double.TryParse(typed?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+            && Math.Abs(number) <= (isLat ? 90 : 180) ? number : null;
+        if (isLat) lat = value; else lon = value;
+        return HasPin ? ShowPlaceAsync(lat!.Value, lon!.Value, 12, withPin: true) : LookAroundAsync();
+    }
+
+    // Enter in the town box searches instead of submitting the form.
+    private async Task TownKeyAsync(KeyboardEventArgs e)
+    {
+        townEnter = e.Key == "Enter";
+        if (townEnter && town.Trim().Length >= 2) await FindTownAsync();
+        townEnter = false;
+    }
+
+    private Task FindAddressAsync() => SearchAsync(true, "/v1/pay/map/find-address", address, async response =>
+        (await response.Content.ReadFromJsonAsync<List<AddressDto>>())!.Select(a => new Result(a.Label, a.Lat, a.Lon, 11, true)).ToList(),
+        "No address found. Place the pin on the map yourself.");
+
+    private Task FindTownAsync() => SearchAsync(false, "/v1/pay/map/find-town", town, async response =>
+        (await response.Content.ReadFromJsonAsync<List<TownDto>>())!
+            .Select(t => new Result(string.Join(", ", new[] { t.Name, t.Region, t.IsCountry ? null : t.Cc }.Where(p => !string.IsNullOrEmpty(p))), t.Lat, t.Lon, t.IsCountry ? 4 : 11, false)).ToList(),
+        "No town with that name. Try a larger place nearby.");
+
+    private async Task SearchAsync(bool forAddress, string path, string q, Func<HttpResponseMessage, Task<List<Result>>> read, string nothing)
+    {
+        if (searching) return;
+        searching = true;
+        searchedAddress = forAddress;
+        results = [];
+        searchNote = "Searching…";
+        StateHasChanged();
+        try
+        {
+            using var response = await Send(HttpMethod.Post, path, new { q = q.Trim() });
+            if (response.IsSuccessStatusCode)
+            {
+                results = await read(response);
+                searchNote = results.Count == 0 ? nothing : results.Count == 1 ? "1 result. Choose it to go there." : $"{results.Count} results. Choose one to go there.";
+            }
+            else
+                searchNote = response.StatusCode == HttpStatusCode.ServiceUnavailable
+                    ? "The address search isn't available right now. Place the pin on the map yourself."
+                    : await ApiError.ReadAsync(response);
+        }
+        catch (Exception ex) when (IsTransport(ex)) { searchNote = ApiError.Network; }
+        finally { searching = false; }
+    }
+
+    private Task PickAsync(Result result)
+    {
+        results = [];
+        searchNote = result.IsPin ? "Pin placed. Check it on the map and move it if needed." : "Now place the pin on the map.";
+        return ShowPlaceAsync(result.Lat, result.Lon, result.Zoom, result.IsPin);
+    }
+
+    private async Task ShowPlaceAsync(double atLat, double atLon, double zoom, bool withPin)
+    {
+        await PickerAsync("show", atLat, atLon, zoom, withPin);
+        // Without a map there is nothing to place the pin on, so the town itself is the starting point.
+        if (withPin || mapDrawn == false) await MovePinAsync(atLat, atLon);
+    }
+
+    private Task PlaceInMiddleAsync() => PickerAsync("placeInMiddle");
+
+    private void ToggleHoursAsync(ChangeEventArgs e)
+    {
+        hasHours = e.Value is true;
+        if (hasHours && days.All(d => d.Spans.Count == 0))
+            foreach (var day in days.Take(5)) day.Spans = [new()];
+        cardStale = true;
+    }
+
+    private void ToggleDayAsync(Day day) { day.Spans = day.Spans.Count > 0 ? [] : [new()]; cardStale = true; }
+    private void AddSpanAsync(Day day) { day.Spans.Add(new() { From = null, To = null }); cardStale = true; }
+    private void RemoveSpanAsync(Day day) { day.Spans.RemoveAt(1); cardStale = true; }
+    private void CopyMondayAsync()
+    {
+        foreach (var day in days.Skip(1)) day.Spans = days[0].Spans.Select(s => new Span { From = s.From, To = s.To }).ToList();
+        cardStale = true;
+    }
+
+    private bool HoursFilledIn => !hasHours || days.All(d => d.Spans.All(s => s.From is not null && s.To is not null));
+    private Dictionary<string, string[]>? HoursToSend => !hasHours || days.All(d => d.Spans.Count == 0) ? null
+        : days.Where(d => d.Spans.Count > 0).ToDictionary(d => d.Key, d => d.Spans.Where(s => s.From is not null && s.To is not null)
+            .Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.From:HH\\:mm}-{s.To:HH\\:mm}")).ToArray());
+
+    private Task ShowPreviewAsync()
+    {
+        previewing = cardStale = true;
+        return Task.CompletedTask;
+    }
+
+    private async Task DrawCardAsync()
+    {
+        var place = new
+        {
+            name = name.Trim(), cat = category.Length > 0 ? category : "other", cc = country, approx = approximate,
+            address = approximate ? near?.Area : address.Trim(), description = description.Trim(), website = website.Trim(), phone = phone.Trim(),
+            hours = HoursToSend, tz = timeZone.Length > 0 ? timeZone : null, dgb = state!.Dgb, dd = state.Dd,
+            paid = showRecentlyPaid && state.Listing.RecentlyPaid,
+        };
+        try
+        {
+            cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
+            await cardModule.InvokeVoidAsync("show", cardElement, place);
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Log.LogWarning(ex, "The merchant map preview couldn't be drawn");
+            previewing = false;
+            failure = "The preview couldn't be shown. Refresh the page and try again.";
+            StateHasChanged();
+        }
+    }
+
+    // Enter in a field does what the main button does, and only when that button is available.
+    private Task SubmitAsync()
+    {
+        if (Published || Hidden) return SaveAsync(false);
+        return previewing && state!.Blockers.Count == 0 ? SaveAsync(true) : Task.CompletedTask;
+    }
+
+    private async Task SaveAsync(bool publish)
+    {
+        if (busy) return;
+        badField = failure = null;
+        if (!HoursFilledIn) { await RefuseAsync("hours"); return; }
+        busy = true;
+        try
+        {
+            using var response = await Send(HttpMethod.Put, Path, new
+            {
+                name, category, description, website, phone, hours = HoursToSend, timeZone = hasHours && timeZone.Length > 0 ? timeZone : null,
+                country = country.Length > 0 ? country : null, address = approximate ? null : address, lat, lon, approximate, showRecentlyPaid, publish,
+            });
+            if (response.IsSuccessStatusCode)
+            {
+                Use((await response.Content.ReadFromJsonAsync<StateDto>())!);
+                await LookAroundAsync();
+                Toasts.Success(!publish ? "Saved." : state!.MapOpen ? "Your store is on the map." : "Published. It will appear when the map opens.");
+                return;
+            }
+            var (error, field) = await ProblemAsync(response);
+            if (field is not null && Problems.ContainsKey(field)) await RefuseAsync(field);
+            else failure = error switch
+            {
+                "hidden" => "DigiPay has hidden this listing, so it can't be published. Refresh the page to see why.",
+                "not_eligible" => "This store can't go on the map yet. It must be on mainnet and able to receive payments.",
+                "changed" => "This listing was changed somewhere else. Refresh the page and try again.",
+                _ => ApiError.Plain((int)response.StatusCode, null),
+            };
+        }
+        catch (Exception ex) when (IsTransport(ex)) { failure = ApiError.Network; }
+        finally { busy = false; }
+    }
+
+    private async Task RefuseAsync(string field)
+    {
+        badField = field;
+        failure = Problems[field];
+        try
+        {
+            cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
+            await cardModule.InvokeVoidAsync("focusField", field switch { "location" => "map-lat", "hours" => "map-has-hours", "timeZone" => "map-zone", _ => $"map-{field}" });
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException or InvalidOperationException) { /* the message is shown anyway */ }
+    }
+
+    private static async Task<(string? Error, string? Field)> ProblemAsync(HttpResponseMessage response)
+    {
+        try
+        {
+            var body = await response.Content.ReadFromJsonAsync<ProblemDto>();
+            return (body?.Error, body?.Field);
+        }
+        catch (JsonException) { return (null, null); }
+    }
+
+    private Task AskAgainAsync() => SendForStateAsync("request-review", null);
+
+    /// <summary>Restarts the 6 months, and brings a listing that left the map back in one step.</summary>
+    private Task ConfirmListingAsync(string done) => SendForStateAsync("confirm", done);
+
+    private async Task SendForStateAsync(string action, string? done, object? body = null)
+    {
+        if (busy) return;
+        busy = true;
+        failure = null;
+        try
+        {
+            using var response = await Send(HttpMethod.Post, $"{Path}/{action}", body);
+            // Only the banner changes: what the merchant has typed stays.
+            if (response.IsSuccessStatusCode)
+            {
+                state = await response.Content.ReadFromJsonAsync<StateDto>();
+                if (done is not null) Toasts.Success(done);
+            }
+            else if (response.StatusCode == HttpStatusCode.Conflict) Toasts.Error("This listing was changed somewhere else. Refresh the page and try again.");
+            else Toasts.Error(await ApiError.ReadAsync(response));
+        }
+        catch (Exception ex) when (IsTransport(ex)) { Toasts.Error(ApiError.Network); }
+        finally { busy = false; }
+    }
+
+    private async Task RemoveAsync()
+    {
+        busy = true;
+        try
+        {
+            var wasPublished = Published;
+            using var response = await Send(HttpMethod.Delete, Path, null);
+            if (!response.IsSuccessStatusCode) { Toasts.Error(await ApiError.ReadAsync(response)); return; }
+            Toasts.Success(wasPublished ? "Your store is off the map." : "Deleted.");
+            await DisposePickerAsync();
+            state = null;
+            near = null;
+            previewing = false;
+            mapKey++;
+            await LoadAsync();
+        }
+        catch (Exception ex) when (IsTransport(ex)) { Toasts.Error(ApiError.Network); }
+        finally { busy = removing = false; }
+    }
+
+    private async Task DisposePickerAsync()
+    {
+        if (picker is not { } old) return;
+        picker = null;
+        try
+        {
+            await old.InvokeVoidAsync("dispose");
+            await old.DisposeAsync();
+        }
+        catch { /* the page is already gone */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await DisposePickerAsync();
+        foreach (var module in new[] { pickerModule, cardModule })
+            if (module is not null) try { await module.DisposeAsync(); } catch { /* the page is already gone */ }
+        self?.Dispose();
+    }
+
+    private static List<Day> NewDays() =>
+        [new("mon", "Monday"), new("tue", "Tuesday"), new("wed", "Wednesday"), new("thu", "Thursday"), new("fri", "Friday"), new("sat", "Saturday"), new("sun", "Sunday")];
+
+    private sealed class Day(string key, string label)
+    {
+        public string Key { get; } = key;
+        public string Label { get; } = label;
+        public List<Span> Spans { get; set; } = [];
+    }
+
+    private sealed class Span
+    {
+        public TimeOnly? From { get; set; } = new(9, 0);
+        public TimeOnly? To { get; set; } = new(17, 0);
+    }
+
+    private sealed record Result(string Label, double Lat, double Lon, double Zoom, bool IsPin);
+    private sealed record AddressDto(string Label, double Lat, double Lon);
+    private sealed record TownDto(string Name, string? Region, string? Cc, double Lat, double Lon, bool IsCountry);
+    private sealed record NearDto(string Country, string TimeZone, List<string> TimeZones, string Area, double AreaLat, double AreaLon);
+    private sealed record ProblemDto(string? Error, string? Field);
+    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, List<SamePlaceDto>? SamePlaces, ListingDto Listing);
+    private sealed record SamePlaceDto(string Id, string Name, string? Address, bool Chosen);
+    private sealed record ListingDto(string? Id, string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
+        string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid, bool RecentlyPaid);
+}

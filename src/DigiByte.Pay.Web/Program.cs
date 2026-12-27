@@ -1,3 +1,4 @@
+using DigiByte.Pay.Web;
 using DigiByte.Pay.Web.Components;
 using Microsoft.AspNetCore.HttpOverrides;
 using ApexCharts;
@@ -40,6 +41,7 @@ builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.Ui.VisitorConnecti
 builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(
     sp => sp.GetRequiredService<DigiByte.Pay.Web.Components.Shared.Ui.VisitorConnection>());
 builder.Services.AddHttpClient("PayApi", c => c.BaseAddress = new Uri(payApiUrl));
+builder.Services.AddSingleton<MapData>();
 builder.Services.AddSingleton(new PayApiUrl(payApiUrl));
 builder.Services.AddSingleton(new PayApiPublicUrl(payApiPublicUrl));
 // The DigiByte Wallet's web address, for "Pay with DigiByte Wallet" on the checkout and tip page.
@@ -99,6 +101,9 @@ app.MapGet("/api/build", (HttpContext ctx) =>
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Ok(new { build = DigiByte.Pay.Web.BuildInfo.Id });
 });
+
+// The public merchant map's data (specs/048), read from the API.
+app.MapMapData();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

@@ -15,6 +15,7 @@ public class DocsSiteTests : BunitContext
     public DocsSiteTests()
     {
         Services.AddSingleton(new ToastService());
+        Services.AddSingleton(MerchantMapTests.Map(new MapApi { Open = false }));
         Services.AddSingleton(new PayApiPublicUrl("http://localhost:5008"));
         JSInterop.Mode = JSRuntimeMode.Loose;
     }
@@ -115,6 +116,7 @@ public class DocsSiteTests : BunitContext
     [InlineData("/features", true)]
     [InlineData("/about", true)]
     [InlineData("/sdks", true)]
+    [InlineData("/map", true)]
     [InlineData("/docs", true)]
     [InlineData("/docs/", true)]
     [InlineData("/docs/api", true)]

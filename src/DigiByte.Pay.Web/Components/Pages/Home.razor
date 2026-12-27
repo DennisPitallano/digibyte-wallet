@@ -2,10 +2,11 @@
 @layout SiteLayout
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
+@inject MapData Map
 @using System.Net.Http.Json
 
 <PageTitle>DigiPay — accept DigiByte on your site</PageTitle>
-<HeadContent><meta name="description" content="Accept DigiByte on your website, at the counter or by invoice. DigiPay is non-custodial: payments go straight to your own wallet, with no DigiPay fees." /></HeadContent>
+<HeadContent><SocialTags Title="DigiPay — accept DigiByte on your site" Description="Accept DigiByte on your website, at the counter or by invoice. DigiPay is non-custodial: payments go straight to your own wallet, with no DigiPay fees." /></HeadContent>
 
 
     <main id="main" class="flex-1 page-enter">
@@ -109,6 +110,15 @@
                     New to DigiByte? Grab a wallet first —
                     <a href="https://dgbwallet.app" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">dgbwallet.app</a>.
                 </p>
+                @if (mapOpen)
+                {
+                    <p class="mt-5">
+                        <a href="/map" class="btn-ghost inline-flex items-center gap-1.5" data-map-link>
+                            <Icon Name="map-pin" Class="w-4 h-4" />
+                            Find places that take DGB
+                        </a>
+                    </p>
+                }
             </section>
         </div>
 
@@ -312,7 +322,16 @@
     [PersistentState]
     public StatsDto? Stats { get; set; }
 
+    private bool mapOpen;
+
     protected override async Task OnInitializedAsync()
+    {
+        var map = Map.IsOpenAsync();
+        await LoadStatsAsync();
+        mapOpen = await map;
+    }
+
+    private async Task LoadStatsAsync()
     {
         if (Stats is not null) return;
         // Best-effort — if the API is unreachable we silently skip the strip rather

@@ -150,6 +150,11 @@
 - [x] Tap a tag in the wallet's scanner (0.14.0)
 - [ ] Checks with real phones and tags, which were not recorded as passed before 0.14.0 (specs/047 tasks T019, T035, T045 and T046)
 
+### Merchant Map (specs/048)
+- [x] Public world map of places that take DigiByte at `/map` in DigiPay: listings, filters, reports, suggestions and "Surprise me" (built, not released)
+- [ ] Checks on a real phone and with a first-time visitor, then opening it to the public (`docs/MERCHANT_MAP.md`)
+- [ ] Streets under the pins, once there is money for the hosting (`docs/MERCHANT_MAP.md`, "Streets, for later")
+
 ### Advanced Features
 - [x] Multiple wallet support (switch between wallets)
 - [ ] Address book import/export (CSV)

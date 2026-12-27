@@ -144,6 +144,7 @@
     .is-rail-collapsed .dash-nav-group:last-child .dash-nav-list { border-bottom: 0; }
     .is-rail-collapsed .dp-rail-item { justify-content: center; gap: 0; padding-left: 0; padding-right: 0; }
     .is-rail-collapsed .dp-rail-item > svg:not(:first-child) { display: none; } /* external-link marks */
+    .is-rail-collapsed .dp-rail-item .ui-badge { padding: 0.1rem 0.3rem; font-size: 0.6875rem; } /* "99+" fits next to the icon */
 
     /* The rail scrolls vertically, so tooltips are drawn outside it (digipay-dashboard.js). */
     .is-rail-collapsed .dp-rail { overflow-x: hidden; }
@@ -497,3 +498,7 @@
         border-radius: 0 !important;
     }
 }
+
+/* A dot on More: something waits for an operator of the merchant map (specs/048). */
+.dp-bottom-icon.has-waiting { position: relative; }
+.dp-bottom-icon.has-waiting::after { content: ""; position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: #d97706; border: 1px solid var(--ui-surface); }

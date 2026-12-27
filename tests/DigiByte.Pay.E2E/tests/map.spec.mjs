@@ -1,0 +1,963 @@
+// Journeys (specs/048 US1): anyone finds a place that takes DGB on the merchant map, by town, by zooming and by keyboard.
+import { DatabaseSync } from 'node:sqlite';
+import { test, expect } from '@playwright/test';
+import { operator, testIdentity } from '../scripts/digi-id.mjs';
+import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
+
+// The first journey opens the map for the others.
+test.describe.configure({ mode: 'serial' });
+
+const DATA = '**/map/data/listings';
+const shots = process.env.E2E_SHOTS;
+const PLACES = [
+    { name: 'Corner Cafe', category: 'food', address: 'Teststrasse 12, Berlin', country: 'DE', lat: 52.52437, lon: 13.41053, description: 'Coffee and cake.', website: 'https://example.org/cafe' },
+    { name: 'Upstairs Books', category: 'shopping', address: 'Teststrasse 12, Berlin', country: 'DE', lat: 52.52437, lon: 13.41053 },
+    { name: 'Manila Repairs', category: 'services', address: 'Test Street 5, Manila', country: 'PH', lat: 14.5995, lon: 120.9842 },
+    { name: 'Home Bakery', category: 'food', country: 'PH', lat: 14.612345, lon: 121.023456, approximate: true },
+];
+
+const merchantOfAll = testIdentity('map-merchant');
+let reviewer, owner, homeId;
+const setOpen = async (api, open) => expect((await api.put('/v1/pay/operator/map/open', { headers: bearer(reviewer.token), data: { open } })).ok()).toBe(true);
+
+/** Collects what must not happen: requests to other machines, and script errors. */
+function watch(page) {
+    const seen = { outside: [], errors: [], bodies: [] };
+    page.on('request', (r) => {
+        if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') seen.outside.push(r.url());
+        seen.bodies.push(`${r.url()} ${r.postData() ?? ''}`);
+    });
+    page.on('websocket', (ws) => ws.on('framesent', (f) => seen.bodies.push(String(f.payload))));
+    page.on('pageerror', (e) => seen.errors.push(String(e)));
+    return seen;
+}
+const ready = (page) => expect(page.locator('[data-map-state="ready"]')).toBeVisible();
+const drawn = (page) => expect(page.locator('[data-map-canvas] canvas')).toBeVisible();
+const rows = (page) => page.locator('[data-map-rows] .map-row strong');
+
+/** Hand-made list data, for views that don't need the API. */
+const list = (items) => ({
+    builtAt: '2026-12-01T00:00:00Z', stores: items.length, countries: new Set(items.map((i) => i.cc)).size,
+    items: items.map((i, n) => ({ id: `lst_${n}`, kind: 'store', cat: 'food', cc: 'DE', approx: false, dgb: true, dd: false, paid: false, new: false, hours: null, tz: null, ...i })),
+});
+
+test.beforeAll(async () => {
+    test.setTimeout(150_000);
+    const api = await apiContext();
+    // One merchant with a store for each place; sign-ins are limited to a few a minute. After a failed test this runs again.
+    reviewer = await patiently(() => digiIdSignin(api, operator));
+    owner = await patiently(() => digiIdSignin(api, merchantOfAll));
+    const headers = bearer(owner.token);
+    const stores = (await (await api.get('/v1/pay/me/', { headers })).json()).stores.map((s) => s.id);
+    for (const [i, place] of PLACES.entries()) {
+        if (!stores[i]) stores[i] = (await (await api.post('/v1/pay/stores', { headers, data: { name: place.name } })).json()).id;
+        await api.patch(`/v1/pay/stores/${stores[i]}`, { headers, data: { addressOrXpub: merchantOfAll.address } });
+        const put = await api.put(`/v1/pay/stores/${stores[i]}/map-listing`, { headers, data: { ...place, publish: true } });
+        expect(put.ok(), await put.text()).toBe(true);
+        if (place.approximate) homeId = (await put.json()).listing.id;
+    }
+});
+
+test.afterAll(async () => setOpen(await apiContext(), false));
+
+/** Tries again after a minute when the sign-in limit is used up. */
+async function patiently(signin) {
+    try { return await signin(); } catch (e) {
+        if (!String(e).includes('429')) throw e;
+        await new Promise((done) => setTimeout(done, 61_000));
+        return signin();
+    }
+}
+
+test('while closed only an operator sees the map; then it opens', async ({ page, browser }) => {
+    test.setTimeout(300_000);
+    const api = await apiContext();
+    await setOpen(api, false);
+    // Pay.Web reads whether the map is open once a minute, so after a failed run (a retry) it may still think so.
+    const linked = async () => (await (await page.request.get('/')).text()).includes('href="/map"');
+    await expect.poll(linked, { timeout: 75_000, intervals: [1000, 3000] }).toBe(false);
+    await page.goto('/map');
+    await expect(page.getByRole('heading', { name: "The merchant map isn't available." })).toBeVisible();
+    await expect(page.locator('a[href="/map"]')).toHaveCount(0);
+    await expect.poll(async () => (await page.request.get('/map/data/listings')).status(), { timeout: 75_000, intervals: [1000, 3000] }).toBe(404);
+    await expectNoSeriousA11yViolations(page);
+
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await context.newPage();
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-view-map]').click();
+    await ready(op);
+    await expect(op.getByText('Only operators can see this.')).toBeVisible();
+    await expect(rows(op)).toHaveCount(4);
+    await op.getByRole('button', { name: /Corner Cafe/ }).click();
+    await expect(op.locator('[data-map-card]')).toContainText('Teststrasse 12, Berlin');
+    await context.close();
+
+    await setOpen(api, true);
+    await expect.poll(linked, { timeout: 75_000, intervals: [3000] }).toBe(true);
+    await expect.poll(async () => (await page.request.get('/map/data/listings')).status(), { timeout: 10_000 }).toBe(200);
+});
+
+test('find a place by town, by zooming and at a shared address', async ({ page }) => {
+    test.setTimeout(150_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await page.locator('nav.dp-sitenav a[href="/map"]').click();
+    await ready(page);
+    await drawn(page);
+    await expect(page.locator('[data-map-counts]')).toHaveText('4 places in 2 countries');
+    await expect(rows(page)).toHaveText(['Corner Cafe', 'Home Bakery', 'Manila Repairs', 'Upstairs Books']);
+    if (shots) { await page.waitForTimeout(5000); await page.screenshot({ path: `${shots}/map-world.png` }); }
+    await expectNoSeriousA11yViolations(page);
+
+    // The menu fits with "Map" in it: as links where there is room, otherwise behind the button.
+    for (const [width, links] of [[820, false], [1139, false], [1140, true]]) {
+        await page.setViewportSize({ width, height: 720 });
+        await expect(page.locator('nav.dp-sitenav a[href="/map"]')).toBeVisible({ visible: links });
+        expect(await page.locator('nav.dp-sitenav').evaluate((nav) => nav.scrollWidth <= nav.clientWidth && nav.offsetHeight < 76), `${width}`).toBe(true);
+    }
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // By town.
+    await page.getByRole('combobox').fill('Berlin');
+    await page.getByRole('option', { name: /^Berlin.*Germany/ }).first().click();
+    await expect(rows(page)).toHaveText(['Corner Cafe', 'Upstairs Books']);
+    await expect(page.locator('.map-row-far').first()).toContainText('km');
+    if (shots) { await page.waitForTimeout(3000); await page.screenshot({ path: `${shots}/map-town.png` }); }
+
+    // The two at one address share a group; clicking it lists both, and each can be opened.
+    const canvas = page.locator('[data-map-canvas] canvas');
+    await page.getByRole('button', { name: /Corner Cafe/ }).click();
+    const card = page.locator('[data-map-card]');
+    await expect(card).toContainText('Teststrasse 12, Berlin');
+    await expect(card.getByRole('link', { name: 'example.org' })).toHaveAttribute('rel', /noopener/);
+    if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-card.png` }); }
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    const middle = async () => { const b = await canvas.boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; };
+    await expect(async () => {
+        const m = await middle();
+        await page.mouse.click(m.x, m.y);
+        await expect(page.locator('[data-map-title]')).toContainText('2 places here', { timeout: 1500 });
+    }).toPass();
+    await page.getByRole('button', { name: /Upstairs Books/ }).click();
+    await expect(card.locator('.map-card-name')).toHaveText('Upstairs Books');
+    const maps = card.locator('.map-card-go a');
+    await expect(maps).toHaveCount(3);
+    await expect(maps.first()).toHaveAttribute('href', /52\.52437,13\.41053/);
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+
+    // An area: no exact address, and directions to its middle.
+    await page.goto(`/map#id=${homeId}`);
+    await expect(card.locator('.map-card-name')).toHaveText('Home Bakery');
+    await expect(card).toContainText('Goes to the area, not the exact address.');
+    const shown = await card.innerHTML();
+    for (const exact of ['14.6123', '121.0234']) expect(shown).not.toContain(exact);
+    if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-area.png` }); }
+
+    // By moving the map: the list follows.
+    await page.goto('/map');
+    await page.reload();
+    await ready(page);
+    await drawn(page);
+    await expect(rows(page)).toHaveCount(4);
+    await canvas.focus();
+    for (let i = 0; i < 4; i++) { await page.keyboard.press('='); await page.waitForTimeout(150); }
+    await expect(page.locator('[data-map-title]')).toContainText('in this part of the map');
+
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+});
+
+test('groups open wherever they are on the globe', async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // Pairs 200 km apart, from the middle of the opening view to near its edge.
+    const spots = [[25, 10], [25, -45], [25, 65], [70, 10], [-25, 10]];
+    await page.route(DATA, (r) => r.fulfill({ json: list(spots.flatMap(([lat, lon], i) => [{ name: `West ${i}`, lat, lon }, { name: `East ${i}`, lat, lon: lon + 2 }])) }));
+    for (const [i, [lat, lon]] of spots.entries()) {
+        // Opening the same address again is a reload, which goes back to where the map was.
+        await page.goto('about:blank');
+        await page.goto('/map');
+        await ready(page);
+        await drawn(page);
+        await expect(rows(page)).toHaveCount(10);
+        // The page keeps its map to itself, so work out where the group is from the globe's size and middle.
+        const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+        const at = onGlobe(box, lat, lon + 1);
+        await expect(async () => {
+            await page.mouse.click(at.x, at.y);
+            await expect(rows(page)).toHaveText([`East ${i}`, `West ${i}`], { timeout: 2000 });
+        }, `group ${i}`).toPass({ timeout: 15_000 });
+    }
+});
+
+/** Where a point is on the screen while the page shows its opening view: 25 north, 10 east, zoom 1.4. */
+function onGlobe(box, lat, lon) {
+    const rad = Math.PI / 180, [cLat, cLon] = [25 * rad, 10 * rad], [a, o] = [lat * rad, lon * rad];
+    const radius = (512 * 2 ** 1.4) / (2 * Math.PI) / Math.cos(cLat);
+    // MapLibre looks from 1.5 screen heights away.
+    const away = 1.5 * box.height;
+    const x = Math.cos(a) * Math.sin(o - cLon);
+    const y = Math.cos(cLat) * Math.sin(a) - Math.sin(cLat) * Math.cos(a) * Math.cos(o - cLon);
+    const z = Math.sin(cLat) * Math.sin(a) + Math.cos(cLat) * Math.cos(a) * Math.cos(o - cLon);
+    const scale = away / (away + radius * (1 - z));
+    return { x: box.x + box.width / 2 + x * radius * scale, y: box.y + box.height / 2 - y * radius * scale };
+}
+
+test('near me stays in the browser, and refusing it leads to the search', async ({ browser }) => {
+    test.setTimeout(90_000);
+    // With the usual motion here, unlike the other journeys.
+    const context = await browser.newContext({ geolocation: { latitude: 14.55432, longitude: 121.04567 }, permissions: ['geolocation'] });
+    const page = await context.newPage();
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await page.getByRole('button', { name: 'Near me' }).click();
+    await expect(rows(page).first()).toHaveText('Home Bakery');
+    await expect(page.locator('.map-row-far').first()).toContainText('about');
+    await expect(page.locator('[data-map-title]')).toContainText('closest to you first');
+    // Back from a card while the map is still flying: the row keeps the focus when it lands.
+    await rows(page).first().click();
+    await page.keyboard.press('Enter');
+    const first = page.locator('.map-row').first();
+    await expect(first).toBeFocused();
+    await page.waitForTimeout(3500);
+    await expect(first).toBeFocused();
+    const before = seen.bodies.length;
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    await page.mouse.move(box.x + 300, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, box.y + 200, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    // Blazor's connection keeps itself alive; nothing else may be sent, and never the position.
+    expect(seen.bodies.slice(before).filter((b) => /^http/.test(b))).toEqual([]);
+    for (const part of ['14.55', '121.04']) expect(seen.bodies.filter((b) => b.includes(part))).toEqual([]);
+    expect(page.url()).not.toContain('14.');
+    expect(seen.outside).toEqual([]);
+    await context.close();
+
+    const refusing = await browser.newContext({ permissions: [] });
+    const other = await refusing.newPage();
+    await other.addInitScript(() => { navigator.geolocation.getCurrentPosition = (_, no) => no({ code: 1 }); });
+    await other.goto('/map');
+    await ready(other);
+    await other.getByRole('button', { name: 'Near me' }).click();
+    await expect(other.getByText('Search for a town instead.')).toBeVisible();
+    await expect(other.getByRole('combobox')).toBeFocused();
+    await refusing.close();
+});
+
+const title = (page) => page.locator('[data-map-title]');
+const chip = (page, name) => page.getByRole('group', { name: 'Filters' }).getByRole('button', { name, exact: true });
+const VARIED = [
+    { name: 'Always Cafe', lat: 48.8566, lon: 2.3522, cc: 'FR', dd: true, tz: 'Europe/Paris', hours: Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, ['00:00-00:00']])) },
+    { name: 'Lyon Lunch', lat: 45.764, lon: 4.8357, cc: 'FR', dd: true },
+    { name: 'Paris Books', lat: 48.86, lon: 2.35, cc: 'FR', cat: 'shopping', dd: true },
+    { name: 'Sydney Shop', lat: -33.8688, lon: 151.2093, cc: 'AU', cat: 'shopping' },
+];
+
+test('filters narrow map and list down, and a link opens the same view without telling DigiPay where', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    // By keyboard: each acts at once, the count is announced, and the focus stays on the filter.
+    await chip(page, 'Food and drink').focus();
+    await page.keyboard.press('Space');
+    await expect(chip(page, 'Food and drink')).toHaveAttribute('aria-pressed', 'true');
+    await expect(chip(page, 'Food and drink')).toBeFocused();
+    await expect(rows(page)).toHaveText(['Always Cafe', 'Lyon Lunch']);
+    await expect(title(page)).toHaveText('All 2 matching places');
+    await expect(title(page)).toHaveAttribute('aria-live', 'polite');
+    await chip(page, 'Open now').click();
+    await expect(rows(page)).toHaveText(['Always Cafe']);
+    await expect(title(page)).toHaveText('1 matching place');
+    if (shots) { await page.waitForTimeout(2500); await page.screenshot({ path: `${shots}/map-filters.png` }); }
+    await expectNoSeriousA11yViolations(page);
+    await chip(page, 'Open now').click();
+    await chip(page, 'Shopping').click();
+    await chip(page, 'Takes DigiDollar').click();
+    await expect(rows(page)).toHaveText(['Always Cafe', 'Lyon Lunch', 'Paris Books']);
+
+    // Nothing fits here: the closest that does, or no filters.
+    await page.getByRole('combobox').fill('Sydney');
+    await page.getByRole('option', { name: /^Sydney.*Australia/ }).filter({ hasNotText: 'Store' }).first().click();
+    await expect(title(page)).toHaveText('No matching places in this part of the map');
+    await expect(page.getByRole('button', { name: /^Go to the closest: / })).toBeVisible();
+    await page.getByRole('button', { name: 'Clear the filters' }).click();
+    await expect(rows(page)).toHaveText(['Sydney Shop']);
+    await expect(title(page)).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Clear all' })).toBeHidden();
+
+    // A view of Paris, as a link.
+    await chip(page, 'Food and drink').click();
+    await chip(page, 'Shopping').click();
+    await page.getByRole('combobox').fill('Paris');
+    await page.getByRole('option', { name: /^Paris.*France/ }).filter({ hasNotText: 'Store' }).first().click();
+    await expect(rows(page)).toHaveCount(2);
+    await page.waitForTimeout(500);
+    await page.getByRole('button', { name: 'Share this view of the map' }).click();
+    await expect(page.getByText('Link copied.')).toBeVisible();
+    const link = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(link).search).toBe('');
+    expect(link).toMatch(/\/map#q=Paris&cat=food,shopping&at=48\.\d+,2\.\d+,\d+(\.\d)?$/);
+    // The address keeps the view, but never the position.
+    expect(page.url()).toContain('cat=food,shopping');
+    expect(page.url()).not.toContain('&at=');
+    await context.close();
+
+    const other = await browser.newContext({ reducedMotion: 'reduce' });
+    const friend = await other.newPage();
+    const seen = watch(friend);
+    await friend.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await friend.route('**/map/data/listings/lst_3', (r) => r.fulfill({ json: list(VARIED).items[3] }));
+    const same = async () => {
+        await ready(friend);
+        await drawn(friend);
+        await expect(rows(friend)).toHaveText(['Always Cafe', 'Paris Books']);
+        await expect(title(friend)).toHaveText('2 matching places in this part of the map');
+        await expect(chip(friend, 'Shopping')).toHaveAttribute('aria-pressed', 'true');
+        await expect(friend.getByRole('combobox')).toHaveValue('Paris');
+    };
+    await friend.goto(link);
+    await same();
+    await friend.reload();
+    await same();
+    // Away inside the site and Back again.
+    await friend.locator('nav.dp-sitenav a[href="/about"]').click();
+    await expect(friend).toHaveURL(/\/about$/);
+    await friend.goBack();
+    await same();
+    // Another link in the same tab, with a place open.
+    await friend.evaluate(() => { location.hash = '#cat=shopping&at=-33.8688,151.2093,11&id=lst_3'; });
+    await expect(friend.locator('.map-card-name')).toHaveText('Sydney Shop');
+    await friend.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(rows(friend)).toHaveText(['Sydney Shop']);
+    // Blazor did connect, and had something to say about this page.
+    expect(seen.bodies.some((b) => !/^http/.test(b) && b.includes('/map'))).toBe(true);
+    for (const part of ['&at=', '%26at', link.match(/at=(48\.\d+)/)[1], '-33.8688']) expect(seen.bodies.filter((b) => b.includes(part)), part).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await other.close();
+});
+
+test('a link after "Near me" does not say where you are, until you move the map', async ({ browser }) => {
+    test.setTimeout(60_000);
+    const context = await browser.newContext({ reducedMotion: 'reduce', geolocation: { latitude: 48.85432, longitude: 2.34567 }, permissions: ['geolocation', 'clipboard-read', 'clipboard-write'] });
+    const page = await context.newPage();
+    await page.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const share = async () => {
+        await page.evaluate(() => navigator.clipboard.writeText(''));
+        await page.getByRole('button', { name: 'Share this view of the map' }).click();
+        await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('/map');
+        return page.evaluate(async () => `${await navigator.clipboard.readText()} ${JSON.stringify(history.state)}`);
+    };
+    await page.getByRole('button', { name: 'Near me' }).click();
+    await expect(title(page)).toContainText('closest to you first');
+    // Zooming in keeps the middle where it is.
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(600);
+    expect(await share()).not.toMatch(/[#&]at=|48\.8|2\.3/);
+    await expect(page.getByText("It doesn't say where you are.")).toBeVisible();
+    // Nor after opening a link that only has filters.
+    await page.evaluate(() => { location.hash = '#cat=food'; });
+    await expect(chip(page, 'Food and drink')).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    await page.waitForTimeout(600);
+    expect(await share()).not.toMatch(/[#&]at=|48\.8|2\.3/);
+    await page.locator('[data-map-canvas] canvas').focus();
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(600);
+    expect(await share()).toMatch(/at=4\d\./);
+    await context.close();
+});
+
+test('10,000 places filter and move at once', async ({ page }) => {
+    test.setTimeout(90_000);
+    const hours = VARIED[0].hours, zones = ['Europe/Berlin', 'Asia/Manila', 'America/New_York', 'Africa/Lagos'];
+    await page.route(DATA, (r) => r.fulfill({ json: list(Array.from({ length: 10_000 }, (_, i) => ({
+        name: `Shop ${i}`, lat: ((i * 37) % 1100) / 10 - 50, lon: ((i * 91) % 3500) / 10 - 175, cat: ['food', 'shopping', 'services'][i % 3], dd: i % 2 === 0, hours: i % 4 ? hours : null, tz: zones[i % 4],
+    }))) }));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await page.waitForTimeout(3000);
+    if (shots) await page.screenshot({ path: `${shots}/map-many.png` });
+    // From the press until the new list has been painted.
+    const timed = (selector) => page.evaluate(async (wanted) => {
+        const heading = document.querySelector('[data-map-title]'), before = heading.textContent, start = performance.now();
+        document.querySelector(wanted).click();
+        while (heading.textContent === before && performance.now() - start < 5000) await new Promise(requestAnimationFrame);
+        await new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+        return Math.round(performance.now() - start);
+    }, selector);
+    for (const [what, selector] of [['category', '[data-filter="cat=food"]'], ['open now', '[data-filter="open=1"]'], ['clear', '.map-chip-clear']]) {
+        const took = await timed(selector);
+        console.log(`10,000 places, ${what}: ${took} ms`);
+        expect(took, what).toBeLessThan(500);
+    }
+});
+
+test('what fails is said, and the rest keeps working', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // The list.
+    await page.route(DATA, (r) => r.fulfill({ status: 502, json: { error: 'unavailable' } }));
+    await page.goto('/map');
+    await expect(page.getByText("The places couldn't be loaded")).toBeVisible();
+    await expect(page.locator('[data-map-canvas]')).toBeHidden();
+    await page.unroute(DATA);
+    // The borders, and town search.
+    await page.route('**/data/map/borders.json', (r) => r.abort());
+    await page.route('**/map/data/places', (r) => r.abort());
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await ready(page);
+    await page.reload();
+    await ready(page);
+    await expect(page.getByText("Some of the map couldn't load.")).toBeVisible();
+    await expect(rows(page)).toHaveCount(4);
+    await page.unroute('**/data/map/borders.json');
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.locator('[data-map-partial]')).toBeHidden();
+    await page.getByRole('combobox').fill('corner');
+    await expect(page.getByText("Searching for towns isn't possible right now.")).toBeVisible();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.map-card-name')).toHaveText('Corner Cafe');
+    // A link to a place that has gone.
+    await page.goto('about:blank');
+    await page.goto('/map#id=lst_gone');
+    await expect(page.getByText('This place is no longer on the map.')).toBeVisible();
+    await expect(rows(page)).toHaveCount(4);
+    // Nothing at all yet.
+    await page.route(DATA, (r) => r.fulfill({ json: list([]) }));
+    await page.reload();
+    await expect(page.getByText('Be the first.')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+
+    // A browser that can't draw the map.
+    const context = await browser.newContext();
+    const plain = await context.newPage();
+    await plain.addInitScript(() => {
+        const real = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : real.call(this, kind, ...rest); };
+    });
+    await plain.goto('/map');
+    await ready(plain);
+    await expect(plain.getByText("This browser can't show the map.")).toBeVisible();
+    await plain.getByRole('combobox').fill('Manila');
+    await plain.getByRole('option', { name: /^Manila.*Philippines/ }).filter({ hasNotText: 'Store' }).first().click();
+    await expect(rows(plain).first()).toHaveText(/Manila Repairs|Home Bakery/);
+    await expect(rows(plain)).toHaveCount(4);
+    await context.close();
+});
+
+test('the whole story by keyboard, on a phone, in the dark', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark', hasTouch: true });
+    const page = await context.newPage();
+    const seen = watch(page);
+    await page.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    if (shots) { await page.waitForTimeout(5000); await page.screenshot({ path: `${shots}/map-phone.png` }); }
+    await expectNoSeriousA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.documentElement.scrollHeight <= innerHeight)).toBe(true);
+
+    // The three heights.
+    const panel = page.locator('[data-map-panel]');
+    const handle = page.locator('[data-map-handle]');
+    await handle.focus();
+    await page.keyboard.press('Enter');
+    await expect(panel).toHaveAttribute('data-size', 'full');
+    await page.keyboard.press('Enter');
+    await expect(panel).toHaveAttribute('data-size', 'peek');
+    await expect(page.locator('[data-map-canvas] canvas')).toBeVisible();
+    if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/map-phone-peek.png` }); }
+
+    // Search, choose with the arrows, open, go back.
+    const search = page.getByRole('combobox');
+    await page.keyboard.press('Tab');
+    await expect(search).toBeFocused();
+    await page.keyboard.type('Berl');
+    await expect(page.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await expect(search).toHaveAttribute('aria-activedescendant', 'map-option-0');
+    await page.keyboard.press('Escape');
+    await expect(search).toHaveValue('');
+    await page.keyboard.type('Berlin');
+    await page.keyboard.press('Enter');
+    await expect(rows(page)).toHaveText(['Corner Cafe', 'Upstairs Books']);
+    // Past "Near me", the filters and Share.
+    for (let i = 0; i < 12 && !(await page.locator('.map-row').first().evaluate((e) => e === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(page.locator('.map-row').first()).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('button', { name: 'Back to the list' })).toBeFocused();
+    await expect(page.locator('[data-map-card]')).toContainText('Teststrasse 12, Berlin');
+    if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-phone-card.png` }); }
+    await expectNoSeriousA11yViolations(page);
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.map-row').first()).toBeFocused();
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+});
+
+test('report a place: by keyboard, with what goes wrong said, and an operator closes it', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    await page.getByRole('button', { name: /Upstairs Books/ }).click();
+    const open = page.getByRole('button', { name: 'Report a problem with Upstairs Books' });
+    const dialog = page.getByRole('dialog', { name: 'Report Upstairs Books' });
+
+    // Escape closes it, and the focus is back where it was.
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio').first()).toBeFocused();
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-report-phone.png` });
+    expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+
+    // Without a reason nothing is sent; a refusal keeps what was typed.
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Send report' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Choose a reason.');
+    await expect(dialog.getByRole('radio').first()).toBeFocused();
+    await dialog.getByRole('radio', { name: 'This is my business, please remove it' }).check();
+    await expect(dialog.getByRole('link', { name: 'Merchant map' })).toBeVisible();
+    await dialog.getByRole('radio', { name: 'It has closed for good' }).check();
+    await expect(dialog.getByRole('link', { name: 'Merchant map' })).toBeHidden();
+    await dialog.getByLabel('Anything to add?').fill('<b>Shut</b> since May');
+    for (const [status, text] of [[429, 'Try again in an hour'], [502, "couldn't be sent"]]) {
+        await page.route('**/map/data/reports', (r) => r.fulfill({ status, json: { error: 'x' } }), { times: 1 });
+        await dialog.getByRole('button', { name: 'Send report' }).click();
+        await expect(dialog.getByRole('alert')).toContainText(text);
+    }
+    await expect(dialog.getByLabel('Anything to add?')).toHaveValue('<b>Shut</b> since May');
+    await expectNoSeriousA11yViolations(page);
+    await dialog.getByRole('button', { name: 'Send report' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-message]')).toHaveText('Thanks for your report. DigiPay will look at it.');
+    await expect(open).toBeFocused();
+    if (shots) await page.screenshot({ path: `${shots}/map-report-sent.png` });
+    // Still on the map: a report hides nothing.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(page.getByRole('button', { name: /Upstairs Books/ })).toBeVisible();
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+
+    // The operator.
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-tab="reports"]').click();
+    const item = op.locator('[data-map-item]');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Closed for good');
+    await expect(item.locator('.map-report-notes li')).toHaveText('<b>Shut</b> since May');
+    await expect(item.locator('.map-card-name')).toHaveText('Upstairs Books');
+    await expectNoSeriousA11yViolations(op);
+    if (shots) await op.screenshot({ path: `${shots}/map-operator-reports.png`, fullPage: true });
+    await item.locator('[data-resolve]').click();
+    await expect(op.locator('[data-tab="reports"]')).toContainText('(0)');
+    await expect(op.getByText('No open reports.')).toBeVisible();
+    await desk.close();
+});
+
+test('a merchant shows "Recently paid", confirms an old listing and puts a lapsed one back', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const api = await apiContext();
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await seedMerchant(page, owner);
+    const listing = async () => (await api.get(`/v1/pay/stores/${owner.storeId}/map-listing`, { headers: bearer(owner.token) })).json();
+    const { listing: { id } } = await listing();
+    // Time passing, and what the daily job does then.
+    const change = (set, ...values) => {
+        const db = new DatabaseSync(process.env.E2E_DB_PATH, { timeout: 5000 });
+        try { expect(db.prepare(`UPDATE MapListings SET ${set} WHERE Id = ?`).run(...values, id).changes).toBe(1); } finally { db.close(); }
+    };
+    const ago = (months) => { const d = new Date(); d.setMonth(d.getMonth() - months); return d.toISOString().replace('T', ' ').replace('Z', ''); };
+
+    await page.goto('/merchant/map');
+    await page.getByLabel('Show when customers have recently paid with DGB').check();
+    await page.locator('[data-save]').click();
+    await expect.poll(async () => (await listing()).listing.showRecentlyPaid).toBe(true);
+    change('RecentlyPaid = 1, PublishedAt = ?, ConfirmedAt = ?', ago(8), ago(6.5));
+
+    await page.goto('/merchant');
+    await page.locator('[data-map-notice="confirm"] a').click();
+    await expect(page.locator('[data-map-confirm]')).toBeVisible();
+    await page.locator('[data-show-preview]').click();
+    await expect(page.locator('[data-map-preview]')).toContainText('Recently paid with DGB');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-confirm.png`, fullPage: true });
+    await page.locator('[data-confirm-listing]').click();
+    await expect(page.locator('[data-map-confirm]')).toHaveCount(0);
+    expect((await listing()).confirmDue).toBe(false);
+
+    // Visitors see the mark, and nothing about when or how much.
+    const card = await (await page.request.get(`/map/data/listings/${id}`)).json();
+    expect(card.paid).toBe(true);
+    await page.goto(`/map#id=${id}`);
+    await expect(page.locator('[data-map-card] .is-paid')).toHaveText('Recently paid with DGB');
+    if (shots) await page.screenshot({ path: `${shots}/map-paid.png` });
+
+    change('LapsedAt = ?', ago(0));
+    await page.goto('/merchant');
+    await page.locator('[data-map-notice="lapsed"] a').click();
+    await expect(page.locator('[data-map-lapsed]')).toContainText('This listing left the map');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-lapsed.png` });
+    await page.locator('[data-put-back]').click();
+    await expect(page.locator('[data-map-live]')).toBeVisible();
+    expect((await listing()).state).toBe('published');
+    await context.close();
+});
+
+test('suggest a place, approve it, see its own pin, report it and take it off again', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    const open = page.getByRole('button', { name: 'Suggest it' });
+    const dialog = page.getByRole('dialog', { name: 'Suggest a place that takes DigiByte' });
+    const send = dialog.getByRole('button', { name: 'Send suggestion' });
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByLabel('Name of the business')).toBeFocused();
+    await expect(dialog).toContainText('never a private home');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-phone.png` });
+    expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+    await dialog.getByLabel('Name of the business').fill('Corner Café');
+    await dialog.getByLabel('Category').selectOption('shopping');
+    await dialog.getByLabel('Address').fill('Example Street 5');
+    await dialog.getByRole('combobox', { name: 'Town', exact: true }).fill('Berlin');
+    await expect(dialog.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-town.png` });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(dialog.locator('[data-suggest-town-note]')).toContainText('Germany');
+    await dialog.getByLabel('DigiByte (DGB)').check();
+    // Escape closes it, and what was typed is still there. Without proof it isn't sent.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByLabel('Name of the business')).toHaveValue('Corner Café');
+    await send.click();
+    await expect(dialog.getByRole('alert')).toContainText('Without one DigiPay can\'t check it');
+    await expect(dialog.getByLabel('Link that shows it')).toBeFocused();
+    await dialog.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+
+    // It is on the map already.
+    await send.click();
+    await expect(dialog.getByRole('group', { name: /Is it this one/ })).toContainText('Corner Cafe, Teststrasse 12, Berlin, Germany');
+    await expect(dialog.getByRole('button', { name: 'No, send my suggestion' })).toBeInViewport({ ratio: 1 });
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-same.png` });
+    await dialog.getByRole('button', { name: 'Yes, show it' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-card] .map-card-name')).toHaveText('Corner Cafe');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+
+    // Another one; a failure keeps what was typed.
+    await open.click();
+    await dialog.getByLabel('Name of the business').fill('Blue Note Records');
+    await page.route('**/map/data/suggestions', (r) => r.fulfill({ status: 502, json: { error: 'x' } }), { times: 1 });
+    await send.click();
+    await expect(dialog.getByRole('alert')).toContainText("couldn't be sent right now");
+    await send.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-message]')).toHaveText('Thanks for your suggestion. DigiPay checks it before it appears on the map.');
+    expect((await (await page.request.get('/map/data/listings')).text()).includes('Blue Note')).toBe(false);
+    expect(seen.outside).toEqual([]);
+
+    // The operator places its pin and approves it.
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    // The dashboard menu says that something waits, also with the menu folded to icons.
+    await op.goto('/merchant');
+    const waiting = op.locator('.dp-rail [data-map-waiting]');
+    await expect(waiting).toHaveText(/^[1-9]\d* waiting$/);
+    await expectNoSeriousA11yViolations(op);
+    await op.getByRole('button', { name: 'Collapse menu' }).click();
+    await expect(waiting).toBeInViewport({ ratio: 1 });
+    if (shots) { await settleAnimations(op); await op.screenshot({ path: `${shots}/map-waiting-folded.png` }); }
+    await op.getByRole('button', { name: 'Expand menu' }).click();
+    if (shots) { await settleAnimations(op); await op.screenshot({ path: `${shots}/map-waiting.png` }); }
+    await expect(waiting).toBeInViewport({ ratio: 1 });
+    // On a phone a dot on More leads there.
+    await op.setViewportSize({ width: 390, height: 844 });
+    await expect(op.getByRole('button', { name: /More.*waiting on the map/ })).toBeVisible();
+    if (shots) await op.screenshot({ path: `${shots}/map-waiting-phone.png` });
+    await op.setViewportSize({ width: 1280, height: 720 });
+    await op.locator('.dp-rail [data-map-operator]').click();
+    await op.waitForURL('**/operator/map');
+    await op.locator('[data-tab="suggestions"]').click();
+    const item = op.locator('[data-map-item]');
+    await expect(item).toHaveCount(1);
+    await expect(item.locator('.map-card-kind')).toHaveText('Community place · Shopping');
+    await expect(item.locator('[data-proof]')).toHaveAttribute('referrerpolicy', 'no-referrer');
+    const id = await item.getAttribute('data-map-item');
+    await item.locator('[data-review]').click();
+    await expect(item.locator('canvas')).toBeVisible();
+    await expect(item.locator('[data-approve]')).toBeDisabled();
+    await item.locator('[data-pin-middle]').click();
+    await expect(item.locator('[data-approve]')).toBeEnabled();
+    await expectNoSeriousA11yViolations(op);
+    if (shots) { await op.waitForTimeout(1000); await op.screenshot({ path: `${shots}/map-operator-suggestion.png`, fullPage: true }); }
+    await item.locator('[data-approve]').click();
+    await expect(op.locator('[data-tab="suggestions"]')).toContainText('(0)');
+
+    // On the map, with its own pin and card. The list is kept for a minute or two, so a new one is given here.
+    const place = await (await page.request.get(`/map/data/listings/${id}`)).json();
+    expect(place).toMatchObject({ kind: 'place', name: 'Blue Note Records', paid: false });
+    expect(place.proofUrl).toBeUndefined();
+    await page.route(DATA, (r) => r.fulfill({ json: list([{ ...place }, { name: 'Next Door', lat: place.lat, lon: place.lon + 0.01 }]) }));
+    await page.reload();
+    await ready(page);
+    await expect(page.getByRole('button', { name: /Blue Note Records/ })).toContainText('Community place');
+    await page.getByRole('button', { name: /Blue Note Records/ }).click();
+    const card = page.locator('[data-map-card]');
+    await expect(card).toContainText("Suggested by the community. DigiPay hasn't verified payments here. Last checked");
+    await expect(card).toContainText('Example Street 5, Berlin');
+    await expect(card.getByRole('link', { name: 'Pay this store' })).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) { await page.waitForTimeout(1500); await page.screenshot({ path: `${shots}/map-community-card.png` }); }
+
+    // Its owner doesn't want it there.
+    await page.getByRole('button', { name: 'Report a problem with Blue Note Records' }).click();
+    const report = page.getByRole('dialog', { name: 'Report Blue Note Records' });
+    await report.getByRole('radio', { name: 'This is my business, please remove it' }).check();
+    await expect(report.getByRole('link', { name: 'Merchant map' })).toBeHidden();
+    await report.getByRole('button', { name: 'Send report' }).click();
+    await expect(report).toBeHidden();
+    await op.reload();
+    await op.locator('[data-tab="reports"]').click();
+    // The items of the tab before are there until the page has switched.
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Someone says it is their business');
+    await item.locator('[data-remove-place]').click();
+    await op.getByLabel('Reason').fill('The owner asked for it');
+    await op.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(item).toContainText("isn't on the map now");
+    await item.locator('[data-resolve]').click();
+    await expect(op.locator('[data-tab="reports"]')).toContainText('(0)');
+    // Cards may be kept for a minute by the browser, not by this request.
+    expect((await (await apiContext()).get(`/v1/pay/public/map/listings/${id}`)).status()).toBe(404);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+    await desk.close();
+});
+
+test("an owner's own listing takes the place of a suggested one", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const api = await apiContext();
+    const [town] = (await (await api.get('/v1/pay/public/map/places?q=Berlin')).json()).filter((t) => t.cc === 'DE');
+    const sent = await api.post('/v1/pay/public/map/suggestions', { data: {
+        name: 'Corner Cafe', category: 'food', address: 'Teststrasse 12a', town, dgb: true, proofUrl: 'https://example.org/', sameAsChecked: true,
+    } });
+    expect(sent.status()).toBe(201);
+    const headers = bearer(reviewer.token);
+    const [waiting] = (await (await api.get('/v1/pay/operator/map', { headers })).json()).suggestions;
+    const at = { lat: 52.5245, lon: 13.4106, version: waiting.version };
+    expect((await api.post(`/v1/pay/operator/map/places/${waiting.id}/approve`, { headers, data: at })).status()).toBe(409);
+    expect((await api.post(`/v1/pay/operator/map/places/${waiting.id}/approve`, { headers, data: { ...at, sameAsChecked: true } })).ok()).toBe(true);
+
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await seedMerchant(page, owner);
+    await page.goto('/merchant/map');
+    const same = page.locator(`[data-same="${waiting.id}"]`);
+    await same.getByRole('button', { name: /This is the same place/ }).click();
+    await expect(same).toContainText('Waiting for DigiPay');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-same-place.png` });
+
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    const claim = op.locator(`[data-replaces="${waiting.id}"]`);
+    await expect(claim).toContainText('Teststrasse 12a, Berlin');
+    await expect(op.locator('[data-map-item] .map-card-name').first()).toBeVisible();
+    if (shots) await op.screenshot({ path: `${shots}/map-operator-same.png` });
+    await claim.getByRole('button').click();
+    await expect(claim).toHaveCount(0);
+    expect((await api.get(`/v1/pay/public/map/listings/${waiting.id}`)).status()).toBe(404);
+    await context.close();
+    await desk.close();
+});
+
+const WORLD = [
+    { name: 'Berlin Bikes', lat: 52.52, lon: 13.41, cat: 'services', new: true },
+    { name: 'Manila Mart', lat: 14.6, lon: 120.98, cc: 'PH', cat: 'shopping' },
+    { name: 'Lima Lunch', lat: -12.05, lon: -77.04, cc: 'PE' },
+    { name: 'Lagos Lounge', lat: 6.52, lon: 3.38, cc: 'NG', dd: true },
+];
+const showWorld = async (page) => {
+    const world = list(WORLD);
+    await page.route(DATA, (r) => r.fulfill({ json: world }));
+    await page.route('**/map/data/listings/lst_*', (r) => r.fulfill({ json: world.items.find((i) => r.request().url().endsWith(i.id)) }));
+};
+const cardName = (page) => page.locator('[data-map-card] .map-card-name');
+/** A picture of the map alone. */
+const picture = async (page) => {
+    const b = await page.locator('[data-map-canvas] canvas').boundingBox();
+    return page.screenshot({ clip: { x: b.x + 100, y: b.y + 100, width: b.width - 200, height: b.height - 200 } });
+};
+/** How many pixels clearly differ. Drawing the same thing twice may change a few edges by a shade. */
+const changed = (page, one, two) => page.evaluate(async (pictures) => {
+    const [a, b] = await Promise.all(pictures.map(async (text) => {
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))]));
+        const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        c.drawImage(image, 0, 0);
+        return c.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24) count++;
+    return count;
+}, [one.toString('base64'), two.toString('base64')]);
+const still = async (page, shoot = picture) => {
+    const before = await shoot(page);
+    await page.waitForTimeout(700);
+    return await changed(page, before, await shoot(page)) < 20;
+};
+
+test('the globe turns until someone does something, and "Surprise me" flies to another place each time', async ({ page }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const surprise = page.getByRole('button', { name: 'Surprise me' });
+    await page.waitForTimeout(3000);
+    if (shots) await page.screenshot({ path: `${shots}/map-turning.png` });
+    for (let i = 0; i < 3; i++) expect(await still(page)).toBe(false);
+    await expect(rows(page)).toHaveCount(4);
+
+    // A key anywhere stops it, and it stays that way. Turning isn't the visitor's doing, so a link doesn't tell where it came to.
+    await page.keyboard.press('Shift');
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    await page.waitForTimeout(1000);
+    expect(await still(page)).toBe(true);
+    expect(await page.evaluate(() => history.state?.digipayMapAt ?? null)).toBeNull();
+
+    // What is new says so, in the list and on the card.
+    await expect(page.locator('.map-row', { hasText: 'Berlin Bikes' })).toContainText('New · Services');
+    await expect(page.locator('.map-row', { hasText: 'Lima Lunch' })).not.toContainText('New');
+    await page.locator('.map-row', { hasText: 'Berlin Bikes' }).click();
+    await expect(page.locator('[data-map-card] .is-new')).toHaveText('New');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+
+    // It flies: the scale is not at once what it is on arrival.
+    const scale = page.locator('.maplibregl-ctrl-scale');
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    const arrived = await scale.textContent();
+    let last = null;
+    const names = new Set();
+    for (let i = 0; i < 5; i++) {
+        await surprise.click();
+        await expect(cardName(page)).not.toHaveText(last ?? '');
+        last = await cardName(page).textContent();
+        names.add(last);
+        await page.waitForTimeout(1200);
+        if (i > 0) expect(await scale.textContent(), last).not.toBe(arrived);
+        if (shots && i === 1) await page.screenshot({ path: `${shots}/map-surprise-flying.png` });
+        await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    }
+    expect(names.size).toBeGreaterThan(1);
+    if (shots) await page.screenshot({ path: `${shots}/map-surprise.png` });
+    await expectNoSeriousA11yViolations(page);
+
+    // Only from what the filters leave; when that is nothing, it says so.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await page.locator('[data-filter="cat=shopping"]').click();
+    for (let i = 0; i < 2; i++) {
+        await surprise.click();
+        await expect(cardName(page)).toHaveText('Manila Mart');
+        await page.getByRole('button', { name: 'Back to the list' }).click();
+    }
+    await page.locator('[data-filter="cur=dd"]').click();
+    await surprise.click();
+    await expect(page.locator('[data-map-message]')).toContainText('No places match the filters');
+    await expect(page.locator('[data-map-card]')).toBeHidden();
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+});
+
+test('with less motion the globe is still and "Surprise me" jumps, on a phone and by keyboard', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await page.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await expect(async () => expect(await stillPhone(page)).toBe(true)).toPass();
+    await page.waitForTimeout(1500);
+    expect(await stillPhone(page)).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/map-surprise-phone.png` });
+    await expectNoSeriousA11yViolations(page);
+
+    const surprise = page.getByRole('button', { name: 'Surprise me' });
+    let last = '';
+    for (let i = 0; i < 3; i++) {
+        await surprise.focus();
+        await page.keyboard.press('Enter');
+        await expect(cardName(page)).not.toHaveText(last);
+        last = await cardName(page).textContent();
+        await expect(page.getByRole('button', { name: 'Back to the list' })).toBeFocused();
+        // There at once: metres or a few kilometres on the scale, not a continent.
+        await expect(page.locator('.maplibregl-ctrl-scale')).toHaveText(/^([1-9]\skm|\d+\sm)$/, { timeout: 400 });
+    }
+    if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-surprise-phone-card.png` }); }
+    await context.close();
+});
+
+/** On a phone the list covers the lower half of the map. */
+function stillPhone(page) {
+    return still(page, () => page.screenshot({ clip: { x: 60, y: 150, width: 260, height: 200 } }));
+}
