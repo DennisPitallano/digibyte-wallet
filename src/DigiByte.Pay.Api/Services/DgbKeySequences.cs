@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Services;
 
-/// <summary>Remembers and looks up how far an xpub had been used (<see cref="DgbKeySequence"/>).</summary>
+/// <summary>Counts how far each xpub has been used, for all stores that use it (<see cref="DgbKeySequence"/>).</summary>
 public static class DgbKeySequences
 {
     /// <summary>The key's id, or null when it can't be read.</summary>
@@ -36,22 +36,62 @@ public static class DgbKeySequences
         await RememberAsync(db, await db.Stores.AsNoTracking().Where(s => s.Id == storeId).ToListAsync(ct), ct);
     }
 
+    /// <summary>
+    /// Takes the key's next index with one atomic statement, which also creates a missing counter. It never goes below what
+    /// a store with this key counted for itself: during a deployment the previous version still takes payments, and it
+    /// only knows the number in the store row.
+    /// </summary>
+    public static async Task<int> TakeAsync(DigiPayDbContext db, string keyId, CancellationToken ct = default) =>
+        (await db.Database.SqlQuery<int>($"""
+            INSERT INTO "DgbKeySequences" ("Id", "NextIndex")
+            VALUES ({keyId}, 1 + COALESCE((SELECT MAX("NextAddressIndex") FROM "Stores" WHERE "DgbKeyId" = {keyId}), 0))
+            ON CONFLICT ("Id") DO UPDATE SET "NextIndex" = CASE
+                WHEN "DgbKeySequences"."NextIndex" >= excluded."NextIndex" THEN "DgbKeySequences"."NextIndex" + 1
+                ELSE excluded."NextIndex" END
+            RETURNING "NextIndex" - 1 AS "Value"
+            """).ToListAsync(ct)).Single();
+
+    /// <summary>
+    /// Gives every xpub store its key id and raises each key's counter to the highest number among its stores. The id is a
+    /// hash a migration can't compute, so this runs at every start. That also covers stores a previous version saved.
+    /// </summary>
+    public static async Task FillAsync(DigiPayDbContext db, CancellationToken ct = default)
+    {
+        var stores = await db.Stores.AsNoTracking().Where(s => s.Xpub != null && s.Xpub != "").ToListAsync(ct);
+        foreach (var store in stores)
+        {
+            var id = IdOf(store.Xpub!, store.Network);
+            if (id is null || id == store.DgbKeyId) continue;
+            await db.Stores.Where(s => s.Id == store.Id && s.Xpub == store.Xpub && s.Network == store.Network)
+                .ExecuteUpdateAsync(set => set.SetProperty(s => s.DgbKeyId, id), ct);
+        }
+        await RememberAsync(db, stores, ct);
+    }
+
+    /// <summary>Keeps payments off index 0, which is about to be shown as the donation address.</summary>
+    public static async Task ReserveFirstAsync(DigiPayDbContext db, PayStore store, CancellationToken ct = default)
+    {
+        if (IdOf(store.Xpub!, store.Network) is { } id) await RaiseAsync(db, id, 1, ct);
+        await db.Stores.Where(s => s.Id == store.Id && s.NextAddressIndex == 0)
+            .ExecuteUpdateAsync(set => set.SetProperty(s => s.NextAddressIndex, 1), ct);
+    }
+
     /// <summary>Keeps the highest index for each key. Runs inside the caller's transaction.</summary>
     public static async Task RememberAsync(DigiPayDbContext db, IEnumerable<PayStore> stores, CancellationToken ct)
     {
         var used = stores.Where(s => !string.IsNullOrEmpty(s.Xpub) && s.NextAddressIndex > 0)
             .Select(s => (Id: IdOf(s.Xpub!, s.Network), s.NextAddressIndex))
             .Where(x => x.Id is not null)
-            .GroupBy(x => x.Id!, x => x.NextAddressIndex);
-        foreach (var key in used)
-        {
-            var next = key.Max();
-            // One statement, so that two accounts with the same key deleted together can't lower or lose the number.
-            await db.Database.ExecuteSqlAsync($"""
-                INSERT INTO "DgbKeySequences" ("Id", "NextIndex") VALUES ({key.Key}, {next})
-                ON CONFLICT ("Id") DO UPDATE SET "NextIndex" = excluded."NextIndex"
-                WHERE excluded."NextIndex" > "DgbKeySequences"."NextIndex"
-                """, ct);
-        }
+            .GroupBy(x => x.Id!, x => x.NextAddressIndex)
+            .OrderBy(k => k.Key, StringComparer.Ordinal); // the same order everywhere, so two callers can't block each other
+        foreach (var key in used) await RaiseAsync(db, key.Key, key.Max(), ct);
     }
+
+    /// <summary>One statement, so that two callers with the same key can't lower or lose the number.</summary>
+    private static Task RaiseAsync(DigiPayDbContext db, string keyId, int next, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "DgbKeySequences" ("Id", "NextIndex") VALUES ({keyId}, {next})
+            ON CONFLICT ("Id") DO UPDATE SET "NextIndex" = excluded."NextIndex"
+            WHERE excluded."NextIndex" > "DgbKeySequences"."NextIndex"
+            """, ct);
 }

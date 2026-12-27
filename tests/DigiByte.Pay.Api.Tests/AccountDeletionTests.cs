@@ -265,7 +265,7 @@ public class AccountDeletionTests
             new { displayName = "Sdk", addressOrXpub = Xpub(), network = "mainnet" })).Status);
         await host.Factory.WithDb(async db =>
         {
-            Assert.Equal(3, (await db.Stores.SingleAsync(s => s.Name == "Sdk")).NextAddressIndex);
+            Assert.Equal(4, (await db.Stores.SingleAsync(s => s.Name == "Sdk")).NextAddressIndex); // 3 went to the store above
             Assert.DoesNotContain(Xpub(), (await db.DgbKeySequences.SingleAsync()).Id);
         });
 
@@ -275,7 +275,7 @@ public class AccountDeletionTests
             var less = await db.Stores.SingleAsync(s => s.Id == back.StoreId);
             less.NextAddressIndex = 1;
             await DgbKeySequences.RememberAsync(db, [less], default);
-            Assert.Equal(3, await DgbKeySequences.StartIndexAsync(db, Xpub(), "mainnet"));
+            Assert.Equal(4, await DgbKeySequences.StartIndexAsync(db, Xpub(), "mainnet"));
             Assert.Equal(0, await DgbKeySequences.StartIndexAsync(db, Xpub(TestDdKeys.OtherWords), "mainnet"));
         });
     }

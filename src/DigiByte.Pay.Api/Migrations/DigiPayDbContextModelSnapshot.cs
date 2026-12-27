@@ -913,6 +913,10 @@ namespace DigiByte.Pay.Api.Migrations
                     b.Property<int?>("DefaultSessionExpiryMinutes")
                         .HasColumnType("integer");
 
+                    b.Property<string>("DgbKeyId")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<bool>("DigiDollarEnabled")
                         .HasColumnType("boolean");
 
@@ -954,6 +958,8 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("DdKeyId");
+
+                    b.HasIndex("DgbKeyId");
 
                     b.HasIndex("MerchantId");
 

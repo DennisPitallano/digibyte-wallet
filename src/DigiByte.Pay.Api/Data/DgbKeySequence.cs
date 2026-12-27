@@ -1,9 +1,10 @@
 namespace DigiByte.Pay.Api.Data;
 
 /// <summary>
-/// How far a DigiByte account key (xpub) had been used when a store let go of it: another key was set, or the store or its
-/// account was deleted. A store that gets the same key later starts there, so an address an earlier shopper was given isn't
-/// handed out again. Holds nothing about the merchant: the id can't be turned back into the key.
+/// How far a DigiByte account key (xpub) has been used. All stores with the key, whoever owns them, take their next address
+/// here, so no two get the same one. The row stays when a store gets another key, or the store or its account is deleted,
+/// and a store that gets the key later goes on there. Holds nothing about the merchant: the id can't be turned back into
+/// the key.
 /// </summary>
 public class DgbKeySequence
 {

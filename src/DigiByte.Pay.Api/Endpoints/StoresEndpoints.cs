@@ -215,6 +215,9 @@ public static class StoresEndpoints
                 store!.DefaultCurrency = currency;
             }
 
+            if (changed.Contains("receive") || changed.Contains("network"))
+                store!.DgbKeyId = string.IsNullOrEmpty(store.Xpub) ? null : DgbKeySequences.IdOf(store.Xpub, store.Network);
+
             if (changed.Contains("receive"))
             {
                 // The old key's counter is remembered before the store leaves it, and the new one goes on where it stopped.
@@ -372,10 +375,9 @@ public static class StoresEndpoints
             if (!string.IsNullOrEmpty(store.Xpub))
             {
                 var address = MerchantAddressService.DeriveAddress(store.Xpub, store.Network, 0);
-                // Reserve index 0 for donations. One conditional UPDATE, so it can't rewind an index a payment took
-                // in the meantime (StoreAddressAllocator).
-                await db.Stores.Where(s => s.Id == store.Id && s.NextAddressIndex == 0)
-                    .ExecuteUpdateAsync(set => set.SetProperty(s => s.NextAddressIndex, 1));
+                // Reserve index 0 for donations, for every store with this key. It can't rewind an index a payment took in
+                // the meantime (StoreAddressAllocator).
+                await DgbKeySequences.ReserveFirstAsync(db, store, ct);
                 return Results.Ok(new { address, mode = "xpub" });
             }
             return Results.BadRequest(new { error = "store has no receive configured" });

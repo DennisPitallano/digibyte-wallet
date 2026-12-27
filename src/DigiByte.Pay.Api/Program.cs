@@ -204,7 +204,9 @@ builder.Services.AddDbContext<DigiPayDbContext>(opt =>
     else
     {
         var sqlitePath = builder.Configuration["DigiPay:DbPath"] ?? "digipay.db";
-        opt.UseSqlite($"Data Source={sqlitePath}");
+        // No pooling: when several requests open a connection at once, the driver's pool can give one connection to two of
+        // them (SqliteConnectionInternal.Activate against ReclaimLeakedConnections), which fails with SQLite error 5.
+        opt.UseSqlite($"Data Source={sqlitePath};Pooling=False");
     }
 });
 
@@ -481,6 +483,10 @@ using (var scope = app.Services.CreateScope())
         await db.Database.ExecuteSqlRawAsync(
             "CREATE TABLE IF NOT EXISTS \"DgbKeySequences\" (\"Id\" TEXT NOT NULL CONSTRAINT \"PK_DgbKeySequences\" PRIMARY KEY, \"NextIndex\" INTEGER NOT NULL)");
 
+        // ...and before AddSharedDgbKeyCounter.
+        try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Stores\" ADD COLUMN \"DgbKeyId\" VARCHAR(64) NULL"); } catch { }
+        await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_Stores_DgbKeyId\" ON \"Stores\" (\"DgbKeyId\")");
+
         // ...and before AddMerchantMap (specs/048).
         await DigiByte.Pay.Api.Services.Map.MapSqliteTables.CreateMissingAsync(db);
     }
@@ -506,6 +512,8 @@ using (var scope = app.Services.CreateScope())
         });
     }
     if (backfillNeeded.Count > 0) await db.SaveChangesAsync();
+
+    await DgbKeySequences.FillAsync(db);
 }
 
 // OpenAPI + Scalar reference — exposed in all environments so merchants
