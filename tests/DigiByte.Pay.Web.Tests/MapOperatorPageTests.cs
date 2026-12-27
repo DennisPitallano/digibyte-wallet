@@ -71,6 +71,13 @@ public class MapOperatorPageTests : BunitContext
         if (token is null) Assert.Empty(api.Sent);
     }
 
+    [Theory]
+    [InlineData("published", true)]
+    [InlineData("hidden", true)]
+    [InlineData("published", false)]
+    public void An_operator_is_warned_when_a_place_may_give_away_a_private_address(string state, bool approx) =>
+        Assert.Equal(approx, new DigiByte.Pay.Web.Components.Shared.MapPlaceReview.MatchDto("lst_a", "Home Bakery", "Berlin", state, null, approx).Text.Contains("reject this"));
+
     [Fact]
     public void A_listing_is_marked_or_hidden_with_a_reason()
     {

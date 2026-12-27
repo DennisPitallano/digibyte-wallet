@@ -254,13 +254,13 @@ public static class MapOperatorEndpoints
         return items;
     }
 
-    /// <summary>With why a removed one was removed, which may be that its owner asked for it.</summary>
+    /// <summary>With whether a store keeps its address private, as approving the place would give it away, and with why a removed one was removed, which may be that its owner asked for it.</summary>
     private static async Task<List<object>> MatchItemsAsync(DigiPayDbContext db, IReadOnlyList<MapMatch> matches)
     {
         var removed = matches.Where(m => m.State == MapPlaceStatus.Removed).Select(m => m.Id).ToList();
         var reasons = removed.Count == 0 ? [] : (await db.MapOperatorActions.AsNoTracking().Where(a => a.Action == "remove" && removed.Contains(a.TargetId!)).ToListAsync())
             .GroupBy(a => a.TargetId!).ToDictionary(g => g.Key, g => g.MaxBy(a => a.CreatedAt)!.Reason);
-        return matches.Select(m => (object)new { m.Id, m.Kind, m.Name, m.Address, m.State, Reason = reasons.GetValueOrDefault(m.Id) }).ToList();
+        return matches.Select(m => (object)new { m.Id, m.Kind, m.Name, m.Address, m.Approx, m.State, Reason = reasons.GetValueOrDefault(m.Id) }).ToList();
     }
 
     /// <summary>What an operator sees: the public fields. For an approximate listing the exact address stays private to its merchant.</summary>

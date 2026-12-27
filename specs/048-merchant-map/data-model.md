@@ -68,7 +68,7 @@ Public when the map is open, `Status` is `approved` and the check is recent enou
 suggestion with a similar name is flagged to operators, with the reason. Rejected rows are deleted 12 months after `RejectedAt`.
 
 **Same place?** Names compared without case, accents or punctuation, in the same town (within 15 km of its
-centre) when suggested, and within 200 m when the operator approves. Visitors are asked only about what is public; operators are shown hidden listings and every place that is not rejected as well. Approximate listings are compared by their public point, so the check reveals nothing.
+centre) when suggested, and within 200 m when the operator approves. Visitors are asked only about what is public; operators are shown hidden listings and every place that is not rejected as well. Approximate listings are compared by their public point, so the check reveals nothing. For operators the distance is measured from their whole area (0.8 km more) and the answer says `approx`, so that approving the same business doesn't give its private address away.
 
 ## MapReport
 

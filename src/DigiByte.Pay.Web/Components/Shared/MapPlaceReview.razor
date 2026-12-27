@@ -105,7 +105,7 @@
     @if (matches.Count > 0)
     {
         <div class="ui-banner ui-banner-warning flex-col items-start" role="alert" data-place-same>
-            <p><strong>It may already be here</strong>, within 200 metres:</p>
+            <p><strong>It may already be here</strong>, close to the pin:</p>
             <ul class="list-disc pl-5">
                 @foreach (var match in matches)
                 {
@@ -305,10 +305,11 @@
         double? Lat, double? Lon, bool Dgb, bool Dd, string ProofUrl, string Status, DateTime CreatedAt, DateTime? CheckedAt, bool OnMap, List<MatchDto> Similar);
 
     /// <summary>Something that may be the same business.</summary>
-    public sealed record MatchDto(string Id, string Name, string? Address, string State, string? Reason)
+    public sealed record MatchDto(string Id, string Name, string? Address, string State, string? Reason, bool Approx = false)
     {
         public string Text => $"{Name}, {Address}: " + State switch
         {
+            "published" or "hidden" when Approx => $"a {(State == "hidden" ? "hidden " : "")}DigiPay store that shows only its area. If it is the same business, reject this: it would give away the address the merchant keeps private",
             "published" => "a DigiPay store on the map", "hidden" => "a hidden DigiPay store", "waiting" => "also suggested and waiting", "approved" => "a community place on the map",
             "removed" => $"removed earlier. Reason: {Reason}", "replaced" => "replaced by its owner's own listing", _ => State,
         };

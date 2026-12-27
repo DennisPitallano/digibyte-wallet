@@ -147,6 +147,31 @@ public class MapPlaceReviewTests : IAsyncLifetime
         Assert.Equal(2, (await Act("plc_a", "approve", Pin)).Body.GetProperty("matches").GetArrayLength());
     }
 
+    /// <summary>Approving the same business with its street address would give away what its merchant keeps private (FR-017).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_store_that_shows_only_its_area_is_found_from_anywhere_in_that_area(bool isHidden)
+    {
+        var (cellLat, cellLon) = AreaGrid.CentreOf(Lat, Lon);
+        // Close to the corner of the cell, much further than 200 metres from the point the store shows.
+        var (lat, lon) = (cellLat + 0.0049, cellLon + 0.0079);
+        Assert.Equal((cellLat, cellLon), AreaGrid.CentreOf(lat, lon));
+        Assert.InRange(PlaceMatcher.Km(lat, lon, cellLat, cellLon), 0.7, PlaceMatcher.AreaKm);
+
+        var home = await host.Merchant();
+        await host.Put(home, MapTestHost.Listing(change: b => { b["name"] = "Blue Note Records"; b["approximate"] = true; b["address"] = "Secret Street 9, Berlin"; b["lat"] = lat; b["lon"] = lon; }));
+        if (isHidden) await host.Act(home, "hide", "Fake");
+        await Add("plc_a");
+        var (status, body, text) = await Act("plc_a", "approve", ("lat", lat), ("lon", lon));
+        Assert.Equal((HttpStatusCode.Conflict, "maybe_same"), (status, body.GetProperty("error").GetString()));
+        Assert.Equal((true, isHidden ? "hidden" : "published"), body.GetProperty("matches")[0] is var m ? (m.GetProperty("approx").GetBoolean(), m.GetProperty("state").GetString()) : default);
+        // Said to the operator without saying where it is.
+        Assert.DoesNotContain("Secret Street", text);
+        Assert.True((await host.Queue()).GetProperty("suggestions")[0].GetProperty("similar")[0].GetProperty("approx").GetBoolean());
+        Assert.False(await OnMap("plc_a"));
+    }
+
     [Fact]
     public async Task A_place_is_due_after_6_months_gone_after_30_more_days_and_a_check_brings_it_back()
     {

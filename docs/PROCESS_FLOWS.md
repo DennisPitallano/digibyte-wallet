@@ -1153,6 +1153,7 @@ Visitor → /map → "Suggest it" → name, category, address, town (chosen from
 Operator → /operator/map → Suggestions → proof link, similar places (also hidden, waiting and removed ones)
   → Check and approve → correct it, place the pin (Find address, by hand or coordinates) → on the map as "Community place"
         → similar name within 200 m of the pin → asked first
+        → a store that shows only its area, anywhere in that area → warned: approving the same business gives its address away
   → Reject (reason) → never shown, deleted after 12 months
 6 months after the last check → "Due a check" → Still right | Change the details | Remove (reason)
   → 30 more days without a check → leaves the map; a check puts it back
