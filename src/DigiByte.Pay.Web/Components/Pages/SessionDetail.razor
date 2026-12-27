@@ -596,9 +596,8 @@ else
 
     private async Task LoadSessionAsync()
     {
-        // /v1/pay/sessions/{id} is a public read — no auth needed to resolve. We
-        // still send the token so future authorization rules (e.g. restricting memo
-        // visibility to the owning merchant) can tighten here without a client change.
+        // /v1/pay/sessions/{id} is a public read, but the token is needed here: the shopper's
+        // note and the refund or cancellation note are only returned to the owning merchant.
         var http = HttpFactory.CreateClient("PayApi");
         var response = await http.SendAsync(AuthedRequest(HttpMethod.Get, $"/v1/pay/sessions/{Uri.EscapeDataString(SessionId)}"));
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)

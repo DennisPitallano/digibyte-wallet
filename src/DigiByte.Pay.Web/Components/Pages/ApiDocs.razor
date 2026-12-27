@@ -157,6 +157,10 @@
                     For a buyer-choice session it also has <InlineCode>ddAvailable</InlineCode> and, when that's false, <InlineCode>ddReason</InlineCode>
                     (<InlineCode>dd_disabled</InlineCode> or <InlineCode>unavailable</InlineCode>).
                 </p>
+                <p class="@Small m-0 mt-2">
+                    <InlineCode>refundNote</InlineCode> (your note on a refund or cancellation) and <InlineCode>shopperNote</InlineCode> (what a shopper wrote on
+                    your store's pay page) are private to you: they are null unless the request carries your own API key.
+                </p>
             </Endpoint>
 
             <Endpoint Method="POST" Path="/v1/pay/sessions/{id}/options/dd" Auth="No auth" Id="session-dd-option">
@@ -180,7 +184,7 @@
                 <CodeBlock Lang="json" Label="Copy the refund body">@("{\n  \"txid\": \"9f2c4e1a7b3d5f8e0c6a2b4d8f1e3a5c7b9d0e2f4a6c8b1d3e5f7a9c0b2d4e6f\",\n  \"note\": \"Customer returned the item\"\n}")</CodeBlock>
                 <ParamList>
                     <Param Name="txid" Type="string" Required="true">The refund transaction id, 32 to 128 characters.</Param>
-                    <Param Name="note" Type="string">Why. Kept up to 512 characters and included in the webhook as <InlineCode>refundNote</InlineCode>.</Param>
+                    <Param Name="note" Type="string">Why. Kept up to 512 characters and returned as <InlineCode>refundNote</InlineCode>, only to you: in your webhook and in requests made with your API key.</Param>
                 </ParamList>
                 <p class="@Small m-0"><strong>Errors:</strong> <InlineCode>409</InlineCode> unless the session is <InlineCode>paid</InlineCode> or <InlineCode>confirmed</InlineCode> (so refunding twice is refused), <InlineCode>404</InlineCode> if it isn't yours.</p>
             </Endpoint>
@@ -189,7 +193,7 @@
                 <p class="@Small">Cancel an unpaid session. It becomes <InlineCode>voided</InlineCode>, DigiPay stops watching its address, the checkout shows it as cancelled, and <InlineCode>session.voided</InlineCode> fires. The body is optional.</p>
                 <CodeBlock Lang="json" Label="Copy the void body">@("{\n  \"note\": \"Order cancelled\"\n}")</CodeBlock>
                 <ParamList>
-                    <Param Name="note" Type="string">Why. Kept up to 512 characters.</Param>
+                    <Param Name="note" Type="string">Why. Kept up to 512 characters and returned as <InlineCode>refundNote</InlineCode>, only to you: in your webhook and in requests made with your API key.</Param>
                 </ParamList>
                 <p class="@Small m-0"><strong>Errors:</strong> <InlineCode>409</InlineCode> unless the session is <InlineCode>pending</InlineCode> or <InlineCode>seen</InlineCode>.</p>
             </Endpoint>
