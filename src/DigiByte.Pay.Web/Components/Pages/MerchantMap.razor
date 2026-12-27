@@ -57,6 +57,7 @@
                                 <h2 class="map-list-title" tabindex="-1" aria-live="polite" data-map-title></h2>
                                 <button type="button" class="btn-ghost btn-sm" data-map-share hidden>Share<span class="sr-only"> this view of the map</span></button>
                             </div>
+                            <p class="map-suggest-line">Missing a place? <button type="button" class="btn-ghost btn-sm" data-map-suggest-open>Suggest it</button></p>
                             <div data-map-hint></div>
                             <ul class="map-list" data-map-rows></ul>
                         </div>
@@ -96,6 +97,64 @@
                     <div class="ui-dialog-actions">
                         <button type="button" class="btn-secondary" data-report-cancel>Cancel</button>
                         <button type="submit" class="btn-primary" data-report-send>Send report</button>
+                    </div>
+                </form>
+            </dialog>
+            <dialog class="card-raised map-report" data-map-suggest aria-labelledby="map-suggest-title">
+                <form novalidate>
+                    <h2 class="block-title" id="map-suggest-title">Suggest a place that takes DigiByte</h2>
+                    <p class="text-sm">Only businesses open to the public, never a private home. DigiPay checks every suggestion before it appears on the map.</p>
+                    <div class="field">
+                        <label class="field-label" for="map-suggest-name">Name of the business</label>
+                        <input id="map-suggest-name" class="input" maxlength="60" autocomplete="off" data-suggest-field-name />
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="map-suggest-category">Category</label>
+                        <select id="map-suggest-category" class="input" data-suggest-field-category>
+                            <option value="">Choose a category</option>
+                            @foreach (var (value, label) in MapListingPanel.Categories)
+                            {
+                                <option value="@value">@label</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="map-suggest-address">Address</label>
+                        <input id="map-suggest-address" class="input" maxlength="200" autocomplete="off" placeholder="Street and number" data-suggest-field-address />
+                    </div>
+                    <div class="field map-suggest-town">
+                        <label class="field-label" for="map-suggest-town">Town</label>
+                        <input id="map-suggest-town" class="input" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type to search"
+                               role="combobox" aria-expanded="false" aria-controls="map-suggest-towns" aria-autocomplete="list" aria-describedby="map-suggest-town-note" data-suggest-field-town />
+                        <div class="map-options" id="map-suggest-towns" role="listbox" aria-label="Towns" data-suggest-towns hidden></div>
+                        <p class="field-hint" id="map-suggest-town-note" role="status" data-suggest-town-note></p>
+                    </div>
+                    <fieldset>
+                        <legend class="field-label">What does it take?</legend>
+                        <label class="map-report-reason"><input type="checkbox" data-suggest-field-currency /> DigiByte (DGB)</label>
+                        <label class="map-report-reason"><input type="checkbox" data-suggest-dd /> DigiDollar</label>
+                    </fieldset>
+                    <div class="field">
+                        <label class="field-label" for="map-suggest-proof">Link that shows it</label>
+                        <input id="map-suggest-proof" class="input" type="url" maxlength="500" autocomplete="off" placeholder="https://" aria-describedby="map-suggest-proof-hint" data-suggest-field-proofUrl />
+                        <p class="field-hint" id="map-suggest-proof-hint">A public page or post showing that the place takes DigiByte. Only DigiPay sees this link.</p>
+                    </div>
+                    <div class="field">
+                        <label class="field-label" for="map-suggest-website">Website of the business (optional)</label>
+                        <input id="map-suggest-website" class="input" type="url" maxlength="200" autocomplete="off" placeholder="https://" data-suggest-field-website />
+                    </div>
+                    <p class="field-hint">DigiPay doesn't ask or store who you are, so it can't reply.</p>
+                    <p class="field-error" role="alert" data-suggest-error></p>
+                    <div class="ui-banner ui-banner-info flex-col items-start" role="group" aria-labelledby="map-suggest-same" data-suggest-same hidden>
+                        <p id="map-suggest-same"><strong>Is it this one?</strong> <span data-suggest-match-name></span>, <span data-suggest-match-where></span></p>
+                        <div class="flex gap-2 flex-wrap">
+                            <button type="button" class="btn-primary btn-sm" data-suggest-yes aria-describedby="map-suggest-same">Yes, show it</button>
+                            <button type="button" class="btn-secondary btn-sm" data-suggest-no>No, send my suggestion</button>
+                        </div>
+                    </div>
+                    <div class="ui-dialog-actions">
+                        <button type="button" class="btn-secondary" data-suggest-cancel>Cancel</button>
+                        <button type="submit" class="btn-primary" data-suggest-send>Send suggestion</button>
                     </div>
                 </form>
             </dialog>

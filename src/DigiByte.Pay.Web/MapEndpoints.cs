@@ -15,6 +15,9 @@ public static class MapEndpoints
     public sealed record PlacesRequest(string? Q);
     public sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
 
+    public sealed record TownRequest(string? Name, string? Cc, double? Lat, double? Lon);
+    public sealed record SuggestionRequest(string? Name, string? Category, string? Address, TownRequest? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked);
+
     public static IEndpointRouteBuilder MapMapData(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/map/data").ExcludeFromDescription();
@@ -51,12 +54,15 @@ public static class MapEndpoints
         // The API checks it, and counts it for this visitor.
         group.MapPost("/reports", (ReportRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
             PassOnAsync(ctx, http, configuration, "/reports", ct, body)).WithMetadata(new RequestSizeLimitAttribute(8192));
+        group.MapPost("/suggestions", (SuggestionRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
+            PassOnAsync(ctx, http, configuration, "/suggestions", ct, body, withReason: true)).WithMetadata(new RequestSizeLimitAttribute(8192));
         return app;
     }
 
     private static bool HasToken(HttpContext ctx) => ctx.Request.Headers.Authorization.Count > 0;
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string path, CancellationToken ct, object? body = null)
+    /// <param name="withReason">Also hands on which field is wrong and which place it may be, as the API says it.</param>
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string path, CancellationToken ct, object? body = null, bool withReason = false)
     {
         using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, MapData.ApiPath + path) { Content = body is null ? null : JsonContent.Create(body) };
         VisitorHeaders.Add(request, configuration, VisitorHeaders.AddressOf(ctx));
@@ -64,6 +70,11 @@ public static class MapEndpoints
         try
         {
             using var response = await http.CreateClient("PayApi").SendAsync(request, ct);
+            if (withReason && response is { StatusCode: HttpStatusCode.BadRequest or HttpStatusCode.Conflict, Content.Headers.ContentType.MediaType: "application/json" })
+            {
+                ctx.Response.Headers.CacheControl = "no-store";
+                return Results.Text(await response.Content.ReadAsStringAsync(ct), "application/json", statusCode: (int)response.StatusCode);
+            }
             if (!response.IsSuccessStatusCode) return Refused(ctx, response.StatusCode);
             ctx.Response.Headers.CacheControl = HasToken(ctx) || !HttpMethods.IsGet(ctx.Request.Method) ? "no-store" : ForAMinute;
             if (response.StatusCode is HttpStatusCode.Created) return Results.StatusCode(StatusCodes.Status201Created);

@@ -1140,6 +1140,30 @@ Operator → /operator/map → Reports → Hide the listing (reason) | Done with
       → reported again since the page was loaded → shown again first
 ```
 
+### DigiPay: suggesting a place for the merchant map (spec 048)
+
+```
+Visitor → /map → "Suggest it" → name, category, address, town (chosen from the search), DGB / DigiDollar, proof link, website
+  → POST /map/data/suggestions (Pay.Web → POST /v1/pay/public/map/suggestions)
+  → no https proof link → refused with why
+  → similar name on the public map within 15 km of the town → "Is it this one?" → show it | send anyway
+  → more than 5 an hour, or 200 waiting → refused; what was typed stays
+  → stored as waiting, not public, nothing about the visitor
+
+Operator → /operator/map → Suggestions → proof link, similar places (also hidden, waiting and removed ones)
+  → Check and approve → correct it, place the pin (Find address, by hand or coordinates) → on the map as "Community place"
+        → similar name within 200 m of the pin → asked first
+  → Reject (reason) → never shown, deleted after 12 months
+6 months after the last check → "Due a check" → Still right | Change the details | Remove (reason)
+  → 30 more days without a check → leaves the map; a check puts it back
+Removed → kept, so a new suggestion of it is flagged with the reason
+
+Owner joins DigiPay → publishes → Merchant map → "Is your store already on the map?" → This is the same place
+  → the listing is under "To look over" again
+  → operator: Same place: replace it → only the owner's listing stays
+            | Looks good, but another place → both stay
+```
+
 ### DigiPay: finding a place on the merchant map (spec 048)
 
 ```

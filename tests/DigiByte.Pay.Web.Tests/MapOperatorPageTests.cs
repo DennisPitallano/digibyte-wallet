@@ -20,6 +20,13 @@ public class MapOperatorPageTests : BunitContext
         private static string Item(string id, string more) =>
             $$"""{"id":"{{id}}","version":"7d3c1d0e-0000-4000-8000-000000000001","name":"Shop {{id}}","cat":"food","cc":"DE","approx":false,"address":"Street 1","lat":52.5,"lon":13.4,"dgb":true,"dd":false,"publishedAt":"2026-12-01T10:00:00Z",{{more}}}""";
 
+        public string? ApproveAnswer { get; set; }
+
+        private static string Place(string id, string status, string pin, string more = "") =>
+            $$"""{"id":"{{id}}","version":"7d3c1d0e-0000-4000-8000-000000000002","kind":"place","name":"Place {{id}}","cat":"shopping","website":null,"cc":"DE","address":"Street 5, Berlin","town":"Berlin","townLat":52.52,"townLon":13.41,{{pin}}"dgb":true,"dd":false,"proofUrl":"https://example.org/proof","status":"{{status}}","createdAt":"2026-12-01T10:00:00Z","checkedAt":{{(status == "approved" ? "\"2026-05-01T10:00:00Z\"" : "null")}},"onMap":true,"similar":[{{more}}]}""";
+
+        private const string Pinned = "\"lat\":52.5,\"lon\":13.4,";
+
         private static string Report(string id, string reason, int count, string notes, string onMap) =>
             $$"""{"id":"{{id}}","reason":"{{reason}}","count":{{count}},"notes":[{{notes}}],"createdAt":"2026-12-01T10:00:00Z","lastReportedAt":"2026-12-02T10:00:00Z","listing":{{Item("lst_a", $"\"accountHasHidden\":false,\"onMap\":{onMap}")}}}""";
 
@@ -27,8 +34,11 @@ public class MapOperatorPageTests : BunitContext
         {
             var body = request.Content is null ? "" : await request.Content.ReadAsStringAsync(ct);
             lock (Sent) Sent.Add($"{request.Method} {request.RequestUri!.AbsolutePath} {body}".Trim());
+            if (request.RequestUri.AbsolutePath.EndsWith("/approve") && ApproveAnswer is { } answer) return new(HttpStatusCode.Conflict) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
+            if (request.RequestUri.AbsolutePath.EndsWith("/find-address")) return new(HttpStatusCode.OK) { Content = new StringContent("""[{"label":"Street 5, Berlin","lat":52.51,"lon":13.42}]""", Encoding.UTF8, "application/json") };
             if (request.Method != HttpMethod.Get) return new(ActionStatus) { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
-            var queue = $$"""{"open":false,"counts":{"reports":3,"toLookOver":1,"hidden":1},"reports":[{{Report("rpt_a", "abusive", 7, "\"<b>Fake</b>\",\"Really\"", "true")}},{{Report("rpt_b", "closed", 1, "", "false")}},{"id":"rpt_c","reason":"closed","count":1,"notes":[],"createdAt":"2026-12-01T10:00:00Z","lastReportedAt":"2026-12-02T10:00:00Z","listing":null}],"toLookOver":[{{Item("lst_a", "\"accountHasHidden\":true")}}],"hidden":[{{Item("lst_b", "\"hiddenAt\":\"2026-12-02T10:00:00Z\",\"hiddenReason\":\"Fake\",\"reviewRequestedAt\":\"2026-12-03T10:00:00Z\",\"accountHasHidden\":false")}}]}""";
+            var suggestions = Place("plc_a", "waiting", "\"lat\":null,\"lon\":null,", """{"id":"plc_x","kind":"place","name":"<b>Old</b>","address":"Street 5","state":"removed","reason":"The owner asked"}""");
+            var queue = $$"""{"open":false,"addressLookup":true,"suggestions":[{{suggestions}}],"dueCheck":[{{Place("plc_b", "approved", Pinned)}}],"counts":{"suggestions":1,"dueCheck":1,"reports":4,"toLookOver":1,"hidden":1},"reports":[{"id":"rpt_p","reason":"owner_removal","count":1,"notes":[],"createdAt":"2026-12-01T10:00:00Z","lastReportedAt":"2026-12-02T10:00:00Z","listing":null,"place":{{Place("plc_r", "approved", Pinned)}}},{{Report("rpt_a", "abusive", 7, "\"<b>Fake</b>\",\"Really\"", "true")}},{{Report("rpt_b", "closed", 1, "", "false")}},{"id":"rpt_c","reason":"closed","count":1,"notes":[],"createdAt":"2026-12-01T10:00:00Z","lastReportedAt":"2026-12-02T10:00:00Z","listing":null}],"toLookOver":[{{Item("lst_a", $"\"accountHasHidden\":true,\"onMap\":true,\"replaces\":{Place("plc_same", "approved", Pinned)}")}}],"hidden":[{{Item("lst_b", "\"hiddenAt\":\"2026-12-02T10:00:00Z\",\"hiddenReason\":\"Fake\",\"reviewRequestedAt\":\"2026-12-03T10:00:00Z\",\"accountHasHidden\":false")}}]}""";
             return new(QueueStatus) { Content = new StringContent(QueueStatus == HttpStatusCode.OK ? queue : "", Encoding.UTF8, "application/json") };
         }
     }
@@ -104,7 +114,7 @@ public class MapOperatorPageTests : BunitContext
     {
         var cut = Show();
         cut.WaitForElement("[data-tab=reports]").Click();
-        Assert.Contains("(3)", cut.Find("[data-tab=reports]").TextContent);
+        Assert.Contains("(4)", cut.Find("[data-tab=reports]").TextContent);
         var first = cut.Find("[data-report=rpt_a]");
         Assert.Contains("Fake or offensive", first.TextContent);
         Assert.Contains("Reported 7 times", first.TextContent);
@@ -120,7 +130,7 @@ public class MapOperatorPageTests : BunitContext
     {
         var cut = Show();
         cut.WaitForElement("[data-tab=reports]").Click();
-        cut.Find("[data-resolve]").Click();
+        cut.Find("[data-map-item=lst_a] [data-resolve]").Click();
         cut.WaitForAssertion(() => Assert.True(Sent("POST /v1/pay/operator/map/reports/rpt_a/resolve {\"count\":7}")));
 
         api.ActionStatus = HttpStatusCode.Conflict;
@@ -139,6 +149,67 @@ public class MapOperatorPageTests : BunitContext
         cut.FindAll(".ui-dialog button").Single(b => b.TextContent.Trim() == "Hide").Click();
         cut.WaitForAssertion(() => Assert.True(Sent("POST /v1/pay/operator/map/listings/lst_a/hide")));
         Assert.Equal("true", cut.Find("[data-tab=reports]").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void A_suggestion_shows_its_proof_and_what_is_similar_and_needs_a_pin()
+    {
+        var cut = Show();
+        cut.WaitForElement("[data-tab=suggestions]").Click();
+        var proof = cut.Find("[data-map-item=plc_a] [data-proof]");
+        Assert.Equal(("https://example.org/proof", "_blank", "noopener noreferrer", "no-referrer"),
+            (proof.GetAttribute("href"), proof.GetAttribute("target"), proof.GetAttribute("rel"), proof.GetAttribute("referrerpolicy")));
+        Assert.Contains("<b>Old</b>, Street 5: removed earlier. Reason: The owner asked", cut.Find("[data-similar]").TextContent);
+
+        cut.Find("[data-review]").Click();
+        Assert.True(cut.Find("[data-approve]").HasAttribute("disabled"));
+        cut.Find("[data-find-address]").Click();
+        cut.WaitForElement(".map-results button").Click();
+        cut.Find("#map-place-name").Input("Blue Note");
+        api.ApproveAnswer = """{"error":"maybe_same","matches":[{"id":"lst_z","kind":"store","name":"Blue Note","address":"Street 5","state":"published","reason":null}]}""";
+        cut.WaitForAssertion(() => Assert.False(cut.Find("[data-approve]").HasAttribute("disabled")));
+        cut.Find("[data-place-review]").Submit();
+        cut.WaitForAssertion(() => Assert.Contains("a DigiPay store on the map", cut.Find("[data-place-same]").TextContent));
+        api.ApproveAnswer = null;
+        cut.Find("[data-approve-anyway]").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-place-review]")));
+        lock (api.Sent)
+        {
+            var approvals = api.Sent.Where(s => s.StartsWith("POST /v1/pay/operator/map/places/plc_a/approve")).ToList();
+            Assert.Equal(2, approvals.Count);
+            Assert.Contains("\"name\":\"Blue Note\"", approvals[0]);
+            Assert.Contains("\"lat\":52.51,\"lon\":13.42,\"sameAsChecked\":false", approvals[0]);
+            Assert.Contains("\"sameAsChecked\":true", approvals[1]);
+        }
+    }
+
+    [Theory]
+    [InlineData("suggestions", "plc_a", "[data-reject]", "Reject", "reject")]
+    [InlineData("due", "plc_b", "[data-remove-place]", "Remove", "remove")]
+    [InlineData("reports", "plc_r", "[data-remove-place]", "Remove", "remove")]
+    public void Rejecting_and_removing_ask_for_a_reason(string tab, string id, string button, string label, string action)
+    {
+        var cut = Show();
+        cut.WaitForElement($"[data-tab={tab}]").Click();
+        cut.Find($"[data-map-item={id}] {button}").Click();
+        AngleSharp.Dom.IElement Confirm() => cut.FindAll(".ui-dialog button").Single(b => b.TextContent.Trim() == label);
+        Assert.True(Confirm().HasAttribute("disabled"));
+        cut.Find("#map-place-reason").Input("Not open to the public");
+        Confirm().Click();
+        cut.WaitForAssertion(() => { lock (api.Sent) Assert.Contains(api.Sent, s => s.StartsWith($"POST /v1/pay/operator/map/places/{id}/{action}") && s.Contains("Not open to the public")); });
+    }
+
+    [Fact]
+    public void A_place_is_checked_again_and_a_named_one_replaced()
+    {
+        var cut = Show();
+        Assert.Contains("Place plc_same", cut.WaitForElement("[data-replaces=plc_same]").TextContent);
+        cut.Find("[data-replace]").Click();
+        cut.WaitForAssertion(() => Assert.True(Sent("POST /v1/pay/operator/map/listings/lst_a/replace-place {\"version\":\"7d3c1d0e")));
+        cut.WaitForAssertion(() => Assert.False(cut.Find("[data-replace]").HasAttribute("disabled")));
+        cut.Find("[data-tab=due]").Click();
+        cut.Find("[data-recheck]").Click();
+        cut.WaitForAssertion(() => Assert.True(Sent("POST /v1/pay/operator/map/places/plc_b/recheck {\"version\":\"7d3c1d0e")));
     }
 
     [Fact]

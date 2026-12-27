@@ -19,14 +19,15 @@ export function reportDialog(dialog, { signal, send, done, closed }) {
     const form = dialog.querySelector('form');
     const part = name => dialog.querySelector(`[data-report-${name}]`);
     const [error, submit, note, left, owner] = ['error', 'send', 'note', 'left', 'owner'].map(part);
-    let target = null, sending = null;
+    let target = null, isStore = true, sending = null;
 
     const chosen = () => form.querySelector('input[name="reason"]:checked');
     const fail = text => { error.textContent = text; };
 
     function refresh() {
         left.textContent = `${280 - note.value.length} characters left.`;
-        owner.hidden = chosen()?.value !== 'owner_removal';
+        // Only the merchant of a DigiPay store has a dashboard to take it off in.
+        owner.hidden = !isStore || chosen()?.value !== 'owner_removal';
     }
 
     form.addEventListener('input', () => { fail(''); refresh(); }, { signal });
@@ -69,7 +70,7 @@ export function reportDialog(dialog, { signal, send, done, closed }) {
 
     return {
         open(place) {
-            target = place.id;
+            [target, isStore] = [place.id, place.kind !== 'place'];
             form.reset();
             fail('');
             refresh();

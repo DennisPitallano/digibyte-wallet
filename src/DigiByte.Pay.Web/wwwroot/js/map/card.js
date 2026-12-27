@@ -36,11 +36,19 @@ function hoursList(hours) {
     return list;
 }
 
-/** @param place an item as the API gives it: name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
+/** What visitors must know about where the details come from (FR-032, FR-038). */
+function noteOf(place) {
+    if (place.kind !== 'place') return "Details come from the merchant. DigiPay hasn't verified them.";
+    const checked = place.checkedAt ? new Date(place.checkedAt) : null;
+    const when = checked ? ` Last checked ${new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(checked)}.` : '';
+    return `Suggested by the community. DigiPay hasn't verified payments here.${when}`;
+}
+
+/** @param place an item as the API gives it: kind ("place" for a community one), checkedAt, name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
 export function buildCard(place, now = new Date()) {
     const card = make('article', 'map-card');
     const category = CATEGORIES[place.cat] ?? CATEGORIES.other;
-    card.append(make('p', 'map-card-kind', `DigiPay store · ${category}`), make('h3', 'map-card-name', place.name));
+    card.append(make('p', 'map-card-kind', `${place.kind === 'place' ? 'Community place' : 'DigiPay store'} · ${category}`), make('h3', 'map-card-name', place.name));
 
     const where = [place.address, countryName(place.cc)].filter(Boolean).join(', ');
     card.append(make('p', 'map-card-address', where));
@@ -75,7 +83,7 @@ export function buildCard(place, now = new Date()) {
     }
     if (contact.children.length) card.append(contact);
 
-    card.append(make('p', 'map-card-note', "Details come from the merchant. DigiPay hasn't verified them."));
+    card.append(make('p', 'map-card-note', noteOf(place)));
     return card;
 }
 

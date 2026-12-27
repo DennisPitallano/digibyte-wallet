@@ -41,6 +41,11 @@ test('the list has the places the map shows, also when it is turned past the dat
     assert.deepEqual(inView(all, { west: 0, south: 0, east: 1, north: 1 }), []);
 });
 
+test('the map is told which places are community places', () => {
+    const [store, community] = toPoints([{ id: 'a', kind: 'store', lat: 1, lon: 2 }, { id: 'b', kind: 'place', lat: 1, lon: 2 }]).features;
+    assert.deepEqual([store.properties.kind, community.properties.kind, community.geometry.coordinates], ['store', 'place', [2, 1]]);
+});
+
 test('names are found without accents or case, by any word, and never as a pattern', () => {
     assert.deepEqual(names(searchNames(all, 'cafe')), ['Café Berlin']);
     assert.deepEqual(names(searchNames(all, 'BERL')), ['Café Berlin']);

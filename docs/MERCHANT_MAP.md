@@ -3,8 +3,8 @@
 DigiPay's map of places that take DigiByte (specs/048). This page is for the people who run it. Merchants find help in
 DigiPay's own docs under "Merchant map".
 
-**Built so far**: merchants prepare and publish listings, operators review them, visitors find them at `/map`, and can
-report what is wrong. Suggestions for places without a DigiPay store come next. Keep the map closed to the public until someone looks at reports
+**Built so far**: merchants prepare and publish listings, operators review them, visitors find them at `/map`, can
+report what is wrong and suggest places without a DigiPay store. Keep the map closed to the public until someone looks at `/operator/map`
 regularly and there are listings to show.
 
 ## Settings
@@ -57,17 +57,40 @@ location puts it back under "To look over".
 "This account has a hidden listing" also counts listings whose store was deleted. For an area listing you see only the area: its
 address is private to the merchant.
 
+If a merchant says their store is the same as a community place, you see that place on the listing. **Same place: replace it** takes the
+community place off, so only the merchant's listing stays. **Looks good, but another place** keeps both. Compare name and address first: a merchant could
+name a competitor's place.
+
+## Suggestions from visitors
+
+Under "Suggestions", oldest first. Nothing notifies you. A suggestion is a business without a DigiPay store, and nobody sees it until you approve it.
+
+1. Open the proof link. It should show publicly that this business takes DigiByte. **It is a link from a stranger**: DigiPay never opens it, so look at
+   the address before you do, don't sign in and don't download anything there. Dead, private or about something else: reject.
+2. Check that it is a business open to the public, not somebody's home.
+3. Look at "Similar name in the same area". "Removed earlier" may mean that its owner didn't want it on the map; the reason says so.
+4. **Check and approve**: correct the details, then place the pin with "Find address", on the map, or with coordinates. "Check this spot on
+   OpenStreetMap" shows the streets. If something similar is within 200 metres, you are asked once more.
+5. **Reject** needs a reason, which only operators see. Rejected ones are deleted after 12 months.
+
+Each visitor can send 5 an hour, and at most 200 can wait. Beyond that the form says that suggestions aren't possible right now, so clear the list.
+
+**Due a check** lists community places you last checked 6 months ago. **Still right** gives them another 6 months. Without a check they leave the map
+30 days later and stay in this list; a check puts them back. **Remove from the map** needs a reason and can't be undone: it has to be suggested again.
+
 ## Reports from visitors
 
 Under "Reports" on `/operator/map`, oldest first. Nothing notifies you, so look regularly. Each shows the reason, how often it was given, what
 visitors wrote and the listing. The count can be one person: each visitor can send 5 an hour. A report never hides anything by itself.
 
 - **Hide the listing**: the same as above, with a reason the merchant sees. Then close the report.
+- **Change the details** and **Remove from the map**: for a community place, for example when it is in the wrong spot or has closed.
 - **Done with this report**: closes it. If someone reported the place again after you opened the page, you are shown the new report first.
   After closing, the next report for the same reason starts a new one.
 
 "Someone says it is their business and wants it removed" can't be checked from here, because nobody is asked who they are. For a DigiPay store the merchant
-can take it off themselves. Hide it if the listing looks like it was made by somebody else.
+can take it off themselves. Hide it if the listing looks like it was made by somebody else. Remove a community place when in doubt, with "the owner asked"
+as the reason: later suggestions of it are then flagged.
 
 DigiPay stores nothing about who reported. Notes are text from strangers: don't open addresses in them. At most 500 reports can be open; beyond
 that only repeats of open ones are taken, so clear the list if it grows. Closed reports are deleted after 12 months.

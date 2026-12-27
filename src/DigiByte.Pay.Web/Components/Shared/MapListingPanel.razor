@@ -89,6 +89,28 @@ else
         </div>
     }
 
+    @if (state.SamePlaces is { Count: > 0 } samePlaces)
+    {
+        <div class="ui-banner ui-banner-info mb-4 flex-col items-start" role="group" aria-labelledby="map-same-title" data-map-same>
+            <p id="map-same-title"><strong>Is your store already on the map?</strong> Visitors suggested @(samePlaces.Count == 1 ? "this place" : "these places") nearby. If it is yours, only your own listing stays once DigiPay has checked it.</p>
+            @foreach (var place in samePlaces)
+            {
+                <div class="flex gap-2 flex-wrap items-center" data-same="@place.Id">
+                    <span>@place.Name, @place.Address</span>
+                    @if (place.Chosen)
+                    {
+                        <span>You said this is the same place. Waiting for DigiPay.</span>
+                        <button type="button" class="btn-ghost btn-sm" disabled="@busy" @onclick='() => SendForStateAsync("same-place", null, new { placeId = (string?)null })'>It isn't, undo</button>
+                    }
+                    else
+                    {
+                        <button type="button" class="btn-secondary btn-sm" disabled="@busy" @onclick='() => SendForStateAsync("same-place", "Thanks. DigiPay will check it.", new { placeId = place.Id })'>This is the same place<span class="sr-only">: @place.Name</span></button>
+                    }
+                </div>
+            }
+        </div>
+    }
+
     <form class="flex flex-col gap-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
         <section class="card p-4 flex flex-col gap-4" aria-labelledby="map-where">
             <h2 class="block-title" id="map-where">1. Where it is</h2>
@@ -354,13 +376,13 @@ else
     /// <summary>A signed-in call to the Pay API.</summary>
     [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
 
-    private static readonly (string Value, string Label)[] Categories =
+    internal static readonly (string Value, string Label)[] Categories =
     [
         ("food", "Food and drink"), ("shopping", "Shopping"), ("services", "Services"), ("travel", "Travel and stays"),
         ("health", "Health and beauty"), ("entertainment", "Entertainment"), ("other", "Other"),
     ];
 
-    private static readonly (string Code, string Label)[] Countries = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
+    internal static readonly (string Code, string Label)[] Countries = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
         .Select(c => { try { return new RegionInfo(c.Name); } catch (ArgumentException) { return null; } })
         .Where(r => r is { TwoLetterISORegionName.Length: 2 } && r.TwoLetterISORegionName.All(char.IsAsciiLetterUpper))
         .Select(r => (Code: r!.TwoLetterISORegionName, Label: r.EnglishName)).DistinctBy(r => r.Code)
@@ -762,14 +784,14 @@ else
     /// <summary>Restarts the 6 months, and brings a listing that left the map back in one step.</summary>
     private Task ConfirmListingAsync(string done) => SendForStateAsync("confirm", done);
 
-    private async Task SendForStateAsync(string action, string? done)
+    private async Task SendForStateAsync(string action, string? done, object? body = null)
     {
         if (busy) return;
         busy = true;
         failure = null;
         try
         {
-            using var response = await Send(HttpMethod.Post, $"{Path}/{action}", null);
+            using var response = await Send(HttpMethod.Post, $"{Path}/{action}", body);
             // Only the banner changes: what the merchant has typed stays.
             if (response.IsSuccessStatusCode)
             {
@@ -845,7 +867,8 @@ else
     private sealed record TownDto(string Name, string? Region, string? Cc, double Lat, double Lon, bool IsCountry);
     private sealed record NearDto(string Country, string TimeZone, List<string> TimeZones, string Area, double AreaLat, double AreaLon);
     private sealed record ProblemDto(string? Error, string? Field);
-    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, ListingDto Listing);
+    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, List<SamePlaceDto>? SamePlaces, ListingDto Listing);
+    private sealed record SamePlaceDto(string Id, string Name, string? Address, bool Chosen);
     private sealed record ListingDto(string? Id, string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
         string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid, bool RecentlyPaid);
 }

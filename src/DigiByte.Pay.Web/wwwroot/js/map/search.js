@@ -7,9 +7,13 @@ const WAIT = 250;
  * @param options.names finds places by name, at once
  * @param options.towns finds towns; rejects when that isn't possible
  * @param options.choose called with { place } or { town }
+ * @param options.failed what to say when towns can't be searched
+ * @param options.prefix for the ids of the options, as a page can have two boxes
  * @param options.say shows a message under the box
  */
-export function searchBox(input, options, { names, towns, choose, say, cleared, signal }) {
+export function searchBox(input, options, {
+    names, towns, choose, say, cleared, signal, prefix = 'map-option', failed: cannot = "Searching for towns isn't possible right now. Store names still work.",
+}) {
     let items = [], active = -1, timer, request;
     // Results for what is typed now are still on their way; Enter then takes the first once they are here.
     let pending = false, takeFirst = false;
@@ -27,7 +31,7 @@ export function searchBox(input, options, { names, towns, choose, say, cleared, 
             if (i === index) option.scrollIntoView({ block: 'nearest' });
         });
         if (index < 0) input.removeAttribute('aria-activedescendant');
-        else input.setAttribute('aria-activedescendant', `map-option-${index}`);
+        else input.setAttribute('aria-activedescendant', `${prefix}-${index}`);
     };
     const pick = index => {
         const item = items[index];
@@ -42,7 +46,7 @@ export function searchBox(input, options, { names, towns, choose, say, cleared, 
     const draw = () => {
         options.replaceChildren(...items.map((item, i) => {
             const option = document.createElement('div');
-            option.id = `map-option-${i}`;
+            option.id = `${prefix}-${i}`;
             option.setAttribute('role', 'option');
             option.setAttribute('aria-selected', 'false');
             const label = document.createElement('strong'), detail = document.createElement('span');
@@ -77,7 +81,7 @@ export function searchBox(input, options, { names, towns, choose, say, cleared, 
         pending = false;
         if (takeFirst && items.length) { pick(0); return; }
         takeFirst = false;
-        if (failed) say("Searching for towns isn't possible right now. Store names still work.");
+        if (failed) say(cannot);
         else if (!items.length) say('Nothing found. Check the spelling, or try a larger town nearby.');
         else say(`${items.length} ${items.length === 1 ? 'result' : 'results'}`, true);
     }
@@ -114,6 +118,8 @@ export function searchBox(input, options, { names, towns, choose, say, cleared, 
             // The text came with a link and hasn't been searched for yet.
             else if (input.value.trim()) { pending = takeFirst = true; search(); }
         } else if (e.key === 'Escape') {
+            // Nothing to clear: in a dialog it then closes that.
+            if (!input.value) return;
             e.preventDefault();
             input.value = '';
             input.dispatchEvent(new Event('input'));

@@ -16,7 +16,7 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
 | Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |
 | Surprise me | Flies to a random match and opens its card; never the same twice in a row. Reduced motion: jumps |
-| Suggest a place | Opens a form in a dialog: name, address, town (picked from search), category, currencies, proof link, website. No pin to place |
+| Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website. No pin to place. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the
 community. DigiPay hasn't verified payments here. Last checked {date}."
@@ -56,7 +56,7 @@ Section in `DashboardSections` under Payments, key and slug `map`, not in the ph
 5. **Publish**, then Save, Take off the map, View on the map.
 
 Banners: what to finish first (test network, no receiving address); map not open yet; hidden, with the reason and "Ask for another
-look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back". The dashboard's first page points to the last two.
+look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back"; "Is your store already on the map?" with community places nearby. The dashboard's first page points to confirming and lapsed.
 
 ## `/operator/map` (operators)
 

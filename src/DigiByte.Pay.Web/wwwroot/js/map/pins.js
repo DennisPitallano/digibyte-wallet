@@ -1,5 +1,5 @@
-// The places on the merchant map (specs/048 contracts/ui.md, "Pins"): groups with a count, store pins, and soft circles for
-// approximate places, which never get a point.
+// The places on the merchant map (specs/048 contracts/ui.md, "Pins"): groups with a count, filled drops for DigiPay stores, outlined
+// diamonds for community places, and soft circles for approximate ones, which never get a point.
 import { areaCircle, colours } from './base-map.js';
 import { toPoints } from './view.js';
 
@@ -40,14 +40,37 @@ async function pinImage() {
     return c.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+/** A community place: an outlined diamond, so another shape and not just another colour (FR-032). Its lowest point is the place. */
+function diamondImage() {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [64, 64];
+    const c = canvas.getContext('2d');
+    c.scale(2, 2);
+    c.lineJoin = 'round';
+    const diamond = new Path2D('M16 4 28 16 16 28 4 16z');
+    for (const [colour, width] of [['#ffffff', 8], [BLUE, 4]]) {
+        c.strokeStyle = colour;
+        c.lineWidth = width;
+        c.stroke(diamond);
+    }
+    c.fillStyle = '#ffffff';
+    c.fill(diamond);
+    c.fillStyle = BLUE;
+    c.beginPath();
+    c.arc(16, 16, 3, 0, 7);
+    c.fill();
+    return c.getImageData(0, 0, canvas.width, canvas.height);
+}
+
 export async function addPins(map) {
     map.addImage('pin', await pinImage(), { pixelRatio: 2 });
+    map.addImage('diamond', diamondImage(), { pixelRatio: 2 });
     map.addSource('places', { type: 'geojson', data: none, cluster: true, clusterRadius: 44, clusterMaxZoom: LAST_GROUPED_ZOOM });
     for (const id of ['areas', 'chosen', 'me']) map.addSource(id, { type: 'geojson', data: none });
 
     const area = { 'fill-color': colours().area, 'fill-opacity': 0.25 };
     const single = ['!', ['has', 'point_count']];
-    const pin = { 'icon-image': 'pin', 'icon-anchor': 'bottom', 'icon-allow-overlap': true };
+    const pin = { 'icon-image': ['match', ['get', 'kind'], 'place', 'diamond', 'pin'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true };
     const name = {
         'text-field': ['step', ['zoom'], '', 11, ['get', 'name']], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true, 'text-max-width': 12,
     };

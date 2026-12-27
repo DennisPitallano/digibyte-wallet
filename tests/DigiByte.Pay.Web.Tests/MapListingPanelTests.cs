@@ -74,6 +74,35 @@ public class MapListingPanelTests : BunitContext
     public void The_section_has_its_own_address() => Assert.Equal("map", DashboardSections.ForSlug("map")?.Key);
 
     [Fact]
+    public void A_merchant_says_a_community_place_is_theirs_and_can_take_it_back()
+    {
+        JsonObject With(bool chosen)
+        {
+            var with = State("published", filled: true, open: true);
+            with["samePlaces"] = new JsonArray(new JsonObject { ["id"] = "plc_a", ["name"] = "<b>Cafe</b>", ["address"] = "Street 1", ["chosen"] = chosen });
+            return with;
+        }
+        var cut = Show(With(false));
+        Assert.Contains("<b>Cafe</b>, Street 1", cut.Find("[data-same=plc_a]").TextContent);
+        cut.Find("#map-name").Input("Being typed");
+        state = With(true);
+        cut.Find("[data-same=plc_a] button").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Waiting for DigiPay", cut.Find("[data-same=plc_a]").TextContent));
+        Assert.Equal("Being typed", cut.Find("#map-name").GetAttribute("value"));
+        state = With(false);
+        cut.Find("[data-same=plc_a] button").Click();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Waiting", cut.Find("[data-same=plc_a]").TextContent));
+        lock (sent)
+        {
+            var asked = sent.Where(s => s.Path.EndsWith("/map-listing/same-place")).Select(s => (string?)s.Body!["placeId"]);
+            Assert.Equal(["plc_a", null], asked);
+        }
+    }
+
+    [Fact]
+    public void Nothing_is_asked_when_no_community_place_is_near() => Assert.Empty(Show(State("published", filled: true, open: true)).FindAll("[data-map-same]"));
+
+    [Fact]
     public void Publishing_waits_for_the_preview()
     {
         var cut = Show(State(filled: true));

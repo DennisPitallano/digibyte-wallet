@@ -142,17 +142,17 @@ report a store and see it in the operator queue.
 
 **Independent test**: suggest a place signed out, confirm it isn't public, approve it and see the community pin; reject another.
 
-- [ ] T065 [P] [US5] Write `tests/DigiByte.Pay.Api.Tests/MapSuggestionTests.cs`: every status in `contracts/api.md`; proof link "required, `https`, up to 500" and never fetched or shown publicly; at least one currency; town must be in our own list; 5 an hour per visitor; 200 waiting at most; similar name in the same town gives `maybe_same`, without revealing hidden, waiting or exact approximate listings
-- [ ] T066 [P] [US5] Write `tests/DigiByte.Pay.Api.Tests/MapPlaceReviewTests.cs`: approve needs a pin; reject and remove need a reason; similar place within 200 m gives 409 unless confirmed; not public before approval; recheck after 6 months, gone after 30 more days; removed places flag later suggestions; replacing one with an owner's listing leaves only the listing; places never have a paid mark or pay link
-- [ ] T067 [US5] Create `src/DigiByte.Pay.Api/Services/Map/PlaceMatcher.cs`: names compared without case, accents or punctuation; within 15 km of the town's centre when suggested, 200 m when approved
-- [ ] T068 [US5] Add POST `suggestions` to `src/DigiByte.Pay.Api/Endpoints/MapPublicEndpoints.cs` and `src/DigiByte.Pay.Web/MapEndpoints.cs`; include approved, recently checked places in `src/DigiByte.Pay.Api/Services/Map/MapSnapshot.cs`
-- [ ] T069 [US5] Add `approve`, `reject`, `remove`, `recheck` and `replace-place` to `src/DigiByte.Pay.Api/Endpoints/MapOperatorEndpoints.cs`
-- [ ] T070 [US5] Add the Suggestions and "Due a check" tabs to `src/DigiByte.Pay.Web/Components/Pages/MapOperator.razor`: "Find address", pin picker, corrections, and proof links opened without a referrer
-- [ ] T071 [US5] Create `src/DigiByte.Pay.Web/wwwroot/js/map/suggest-dialog.js` (town search, "is it this one?", sending, errors, focus) with its markup in `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor`: only businesses open to the public, no identity asked, typed text kept on failure
-- [ ] T072 [US5] Give community places the outlined diamond pin, note and "last checked" date in `src/DigiByte.Pay.Web/wwwroot/js/map/map-page.js` and `card.js`; add "This is the same place" to `src/DigiByte.Pay.Web/Components/Shared/MapListingPanel.razor`
-- [ ] T073 [US5] Extend `tests/DigiByte.Pay.E2E/tests/map.spec.mjs`: suggest, approve, see the pin; report and hide; axe on both dialogs
-- [ ] T074 [US5] Document suggestions and their review in `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `CHANGELOG.md` and `docs/MERCHANT_MAP.md`
-- [ ] T075 [US5] Before merging, review Phase 7 for security (anonymous suggestions: limits, proof links, what the duplicate check reveals), fix what it finds, and flag the pull request as security-relevant in its description, with the result; record it in `specs/048-merchant-map/research.md`
+- [x] T065 [P] [US5] Write `tests/DigiByte.Pay.Api.Tests/MapSuggestionTests.cs`: every status in `contracts/api.md`; proof link "required, `https`, up to 500" and never fetched or shown publicly; at least one currency; town must be in our own list; 5 an hour per visitor; 200 waiting at most; similar name in the same town gives `maybe_same`, without revealing hidden, waiting or exact approximate listings
+- [x] T066 [P] [US5] Write `tests/DigiByte.Pay.Api.Tests/MapPlaceReviewTests.cs`: approve needs a pin; reject and remove need a reason; similar place within 200 m gives 409 unless confirmed; not public before approval; recheck after 6 months, gone after 30 more days; removed places flag later suggestions; replacing one with an owner's listing leaves only the listing; places never have a paid mark or pay link
+- [x] T067 [US5] Create `src/DigiByte.Pay.Api/Services/Map/PlaceMatcher.cs`: names compared without case, accents or punctuation; within 15 km of the town's centre when suggested, 200 m when approved
+- [x] T068 [US5] Add POST `suggestions` to `src/DigiByte.Pay.Api/Endpoints/MapPublicEndpoints.cs` and `src/DigiByte.Pay.Web/MapEndpoints.cs`; include approved, recently checked places in `src/DigiByte.Pay.Api/Services/Map/MapSnapshot.cs`
+- [x] T069 [US5] Add `approve`, `reject`, `remove`, `recheck` and `replace-place` to `src/DigiByte.Pay.Api/Endpoints/MapOperatorEndpoints.cs`
+- [x] T070 [US5] Add the Suggestions and "Due a check" tabs to `src/DigiByte.Pay.Web/Components/Pages/MapOperator.razor`: "Find address", pin picker, corrections, and proof links opened without a referrer
+- [x] T071 [US5] Create `src/DigiByte.Pay.Web/wwwroot/js/map/suggest-dialog.js` (town search, "is it this one?", sending, errors, focus) with its markup in `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor`: only businesses open to the public, no identity asked, typed text kept on failure
+- [x] T072 [US5] Give community places the outlined diamond pin, note and "last checked" date in `src/DigiByte.Pay.Web/wwwroot/js/map/map-page.js` and `card.js`; add "This is the same place" to `src/DigiByte.Pay.Web/Components/Shared/MapListingPanel.razor`
+- [x] T073 [US5] Extend `tests/DigiByte.Pay.E2E/tests/map.spec.mjs`: suggest, approve, see the pin; report and hide; axe on both dialogs
+- [x] T074 [US5] Document suggestions and their review in `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `CHANGELOG.md` and `docs/MERCHANT_MAP.md`
+- [x] T075 [US5] Before merging, review Phase 7 for security (anonymous suggestions: limits, proof links, what the duplicate check reveals), fix what it finds, and flag the pull request as security-relevant in its description, with the result; record it in `specs/048-merchant-map/research.md`
 
 **Checkpoint**: the map can be opened to the public from here.
 

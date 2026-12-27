@@ -1,0 +1,316 @@
+@using System.Globalization
+@using System.Net
+@using System.Text.Json
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+@inject ToastService Toasts
+@inject ILogger<MapPlaceReview> Log
+
+@* Where an operator corrects a community place and sets its pin (specs/048 contracts/ui.md, FR-024). Approving is possible only with a pin. *@
+<form class="flex flex-col gap-3 w-full" @onsubmit="() => SaveAsync(false)" @onsubmit:preventDefault="true" novalidate aria-label="@($"Details of {Place.Name}")" data-place-review>
+    <div class="field">
+        <label class="field-label" for="map-place-name">Name</label>
+        <input id="map-place-name" class="input" maxlength="60" @bind="name" @bind:event="oninput" @bind:after="Changed" />
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-place-category">Category</label>
+        <select id="map-place-category" class="input" @bind="category">
+            @foreach (var (value, label) in MapListingPanel.Categories)
+            {
+                <option value="@value">@label</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-place-address">Address</label>
+        <input id="map-place-address" class="input" maxlength="200" @bind="address" @bind:event="oninput" />
+        @if (LookupOn)
+        {
+            <p class="field-hint">"Find address" sends the address to OpenStreetMap. Results are from <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>.</p>
+            <button type="button" class="btn-secondary btn-sm self-start" data-find-address disabled="@(searching || address.Trim().Length < 3)" @onclick="FindAsync">Find address</button>
+        }
+        <div role="status">@if (searchNote is not null) { <p class="field-hint">@searchNote</p> }</div>
+        @if (found.Count > 0)
+        {
+            <ul class="map-results">
+                @foreach (var result in found)
+                {
+                    <li><button type="button" class="btn-ghost btn-sm" @onclick="() => PickAsync(result)">@result.Label</button></li>
+                }
+            </ul>
+        }
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-place-country">Country</label>
+        <select id="map-place-country" class="input" @bind="country">
+            @foreach (var (iso, label) in MapListingPanel.Countries)
+            {
+                <option value="@iso">@label</option>
+            }
+            @if (!MapListingPanel.Countries.Any(c => c.Code == country))
+            {
+                <option value="@country">@country</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-place-website">Website (optional)</label>
+        <input id="map-place-website" class="input" type="url" maxlength="200" @bind="website" />
+    </div>
+    <fieldset class="flex gap-4 flex-wrap">
+        <legend class="field-label">Takes</legend>
+        <label class="inline-flex items-center gap-2"><input type="checkbox" @bind="dgb" /> DigiByte (DGB)</label>
+        <label class="inline-flex items-center gap-2"><input type="checkbox" @bind="dd" /> DigiDollar</label>
+    </fieldset>
+    <div class="field">
+        <p class="field-label">Pin</p>
+        @if (drawn == false)
+        {
+            <p class="field-hint" role="status">This browser can't show the map. Enter the coordinates below.</p>
+        }
+        else
+        {
+            <p class="field-hint">The map starts at the town. Click it to place the pin, then drag it or move it with the arrow keys.</p>
+            <div class="map-frame w-full" @ref="mapElement"></div>
+            <button type="button" class="btn-secondary btn-sm self-start" data-pin-middle disabled="@(picker is null)" @onclick='() => PickerAsync("placeInMiddle")'>Put the pin in the middle</button>
+        }
+        <p class="text-sm" role="status" data-pin-place>
+            @if (HasPin)
+            {
+                <text>Pin placed. <a class="underline" href="@SpotLink" target="_blank" rel="noopener noreferrer">Check this spot on OpenStreetMap</a></text>
+            }
+            else
+            {
+                <text>No pin yet.</text>
+            }
+        </p>
+        <details open="@(drawn == false)">
+            <summary class="text-sm">Enter coordinates instead</summary>
+            <div class="flex gap-2 flex-wrap mt-2">
+                <div class="field">
+                    <label class="field-label" for="map-place-lat">Latitude</label>
+                    <input id="map-place-lat" class="input" inputmode="decimal" value="@Coordinate(lat)" @onchange="e => TypeAsync(e.Value?.ToString(), true)" />
+                </div>
+                <div class="field">
+                    <label class="field-label" for="map-place-lon">Longitude</label>
+                    <input id="map-place-lon" class="input" inputmode="decimal" value="@Coordinate(lon)" @onchange="e => TypeAsync(e.Value?.ToString(), false)" />
+                </div>
+            </div>
+        </details>
+    </div>
+    @if (failure is not null)
+    {
+        <p class="field-error" role="alert">@failure</p>
+    }
+    @if (matches.Count > 0)
+    {
+        <div class="ui-banner ui-banner-warning flex-col items-start" role="alert" data-place-same>
+            <p><strong>It may already be here</strong>, within 200 metres:</p>
+            <ul class="list-disc pl-5">
+                @foreach (var match in matches)
+                {
+                    <li>@match.Text</li>
+                }
+            </ul>
+            <button type="button" class="btn-secondary btn-sm" data-approve-anyway disabled="@busy" @onclick="() => SaveAsync(true)">@(Approved ? "Save" : "Approve") anyway, it's another place</button>
+        </div>
+    }
+    <div class="flex gap-2 flex-wrap">
+        <button type="submit" class="btn-primary" data-approve disabled="@(busy || !HasPin)" aria-busy="@(busy ? "true" : null)">@(Approved ? "Save changes" : "Approve")</button>
+        <button type="button" class="btn-ghost" @onclick="OnCancel">Cancel</button>
+    </div>
+    @if (!HasPin)
+    {
+        <p class="field-hint">Place the pin first.</p>
+    }
+</form>
+
+@code {
+    [Parameter, EditorRequired] public PlaceDto Place { get; set; } = default!;
+    /// <summary>A signed-in call to the Pay API.</summary>
+    [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
+    [Parameter] public bool LookupOn { get; set; }
+    /// <summary>Saved, or changed by someone else: the lists must be read again.</summary>
+    [Parameter] public EventCallback OnDone { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private static readonly Dictionary<string, string> Problems = new()
+    {
+        ["name"] = "Enter a name of 2 to 60 characters.", ["category"] = "Choose a category.", ["address"] = "Enter the address, up to 200 characters.", ["country"] = "Choose the country.",
+        ["website"] = "The website must be a full address that starts with https://.", ["currency"] = "Choose what it takes.", ["location"] = "Place the pin on the map.",
+    };
+
+    private string name = "", category = "", address = "", country = "", website = "";
+    private bool dgb, dd, busy, searching, disposed;
+    private double? lat, lon;
+    private bool? drawn;
+    private string? failure, searchNote;
+    private List<AddressDto> found = [];
+    private List<MatchDto> matches = [];
+    private ElementReference mapElement;
+    private IJSObjectReference? module, picker;
+    private DotNetObjectReference<MapPlaceReview>? self;
+
+    private bool Approved => Place.Status == "approved";
+    private bool HasPin => lat is not null && lon is not null;
+    private string SpotLink => FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={lat:0.#####}&mlon={lon:0.#####}#map=18/{lat:0.#####}/{lon:0.#####}");
+    private static string Coordinate(double? value) => value?.ToString("0.#####", CultureInfo.InvariantCulture) ?? "";
+
+    protected override void OnInitialized() =>
+        (name, category, address, country, website, dgb, dd, lat, lon) = (Place.Name, Place.Cat, Place.Address, Place.Cc, Place.Website ?? "", Place.Dgb, Place.Dd, Place.Lat, Place.Lon);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            self = DotNetObjectReference.Create(this);
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/pin-picker.js");
+            var made = await module.InvokeAsync<IJSObjectReference>("mount", mapElement, self, new { lat, lon });
+            picker = made;
+            if (disposed) { await StopAsync(); return; }
+            drawn = await made.InvokeAsync<bool>("drawn");
+            if (!HasPin) await PickerAsync("show", Place.TownLat, Place.TownLon, 11, false);
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
+        {
+            Log.LogWarning(ex, "The map for a suggested place couldn't be drawn");
+            drawn = false;
+        }
+        if (!disposed) StateHasChanged();
+    }
+
+    private async Task PickerAsync(string method, params object?[] arguments)
+    {
+        if (picker is null) return;
+        try { await picker.InvokeVoidAsync(method, arguments); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { /* the coordinates can be typed */ }
+    }
+
+    [JSInvokable]
+    public Task OnMapPartial() => Task.CompletedTask;
+
+    [JSInvokable]
+    public Task OnPinMoved(double atLat, double atLon) => InvokeAsync(() =>
+    {
+        if (!double.IsFinite(atLat) || !double.IsFinite(atLon)) return;
+        MovePin(atLat, atLon);
+        StateHasChanged();
+    });
+
+    private void MovePin(double? atLat, double? atLon)
+    {
+        (lat, lon) = (atLat, atLon);
+        Changed();
+    }
+
+    // The question about a similar place was about the name and pin as they were.
+    private void Changed()
+    {
+        matches = [];
+        failure = null;
+    }
+
+    private async Task TypeAsync(string? typed, bool isLat)
+    {
+        double? value = double.TryParse(typed?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && Math.Abs(number) <= (isLat ? 90 : 180) ? number : null;
+        MovePin(isLat ? value : lat, isLat ? lon : value);
+        if (HasPin) await PickerAsync("show", lat, lon, 12, true);
+    }
+
+    private async Task FindAsync()
+    {
+        if (searching) return;
+        searching = true;
+        found = [];
+        searchNote = "Searching…";
+        StateHasChanged();
+        try
+        {
+            using var response = await Send(HttpMethod.Post, "/v1/pay/map/find-address", new { q = address.Trim() });
+            if (response.IsSuccessStatusCode)
+            {
+                found = (await response.Content.ReadFromJsonAsync<List<AddressDto>>())!;
+                searchNote = found.Count == 0 ? "No address found. Place the pin yourself." : "Choose a result to place the pin there.";
+            }
+            else searchNote = response.StatusCode == HttpStatusCode.ServiceUnavailable ? "The address search isn't available right now. Place the pin yourself." : await ApiError.ReadAsync(response);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { searchNote = ApiError.Network; }
+        finally { searching = false; }
+    }
+
+    private async Task PickAsync(AddressDto result)
+    {
+        found = [];
+        searchNote = "Pin placed. Check it on the map and move it if needed.";
+        MovePin(result.Lat, result.Lon);
+        await PickerAsync("show", result.Lat, result.Lon, 12, true);
+    }
+
+    private async Task SaveAsync(bool sameAsChecked)
+    {
+        if (busy || !HasPin) return;
+        busy = true;
+        Changed();
+        try
+        {
+            using var response = await Send(HttpMethod.Post, $"/v1/pay/operator/map/places/{Uri.EscapeDataString(Place.Id)}/approve",
+                new { version = Place.Version, name, category, address, country, website, dgb, dd, lat, lon, sameAsChecked });
+            if (response.IsSuccessStatusCode)
+            {
+                Toasts.Success(Approved ? "Saved." : "Approved. It's on the map.");
+                await OnDone.InvokeAsync();
+                return;
+            }
+            ProblemDto? problem = null;
+            try { problem = await response.Content.ReadFromJsonAsync<ProblemDto>(); } catch (JsonException) { /* the status says enough */ }
+            if (problem is { Error: "maybe_same", Matches: { Count: > 0 } same }) matches = same;
+            else if (problem?.Field is { } field && Problems.TryGetValue(field, out var text)) failure = text;
+            else if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound)
+            {
+                Toasts.Warning("That place changed in the meantime. Look at it again.");
+                await OnDone.InvokeAsync();
+            }
+            else failure = ApiError.Plain((int)response.StatusCode, null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { failure = ApiError.Network; }
+        finally { busy = false; }
+    }
+
+    private async Task StopAsync()
+    {
+        foreach (var part in new[] { picker, module })
+            if (part is not null)
+                try
+                {
+                    if (part == picker) await part.InvokeVoidAsync("dispose");
+                    await part.DisposeAsync();
+                }
+                catch { /* the page is already gone */ }
+        picker = module = null;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await StopAsync();
+        self?.Dispose();
+    }
+
+    private sealed record AddressDto(string Label, double Lat, double Lon);
+    private sealed record ProblemDto(string? Error, string? Field, List<MatchDto>? Matches);
+
+    public sealed record PlaceDto(string Id, Guid Version, string Kind, string Name, string Cat, string? Website, string Cc, string Address, string Town, double TownLat, double TownLon,
+        double? Lat, double? Lon, bool Dgb, bool Dd, string ProofUrl, string Status, DateTime CreatedAt, DateTime? CheckedAt, bool OnMap, List<MatchDto> Similar);
+
+    /// <summary>Something that may be the same business.</summary>
+    public sealed record MatchDto(string Id, string Name, string? Address, string State, string? Reason)
+    {
+        public string Text => $"{Name}, {Address}: " + State switch
+        {
+            "published" => "a DigiPay store on the map", "hidden" => "a hidden DigiPay store", "waiting" => "also suggested and waiting", "approved" => "a community place on the map",
+            "removed" => $"removed earlier. Reason: {Reason}", "replaced" => "replaced by its owner's own listing", _ => State,
+        };
+    }
+}

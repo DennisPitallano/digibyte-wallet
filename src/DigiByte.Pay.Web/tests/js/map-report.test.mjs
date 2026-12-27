@@ -94,6 +94,16 @@ test('leaving the page gives up as well', async () => {
     assert.equal(t.state.sent[0].abort.aborted, true);
 });
 
+test('only the merchant of a DigiPay store is sent to the dashboard', () => {
+    const t = setup(async () => null);
+    for (const [kind, hidden] of [['store', false], ['place', true]]) {
+        t.report.open({ id: 'x', name: 'Cafe', kind });
+        t.state.reason = 'owner_removal';
+        t.dialog.querySelector('form').dispatchEvent(new Event('input'));
+        assert.equal(t.parts.owner.hidden, hidden);
+    }
+});
+
 test('each refusal has its own words', () => {
     const texts = [404, 429, 400, 502].map(problem);
     assert.equal(new Set(texts).size, 4);

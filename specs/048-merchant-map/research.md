@@ -301,6 +301,33 @@ they liked and filled the 500 places. Addresses from the same /64 now count as o
 - A merchant can pay themselves to get "Recently paid". It says that a payment was completed, not who made it.
 - Deleting a store deletes the reports about it. The record that an operator hid its listing is kept.
 
+## R18. Security review of Phase 7 (T075, 2026-12-27)
+
+New for visitors: one anonymous route, `POST suggestions`, allowed by constitution 1.4.0. New for merchants: naming a community place as theirs.
+New for operators: approving, correcting, rejecting, removing, checking and replacing places. The pull request must be flagged security-relevant.
+
+| Checked | Result |
+|---|---|
+| Who may suggest | Anyone, only while the map is open (an operator also before). Nothing is public until an operator has set a pin and approved it. |
+| Limit | 5 stored suggestions an hour per visitor, counted apart from reports and in memory only; a whole IPv6 /64 is one visitor. Every request counts towards the 120 a minute for reading the map. At most 200 wait. |
+| What is stored | What was typed, the town from our own list and the times. No address, account or browser of the sender. Nothing of it is logged. |
+| Proof link | Must be `https`, up to 500 characters, without a user name. DigiPay never opens it. Only operators get it; it opens in a new tab without telling the other site where they came from. The page makes a link of it only if it starts with `https://`. |
+| "Is it this one?" | Visitors are asked only about what is public then, compared by the public point. Hidden, waiting and removed ones are never mentioned, so nobody can find out about them this way. |
+| What is typed | The same rules as for listings; control and direction characters are removed and it is shown as text. The town must be exactly one of our own list. |
+| Operators' actions | Others get the same empty 404. Each names the version that was seen, so a change in between is refused. Each is recorded, saved together with the change. |
+| Same place | A merchant can name only a public place near their own published listing. That changes nothing public: an operator decides, and only while the listing is on the map. |
+| Other sites | The route takes JSON only, which a browser doesn't send from another site without asking first. |
+| Tests catch mistakes | Eleven rules were each broken on purpose, among them the limit, the cap, what the question reveals, the proof link and who may approve. Tests failed every time. |
+
+**Nothing had to be fixed. Also run on Postgres 16**, as in production, because the other tests use SQLite: all 39 tests of suggesting and reviewing passed.
+
+**Remaining risks**:
+
+- Someone with many connections can fill the 200 places. The form then says that suggestions aren't possible right now, until an operator clears the list.
+- A proof page can be faked or changed later, and it is a stranger's link. `docs/MERCHANT_MAP.md` tells operators how to handle it.
+- An operator could approve somebody's home. The form, the operators' guide and "This is my business, please remove it" are the safeguards.
+- A merchant could name a competitor's place as theirs. The operator sees both before deciding.
+
 ## Sources
 
 - [Natural Earth](https://www.naturalearthdata.com/), packaged as [world-atlas](https://github.com/topojson/world-atlas)

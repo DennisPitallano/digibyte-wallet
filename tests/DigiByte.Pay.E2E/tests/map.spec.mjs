@@ -637,3 +637,169 @@ test('a merchant shows "Recently paid", confirms an old listing and puts a lapse
     expect((await listing()).state).toBe('published');
     await context.close();
 });
+
+test('suggest a place, approve it, see its own pin, report it and take it off again', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    const open = page.getByRole('button', { name: 'Suggest it' });
+    const dialog = page.getByRole('dialog', { name: 'Suggest a place that takes DigiByte' });
+    const send = dialog.getByRole('button', { name: 'Send suggestion' });
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByLabel('Name of the business')).toBeFocused();
+    await expect(dialog).toContainText('never a private home');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-phone.png` });
+    expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth)).toBe(true);
+
+    await dialog.getByLabel('Name of the business').fill('Corner Café');
+    await dialog.getByLabel('Category').selectOption('shopping');
+    await dialog.getByLabel('Address').fill('Example Street 5');
+    await dialog.getByRole('combobox', { name: 'Town', exact: true }).fill('Berlin');
+    await expect(dialog.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-town.png` });
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(dialog.locator('[data-suggest-town-note]')).toContainText('Germany');
+    await dialog.getByLabel('DigiByte (DGB)').check();
+    // Escape closes it, and what was typed is still there. Without proof it isn't sent.
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByLabel('Name of the business')).toHaveValue('Corner Café');
+    await send.click();
+    await expect(dialog.getByRole('alert')).toContainText('Without one DigiPay can\'t check it');
+    await expect(dialog.getByLabel('Link that shows it')).toBeFocused();
+    await dialog.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+
+    // It is on the map already.
+    await send.click();
+    await expect(dialog.getByRole('group', { name: /Is it this one/ })).toContainText('Corner Cafe, Teststrasse 12, Berlin, Germany');
+    await expect(dialog.getByRole('button', { name: 'No, send my suggestion' })).toBeInViewport({ ratio: 1 });
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-suggest-same.png` });
+    await dialog.getByRole('button', { name: 'Yes, show it' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-card] .map-card-name')).toHaveText('Corner Cafe');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+
+    // Another one; a failure keeps what was typed.
+    await open.click();
+    await dialog.getByLabel('Name of the business').fill('Blue Note Records');
+    await page.route('**/map/data/suggestions', (r) => r.fulfill({ status: 502, json: { error: 'x' } }), { times: 1 });
+    await send.click();
+    await expect(dialog.getByRole('alert')).toContainText("couldn't be sent right now");
+    await send.click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-message]')).toHaveText('Thanks for your suggestion. DigiPay checks it before it appears on the map.');
+    expect((await (await page.request.get('/map/data/listings')).text()).includes('Blue Note')).toBe(false);
+    expect(seen.outside).toEqual([]);
+
+    // The operator places its pin and approves it.
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-tab="suggestions"]').click();
+    const item = op.locator('[data-map-item]');
+    await expect(item).toHaveCount(1);
+    await expect(item.locator('.map-card-kind')).toHaveText('Community place · Shopping');
+    await expect(item.locator('[data-proof]')).toHaveAttribute('referrerpolicy', 'no-referrer');
+    const id = await item.getAttribute('data-map-item');
+    await item.locator('[data-review]').click();
+    await expect(item.locator('canvas')).toBeVisible();
+    await expect(item.locator('[data-approve]')).toBeDisabled();
+    await item.locator('[data-pin-middle]').click();
+    await expect(item.locator('[data-approve]')).toBeEnabled();
+    await expectNoSeriousA11yViolations(op);
+    if (shots) { await op.waitForTimeout(1000); await op.screenshot({ path: `${shots}/map-operator-suggestion.png`, fullPage: true }); }
+    await item.locator('[data-approve]').click();
+    await expect(op.locator('[data-tab="suggestions"]')).toContainText('(0)');
+
+    // On the map, with its own pin and card. The list is kept for a minute or two, so a new one is given here.
+    const place = await (await page.request.get(`/map/data/listings/${id}`)).json();
+    expect(place).toMatchObject({ kind: 'place', name: 'Blue Note Records', paid: false });
+    expect(place.proofUrl).toBeUndefined();
+    await page.route(DATA, (r) => r.fulfill({ json: list([{ ...place }, { name: 'Next Door', lat: place.lat, lon: place.lon + 0.01 }]) }));
+    await page.reload();
+    await ready(page);
+    await expect(page.getByRole('button', { name: /Blue Note Records/ })).toContainText('Community place');
+    await page.getByRole('button', { name: /Blue Note Records/ }).click();
+    const card = page.locator('[data-map-card]');
+    await expect(card).toContainText("Suggested by the community. DigiPay hasn't verified payments here. Last checked");
+    await expect(card).toContainText('Example Street 5, Berlin');
+    await expect(card.getByRole('link', { name: 'Pay this store' })).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) { await page.waitForTimeout(1500); await page.screenshot({ path: `${shots}/map-community-card.png` }); }
+
+    // Its owner doesn't want it there.
+    await page.getByRole('button', { name: 'Report a problem with Blue Note Records' }).click();
+    const report = page.getByRole('dialog', { name: 'Report Blue Note Records' });
+    await report.getByRole('radio', { name: 'This is my business, please remove it' }).check();
+    await expect(report.getByRole('link', { name: 'Merchant map' })).toBeHidden();
+    await report.getByRole('button', { name: 'Send report' }).click();
+    await expect(report).toBeHidden();
+    await op.reload();
+    await op.locator('[data-tab="reports"]').click();
+    await expect(item).toContainText('Someone says it is their business');
+    await item.locator('[data-remove-place]').click();
+    await op.getByLabel('Reason').fill('The owner asked for it');
+    await op.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+    await expect(item).toContainText("isn't on the map now");
+    await item.locator('[data-resolve]').click();
+    await expect(op.locator('[data-tab="reports"]')).toContainText('(0)');
+    // Cards may be kept for a minute by the browser, not by this request.
+    expect((await (await apiContext()).get(`/v1/pay/public/map/listings/${id}`)).status()).toBe(404);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+    await desk.close();
+});
+
+test("an owner's own listing takes the place of a suggested one", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const api = await apiContext();
+    const [town] = (await (await api.get('/v1/pay/public/map/places?q=Berlin')).json()).filter((t) => t.cc === 'DE');
+    const sent = await api.post('/v1/pay/public/map/suggestions', { data: {
+        name: 'Corner Cafe', category: 'food', address: 'Teststrasse 12a', town, dgb: true, proofUrl: 'https://example.org/', sameAsChecked: true,
+    } });
+    expect(sent.status()).toBe(201);
+    const headers = bearer(reviewer.token);
+    const [waiting] = (await (await api.get('/v1/pay/operator/map', { headers })).json()).suggestions;
+    const at = { lat: 52.5245, lon: 13.4106, version: waiting.version };
+    expect((await api.post(`/v1/pay/operator/map/places/${waiting.id}/approve`, { headers, data: at })).status()).toBe(409);
+    expect((await api.post(`/v1/pay/operator/map/places/${waiting.id}/approve`, { headers, data: { ...at, sameAsChecked: true } })).ok()).toBe(true);
+
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await seedMerchant(page, owner);
+    await page.goto('/merchant/map');
+    const same = page.locator(`[data-same="${waiting.id}"]`);
+    await same.getByRole('button', { name: /This is the same place/ }).click();
+    await expect(same).toContainText('Waiting for DigiPay');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-same-place.png` });
+
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    const claim = op.locator(`[data-replaces="${waiting.id}"]`);
+    await expect(claim).toContainText('Teststrasse 12a, Berlin');
+    await expect(op.locator('[data-map-item] .map-card-name').first()).toBeVisible();
+    if (shots) await op.screenshot({ path: `${shots}/map-operator-same.png` });
+    await claim.getByRole('button').click();
+    await expect(claim).toHaveCount(0);
+    expect((await api.get(`/v1/pay/public/map/listings/${waiting.id}`)).status()).toBe(404);
+    await context.close();
+    await desk.close();
+});

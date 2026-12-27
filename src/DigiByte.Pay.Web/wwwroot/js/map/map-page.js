@@ -7,6 +7,7 @@ import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
 import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
+import { suggestDialog } from './suggest-dialog.js';
 import { box, byName, directions, distanceText, nearest, rows, searchNames } from './view.js';
 
 const DATA = '/map/data';
@@ -49,6 +50,8 @@ export async function mount(root) {
     let at = null, atMe = false, moved = false;
 
     const phone = () => window.matchMedia('(max-width: 767px)').matches;
+    const json = (body, signal) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
+    const towns = (q, abort) => read('/places', json({ q }, abort));
     const say = (text, quiet = false) => {
         const message = part('message');
         message.textContent = text;
@@ -58,7 +61,7 @@ export async function mount(root) {
     async function read(path, options = {}) {
         const headers = { ...options.headers, ...(token && { Authorization: `Bearer ${token}` }) };
         const response = await fetch(DATA + path, { ...options, headers, signal: options.signal ?? signal });
-        if (!response.ok) throw Object.assign(new Error(`${response.status}`), { status: response.status });
+        if (!response.ok) throw Object.assign(new Error(`${response.status}`), { status: response.status, body: await response.json().catch(() => null) });
         return response.status === 201 ? null : response.json();
     }
 
@@ -177,7 +180,7 @@ export async function mount(root) {
         const item = make('li'), open = isOpen(place.hours, place.tz);
         const go = button('map-row', undefined, () => openCard(place.id));
         go.dataset.id = place.id;
-        const facts = [CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
+        const facts = [place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
         go.append(make('strong', '', place.name), make('span', '', facts.filter(Boolean).join(' · ')));
         if (km !== undefined) go.append(make('span', 'map-row-far', distanceText(km, place.approx)));
         item.append(go);
@@ -341,7 +344,7 @@ export async function mount(root) {
 
     const report = reportDialog(part('report'), {
         signal,
-        send: (body, abort) => read('/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort }),
+        send: (body, abort) => read('/reports', json(body, abort)),
         done: () => say('Thanks for your report. DigiPay will look at it.'),
         // The card may have been drawn again while the dialog was open, so the button that opened it is looked up.
         closed: () => cardBox.querySelector('[data-map-report-open]')?.focus({ preventScroll: true }),
@@ -430,6 +433,18 @@ export async function mount(root) {
     }
     on(cardBox, 'keydown', e => { if (e.key === 'Escape') closeCard(); });
 
+    // ----- Suggesting a place -----
+
+    const suggest = suggestDialog(part('suggest'), {
+        signal, towns,
+        send: (body, abort) => read('/suggestions', json(body, abort)),
+        done: () => say('Thanks for your suggestion. DigiPay checks it before it appears on the map.'),
+        // It may have been added since this list was loaded.
+        show: id => { if (byId.has(id)) openCard(id); else location.assign(`/map${writeLink({ id })}`); },
+        closed: () => part('suggest-open').focus({ preventScroll: true }),
+    });
+    on(part('suggest-open'), 'click', () => { say(''); suggest.open(); });
+
     // ----- Going somewhere -----
 
     /** Distances from a point, and a view of it with what is close by. */
@@ -449,7 +464,7 @@ export async function mount(root) {
     searchBox(input, part('options'), {
         signal, say,
         names: text => searchNames(places, text),
-        towns: (q, abort) => read('/places', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ q }), signal: abort }),
+        towns,
         cleared: () => { if (from && !from.me) { from = null; drawList(); } keep(); },
         choose({ place, town }) {
             say('');

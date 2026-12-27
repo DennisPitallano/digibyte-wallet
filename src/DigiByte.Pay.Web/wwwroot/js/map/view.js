@@ -68,8 +68,8 @@ export function directions({ lat, lon }) {
 /** The places as points for the map. */
 export const toPoints = places => ({
     type: 'FeatureCollection',
-    features: places.map(({ id, name, lat, lon, approx }) => ({
-        type: 'Feature', properties: { id, name, approx }, geometry: { type: 'Point', coordinates: [lon, lat] },
+    features: places.map(({ id, kind, name, lat, lon, approx }) => ({
+        type: 'Feature', properties: { id, kind, name, approx }, geometry: { type: 'Point', coordinates: [lon, lat] },
     })),
 });
 

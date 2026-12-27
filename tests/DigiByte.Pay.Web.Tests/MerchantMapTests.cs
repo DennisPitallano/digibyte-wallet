@@ -21,6 +21,7 @@ public sealed class MapApi : HttpMessageHandler, IHttpClientFactory
     public bool Open { get; set; } = true;
     public bool Broken { get; set; }
     public HttpStatusCode? Refuse { get; set; }
+    public (HttpStatusCode Status, string Body)? Suggested { get; set; }
     public List<string> Reports { get; } = [];
     public List<(string Path, HttpRequestHeaders Headers)> Asked { get; } = [];
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { BaseAddress = new("http://pay-api.test") };
@@ -39,6 +40,11 @@ public sealed class MapApi : HttpMessageHandler, IHttpClientFactory
         {
             lock (Reports) Reports.Add($"{request.Method} {request.Content!.ReadAsStringAsync(ct).Result}");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+        }
+        if (path.EndsWith("/suggestions"))
+        {
+            lock (Reports) Reports.Add($"{request.Method} {request.Content!.ReadAsStringAsync(ct).Result}");
+            return Task.FromResult(Suggested is { } answered ? Json(answered.Body, answered.Status) : new HttpResponseMessage(HttpStatusCode.Created));
         }
         if (!path.EndsWith("/listings")) return Task.FromResult(Json("""{"ok":true}"""));
         var etag = new EntityTagHeaderValue("\"v1\"");
@@ -253,6 +259,40 @@ public class MerchantMapTests : BunitContext
             var no = await Send("""{"targetId":"lst_a1","reason":"closed"}""");
             Assert.Equal(shown, (int)no.StatusCode);
             Assert.DoesNotContain("secret", await no.Content.ReadAsStringAsync());
+        }
+    }
+
+    [Fact]
+    public async Task A_suggestion_is_passed_on_and_says_which_field_or_place_it_is_about()
+    {
+        await using var site = new Site(api);
+        async Task<(int Status, string Text)> Send(string json, string type = "application/json")
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/map/data/suggestions") { Content = new StringContent(json, Encoding.UTF8, type) };
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.9");
+            using var answer = await Browser(site).SendAsync(request);
+            if (type == "application/json") Assert.True(answer.Headers.CacheControl!.NoStore);
+            return ((int)answer.StatusCode, await answer.Content.ReadAsStringAsync());
+        }
+        const string body = """{"name":"Shop","category":"food","address":"Street 1","town":{"name":"Berlin","cc":"DE","lat":52.5,"lon":13.4},"dgb":true,"dd":false,"proofUrl":"https://example.org/","website":null,"sameAsChecked":false}""";
+        Assert.Equal((201, ""), await Send(body));
+        Assert.Equal($"POST {body}", Assert.Single(api.Reports));
+        var (_, headers) = Assert.Single(api.Asked, a => a.Path.EndsWith("/suggestions"));
+        Assert.Equal(("203.0.113.9", "shared-key"), (headers.GetValues("X-DigiPay-Client-Address").Single(), headers.GetValues("X-DigiPay-Client-Key").Single()));
+        Assert.NotEqual(201, (await Send(body, "text/plain")).Status);
+        Assert.Single(api.Reports);
+
+        foreach (var (status, text) in new[] { (HttpStatusCode.BadRequest, """{"error":"proof_required","field":"proofUrl"}"""), (HttpStatusCode.Conflict, """{"error":"maybe_same","match":{"id":"lst_a"}}""") })
+        {
+            api.Suggested = (status, text);
+            Assert.Equal(((int)status, text), await Send(body));
+        }
+        foreach (var (refused, shown) in new[] { (HttpStatusCode.NotFound, 404), (HttpStatusCode.TooManyRequests, 429), (HttpStatusCode.ServiceUnavailable, 502), (HttpStatusCode.InternalServerError, 502), (HttpStatusCode.BadRequest, 400) })
+        {
+            api.Refuse = refused;
+            var (status, text) = await Send(body);
+            Assert.Equal(shown, status);
+            Assert.DoesNotContain("secret", text);
         }
     }
 
