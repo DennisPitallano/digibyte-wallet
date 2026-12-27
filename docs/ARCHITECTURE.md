@@ -381,6 +381,17 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 - **NFC tags** (specs/047): `StorefrontNfc` writes the sign's link to a tag, reads it back, and offers to lock it. All browser NFC code is `digiNfc` in `DigiByte.UI/wwwroot/js/nfc.js` (Chrome on Android only; copy the link elsewhere). Chrome starts NFC only during the person's own tap and the dashboard runs on the server, so `digiNfc.bind` handles those buttons in the browser and reports each state to `OnNfcState`. Tags hold only the `https` link, never an address, key or amount.
 - With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
 
+## DigiPay audit log addresses
+
+`AuditLogger` records who did what and the merchant's network address (`AuditEvent.ActorIp`). Dashboard and POS pages call Pay.Api from Pay.Web's server, so the socket address alone would be a server's. `TrustedClient.AuditAddressOf` decides what to store:
+
+- **Pay.Web names the visitor** (`X-DigiPay-Client-Address` with the matching `X-DigiPay-Client-Key`): that address. Pay.Web takes it from the page's live connection (`VisitorConnection`, one per circuit, read again after a reconnect) and sends it on signed-in calls that change something (`VisitorHeaders.AddToChange`).
+- **A dashboard session or POS tablet key without that:** null, shown as "Unknown". Without `DigiPay:TrustedClientKey` on both apps this is every dashboard and POS entry. The address header without the right key is ignored.
+- **Any other API key:** the caller's address as the rate limits read it (`ClientAddress.Of`, the rightmost `X-Forwarded-For` entry). A merchant API key typed into the POS page by hand looks the same as a direct call, so without the trusted key its entries show Pay.Web's address.
+- **Background jobs:** null, shown as "—".
+
+Entries written before this rule keep the address they were stored with.
+
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 
 A payment priced in a regular currency can be paid in DGB or DD. It stays one `PaySession` with one `PaySessionOption` row per currency; the session's own `Currency`, `Address` and amounts always describe the currency in effect.

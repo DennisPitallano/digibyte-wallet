@@ -1,6 +1,7 @@
 @* The store's DigiDollar key (specs/035 US1): paste the key from the DigiByte Wallet, check the first address it gives
    against the wallet, save. DigiDollar goes straight to that wallet; DigiPay never holds it. *@
 @inject IHttpClientFactory HttpFactory
+@inject IServiceProvider Services
 @using System.Net.Http.Json
 @using DigiByte.Pay.Web.Components.Shared.Ui
 
@@ -106,6 +107,7 @@
     {
         var req = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
         req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Token}");
+        VisitorHeaders.AddToChange(req, Services);
         return req;
     }
 

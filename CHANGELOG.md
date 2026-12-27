@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Fixed
+- **DigiPay's audit log shows your address, not a server's** — Changes made in the dashboard or on a POS tablet were logged with the address of DigiPay's own web server. They now show the address you connected from, or "Unknown" when DigiPay can't tell. Entries already in the log stay as they are. Self-hosting? Set the same `DigiPay:TrustedClientKey` on the API and the web app, or these entries say "Unknown".
+
 ## [0.14.0] - 2026-12-27
 
 NFC tags and printed signs. DigiPay stores can print a **Storefront QR** sign and put the same link on an NFC tag, wallet users can write a tag that asks for a payment to them, and the scanner reads both. Writing and reading tags in the app needs Chrome on an Android phone with NFC. The "Sent" screen now stays until you close it, and DigiPay settles each transaction to one payment only.

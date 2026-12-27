@@ -19,6 +19,16 @@ public static class VisitorHeaders
         return context.Connection.RemoteIpAddress?.ToString();
     }
 
+    /// <summary>
+    /// For signed-in calls: names the visitor on this page's live connection (<see cref="VisitorConnection"/>) when the
+    /// call changes something, so the audit log records the merchant's address rather than this server's.
+    /// </summary>
+    public static void AddToChange(HttpRequestMessage request, IServiceProvider services)
+    {
+        if (request.Method == HttpMethod.Get) return;
+        Add(request, services.GetService<IConfiguration>(), services.GetService<VisitorConnection>()?.Address);
+    }
+
     public static void Add(HttpRequestMessage request, IConfiguration? config, string? visitorAddress)
     {
         var key = config?[ConfigKey];
