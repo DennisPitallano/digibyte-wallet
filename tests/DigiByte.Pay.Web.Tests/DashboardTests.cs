@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigiByte.Pay.Web.Components.Pages;
 using DigiByte.Pay.Web.Components.Shared.Ui;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace DigiByte.Pay.Web.Tests;
@@ -37,6 +38,43 @@ public class DashboardTests : BunitContext
 
     private static IEnumerable<AngleSharp.Dom.IElement> Buttons(IRenderedComponent<Dashboard> cut, string text) =>
         cut.FindAll("button").Where(b => b.TextContent.Trim() == text);
+
+    // ----- 0. The visitor's address, for the audit log -----
+
+    private void ConnectFrom(string address, string? trustedClientKey)
+    {
+        Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["DigiPay:TrustedClientKey"] = trustedClientKey }).Build());
+        Services.AddScoped(_ => VisitorConnectionTests.ConnectedFrom(address));
+    }
+
+    [Fact]
+    public void A_change_names_the_visitor_and_reading_doesnt()
+    {
+        ConnectFrom("203.0.113.9", "k1");
+        SaveACurrency();
+
+        Assert.Equal(("203.0.113.9", "k1"), api.Visitors["PATCH /v1/pay/stores/sto_1"]);
+        Assert.Equal((null, null), api.Visitors["GET /v1/pay/me/"]);
+    }
+
+    [Fact]
+    public void Without_a_trusted_key_a_change_doesnt_name_the_visitor()
+    {
+        ConnectFrom("203.0.113.9", null);
+        SaveACurrency();
+
+        Assert.Equal((null, null), api.Visitors["PATCH /v1/pay/stores/sto_1"]);
+    }
+
+    private void SaveACurrency()
+    {
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#store-currency")));
+        cut.Find("#store-currency").Click();
+        cut.FindAll("#store-currency-picker .ui-picker-row").First(b => b.TextContent.Contains("EUR")).Click();
+        cut.WaitForAssertion(() => Assert.NotNull(api.LastPatch));
+    }
 
     // ----- 1. Fiat payment links -----
 
@@ -834,6 +872,8 @@ public class DashboardTests : BunitContext
     private sealed class FakePayApi : HttpMessageHandler, IHttpClientFactory
     {
         public List<string> Requests { get; } = [];
+        /// <summary>The visitor address and key each request carried, by "METHOD path".</summary>
+        public System.Collections.Concurrent.ConcurrentDictionary<string, (string? Address, string? Key)> Visitors { get; } = new();
         public bool HasReceive { get; set; } = true;
         public string? WebhookUrl { get; set; }
         public bool HasSecret { get; set; }
@@ -873,6 +913,7 @@ public class DashboardTests : BunitContext
             var path = request.RequestUri!.PathAndQuery;
             var method = request.Method.Method;
             lock (Requests) Requests.Add($"{method} {path}");
+            Visitors[$"{method} {path}"] = VisitorConnectionTests.Sent(request);
             var q = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
 
             if (method == "GET" && path == "/v1/pay/me/")

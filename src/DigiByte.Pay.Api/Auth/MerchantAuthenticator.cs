@@ -34,6 +34,10 @@ public static class MerchantAuthenticator
         return caller;
     }
 
+    /// <summary>The caller this request was already authenticated as, without a lookup; null when it wasn't.</summary>
+    public static ApiCaller? ResolvedCaller(HttpContext ctx) =>
+        ctx.Items.TryGetValue(CallerItemKey, out var cached) ? cached as ApiCaller : null;
+
     private static async Task<ApiCaller?> ResolveCallerAsync(HttpRequest http, DigiPayDbContext db)
     {
         var header = http.Headers.Authorization.ToString();

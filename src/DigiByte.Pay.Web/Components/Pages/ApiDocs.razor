@@ -443,7 +443,7 @@
                 </ParamList>
             </Endpoint>
             <Endpoint Method="GET" Path="/v1/pay/me/audit" Auth="API key or session" Id="audit">
-                <p class="@Small">The account's append-only audit trail, newest first: <InlineCode>{ items: [ … ], nextCursor }</InlineCode>. Each item has <InlineCode>action</InlineCode> (for example <InlineCode>session.refund</InlineCode>, <InlineCode>store.update</InlineCode>), the actor (type, token prefix, IP), the target, a summary, metadata and <InlineCode>createdAt</InlineCode>.</p>
+                <p class="@Small">The account's append-only audit trail, newest first: <InlineCode>{ items: [ … ], nextCursor }</InlineCode>. Each item has <InlineCode>action</InlineCode> (for example <InlineCode>session.refund</InlineCode>, <InlineCode>store.update</InlineCode>), the actor (type, token prefix, and IP, or <InlineCode>null</InlineCode> when it isn't known), the target, a summary, metadata and <InlineCode>createdAt</InlineCode>.</p>
                 <ParamList Title="Query parameters">
                     <Param Name="limit" Type="integer">1 to 200, default 50.</Param>
                     <Param Name="cursor" Type="string">The <InlineCode>nextCursor</InlineCode> from the previous page (a UTC timestamp). Omit for the newest entries; <InlineCode>nextCursor</InlineCode> is null on the last page.</Param>

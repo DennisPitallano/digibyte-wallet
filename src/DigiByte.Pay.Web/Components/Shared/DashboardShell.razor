@@ -1,6 +1,7 @@
 @implements IAsyncDisposable
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 @inject NavigationManager Nav
 
 @* The merchant dashboard's frame: the rail on wide screens, the top bar, bottom menu and More
@@ -259,6 +260,7 @@
             {
                 var req = new HttpRequestMessage(HttpMethod.Delete, "/v1/pay/auth/session");
                 req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+                VisitorHeaders.AddToChange(req, Services);
                 await HttpFactory.CreateClient("PayApi").SendAsync(req);
             }
         }

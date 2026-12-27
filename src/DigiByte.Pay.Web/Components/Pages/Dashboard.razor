@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @using System.Net.Http.Json
@@ -1966,6 +1967,7 @@ else
     {
         var req = new HttpRequestMessage(method, path) { Content = content };
         req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        VisitorHeaders.AddToChange(req, Services);
         return req;
     }
 

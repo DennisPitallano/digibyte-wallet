@@ -3,6 +3,7 @@
 @implements IAsyncDisposable
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @using System.Globalization
@@ -573,6 +574,7 @@ else
     {
         var req = new HttpRequestMessage(method, path);
         req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        VisitorHeaders.AddToChange(req, Services);
         return req;
     }
 

@@ -17,7 +17,10 @@ public class AuditEvent
     /// <summary>Token prefix (never the secret). Null for System actors.</summary>
     public string? ActorId { get; init; }
 
-    /// <summary>Client IP (honours ForwardedHeaders).</summary>
+    /// <summary>
+    /// The merchant's address (<see cref="Auth.TrustedClient.AuditAddressOf"/>). Null for System actors, and when only
+    /// Pay.Web's own address was known.
+    /// </summary>
     public string? ActorIp { get; init; }
 
     /// <summary>Machine-readable action name, e.g. "session.refund", "store.delete", "key.create".</summary>

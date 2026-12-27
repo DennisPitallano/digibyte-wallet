@@ -35,6 +35,10 @@ var payApiUrl = builder.Configuration["DigiPay:ApiUrl"] ?? "http://localhost:500
 var payApiPublicUrl = builder.Configuration["DigiPay:ApiPublicUrl"] ?? payApiUrl;
 // The sign-in page reads the visitor's address from its connection (DigiPay:TrustedClientKey).
 builder.Services.AddHttpContextAccessor();
+// Signed-in pages name the visitor on calls that change something, for the audit log. One per circuit.
+builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.Ui.VisitorConnection>();
+builder.Services.AddScoped<Microsoft.AspNetCore.Components.Server.Circuits.CircuitHandler>(
+    sp => sp.GetRequiredService<DigiByte.Pay.Web.Components.Shared.Ui.VisitorConnection>());
 builder.Services.AddHttpClient("PayApi", c => c.BaseAddress = new Uri(payApiUrl));
 builder.Services.AddSingleton(new PayApiUrl(payApiUrl));
 builder.Services.AddSingleton(new PayApiPublicUrl(payApiPublicUrl));
