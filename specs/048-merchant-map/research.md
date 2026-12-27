@@ -214,6 +214,44 @@ acting on an old version and a different answer to tablet keys were each tried i
 **Remaining risks**: the operator sign-in named in R13. An address typed under "Exact address" is public by the merchant's own choice,
 and goes to the lookup service if they press the button.
 
+## R15. Phase 4: measurements (T049) and security review (T051), 2026-12-27
+
+Measured with the published build and 10,000 made-up listings, far more than expected at first.
+
+| What | Result | Limit |
+|---|---|---|
+| First visit to `/map` | 1.2 MB, of which the list 281 KB | 2 MB |
+| Repeat visit | 28 KB; the borders and town names are only asked about ("unchanged") | 200 KB |
+| Memory of Pay.Api | 43 MB at rest, 87 MB with the 10,000 listings, 113 MB after a town search too | none set |
+| Building the list | 1.1 s the first time, at most once a minute; other visitors get the copy | none set |
+| Sorting and filtering the list after moving the map | 1 to 12 ms on a desktop PC | 0.5 s with drawing |
+
+**Not measured: a real phone** (3 s to visible stores, 0.5 s response). The maintainer must do that before the map is opened.
+
+The pull request is security-relevant: new public routes, and a sign-in token passed on by Pay.Web. No open problem found.
+
+| Checked | Result |
+|---|---|
+| Closed map | Every public route but `status` gives the same 404 to visitors, merchants, API keys and an operator's own key. `status` says only open or closed. |
+| Fields | Answers are built from `Public*` fields only; tests compare the complete list of fields. The store id appears only in the pay link, and only when that page is on. |
+| Exact place of an area listing | In no public answer, operator answer or record, also when the listing first had its address. Publishing again nearby shows the same point. |
+| Limits | 120 reads and 60 town searches a minute per visitor. Without `DigiPay:TrustedClientKey` on both apps all visitors would share them (T037). |
+| Passing on the sign-in token | Only on the page's own request while the map is closed, only to three fixed API addresses, reading only. Those answers are `no-store` and never enter the shared copy. |
+| Reaching other API routes through Pay.Web | Not possible: a card's id may hold only letters, digits and `_`; search text is encoded and at most 60 characters. |
+| Errors | Visitors get one of four codes; the API's text stays on the server. |
+| Visitor's position | Used in the browser only. A test follows every request and the live connection and finds no part of it. |
+| Search text | Sent in the request body to Pay.Web, so it is in no address there. Pay.Web asks the API with it in the address over the private network; neither app logs it. |
+| Typed text and links | Shown as text. Links have `noopener noreferrer`. |
+| Other hosts | None contacted until a link is opened. |
+
+**What DigiPay does learn**: the text of a town search and which card is opened, together with the visitor's network address, as on any website.
+
+**Found and fixed while building**: the list hung for everyone if the API didn't answer (now 10 s at most); a finished map replaced the
+"couldn't be loaded" message; on phones a found town ended up behind the list; the keyboard position was lost when the map came to rest.
+
+Six faults put in on purpose, one at a time (closed map answering everyone, exact point in the list, exact address on the card, store id
+on the card, hidden listing shown, no search limit) were each caught by the API tests.
+
 ## Sources
 
 - [Natural Earth](https://www.naturalearthdata.com/), packaged as [world-atlas](https://github.com/topojson/world-atlas)

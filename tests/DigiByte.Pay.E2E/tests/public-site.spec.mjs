@@ -3,7 +3,7 @@
 import { test, expect } from '@playwright/test';
 
 const pages = ['/', '/use-cases', '/docs', '/docs/api', '/features'];
-const widths = [375, 1280];
+const widths = [375, 820, 1280];
 const themes = ['light', 'dark'];
 
 for (const theme of themes) {

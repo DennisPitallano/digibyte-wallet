@@ -122,6 +122,8 @@ test('merchant map: find the address → place the pin → publish → operator 
     await page.locator('[data-save]').click();
     await expect.poll(async () => (await listing()).listing.approximate).toBe(true);
     expect((await listing()).listing.address).toBeNull();
+    // Off the map again, so that the journeys in map.spec.mjs start without it.
+    expect((await api.delete(`/v1/pay/stores/${shop.storeId}/map-listing`, { headers: bearer(shop.token) })).ok()).toBe(true);
 
     if (process.env.E2E_SHOTS) {
         await page.screenshot({ path: `${process.env.E2E_SHOTS}/phone-dark.png`, fullPage: true });

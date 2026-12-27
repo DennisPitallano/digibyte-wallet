@@ -1,8 +1,9 @@
 @implements IAsyncDisposable
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject MapData Map
 
-@* Public site menu (spec 032, US7). Wide screens: inline links. Phones: a menu button that opens a
+@* Public site menu (spec 032, US7). Wide screens: inline links. Phones and tablets, where they do not fit: a menu button that opens a
    wallet-style sheet (dialog: focus moves in, Escape or a tap outside closes it, focus returns). *@
 @{
     var active = ActiveHref(new Uri(Nav.Uri).AbsolutePath);
@@ -15,8 +16,8 @@
             <img src="/digipay-logo.svg" alt="" width="28" height="28" class="w-7 h-7 shrink-0" />
             <span>Digi<span class="text-dgb-500">Pay</span></span>
         </a>
-        <div class="hidden md:flex gap-1 flex-1 items-center">
-            @foreach (var link in Links)
+        <div class="hidden min-[1140px]:flex gap-1 flex-1 items-center">
+            @foreach (var link in ShownLinks)
             {
                 <a href="@link.Href" class="dp-sitenav-link" aria-current="@(current(link.Href) ? "page" : null)">@link.Label</a>
             }
@@ -24,7 +25,7 @@
                 Wallet <Icon Name="external-link" Class="w-3.5 h-3.5 opacity-60" /><span class="sr-only">(opens in a new tab)</span>
             </a>
         </div>
-        <div class="flex-1 md:hidden"></div>
+        <div class="flex-1 min-[1140px]:hidden"></div>
         @* Wrapped: the shared .segmented rule loads after Tailwind and would override "hidden". *@
         <div class="hidden sm:block"><ThemePicker Compact="true" /></div>
         @* Signed out: Sign in. Signed in: Dashboard (auth-state.js shows one via CSS). *@
@@ -32,7 +33,7 @@
         <a href="/merchant" data-auth-show="in" class="btn-primary btn-sm">
             <Icon Name="dashboard" Class="w-4 h-4" /><span>Dashboard</span>
         </a>
-        <div class="md:hidden">
+        <div class="min-[1140px]:hidden">
             <button type="button" class="icon-btn" aria-label="Open menu" aria-haspopup="dialog"
                     aria-expanded="@(menuOpen ? "true" : "false")" @onclick="OpenMenu">
                 <Icon Name="menu" Class="w-5 h-5" />
@@ -50,7 +51,7 @@
                 <button type="button" class="icon-btn" aria-label="Close menu" data-autofocus @onclick="CloseMenu"><Icon Name="close" Class="w-5 h-5" /></button>
             </div>
             <nav aria-label="Site pages" class="dp-sheet-list">
-                @foreach (var link in Links)
+                @foreach (var link in ShownLinks)
                 {
                     <a href="@link.Href" class="dp-rail-item" aria-current="@(current(link.Href) ? "page" : null)" @onclick="CloseMenu">@link.Label</a>
                 }
@@ -80,6 +81,12 @@
         new("/about", "About", ["/about"]),
     ];
 
+    /// <summary>Only in the menu while the merchant map is open to everyone (specs/048 FR-039).</summary>
+    public static readonly SiteLink MapLink = new("/map", "Map", ["/map"]);
+
+    private bool mapOpen;
+    private IEnumerable<SiteLink> ShownLinks => mapOpen ? Links.Prepend(MapLink) : Links;
+
     /// <summary>
     /// Which menu entry to mark as the current page for an address. A sub-page lights up its parent
     /// (/docs/api and /sdks → Developers); when two entries match, the longer prefix wins (/docs/pos → POS,
@@ -93,7 +100,7 @@
 
         SiteLink? best = null;
         var bestLength = -1;
-        foreach (var link in Links)
+        foreach (var link in Links.Append(MapLink))
         {
             foreach (var section in link.Sections)
             {
@@ -114,10 +121,21 @@
 
     // The nav lives in the layout, which stays put when the router swaps pages, and it has no
     // parameters, so nothing re-renders it: redraw on every navigation to move the current-page mark.
-    protected override void OnInitialized() => Nav.LocationChanged += OnLocationChanged;
+    protected override async Task OnInitializedAsync()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        mapOpen = await Map.IsOpenAsync();
+    }
 
     private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
-        => _ = InvokeAsync(StateHasChanged);
+        => _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            var open = await Map.IsOpenAsync();
+            if (open == mapOpen) return;
+            mapOpen = open;
+            StateHasChanged();
+        });
 
     private async Task OpenMenu()
     {

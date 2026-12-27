@@ -1119,6 +1119,20 @@ Name or location changed → back under "To look over"
 Take off the map → everything entered is deleted; a hidden listing stays hidden when filled in again
 ```
 
+### DigiPay: finding a place on the merchant map (spec 048)
+
+```
+Menu or home page (only while the map is open) → /map
+  → GET /map/data/listings (Pay.Web → GET /v1/pay/public/map/listings)
+      failed → message and Try again    closed → "The merchant map isn't available."; an operator sees the map after a check
+  → move or zoom the map → the list shows the places in view
+  → type → store names from the list, at once; towns from POST /map/data/places
+      → choose a town → map and list show what is close to it, closest first
+  → Near me → the browser asks for permission → closest first (the position stays in the browser); refused → search
+  → tap a group → zooms in; places at one address → a short list
+  → tap a place → card (GET /map/data/listings/{id}) → Directions in Apple Maps, Google Maps or OpenStreetMap | Pay this store
+```
+
 ## DigiDollar guide and in-context help (spec 040)
 
 **Route**: `/help/digidollar` (`Pages/DigiDollarGuide.razor`), with `?ch=basics|mint|numbers|vault|redeem|questions`,

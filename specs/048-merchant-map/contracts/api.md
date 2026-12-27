@@ -25,6 +25,11 @@ inside `payUrl`), proof links, payment details, review or hidden state.
 ### `GET /v1/pay/public/map/places?q=`
 2 to 60 characters; up to 8 of `{ "name", "region", "cc", "lat", "lon", "tz" }`. 60 a minute per visitor. The text is not logged.
 
+### The page's own routes, on Pay.Web
+`GET /map/data/listings`, `GET /map/data/listings/{id}` and `POST /map/data/places` `{ "q" }` give the same answers from the site's own
+address, for the page's script. POST, so that search text is in no access log. Kept for a minute, except search results and anything asked
+for with a sign-in token. Errors are only `not_found` (also while closed), `invalid_field`, `too_many_requests` or `unavailable` (502).
+
 ### `POST /v1/pay/public/map/suggestions`
 `{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked" }`.
 `town` is one of the results of the places route; the server checks it against its own list.

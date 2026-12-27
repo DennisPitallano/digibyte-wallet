@@ -45,7 +45,10 @@ else
                 @if (queue.Open) { <span><strong>The map is open.</strong> Everyone can see published listings.</span> }
                 else { <span><strong>The map is closed.</strong> Merchants can prepare listings, but visitors see nothing.</span> }
             </p>
-            <button type="button" class="btn-secondary" data-switch-map @onclick="() => switching = true">@(queue.Open ? "Close the map" : "Open the map")</button>
+            <div class="flex flex-wrap gap-2">
+                <a href="/map" class="btn-ghost" data-view-map>@(queue.Open ? "View the map" : "View as operator")</a>
+                <button type="button" class="btn-secondary" data-switch-map @onclick="() => switching = true">@(queue.Open ? "Close the map" : "Open the map")</button>
+            </div>
         </section>
 
         <div class="segmented flex-wrap self-start" role="group" aria-label="Lists">

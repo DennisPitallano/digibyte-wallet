@@ -70,7 +70,9 @@ else
     }
     else if (Published)
     {
-        <div class="ui-banner ui-banner-info mb-4" role="status" data-map-live><p>This store is on the map.</p></div>
+        <div class="ui-banner ui-banner-info mb-4" role="status" data-map-live>
+            <p>This store is on the map. <a class="underline" href="/map#id=@state.Listing.Id" data-view-on-map>View on the map</a></p>
+        </div>
     }
 
     <form class="flex flex-col gap-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
@@ -806,6 +808,6 @@ else
     private sealed record NearDto(string Country, string TimeZone, List<string> TimeZones, string Area, double AreaLat, double AreaLon);
     private sealed record ProblemDto(string? Error, string? Field);
     private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, ListingDto Listing);
-    private sealed record ListingDto(string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
+    private sealed record ListingDto(string? Id, string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
         string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid);
 }

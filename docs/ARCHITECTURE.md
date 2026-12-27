@@ -383,14 +383,17 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 
 ## DigiPay merchant map (specs/048)
 
-Merchants list a store on a public world map; operators look listings over afterwards. The public page itself is not built yet. Running it: `docs/MERCHANT_MAP.md`.
+Merchants list a store on a public world map; operators look listings over afterwards; visitors use it at `/map` once an operator opens it. Running it: `docs/MERCHANT_MAP.md`.
 
 - **Private and public fields** are separate in `MapListing`: `Address`/`Lat`/`Lon` belong to the merchant, `Public*` is what others may get. For "Only the area" the public ones hold the centre of a grid cell about 1 km across (`AreaGrid`) and the town nearest to that centre (`MapArea`), so neither gives the real place away. Operators, audit entries and logs get only the public ones.
 - **Who may see what** is one query, `MapVisibility.Listings`: published, not hidden, not lapsed, mainnet and able to receive, and the map open. Everything public must go through it.
 - **Hidden is sticky**: only an operator clears `HiddenAt`. Removing a listing empties the row instead of deleting it, and the record of the hiding outlives the store.
 - **Operators** are the Digi-ID addresses in `DigiPay:OperatorAddresses`, with a sign-in token, never a key (`OperatorGate`). Everyone else gets the same empty 404 as for an unknown address. Each action and its `MapOperatorAction` are saved together, against the `Version` the operator saw.
 - **Places** come from GeoNames data in the API (`PlaceIndex`): town search, country, time zone. The optional address lookup (`AddressLookup`) is off until `DigiPay:AddressLookupUrl` is set.
-- **The map** is MapLibre with borders and town names from this site (`wwwroot/js/map/`), loaded only by pages that show it. No tiles, no street map, no other host. The preview, the operators' page and later the public page draw the same card (`card.js`), which adds everything typed by someone as text.
+- **The map** is MapLibre with borders and town names from this site (`wwwroot/js/map/`), loaded only by pages that show it. No tiles, no street map, no other host. The preview, the operators' page and the public page draw the same card (`card.js`), which adds everything typed by someone as text.
+- **The public page** (`MerchantMap.razor`) draws only the frame and the counts on the server; `map-page.js` does the rest in the browser. The whole list is downloaded once, so moving the map, searching store names and "Near me" send nothing. DigiPay learns only the text of a town search and which card is opened. What a link asks for stands after `#`, which browsers don't send.
+- **Two copies of the list**: Pay.Api builds it at most once a minute (`MapSnapshot`), Pay.Web keeps it compressed for a minute (`MapData`) and browsers for another, so a removed listing is gone within about three minutes. Cards are read fresh from the database by the API and may be kept by the browser for a minute.
+- **While the map is closed** the API answers 404 to everyone but an operator, and `/map` shows a plain message. The page's script then asks once with the stored sign-in token; Pay.Web passes it on and never keeps or shares what comes back.
 
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 

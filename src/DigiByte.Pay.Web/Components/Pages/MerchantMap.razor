@@ -1,0 +1,140 @@
+@page "/map"
+@layout MainLayout
+@implements IAsyncDisposable
+@inject MapData Map
+@inject IJSRuntime JS
+@inject IHttpContextAccessor Http
+@inject ILogger<MerchantMap> Log
+
+@* The public merchant map (specs/048 contracts/ui.md). The server draws the frame and the counts; js/map/map-page.js does the rest in
+   the browser, so that moving the map, searching names and "Near me" tell DigiPay nothing. That script changes the parts marked
+   data-*, so nothing here may redraw after the first time. *@
+<PageTitle>Places that take DigiByte · DigiPay</PageTitle>
+<HeadContent>
+    @if (View is { Open: true })
+    {
+        <meta name="description" content="A world map of shops, cafes and services where you can pay with DigiByte (DGB). Search a town, see opening hours and get directions." />
+        <link rel="preload" as="fetch" crossorigin="anonymous" href="/map/data/listings" />
+    }
+    else
+    {
+        <meta name="robots" content="noindex" />
+    }
+</HeadContent>
+
+<div class="dp-site map-site">
+    <SiteNav />
+    @if (View is { } view)
+    {
+        <main id="main" class="map-page" @ref="root" data-map-state="@(view.Open ? "loading" : "closed")">
+            <div class="map-closed" data-map-closed hidden="@view.Open">
+                <Icon Name="map-pin" Class="w-10 h-10 text-dgb-500" />
+                <h1 class="page-title">The merchant map isn't available.</h1>
+                <a href="/" class="btn-secondary">Go to the home page</a>
+            </div>
+            <div class="map-shell" data-map-shell hidden="@(!view.Open)">
+                <section class="map-panel" data-map-panel data-size="half" aria-labelledby="map-title">
+                    <button type="button" class="map-handle" data-map-handle aria-label="Make the list bigger"><span></span></button>
+                    <div class="map-panel-head">
+                        <h1 id="map-title">Places that take DigiByte</h1>
+                        <p class="map-counts" data-map-counts>@Counts(view)</p>
+                        <p class="ui-banner ui-banner-warning" data-map-operator hidden>Only operators can see this. The map is closed to visitors.</p>
+                        <div class="map-search">
+                            <div class="map-search-box">
+                                <Icon Name="search" Class="w-4 h-4" />
+                                <input class="input" type="search" id="map-search" placeholder="Town or store" aria-label="Search for a town or a store" maxlength="60" autocomplete="off" spellcheck="false"
+                                       role="combobox" aria-expanded="false" aria-controls="map-options" aria-autocomplete="list" data-map-search />
+                            </div>
+                            <button type="button" class="btn-secondary" data-map-near><Icon Name="map-pin" Class="w-4 h-4" /><span>Near me</span></button>
+                            <div class="map-options" id="map-options" role="listbox" aria-label="Search results" data-map-options hidden></div>
+                        </div>
+                        <p class="map-message" role="status" data-map-message></p>
+                    </div>
+                    <div class="map-panel-body" data-map-body>
+                        <div data-map-list>
+                            <h2 class="map-list-title" tabindex="-1" aria-live="polite" data-map-title></h2>
+                            <div data-map-hint></div>
+                            <ul class="map-list" data-map-rows></ul>
+                        </div>
+                        <div data-map-card hidden></div>
+                        <p class="map-credits">
+                            Map: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>,
+                            <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
+                            Some addresses were found with <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>.
+                            <a href="/merchant/map">Put your store on the map</a>
+                        </p>
+                    </div>
+                </section>
+                <div class="map-stage">
+                    <div class="map-canvas" data-map-canvas></div>
+                    <p class="map-notice" role="status" data-map-partial hidden>Some of the map couldn't load. <button type="button" class="btn-ghost btn-sm" data-map-reload>Retry</button></p>
+                    <p class="map-undrawn" data-map-undrawn hidden>This browser can't show the map. The list and the search still work.</p>
+                </div>
+            </div>
+        </main>
+    }
+    else
+    {
+        <main id="main" class="map-page"></main>
+    }
+</div>
+
+@code {
+    public sealed record ViewState(bool Open, int? Stores, int? Countries);
+
+    /// <summary>Read while the page is drawn on the server and handed to the live page, which must not draw anything else first.</summary>
+    [PersistentState]
+    public ViewState? View { get; set; }
+
+    private ElementReference root;
+    private IJSObjectReference? module, page;
+    private bool mounting, disposed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (View is not null) return;
+        if (!await Map.IsOpenAsync())
+        {
+            View = new(false, null, null);
+            return;
+        }
+        var visitor = Http.HttpContext is { } context ? VisitorHeaders.AddressOf(context) : null;
+        var (list, _) = await Map.GetListAsync(visitor, CancellationToken.None);
+        View = new(true, list?.Stores, list?.Countries);
+    }
+
+    private static string Counts(ViewState view) => view.Stores is not { } stores || stores == 0 ? "" : CountText(stores, view.Countries ?? 0);
+
+    public static string CountText(int stores, int countries) => FormattableString.Invariant(
+        $"{stores:N0} {(stores == 1 ? "place" : "places")} in {countries:N0} {(countries == 1 ? "country" : "countries")}");
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (View is null || mounting) return;
+        mounting = true;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/map-page.js");
+            page = await module.InvokeAsync<IJSObjectReference>("mount", root);
+            if (disposed) await StopAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { Log.LogWarning(ex, "The merchant map couldn't start"); }
+    }
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            if (page is { } running) { page = null; await running.InvokeVoidAsync("dispose"); await running.DisposeAsync(); }
+            if (module is { } loaded) { module = null; await loaded.DisposeAsync(); }
+        }
+        catch { /* the page is already gone */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await StopAsync();
+    }
+}

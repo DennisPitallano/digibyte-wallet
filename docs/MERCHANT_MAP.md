@@ -3,8 +3,8 @@
 DigiPay's map of places that take DigiByte (specs/048). This page is for the people who run it. Merchants find help in
 DigiPay's own docs under "Merchant map".
 
-**Built so far**: merchants prepare and publish listings, operators review them. The public page (`/map`) is the next phase, so
-visitors see nothing yet, even with the map switched open. Keep it closed until that page is live and there are listings to show.
+**Built so far**: merchants prepare and publish listings, operators review them, and visitors find them at `/map`. Filters, reports
+from visitors and suggestions for new places come next. Keep the map closed to the public until those are live and there are listings to show.
 
 ## Settings
 
@@ -61,3 +61,24 @@ Every action is stored in `MapOperatorActions` with who, when, what and why.
 ## Opening and closing
 
 The switch is at the top of `/operator/map`. Closing hides every listing from the public and deletes nothing.
+While it is closed, "View as operator" shows you the whole map as visitors will see it.
+
+The menu and the home page link to `/map` only while it is open. After switching, or after hiding a listing, it can take about three minutes until
+everyone sees the change.
+
+## Cost
+
+Nothing extra to rent: the map runs inside Pay.Api and Pay.Web. Measured with 10,000 made-up listings (specs/048 research R15): a first
+visit downloads 1.2 MB, a repeat visit 28 KB, and Pay.Api uses about 45 MB more memory, 70 MB once someone has searched for a town.
+
+## Map data
+
+| Data | From | Refresh |
+|---|---|---|
+| Borders | Natural Earth, public domain | `scripts/map/build-map-data.mjs` |
+| Town names on the map | GeoNames, CC BY 4.0 | `scripts/map/build-map-data.mjs` |
+| Town search and time zones | GeoNames, CC BY 4.0 | `scripts/map/build-places.mjs` |
+| Addresses found with "Find address" | OpenStreetMap, ODbL | not stored apart from the listing |
+
+Once a year is enough. `scripts/map/README.md` says how; run them, look at the result on `/map` and commit the files. The
+credits are at the bottom of the list on `/map` and must stay there.

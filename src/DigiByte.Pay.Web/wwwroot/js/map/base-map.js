@@ -53,7 +53,9 @@ function style() {
                 // Smaller towns appear while zooming in.
                 filter: ['<=', ['get', 'size'], ['step', ['zoom'], 1, 3, 2, 4, 3, 5, 4, 6, 5, 7, 6]],
                 // No "glyphs" address in this style: the names are drawn with the device's own fonts.
-                layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'symbol-sort-key': ['get', 'order'], 'text-padding': 6 },
+                layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'symbol-sort-key': ['get', 'order'], 'text-padding': 6,
+                    // Close up, next to a pin or group that is in the way. Further out that would be in another country.
+                    'text-variable-anchor': ['step', ['zoom'], ['literal', ['center']], 9, ['literal', ['center', 'bottom', 'top', 'left', 'right']]], 'text-radial-offset': 1.8 },
                 paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.2 },
             },
         ],
@@ -73,7 +75,7 @@ function applyTheme(map) {
  * Draws the map in `container`. Resolves once it can be used, before all borders have arrived.
  * @param options.label what screen readers call the map
  * @param options.onPartial called when some of the background couldn't load
- * @returns {{ map, library, dispose }} or null when this browser can't draw it
+ * @returns {{ map, library, load, dispose }} or null; `load()` tries the background again when this browser can't draw it
  */
 export async function createMap(container, { center = [10, 25], zoom = 1.2, label = 'Map', onPartial, onTheme } = {}) {
     if (!canDraw()) return null;
@@ -100,15 +102,16 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
         map.getSource('lines').setData(lines);
     };
     // The rough outline first, so something shows quickly.
-    const background = json('borders-small.json').then(show, () => {}).then(() => Promise.all([
+    const load = () => json('borders-small.json').then(show, () => {}).then(() => Promise.all([
         json('borders.json').then(show),
         json('towns.json').then(data => { if (!gone) map.getSource('towns').setData(readTowns(data)); }),
     ])).catch(() => { if (!gone) onPartial?.(); });
+    load();
 
     const themes = new MutationObserver(() => { applyTheme(map); onTheme?.(); });
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return {
-        map, library, background,
+        map, library, load,
         dispose() {
             gone = true;
             themes.disconnect();
@@ -119,9 +122,7 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
 
 /** Moves there: flying, or at once when the visitor asked for less motion. */
 export function goTo(map, lat, lon, zoom) {
-    const view = { center: [lon, lat], zoom };
-    if (reducedMotion()) map.jumpTo(view);
-    else map.flyTo({ ...view, maxDuration: 2500 });
+    map.flyTo({ center: [lon, lat], zoom, ...(reducedMotion() ? { duration: 0 } : { maxDuration: 2500 }) });
 }
 
 /** A circle around the centre of an approximate area, about 1 km across, as GeoJSON. */
