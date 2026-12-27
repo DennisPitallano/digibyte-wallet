@@ -40,3 +40,26 @@ for (const theme of themes) {
         });
     }
 }
+
+// A click before the live connection is up makes Blazor copy the next page's tags onto this one.
+for (const [from, to] of [['/', '/features'], ['/', '/map'], ['/merchant', '/map'], ['/map', '/features']]) {
+    test(`styles stay on after an early click from ${from} to ${to}`, async ({ page }) => {
+        await page.route('**/_blazor/**', (route) => route.abort());
+        await page.goto(from, { waitUntil: 'load' });
+        let documents = 0;
+        page.on('request', (r) => { if (r.resourceType() === 'document') documents++; });
+        await page.evaluate((href) => {
+            const link = document.createElement('a');
+            link.href = href;
+            document.body.append(link);
+            link.click();
+        }, to);
+        await expect(page).toHaveURL(to);
+        await expect(page.locator('h1:visible').first()).toBeVisible();
+        expect(documents, 'the page was swapped in, not loaded anew').toBe(0);
+        const off = () => page.evaluate(() => ['dashboard', 'pos', 'map'].filter((name) =>
+            ![...document.styleSheets].some((s) => s.href?.includes(`digipay-${name}`) && s.media.mediaText !== 'print')));
+        await expect.poll(off).toEqual([]);
+        expect(await page.locator('link[data-late-style][media="print"]').count()).toBe(0);
+    });
+}
