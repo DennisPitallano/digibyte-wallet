@@ -6,6 +6,7 @@ All notable changes to the DigiByte Wallet project.
 
 ### Fixed
 - **DigiPay's audit log shows your address, not a server's** — Changes made in the dashboard or on a POS tablet were logged with the address of DigiPay's own web server. They now show the address you connected from, or "Unknown" when DigiPay can't tell. Entries already in the log stay as they are. Self-hosting? Set the same `DigiPay:TrustedClientKey` on the API and the web app, or these entries say "Unknown".
+- **DigiPay keeps your refund and cancellation notes private** — Anyone with a payment's link could read the note through the API, though the checkout and receipt never showed it. `GET /v1/pay/sessions/{id}` now returns `refundNote` only to the merchant who owns the payment, and null to everyone else. Your dashboard, your API key and your webhooks still get it.
 
 ## [0.14.0] - 2026-12-27
 
