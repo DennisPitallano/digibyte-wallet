@@ -245,7 +245,7 @@ public static class MapListingEndpoints
                 Name = string.IsNullOrEmpty(l?.Name) ? (store.Name.Length <= MapListingRules.MaxName ? store.Name : store.Name[..MapListingRules.MaxName].TrimEnd()) : l.Name,
                 Category = string.IsNullOrEmpty(l?.Name) ? null : l.Category,
                 l?.Description, l?.Website, l?.Phone, Hours = MapListingRules.ParseHours(l?.Hours), l?.TimeZone, l?.Country,
-                l?.Address, l?.Lat, l?.Lon, Approximate = l?.Approximate ?? false, ShowRecentlyPaid = l?.ShowRecentlyPaid ?? false,
+                l?.Address, l?.Lat, l?.Lon, Approximate = l?.Approximate ?? false, ShowRecentlyPaid = l?.ShowRecentlyPaid ?? false, RecentlyPaid = l?.RecentlyPaid ?? false,
             },
         };
     }
@@ -259,8 +259,7 @@ public static class MapListingEndpoints
     {
         var since = DateTime.UtcNow.AddMonths(-6);
         return listing.PublishedAt < since && (listing.ConfirmedAt is null || listing.ConfirmedAt < since)
-            && !await db.Sessions.AnyAsync(s => s.StoreId == listing.StoreId && !s.Simulated && s.PaidAt >= since
-                && (s.Status == PaySessionStatus.Paid || s.Status == PaySessionStatus.Confirmed));
+            && !await MapDailyJob.Completed(db).AnyAsync(s => s.StoreId == listing.StoreId && s.PaidAt >= since);
     }
 }
 

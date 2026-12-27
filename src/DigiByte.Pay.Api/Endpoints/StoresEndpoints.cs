@@ -257,6 +257,8 @@ public static class StoresEndpoints
             if (count <= 1) return Results.BadRequest(new { error = "cannot delete your only store" });
             var snapshotName = store!.Name;
             var snapshotNetwork = store.Network;
+            // The database deletes the store's map listing with it (specs/048), but not the reports about that listing.
+            db.MapReports.RemoveRange(await db.MapReports.Where(r => db.MapListings.Any(l => l.StoreId == storeId && l.Id == r.TargetId)).ToListAsync());
             db.Stores.Remove(store!);
             await db.SaveChangesAsync();
 

@@ -53,7 +53,7 @@ public static partial class MapListingRules
     public static bool IsPoint(double? lat, double? lon) =>
         (lat is null && lon is null) || (lat is >= -90 and <= 90 && lon is >= -180 and <= 180);
 
-    /// <summary>An operator's reason, or null when there isn't a usable one.</summary>
+    /// <summary>An operator's reason or a visitor's note, or null when there isn't a usable one.</summary>
     public static string? Reason(string? text) => CleanText(text) is { Length: <= MaxReason } reason ? reason : null;
 
     // Five decimals are about a metre.

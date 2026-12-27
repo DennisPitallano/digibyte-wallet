@@ -7,6 +7,7 @@ using DigiByte.Pay.Api.Services.Map;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace DigiByte.Pay.Api.Tests;
 
@@ -98,4 +99,22 @@ public sealed class MapTestHost : IAsyncDisposable
     }
 
     public async ValueTask DisposeAsync() => await Factory.DisposeAsync();
+}
+
+/// <summary>A clock a test sets by hand.</summary>
+public sealed class TestClock(DateTime now) : TimeProvider
+{
+    public DateTime Now { get; set; } = now;
+    public override DateTimeOffset GetUtcNow() => new(Now, TimeSpan.Zero);
+}
+
+/// <summary>Everything that is logged, at every level.</summary>
+public sealed class LogLines : ILoggerProvider, ILogger
+{
+    public readonly System.Collections.Concurrent.ConcurrentQueue<string> Written = new();
+    public ILogger CreateLogger(string category) => this;
+    public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+    public bool IsEnabled(LogLevel level) => true;
+    public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format) => Written.Enqueue(format(state, ex));
+    public void Dispose() { }
 }

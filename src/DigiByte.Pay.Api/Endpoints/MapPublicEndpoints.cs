@@ -1,7 +1,10 @@
+using System.Globalization;
+using System.Text.Json;
 using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
 using DigiByte.Pay.Api.Services;
 using DigiByte.Pay.Api.Services.Map;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Endpoints;
@@ -52,8 +55,41 @@ public static class MapPublicEndpoints
             if (!PlaceIndex.IsValidQuery(q)) return Results.BadRequest(new { error = "invalid_field", field = "q" });
             return Results.Ok(places.Search(q!).Select(p => new { p.Name, p.Region, cc = p.Country, p.Lat, p.Lon, tz = p.TimeZone }));
         }).RequireRateLimiting(SearchLimit);
+
+        // Anonymous, as constitution 1.4.0 allows: it only adds to what operators look at and never hides anything (FR-025).
+        group.MapPost("/reports", async (HttpContext ctx, DigiPayDbContext db, OperatorGate gate, MapReportIntake reports, CancellationToken ct) =>
+        {
+            var access = await AccessAsync(ctx.Request, db, gate, ct);
+            if (access is Access.None) return Closed();
+            ReportRequest? body;
+            try { body = await ctx.Request.ReadFromJsonAsync<ReportRequest>(ct); }
+            catch (Exception ex) when (ex is JsonException or InvalidOperationException or BadHttpRequestException) { body = null; }
+            if (body?.TargetId is not { Length: > 0 and <= 32 } id) return Invalid("targetId");
+            if (body.Reason is not { } reason || !MapReportReason.All.Contains(reason)) return Invalid("reason");
+            var note = MapListingRules.Reason(body.Note);
+            if (note is null && !string.IsNullOrWhiteSpace(body.Note)) return Invalid("note");
+
+            var asOperator = access is Access.Operator;
+            if (!await MapVisibility.Listings(db, asOperator).AnyAsync(l => l.Id == id && l.PublicLat != null && l.PublicLon != null, ct)
+                && !await MapVisibility.Places(db, DateTime.UtcNow, asOperator).AnyAsync(p => p.Id == id, ct))
+                return Results.NotFound(new { error = "not_found" });
+
+            var (result, retryAfter) = await reports.AddAsync(TrustedClient.AddressOf(ctx), id, reason, note, ct);
+            if (result is MapReportResult.TooMany)
+            {
+                ctx.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+                return Results.Json(new { error = "too_many_requests" }, statusCode: StatusCodes.Status429TooManyRequests);
+            }
+            return result is MapReportResult.QueueFull
+                ? Results.Json(new { error = "queue_full" }, statusCode: StatusCodes.Status503ServiceUnavailable)
+                : Results.StatusCode(StatusCodes.Status201Created);
+        }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(8192));
         return group;
     }
+
+    private sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
+
+    private static IResult Invalid(string field) => Results.BadRequest(new { error = "invalid_field", field });
 
     private enum Access { None, Public, Operator }
 

@@ -247,6 +247,7 @@ builder.Services.AddSingleton<OperatorGate>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.AddressLookup>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSnapshot>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapReportIntake>();
 // No logging: request addresses hold what the merchant typed.
 builder.Services.AddHttpClient(DigiByte.Pay.Api.Services.Map.AddressLookup.HttpClientName, client =>
 {
@@ -269,6 +270,7 @@ builder.Services.AddScoped<AuditLogger>();
 builder.Services.AddHostedService<InvoiceMonitor>();
 builder.Services.AddHostedService<DemoDataJanitor>();
 builder.Services.AddHostedService<WebhookRetrier>();
+builder.Services.AddHostedService<DigiByte.Pay.Api.Services.Map.MapDailyJob>();
 
 // CORS scoped to the Pay.Web origin (and whatever else gets added via ClientOrigin).
 builder.Services.AddCors(options =>

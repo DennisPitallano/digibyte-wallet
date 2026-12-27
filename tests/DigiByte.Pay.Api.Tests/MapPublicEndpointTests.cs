@@ -204,7 +204,7 @@ public class MapPublicEndpointTests
     public async Task Towns_are_found_with_a_limit_per_visitor_and_nothing_typed_is_logged()
     {
         await using var host = new MapTestHost();
-        var log = new Lines();
+        var log = new LogLines();
         host.Factory.Services.GetRequiredService<ILoggerFactory>().AddProvider(log);
         await Open(host);
 
@@ -228,15 +228,5 @@ public class MapPublicEndpointTests
         public override DateTimeOffset GetUtcNow() => Now;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override long GetTimestamp() => Now.Ticks;
-    }
-
-    private sealed class Lines : ILoggerProvider, ILogger
-    {
-        public readonly System.Collections.Concurrent.ConcurrentQueue<string> Written = new();
-        public ILogger CreateLogger(string category) => this;
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel level) => true;
-        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? ex, Func<TState, Exception?, string> format) => Written.Enqueue(format(state, ex));
-        public void Dispose() { }
     }
 }

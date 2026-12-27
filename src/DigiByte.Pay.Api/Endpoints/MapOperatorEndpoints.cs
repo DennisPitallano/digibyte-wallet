@@ -18,6 +18,7 @@ public static class MapOperatorEndpoints
 
     private sealed record ActionRequest(Guid? Version, string? Reason);
     private sealed record OpenRequest(bool? Open);
+    private sealed record ResolveRequest(int? Count);
 
     public static RouteGroupBuilder MapMapOperatorEndpoints(this RouteGroupBuilder group)
     {
@@ -26,12 +27,16 @@ public static class MapOperatorEndpoints
             if (await gate.GetOperatorAsync(http, db) is null) return Results.NotFound();
             var toLookOver = MapVisibility.Listings(db, asOperator: true).Where(l => l.ReviewedAt == null);
             var hidden = db.MapListings.AsNoTracking().Where(l => l.HiddenAt != null);
+            // A report whose listing is gone waits only for the daily run to delete it.
+            var reports = db.MapReports.AsNoTracking().Where(r => r.ResolvedAt == null
+                && (db.MapListings.Any(l => l.Id == r.TargetId) || db.MapPlaces.Any(p => p.Id == r.TargetId)));
             return Results.Ok(new
             {
                 Open = await MapVisibility.IsOpenAsync(db),
-                Counts = new { ToLookOver = await toLookOver.CountAsync(), Hidden = await hidden.CountAsync() },
+                Counts = new { ToLookOver = await toLookOver.CountAsync(), Reports = await reports.CountAsync(), Hidden = await hidden.CountAsync() },
                 // By first publishing, which editing doesn't move, so nobody can stay at the end of the queue.
                 ToLookOver = await ItemsAsync(db, dd, await toLookOver.OrderBy(l => l.PublishedAt).ThenBy(l => l.Id).Take(MaxItems).ToListAsync()),
+                Reports = await ReportsAsync(db, dd, await reports.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(MaxItems).ToListAsync()),
                 Hidden = await ItemsAsync(db, dd, await hidden.OrderBy(l => l.HiddenAt).ThenBy(l => l.Id).Take(MaxItems).ToListAsync()),
             });
         });
@@ -73,6 +78,24 @@ public static class MapOperatorEndpoints
             // One save, so an action can't happen without its record.
             if (!await MapListingEndpoints.TrySaveAsync(db, listing)) return await ChangedAsync(db, dd, id);
             return Results.Ok((await ItemsAsync(db, dd, [listing]))[0]);
+        });
+
+        group.MapPost("/reports/{id}/resolve", async (string id, HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
+        {
+            if (await gate.GetOperatorAsync(http, db) is not { } op) return Results.NotFound();
+            if ((await ReadAsync<ResolveRequest>(http))?.Count is not { } seen) return Results.BadRequest(new { error = "invalid_field", field = "count" });
+            var report = await db.MapReports.AsNoTracking().FirstOrDefaultAsync(r => r.Id == id && r.ResolvedAt == null);
+            if (report is null) return Results.NotFound();
+            var owner = await db.MapListings.Where(l => l.Id == report.TargetId).Select(l => l.MerchantId).FirstOrDefaultAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            // The count the operator saw: a note that arrived since must not be closed unread.
+            if (await db.MapReports.Where(r => r.Id == id && r.ResolvedAt == null && r.Count == seen)
+                    .ExecuteUpdateAsync(u => u.SetProperty(r => r.ResolvedAt, DateTime.UtcNow)) == 0)
+                return Results.Conflict(new { error = "changed" });
+            Record(db, op, "resolve_report", report.Reason, report.TargetId, owner);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return Results.NoContent();
         });
 
         group.MapPut("/open", async (HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
@@ -124,8 +147,21 @@ public static class MapOperatorEndpoints
             Cc = l.Country, Approx = l.Approximate, Address = l.PublicAddress, Lat = l.PublicLat, Lon = l.PublicLon,
             Dgb = stores.TryGetValue(l.StoreId, out var store) && MapListingEndpoints.AcceptsDgb(store),
             Dd = store is not null && MapListingEndpoints.AcceptsDd(store, dd),
+            OnMap = l is { PublishedAt: not null, LapsedAt: null, HiddenAt: null } && store is not null && MapVisibility.CanBePublic(store),
             l.PublishedAt, l.HiddenAt, l.HiddenReason, l.ReviewRequestedAt,
             AccountHasHidden = flagged.TryGetValue(l.MerchantId, out var ids) && ids.Any(id => id != l.Id),
+        }).ToList();
+    }
+
+    /// <summary>Reports with the listing each is about, so that an operator can judge and hide it on the spot.</summary>
+    private static async Task<List<object>> ReportsAsync(DigiPayDbContext db, DdSurfacesGate dd, IReadOnlyList<MapReport> reports)
+    {
+        var ids = reports.Select(r => r.TargetId).Distinct().ToList();
+        var listings = await db.MapListings.AsNoTracking().Where(l => ids.Contains(l.Id)).ToListAsync();
+        var items = listings.Zip(await ItemsAsync(db, dd, listings)).ToDictionary(x => x.First.Id, x => x.Second);
+        return reports.Select(r => (object)new
+        {
+            r.Id, r.Reason, r.Count, Notes = MapReportIntake.NotesOf(r.Notes), r.CreatedAt, r.LastReportedAt, Listing = items.GetValueOrDefault(r.TargetId),
         }).ToList();
     }
 
