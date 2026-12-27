@@ -115,6 +115,7 @@ public class DocsSiteTests : BunitContext
     [InlineData("/", true)]
     [InlineData("/features", true)]
     [InlineData("/about", true)]
+    [InlineData("/privacy", true)]
     [InlineData("/sdks", true)]
     [InlineData("/map", true)]
     [InlineData("/docs", true)]
@@ -129,6 +130,20 @@ public class DocsSiteTests : BunitContext
     [InlineData(null, false)]
     public void Public_pages_are_prerendered_and_the_app_is_not(string? path, bool prerendered) =>
         Assert.Equal(prerendered, App.UsesPrerendering(path));
+
+    // ----- Privacy -----
+
+    [Fact]
+    public void The_privacy_page_says_who_to_write_to_and_the_footer_links_to_it()
+    {
+        Services.AddSingleton<Microsoft.Extensions.Configuration.IConfiguration>(new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build());
+        GoTo("/privacy");
+        var cut = Render<Privacy>();
+        Assert.NotNull(cut.Find("a[href='mailto:privacy@dgbwallet.app']"));
+        Assert.Contains("Dennis Pitallano, Philippines", cut.Markup);
+        Assert.Empty(cut.FindAll("a[href='/map']"));     // it can be read while the map is closed
+        Assert.NotNull(Render<SiteFooter>().Find("a[href='/privacy']"));
+    }
 
     // ----- Code samples -----
 

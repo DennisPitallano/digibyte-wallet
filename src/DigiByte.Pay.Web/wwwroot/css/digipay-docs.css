@@ -211,6 +211,7 @@
 .dp-table td { padding: 0.625rem 0.875rem; vertical-align: top; color: var(--ui-text); border-bottom: 1px solid var(--ui-border); line-height: 1.5; }
 .dp-table tr:last-child td { border-bottom: 0; }
 .dp-table td:first-child { white-space: nowrap; }
+.dp-table-text td:first-child { width: 42%; white-space: normal; } /* sentences instead of names */
 
 /* ----- Buttons that read as links (in-page actions) ----- */
 .dp-linklike { padding: 0; border: 0; background: none; font: inherit; color: var(--ui-primary); cursor: pointer; text-align: left; }

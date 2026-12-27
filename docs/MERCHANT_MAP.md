@@ -117,7 +117,9 @@ Settings:
 - [ ] `DigiPay__OperatorAddresses` is set on Pay.Api. `/operator/map` opens for you and says "Page not found" for another account.
 - [ ] `DigiPay__TrustedClientKey` has the same value on Pay.Api and Pay.Web. Without it all visitors together share the limits meant for one, and
   the map stops answering as soon as a few people use it.
-- [ ] You have decided about `DigiPay__AddressLookupUrl`. Leaving it empty is fine.
+- [ ] You have decided about `DigiPay__AddressLookupUrl`. Leaving it empty is fine. If you turn it on, add OpenStreetMap's address search to
+  `Privacy.razor` first: it gets the address that is searched for, and DigiPay remembers the answer in memory for up to 30 days.
+- [ ] `privacy@dgbwallet.app`, the contact on the privacy page, receives mail.
 
 People and content:
 

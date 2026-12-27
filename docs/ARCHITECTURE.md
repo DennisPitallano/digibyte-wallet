@@ -381,6 +381,10 @@ A merchant prints one sign; a shopper scans it, types an amount and gets the nor
 - **NFC tags** (specs/047): `StorefrontNfc` writes the sign's link to a tag, reads it back, and offers to lock it. All browser NFC code is `digiNfc` in `DigiByte.UI/wwwroot/js/nfc.js` (Chrome on Android only; copy the link elsewhere). Chrome starts NFC only during the person's own tap and the dashboard runs on the server, so `digiNfc.bind` handles those buttons in the browser and reports each state to `OnNfcState`. Tags hold only the `https` link, never an address, key or amount.
 - With `DigiPay:TrustedClientKey` set to the same value on Pay.Api and Pay.Web, per-visitor limits count the shopper rather than the web server.
 
+## DigiPay privacy page
+
+`Privacy.razor` (`/privacy`, linked in the footer) tells visitors what DigiPay stores, why, for how long and which other services are involved. It describes what the code does, so a change that stores something new, keeps it longer or sends data to another service changes this page and its date too.
+
 ## DigiPay merchant map (specs/048)
 
 Merchants list a store on a public world map; operators look listings over afterwards; visitors use it at `/map` once an operator opens it. Running it: `docs/MERCHANT_MAP.md`.
