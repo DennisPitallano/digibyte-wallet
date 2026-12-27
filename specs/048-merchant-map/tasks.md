@@ -162,10 +162,10 @@ report a store and see it in the operator queue.
 
 **Independent test**: tap "Surprise me" several times and land on different stores; repeat with reduced motion on.
 
-- [ ] T076 [P] [US6] Write `src/DigiByte.Pay.Web/tests/js/map-surprise.test.mjs`: picks only from matching stores; never the same twice in a row unless it is the only one; nothing to pick gives a message
-- [ ] T077 [US6] Create `src/DigiByte.Pay.Web/wwwroot/js/map/discover.js`: slow turning that stops at any touch, scroll, key or typing and pauses in a hidden tab; "Surprise me"; jumps instead of flying with reduced motion; fades groups near the globe's edge
-- [ ] T078 [US6] Add "Surprise me" and the "New" mark to `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor` and `src/DigiByte.Pay.Web/wwwroot/js/map/card.js`, and cover motion on and off in `tests/DigiByte.Pay.E2E/tests/map.spec.mjs`
-- [ ] T079 [US6] Add "Surprise me", the globe and the "New" mark to `docs/PROCESS_FLOWS.md` and `CHANGELOG.md`
+- [x] T076 [P] [US6] Write `src/DigiByte.Pay.Web/tests/js/map-surprise.test.mjs`: picks only from matching stores; never the same twice in a row unless it is the only one; nothing to pick gives a message
+- [x] T077 [US6] Create `src/DigiByte.Pay.Web/wwwroot/js/map/discover.js`: slow turning that stops at any touch, scroll, key or typing and pauses in a hidden tab; "Surprise me"; jumps instead of flying with reduced motion; fades groups near the globe's edge
+- [x] T078 [US6] Add "Surprise me" and the "New" mark to `src/DigiByte.Pay.Web/Components/Pages/MerchantMap.razor` and `src/DigiByte.Pay.Web/wwwroot/js/map/card.js`, and cover motion on and off in `tests/DigiByte.Pay.E2E/tests/map.spec.mjs`
+- [x] T079 [US6] Add "Surprise me", the globe and the "New" mark to `docs/PROCESS_FLOWS.md` and `CHANGELOG.md`
 
 ## Phase 9: Polish and opening
 

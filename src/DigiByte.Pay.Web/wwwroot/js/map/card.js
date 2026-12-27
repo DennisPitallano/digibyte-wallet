@@ -55,6 +55,7 @@ export function buildCard(place, now = new Date()) {
     if (place.approx) card.append(make('p', 'map-card-muted', 'Shows the area, not the exact address.'));
 
     const marks = make('ul', 'map-card-marks');
+    if (place.new) marks.append(make('li', 'is-new', 'New'));
     if (place.dgb) marks.append(make('li', '', 'Takes DGB'));
     if (place.dd) marks.append(make('li', '', 'Takes DigiDollar'));
     const open = isOpen(place.hours, place.tz, now);

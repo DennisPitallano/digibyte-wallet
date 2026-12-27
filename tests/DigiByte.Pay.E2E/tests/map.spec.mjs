@@ -392,6 +392,7 @@ test('10,000 places filter and move at once', async ({ page }) => {
     await ready(page);
     await drawn(page);
     await page.waitForTimeout(3000);
+    if (shots) await page.screenshot({ path: `${shots}/map-many.png` });
     // From the press until the new list has been painted.
     const timed = (selector) => page.evaluate(async (wanted) => {
         const heading = document.querySelector('[data-map-title]'), before = heading.textContent, start = performance.now();
@@ -803,3 +804,139 @@ test("an owner's own listing takes the place of a suggested one", async ({ brows
     await context.close();
     await desk.close();
 });
+
+const WORLD = [
+    { name: 'Berlin Bikes', lat: 52.52, lon: 13.41, cat: 'services', new: true },
+    { name: 'Manila Mart', lat: 14.6, lon: 120.98, cc: 'PH', cat: 'shopping' },
+    { name: 'Lima Lunch', lat: -12.05, lon: -77.04, cc: 'PE' },
+    { name: 'Lagos Lounge', lat: 6.52, lon: 3.38, cc: 'NG', dd: true },
+];
+const showWorld = async (page) => {
+    const world = list(WORLD);
+    await page.route(DATA, (r) => r.fulfill({ json: world }));
+    await page.route('**/map/data/listings/lst_*', (r) => r.fulfill({ json: world.items.find((i) => r.request().url().endsWith(i.id)) }));
+};
+const cardName = (page) => page.locator('[data-map-card] .map-card-name');
+/** A picture of the map alone. */
+const picture = async (page) => {
+    const b = await page.locator('[data-map-canvas] canvas').boundingBox();
+    return page.screenshot({ clip: { x: b.x + 100, y: b.y + 100, width: b.width - 200, height: b.height - 200 } });
+};
+/** How many pixels clearly differ. Drawing the same thing twice may change a few edges by a shade. */
+const changed = (page, one, two) => page.evaluate(async (pictures) => {
+    const [a, b] = await Promise.all(pictures.map(async (text) => {
+        const image = await createImageBitmap(new Blob([Uint8Array.from(atob(text), (c) => c.charCodeAt(0))]));
+        const c = new OffscreenCanvas(image.width, image.height).getContext('2d');
+        c.drawImage(image, 0, 0);
+        return c.getImageData(0, 0, image.width, image.height).data;
+    }));
+    let count = 0;
+    for (let i = 0; i < a.length; i += 4) if (Math.abs(a[i] - b[i]) > 24) count++;
+    return count;
+}, [one.toString('base64'), two.toString('base64')]);
+const still = async (page, shoot = picture) => {
+    const before = await shoot(page);
+    await page.waitForTimeout(700);
+    return await changed(page, before, await shoot(page)) < 20;
+};
+
+test('the globe turns until someone does something, and "Surprise me" flies to another place each time', async ({ page }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const surprise = page.getByRole('button', { name: 'Surprise me' });
+    await page.waitForTimeout(3000);
+    if (shots) await page.screenshot({ path: `${shots}/map-turning.png` });
+    for (let i = 0; i < 3; i++) expect(await still(page)).toBe(false);
+    await expect(rows(page)).toHaveCount(4);
+
+    // A key anywhere stops it, and it stays that way. Turning isn't the visitor's doing, so a link doesn't tell where it came to.
+    await page.keyboard.press('Shift');
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    await page.waitForTimeout(1000);
+    expect(await still(page)).toBe(true);
+    expect(await page.evaluate(() => history.state?.digipayMapAt ?? null)).toBeNull();
+
+    // What is new says so, in the list and on the card.
+    await expect(page.locator('.map-row', { hasText: 'Berlin Bikes' })).toContainText('New · Services');
+    await expect(page.locator('.map-row', { hasText: 'Lima Lunch' })).not.toContainText('New');
+    await page.locator('.map-row', { hasText: 'Berlin Bikes' }).click();
+    await expect(page.locator('[data-map-card] .is-new')).toHaveText('New');
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+
+    // It flies: the scale is not at once what it is on arrival.
+    const scale = page.locator('.maplibregl-ctrl-scale');
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    const arrived = await scale.textContent();
+    let last = null;
+    const names = new Set();
+    for (let i = 0; i < 5; i++) {
+        await surprise.click();
+        await expect(cardName(page)).not.toHaveText(last ?? '');
+        last = await cardName(page).textContent();
+        names.add(last);
+        await page.waitForTimeout(1200);
+        if (i > 0) expect(await scale.textContent(), last).not.toBe(arrived);
+        if (shots && i === 1) await page.screenshot({ path: `${shots}/map-surprise-flying.png` });
+        await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    }
+    expect(names.size).toBeGreaterThan(1);
+    if (shots) await page.screenshot({ path: `${shots}/map-surprise.png` });
+    await expectNoSeriousA11yViolations(page);
+
+    // Only from what the filters leave; when that is nothing, it says so.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await page.locator('[data-filter="cat=shopping"]').click();
+    for (let i = 0; i < 2; i++) {
+        await surprise.click();
+        await expect(cardName(page)).toHaveText('Manila Mart');
+        await page.getByRole('button', { name: 'Back to the list' }).click();
+    }
+    await page.locator('[data-filter="cur=dd"]').click();
+    await surprise.click();
+    await expect(page.locator('[data-map-message]')).toContainText('No places match the filters');
+    await expect(page.locator('[data-map-card]')).toBeHidden();
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+});
+
+test('with less motion the globe is still and "Surprise me" jumps, on a phone and by keyboard', async ({ browser }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await page.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await expect(async () => expect(await stillPhone(page)).toBe(true)).toPass();
+    await page.waitForTimeout(1500);
+    expect(await stillPhone(page)).toBe(true);
+    if (shots) await page.screenshot({ path: `${shots}/map-surprise-phone.png` });
+    await expectNoSeriousA11yViolations(page);
+
+    const surprise = page.getByRole('button', { name: 'Surprise me' });
+    let last = '';
+    for (let i = 0; i < 3; i++) {
+        await surprise.focus();
+        await page.keyboard.press('Enter');
+        await expect(cardName(page)).not.toHaveText(last);
+        last = await cardName(page).textContent();
+        await expect(page.getByRole('button', { name: 'Back to the list' })).toBeFocused();
+        // There at once: metres or a few kilometres on the scale, not a continent.
+        await expect(page.locator('.maplibregl-ctrl-scale')).toHaveText(/^([1-9]\skm|\d+\sm)$/, { timeout: 400 });
+    }
+    if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-surprise-phone-card.png` }); }
+    await context.close();
+});
+
+/** On a phone the list covers the lower half of the map. */
+function stillPhone(page) {
+    return still(page, () => page.screenshot({ clip: { x: 60, y: 150, width: 260, height: 200 } }));
+}

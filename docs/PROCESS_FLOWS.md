@@ -1170,7 +1170,10 @@ Owner joins DigiPay → publishes → Merchant map → "Is your store already on
 Menu or home page (only while the map is open) → /map
   → GET /map/data/listings (Pay.Web → GET /v1/pay/public/map/listings)
       failed → message and Try again    closed → "The merchant map isn't available."; an operator sees the map after a check
-  → move or zoom the map → the list shows the places in view
+  → the globe turns slowly, once around at most → any touch, scroll, key or typing stops it (reduced motion: it never turns)
+  → Surprise me → flies to a random place that fits the filters and opens its card; not the same twice in a row (reduced motion: jumps)
+      nothing fits the filters → a message
+  → move or zoom the map → the list shows the places in view; "New" marks what was listed or suggested in the last 30 days
   → type → store names from the list, at once; towns from POST /map/data/places
       → choose a town → map and list show what is close to it, closest first
   → Near me → the browser asks for permission → closest first (the position stays in the browser); refused → search

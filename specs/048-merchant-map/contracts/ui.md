@@ -7,7 +7,7 @@ three heights (peek, half, full); the map stays visible at peek and half.
 
 | Part | Behaviour |
 |---|---|
-| Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it. Reduced motion: still |
+| Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it for good; it rests after one round and while the tab is hidden. Reduced motion: still. Not when a link or reload asks for a position. Groups fade towards the globe's edge |
 | Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
 | Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
 | Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on. Any of the chosen categories, and all of the rest. A filter that would change nothing on this map isn't offered |
@@ -15,7 +15,8 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
 | Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |
-| Surprise me | Flies to a random match and opens its card; never the same twice in a row. Reduced motion: jumps |
+| Surprise me | On the map itself, so it can be pressed again while a card is open. Flies to a random match in 3.5 seconds and opens its card; never the same twice in a row unless it is the only one. No match: a message. Reduced motion: jumps |
+| New | On the card and in the list: a store published, or a place suggested, in the last 30 days |
 | Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website. No pin to place. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the

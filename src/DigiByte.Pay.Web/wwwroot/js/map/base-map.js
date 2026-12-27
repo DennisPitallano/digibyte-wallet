@@ -120,9 +120,12 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
     };
 }
 
-/** Moves there: flying, or at once when the visitor asked for less motion. */
-export function goTo(map, lat, lon, zoom) {
-    map.flyTo({ center: [lon, lat], zoom, ...(reducedMotion() ? { duration: 0 } : { maxDuration: 2500 }) });
+/**
+ * Moves there: flying, or at once when the visitor asked for less motion. What would take longer than 2.5 seconds is a jump too,
+ * unless `flight` says how long it may take, in milliseconds.
+ */
+export function goTo(map, lat, lon, zoom, flight) {
+    map.flyTo({ center: [lon, lat], zoom, ...(reducedMotion() ? { duration: 0 } : flight ? { duration: flight } : { maxDuration: 2500 }) });
 }
 
 /** A circle around the centre of an approximate area, about 1 km across, as GeoJSON. */

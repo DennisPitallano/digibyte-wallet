@@ -1,6 +1,7 @@
 // The places on the merchant map (specs/048 contracts/ui.md, "Pins"): groups with a count, filled drops for DigiPay stores, outlined
 // diamonds for community places, and soft circles for approximate ones, which never get a point.
 import { areaCircle, colours } from './base-map.js';
+import { fadeAtEdge } from './discover.js';
 import { toPoints } from './view.js';
 
 const BLUE = '#0052a3';
@@ -74,6 +75,7 @@ export async function addPins(map) {
     const name = {
         'text-field': ['step', ['zoom'], '', 11, ['get', 'name']], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true, 'text-max-width': 12,
     };
+    const clear = ['coalesce', ['feature-state', 'clear'], 1];
     const text = { 'text-color': colours().text, 'text-halo-color': colours().halo, 'text-halo-width': 1.5 };
     map.addLayer({ id: 'areas', type: 'fill', source: 'areas', minzoom: AREAS_FROM, paint: area });
     map.addLayer({ id: 'areas-edge', type: 'line', source: 'areas', minzoom: AREAS_FROM, paint: { 'line-color': colours().area, 'line-width': 1.5 } });
@@ -85,12 +87,14 @@ export async function addPins(map) {
     map.addLayer({ id: 'stores', type: 'symbol', source: 'places', filter: ['all', single, ['!', ['get', 'approx']]], layout: { ...pin, ...name }, paint: text });
     map.addLayer({
         id: 'groups', type: 'circle', source: 'places', filter: ['has', 'point_count'],
-        paint: { 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 100, 26], 'circle-color': BLUE, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2 },
+        paint: { 'circle-radius': ['step', ['get', 'point_count'], 17, 10, 21, 100, 26], 'circle-color': BLUE, 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2,
+            'circle-opacity': clear, 'circle-stroke-opacity': clear },
     });
     map.addLayer({
         id: 'group-counts', type: 'symbol', source: 'places', filter: ['has', 'point_count'],
-        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff' },
+        layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff', 'text-opacity': clear },
     });
+    fadeAtEdge(map, 'places');
     map.addLayer({ id: 'chosen', type: 'symbol', source: 'chosen', layout: { ...pin, 'icon-size': 1.4 } });
     map.addLayer({
         id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 7, 'circle-color': '#c2410c', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 },

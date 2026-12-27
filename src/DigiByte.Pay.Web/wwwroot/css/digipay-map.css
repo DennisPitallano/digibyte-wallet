@@ -23,6 +23,7 @@ span.map-pin { cursor: default; }
 .map-card-marks li { padding: 0.125rem 0.625rem; border-radius: 999px; border: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 600; }
 .map-card-marks .is-open { border-color: #047857; color: #047857; }
 .dark .map-card-marks .is-open { border-color: #34d399; color: #34d399; }
+.map-card-marks .is-new { border-color: #0052a3; background: #0052a3; color: #ffffff; }
 .map-card-marks .is-paid { border-color: #0052a3; color: #0052a3; }
 .dark .map-card-marks .is-paid { border-color: #7cc0ff; color: #7cc0ff; }
 .map-card-hours { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 1rem; font-size: 0.875rem; }
@@ -51,7 +52,8 @@ span.map-pin { cursor: default; }
 .map-canvas .maplibregl-canvas:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: -3px; }
 .map-canvas .maplibregl-ctrl-attrib { display: none; } /* the credits are always in the panel */
 [data-map-state="failed"] .map-stage { visibility: hidden; }
-.map-notice { position: absolute; top: 0.75rem; left: 0.75rem; right: 3.5rem; z-index: 2; width: fit-content; margin: 0; padding: 0.375rem 0.75rem; border-radius: var(--ui-radius-sm); background: var(--ui-surface); border: 1px solid var(--ui-border); font-size: 0.875rem; }
+.map-surprise { position: absolute; top: 0.75rem; left: 0.75rem; z-index: 2; box-shadow: 0 4px 14px rgba(0, 21, 41, 0.25); }
+.map-notice { position: absolute; top: 4rem; left: 0.75rem; right: 3.5rem; z-index: 2; width: fit-content; margin: 0; padding: 0.375rem 0.75rem; border-radius: var(--ui-radius-sm); background: var(--ui-surface); border: 1px solid var(--ui-border); font-size: 0.875rem; }
 .map-undrawn { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 2rem; text-align: center; background: var(--ui-surface); }
 
 .map-panel { position: relative; z-index: 3; width: 380px; display: flex; flex-direction: column; background: var(--ui-surface); border-right: 1px solid var(--ui-border); }

@@ -2,6 +2,7 @@
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
 import { buildCard, countryName, CATEGORIES } from './card.js';
+import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
@@ -17,6 +18,8 @@ const WORLD_ZOOM = 3;
 const SIZES = ['peek', 'half', 'full'];
 /** The sheet's height at "peek", as in digipay-map.css (11rem). */
 const PEEK = 176;
+/** How long "Surprise me" flies, in milliseconds. */
+const FLIGHT = 3500;
 
 function make(tag, className, text) {
     const element = document.createElement(tag);
@@ -48,6 +51,8 @@ export async function mount(root) {
     let opened = null, me = null;
     // Where the map is, for a link; null while it is where it started, or where "Near me" put it (FR-009).
     let at = null, atMe = false, moved = false;
+    const rest = stillness(window, signal);
+    let surprised = null;  // the last one "Surprise me" went to
 
     const phone = () => window.matchMedia('(max-width: 767px)').matches;
     const json = (body, signal) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
@@ -137,6 +142,7 @@ export async function mount(root) {
         makeRoom();
         on(window, 'resize', makeRoom);
         map.on('moveend', e => {
+            if (e.turning) return;
             if (e.originalEvent) moved = true;
             if (moved && !atMe) {
                 const { lng: lon, lat } = map.getCenter().wrap();
@@ -162,6 +168,8 @@ export async function mount(root) {
         });
         map.on('mousemove', e => { map.getCanvas().style.cursor = pins.at(e.point) ? 'pointer' : ''; });
         drawList();
+        // Only the opening view turns, not one that a link or a reload asked for.
+        if (!moved && !opened) turn(map, rest);
     }
     on(part('reload'), 'click', () => { part('partial').hidden = true; base?.load(); });
 
@@ -180,7 +188,7 @@ export async function mount(root) {
         const item = make('li'), open = isOpen(place.hours, place.tz);
         const go = button('map-row', undefined, () => openCard(place.id));
         go.dataset.id = place.id;
-        const facts = [place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
+        const facts = [place.new ? 'New' : '', place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
         go.append(make('strong', '', place.name), make('span', '', facts.filter(Boolean).join(' · ')));
         if (km !== undefined) go.append(make('span', 'map-row-far', distanceText(km, place.approx)));
         item.append(go);
@@ -318,6 +326,7 @@ export async function mount(root) {
 
     /** Shows the view a link asks for. */
     function showView({ q, on: wanted, at: spot, id }) {
+        if (spot) rest.stop();
         closeCard(false);
         from = picked = null;
         input.value = q;
@@ -384,9 +393,10 @@ export async function mount(root) {
         cardBox.append(card);
     }
 
-    async function openCard(id, go = true) {
+    async function openCard(id, go = true, flight) {
         const place = byId.get(id);
         if (!place) return;
+        rest.stop();
         opened = id;
         say('');
         keep();
@@ -403,7 +413,7 @@ export async function mount(root) {
             pins.choose(place);
             showArea(place.approx ? place : null);
             moved = true;
-            if (go) goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), 12));
+            if (go) goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), 12), flight);
         }
         try {
             const whole = await read(`/listings/${encodeURIComponent(id)}`);
@@ -492,6 +502,14 @@ export async function mount(root) {
         }, () => { if (!signal.aborted) failed(); }, { maximumAge: 60_000, timeout: 15_000 });
     });
 
+    on(part('surprise'), 'click', () => {
+        const place = surprise(shown, surprised);
+        if (!place) { say('No places match the filters, so there is nothing to surprise you with. Clear them and try again.'); return; }
+        surprised = place.id;
+        picked = null;
+        openCard(place.id, true, FLIGHT);
+    });
+
     // ----- Starting -----
 
     const state = value => { root.dataset.mapState = value; };
@@ -510,7 +528,7 @@ export async function mount(root) {
         pins?.set(shown);
         if (me) pins?.me(me);
         state('ready');
-        part('share').hidden = !places.length;
+        part('share').hidden = part('surprise').hidden = !places.length;
         drawFilters();
         drawList();
         if (view) { showView(view); view = null; }
