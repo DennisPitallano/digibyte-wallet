@@ -16,7 +16,15 @@ public class PayStore
     // both null means the store isn't ready to accept payments yet.
     public string? Xpub { get; set; }
     public string? ReceiveAddress { get; set; }
+
+    /// <summary>
+    /// One past the highest index this store took. The key's shared <see cref="DgbKeySequence"/> decides the next address;
+    /// this number keeps a version from before it (still running during a deployment, or put back) from starting over.
+    /// </summary>
     public int NextAddressIndex { get; set; }
+
+    /// <summary>The id of the <see cref="Xpub"/>'s shared <see cref="DgbKeySequence"/> (64 chars); null without an xpub.</summary>
+    public string? DgbKeyId { get; set; }
 
     public string? WebhookUrl { get; set; }
     public string? WebhookSecret { get; set; }

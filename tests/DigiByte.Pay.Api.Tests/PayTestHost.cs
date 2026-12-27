@@ -35,12 +35,18 @@ public sealed class FakeResolver : IOutboundResolver
         Task.FromResult(new[] { IPAddress.Parse(Private.TryGetValue(host, out var ip) ? ip : "93.184.216.34") });
 }
 
-/// <summary>In-process DigiPay API on a throwaway SQLite file, with a fake receiver and resolver.</summary>
+/// <summary>
+/// In-process DigiPay API on a throwaway SQLite file, with a fake receiver and resolver. With DIGIPAY_TEST_POSTGRES set to
+/// the connection string of a throwaway Postgres on this computer, each factory makes, migrates and drops a database of its
+/// own there instead. Some tests hold SQLite-only SQL, so pick classes with a filter.
+/// </summary>
 public sealed class PayFactory : WebApplicationFactory<Program>
 {
     private readonly string _dbPath = Path.Combine(Path.GetTempPath(), $"digipay-test-{Guid.NewGuid():N}.db");
     private readonly Dictionary<string, string?> _settings;
     private readonly string _environment;
+    private readonly string? _postgres = Environment.GetEnvironmentVariable("DIGIPAY_TEST_POSTGRES") is { Length: > 0 } server ? server : null;
+    private readonly string _postgresDb = $"digipay_test_{Guid.NewGuid():N}";
 
     public FakeReceiver Receiver { get; } = new();
     public FakeResolver Resolver { get; } = new();
@@ -70,8 +76,23 @@ public sealed class PayFactory : WebApplicationFactory<Program>
             // start a pass of its own about 2 s after the host starts and race the pass the test runs.
             [DigiByte.Pay.Api.Services.InvoiceMonitor.BackgroundLoopConfigKey] = "false",
         };
+        if (_postgres is not null)
+        {
+            var target = new Npgsql.NpgsqlConnectionStringBuilder(_postgres) { Database = _postgresDb, MaxPoolSize = 20 };
+            if (target.Host is not ("localhost" or "127.0.0.1")) throw new InvalidOperationException("DIGIPAY_TEST_POSTGRES must be on this computer.");
+            OnPostgres($"CREATE DATABASE {_postgresDb}");
+            _settings["DigiPay:ConnectionString"] = target.ToString();
+        }
         if (settings is not null)
             foreach (var (key, value) in settings) _settings[key] = value;
+    }
+
+    private void OnPostgres(string sql)
+    {
+        using var connection = new Npgsql.NpgsqlConnection(_postgres);
+        connection.Open();
+        using var command = new Npgsql.NpgsqlCommand(sql, connection);
+        command.ExecuteNonQuery();
     }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -92,6 +113,7 @@ public sealed class PayFactory : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
+        if (_postgres is not null) try { OnPostgres($"DROP DATABASE IF EXISTS {_postgresDb} WITH (FORCE)"); } catch { /* the server is thrown away */ }
         try { File.Delete(_dbPath); } catch { /* sqlite may still hold the file briefly */ }
     }
 

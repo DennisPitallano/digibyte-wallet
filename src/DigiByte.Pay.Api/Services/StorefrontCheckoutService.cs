@@ -191,6 +191,11 @@ public sealed class StorefrontCheckoutService(
         limit.CancelAfter(ReuseCheckTime);
         foreach (var candidate in candidates)
         {
+            // Before stores with one key shared a counter, two of them could give out the same address.
+            if (await db.Sessions.AnyAsync(s => s.StoreId != store.Id && s.Address == candidate.Address, ct)
+                || await db.SessionOptions.AnyAsync(o => o.Address == candidate.Address
+                    && db.Sessions.Any(s => s.Id == o.SessionId && s.StoreId != store.Id), ct))
+                continue;
             try
             {
                 var transactions = await chain.GetAddressTransactionsAsync(candidate.Address, 0, 1).WaitAsync(limit.Token);

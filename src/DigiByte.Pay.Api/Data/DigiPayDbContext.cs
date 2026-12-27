@@ -55,6 +55,8 @@ public class DigiPayDbContext : DbContext
             e.Property(s => s.DdAccountKey).HasMaxLength(200);
             e.Property(s => s.DdKeyId).HasMaxLength(64);
             e.HasIndex(s => s.DdKeyId);
+            e.Property(s => s.DgbKeyId).HasMaxLength(64);
+            e.HasIndex(s => s.DgbKeyId);
         });
 
         modelBuilder.Entity<DdKeySequence>(e =>

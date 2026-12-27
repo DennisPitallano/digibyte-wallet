@@ -87,6 +87,7 @@ public static class PaymentsEndpoints
                 WebhookSecret = webhookSecret,
                 NextAddressIndex = kind == MerchantAddressService.MerchantKeyKind.Xpub
                     ? await DgbKeySequences.StartIndexAsync(db, key, network) : 0,
+                DgbKeyId = kind == MerchantAddressService.MerchantKeyKind.Xpub ? DgbKeySequences.IdOf(key, network) : null,
             });
             await db.SaveChangesAsync();
 
