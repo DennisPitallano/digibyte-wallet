@@ -24,10 +24,18 @@
     @if (Prerendered)
     {
         @* The dashboard and POS styles aren't used by pages that arrive as full HTML, so they load without
-           holding up the first paint; they are in place long before an in-app link opens the dashboard. *@
-        <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" media="print" onload="this.media='all'" />
-        <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" media="print" onload="this.media='all'" />
-        <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" media="print" onload="this.media='all'" />
+           holding up the first paint; they are in place long before an in-app link opens the dashboard.
+           late-styles.js keeps them on when an in-app link replaces these tags. The map page needs its own at once. *@
+        <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" data-late-style media="print" onload="this.media='all'" />
+        <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" data-late-style media="print" onload="this.media='all'" />
+        @if (IsMapPage(HttpContext?.Request.Path.Value))
+        {
+            <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" />
+        }
+        else
+        {
+            <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" data-late-style media="print" onload="this.media='all'" />
+        }
         <noscript>
             <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" />
             <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" />
@@ -57,6 +65,7 @@
     <link rel="stylesheet" href="@Assets["auth-state.css"]" />
     @* The helpers below are `defer`: they download alongside the styles but don't hold up the first paint, and
        run in this order once the page is parsed, before blazor.web.js (also deferred, at the end of <body>). *@
+    <script src="@Assets["late-styles.js"]" defer></script>
     @* Checkout countdown — pure JS so the timer works inside the embed iframe
        where Blazor's InteractiveServer circuit can't reliably hydrate. *@
     <script src="@Assets["checkout-countdown.js"]" defer></script>
@@ -126,6 +135,8 @@
         }
         return p.StartsWith("/docs/", StringComparison.OrdinalIgnoreCase);
     }
+
+    private static bool IsMapPage(string? path) => "/map".Equals(path?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
 
     private static readonly string[] PublicPages = ["/features", "/use-cases", "/map", "/about", "/privacy", "/sdks", "/docs"];
 }
