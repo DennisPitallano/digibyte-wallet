@@ -89,6 +89,8 @@ else
                 </div>
                 <p class="@Muted mb-6 slide-up-delay-1">Summary of this store's activity.</p>
 
+                <MapListingNotice @key="activeStore.Id" StoreId="@activeStore.Id" Send="SendAsync" />
+
                 @if (ShowChecklist)
                 {
                     @GettingStarted

@@ -61,7 +61,21 @@ else
             <p>@(Published ? "Its listing isn't shown until then." : "You can already fill in the details and save them.")</p>
         </div>
     }
-    @if (Hidden || state.Blockers.Count > 0) { }
+    @if (Lapsed)
+    {
+        <div class="ui-banner ui-banner-warning mb-4 flex-col items-start" role="status" data-map-lapsed>
+            <p><strong>This listing left the map.</strong> For more than 7 months it wasn't changed or confirmed, and the store had no completed payment. Check the details below. If they are still right, put it back.</p>
+            <button type="button" class="btn-primary btn-sm" data-put-back disabled="@busy" @onclick='() => ConfirmListingAsync("Your listing is back.")'>Put it back</button>
+        </div>
+    }
+    else if (state.ConfirmDue)
+    {
+        <div class="ui-banner ui-banner-warning mb-4 flex-col items-start" role="status" data-map-confirm>
+            <p><strong>Is this still right?</strong> For 6 months this listing wasn't changed or confirmed, and the store had no completed payment. It will soon leave the map unless you confirm it.</p>
+            <button type="button" class="btn-primary btn-sm" data-confirm-listing disabled="@busy" @onclick='() => ConfirmListingAsync("Thanks. Your listing stays on the map.")'>Yes, it's still right</button>
+        </div>
+    }
+    @if (Hidden || Lapsed || state.Blockers.Count > 0) { }
     else if (!state.MapOpen)
     {
         <div class="ui-banner ui-banner-info mb-4" role="status" data-map-closed>
@@ -276,8 +290,19 @@ else
             </div>
         </section>
 
+        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-paid">
+            <h2 class="block-title" id="map-paid">3. Recently paid</h2>
+            <label class="inline-flex items-center gap-2 font-semibold">
+                <input type="checkbox" id="map-show-paid" aria-describedby="map-show-paid-note" @bind="showRecentlyPaid" @bind:after="ChangedAsync" /> Show when customers have recently paid with DGB
+            </label>
+            <p class="field-hint" id="map-show-paid-note">
+                While you had a completed DGB payment in the last 30 days, visitors see "Recently paid with DGB". They never see amounts, how many, or when.
+                It is updated once a day, so it can take until tomorrow to appear.
+            </p>
+        </section>
+
         <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-preview">
-            <h2 class="block-title" id="map-preview">3. Preview</h2>
+            <h2 class="block-title" id="map-preview">4. Preview</h2>
             @if (!previewing)
             {
                 <p class="text-sm">See what visitors will see before you publish.</p>
@@ -291,7 +316,7 @@ else
         </section>
 
         <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-publish">
-            <h2 class="block-title" id="map-publish">4. @(Published || Hidden ? "Save" : "Publish")</h2>
+            <h2 class="block-title" id="map-publish">5. @(Published || Hidden ? "Save" : "Publish")</h2>
             @if (failure is not null)
             {
                 <p class="field-error" role="alert" data-map-failure>@failure</p>
@@ -374,6 +399,7 @@ else
 
     private bool Published => state?.State == "published";
     private bool Hidden => state?.State == "hidden";
+    private bool Lapsed => state?.State == "lapsed";
     private bool HasPin => lat is not null && lon is not null;
     private string RemoveLabel => Published ? "Take off the map" : "Delete these details";
     private string Path => $"/v1/pay/stores/{Uri.EscapeDataString(StoreId)}/map-listing";
@@ -651,6 +677,7 @@ else
             name = name.Trim(), cat = category.Length > 0 ? category : "other", cc = country, approx = approximate,
             address = approximate ? near?.Area : address.Trim(), description = description.Trim(), website = website.Trim(), phone = phone.Trim(),
             hours = HoursToSend, tz = timeZone.Length > 0 ? timeZone : null, dgb = state!.Dgb, dd = state.Dd,
+            paid = showRecentlyPaid && state.Listing.RecentlyPaid,
         };
         try
         {
@@ -730,15 +757,26 @@ else
         catch (JsonException) { return (null, null); }
     }
 
-    private async Task AskAgainAsync()
+    private Task AskAgainAsync() => SendForStateAsync("request-review", null);
+
+    /// <summary>Restarts the 6 months, and brings a listing that left the map back in one step.</summary>
+    private Task ConfirmListingAsync(string done) => SendForStateAsync("confirm", done);
+
+    private async Task SendForStateAsync(string action, string? done)
     {
+        if (busy) return;
         busy = true;
         failure = null;
         try
         {
-            using var response = await Send(HttpMethod.Post, $"{Path}/request-review", null);
+            using var response = await Send(HttpMethod.Post, $"{Path}/{action}", null);
             // Only the banner changes: what the merchant has typed stays.
-            if (response.IsSuccessStatusCode) state = await response.Content.ReadFromJsonAsync<StateDto>();
+            if (response.IsSuccessStatusCode)
+            {
+                state = await response.Content.ReadFromJsonAsync<StateDto>();
+                if (done is not null) Toasts.Success(done);
+            }
+            else if (response.StatusCode == HttpStatusCode.Conflict) Toasts.Error("This listing was changed somewhere else. Refresh the page and try again.");
             else Toasts.Error(await ApiError.ReadAsync(response));
         }
         catch (Exception ex) when (IsTransport(ex)) { Toasts.Error(ApiError.Network); }
@@ -807,7 +845,7 @@ else
     private sealed record TownDto(string Name, string? Region, string? Cc, double Lat, double Lon, bool IsCountry);
     private sealed record NearDto(string Country, string TimeZone, List<string> TimeZones, string Area, double AreaLat, double AreaLon);
     private sealed record ProblemDto(string? Error, string? Field);
-    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, ListingDto Listing);
+    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, ListingDto Listing);
     private sealed record ListingDto(string? Id, string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
-        string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid);
+        string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid, bool RecentlyPaid);
 }

@@ -5,6 +5,7 @@ import { buildCard, countryName, CATEGORIES } from './card.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
+import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
 import { box, byName, directions, distanceText, nearest, rows, searchNames } from './view.js';
 
@@ -58,7 +59,7 @@ export async function mount(root) {
         const headers = { ...options.headers, ...(token && { Authorization: `Bearer ${token}` }) };
         const response = await fetch(DATA + path, { ...options, headers, signal: options.signal ?? signal });
         if (!response.ok) throw Object.assign(new Error(`${response.status}`), { status: response.status });
-        return response.json();
+        return response.status === 201 ? null : response.json();
     }
 
     // ----- The sheet on phones -----
@@ -338,6 +339,14 @@ export async function mount(root) {
 
     // ----- The card -----
 
+    const report = reportDialog(part('report'), {
+        signal,
+        send: (body, abort) => read('/reports', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: abort }),
+        done: () => say('Thanks for your report. DigiPay will look at it.'),
+        // The card may have been drawn again while the dialog was open, so the button that opened it is looked up.
+        closed: () => cardBox.querySelector('[data-map-report-open]')?.focus({ preventScroll: true }),
+    });
+
     function drawCard(place, note) {
         const card = buildCard(place);
         const go = make('section', 'map-card-go');
@@ -360,7 +369,12 @@ export async function mount(root) {
         }
         const send = button('btn-ghost btn-sm', 'Share', () => share(writeLink({ id: place.id }), place.name));
         send.append(make('span', 'sr-only', ` ${place.name}`));
-        go.append(send);
+        const wrong = button('btn-ghost btn-sm', 'Report', () => { say(''); report.open(place); });
+        wrong.dataset.mapReportOpen = '';
+        wrong.append(make('span', 'sr-only', ` a problem with ${place.name}`));
+        const actions = make('div', 'map-card-go-actions');
+        actions.append(send, wrong);
+        go.append(actions);
         if (note) go.append(make('p', 'map-card-muted', note));
         card.querySelector('.map-card-note').before(go);
         cardBox.querySelector('.map-card')?.remove();
@@ -402,6 +416,7 @@ export async function mount(root) {
         if (!opened) return;
         const id = opened;
         opened = null;
+        report.close();
         say('');
         keep();
         cardBox.hidden = true;

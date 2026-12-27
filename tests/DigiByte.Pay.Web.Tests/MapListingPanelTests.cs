@@ -33,10 +33,10 @@ public class MapListingPanelTests : BunitContext
     }
 
     private static JsonObject State(string name = "draft", bool filled = false, bool open = false, string[]? blockers = null, bool lookup = false,
-        string? reason = null, bool asked = false, bool approximate = false) => new()
+        string? reason = null, bool asked = false, bool approximate = false, bool confirmDue = false) => new()
         {
             ["state"] = name, ["hiddenReason"] = reason, ["reviewRequested"] = asked, ["mapOpen"] = open, ["addressLookup"] = lookup,
-            ["blockers"] = new JsonArray((blockers ?? []).Select(b => (JsonNode)b).ToArray()), ["dgb"] = true, ["dd"] = false, ["confirmDue"] = false,
+            ["blockers"] = new JsonArray((blockers ?? []).Select(b => (JsonNode)b).ToArray()), ["dgb"] = true, ["dd"] = false, ["confirmDue"] = confirmDue,
             ["listing"] = filled
                 ? new JsonObject { ["name"] = "Corner Cafe", ["category"] = "food", ["address"] = "Street 1", ["country"] = "DE", ["lat"] = 52.5, ["lon"] = 13.4, ["approximate"] = approximate }
                 : new JsonObject { ["name"] = "Corner Cafe", ["approximate"] = false },
@@ -234,6 +234,86 @@ public class MapListingPanelTests : BunitContext
         cut.Find("[data-find-town]").Click();
         cut.WaitForElement("[data-map-results] button").Click();
         cut.WaitForAssertion(() => Assert.Equal("48.1", cut.Find("#map-lat").GetAttribute("value")));
+    }
+
+    // ----- Recently paid, confirming and coming back (US4) -----
+
+    [Fact]
+    public void The_recently_paid_mark_is_off_and_sent_only_when_turned_on()
+    {
+        var cut = Show(State("published", filled: true));
+        Assert.False(cut.Find("#map-show-paid").HasAttribute("checked"));
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.False((bool)LastPut["showRecentlyPaid"]!));
+        Assert.Contains("never see amounts, how many, or when", cut.Markup);
+
+        cut.WaitForAssertion(() => Assert.False(cut.Find("[data-save]").HasAttribute("disabled")));
+        cut.Find("#map-show-paid").Change(true);
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.True((bool)LastPut["showRecentlyPaid"]!));
+    }
+
+    [Theory]
+    [InlineData(true, true, true)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)]
+    public void The_preview_shows_the_mark_only_when_visitors_would_see_it(bool wanted, bool paid, bool shown)
+    {
+        var loaded = State("published", filled: true);
+        (loaded["listing"]!["showRecentlyPaid"], loaded["listing"]!["recentlyPaid"]) = (wanted, paid);
+        var cut = Show(loaded);
+        cut.Find("[data-show-preview]").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(card.Invocations["show"]));
+        Assert.Equal(shown, System.Text.Json.JsonSerializer.SerializeToNode(card.Invocations["show"][^1].Arguments[1])!["paid"]!.GetValue<bool>());
+    }
+
+    [Theory]
+    [InlineData("published", true, "[data-map-confirm]", "[data-confirm-listing]")]
+    [InlineData("lapsed", false, "[data-map-lapsed]", "[data-put-back]")]
+    public void One_click_confirms_a_listing_or_puts_it_back_and_keeps_what_was_typed(string name, bool due, string banner, string button)
+    {
+        var cut = Show(State(name, filled: true, open: true, confirmDue: due));
+        Assert.Equal(name == "lapsed", cut.FindAll("[data-map-live]").Count == 0);
+        cut.Find("#map-name").Input("Typed since");
+        state = State("published", filled: true, open: true);
+        cut.Find(banner).QuerySelector(button)!.Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll(banner)));
+        lock (sent) Assert.Contains(sent, s => s.Method == "POST" && s.Path == "/v1/pay/stores/sto_1/map-listing/confirm");
+        Assert.NotEmpty(cut.FindAll("[data-map-live]"));
+        Assert.Equal("Typed since", cut.Find("#map-name").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Otherwise_neither_question_is_asked()
+    {
+        var cut = Show(State("published", filled: true, open: true));
+        Assert.Empty(cut.FindAll("[data-map-confirm], [data-map-lapsed]"));
+    }
+
+    [Theory]
+    [InlineData("lapsed", false, "lapsed")]
+    [InlineData("published", true, "confirm")]
+    [InlineData("published", false, null)]
+    [InlineData("draft", false, null)]
+    [InlineData("hidden", false, null)]
+    public void The_dashboards_first_page_points_to_it(string name, bool due, string? notice)
+    {
+        state = State(name, filled: true, confirmDue: due);
+        var cut = Render<MapListingNotice>(p => p.Add(x => x.StoreId, "sto_1").Add(x => x.Send, Answer));
+        cut.WaitForAssertion(() => { lock (sent) Assert.Contains(sent, s => s.Path == "/v1/pay/stores/sto_1/map-listing"); });
+        if (notice is null) { Assert.Equal("", cut.Markup.Trim()); return; }
+        cut.WaitForAssertion(() => Assert.Equal("/merchant/map", cut.Find($"[data-map-notice={notice}] a").GetAttribute("href")));
+    }
+
+    [Fact]
+    public void The_first_page_works_when_that_cannot_be_read()
+    {
+        foreach (var send in new Func<HttpMethod, string, object?, Task<HttpResponseMessage>>[]
+                 {
+                     (_, _, _) => throw new HttpRequestException(), (_, _, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadGateway)),
+                     (_, _, _) => Task.FromResult(new HttpResponseMessage { Content = new StringContent("<html>", Encoding.UTF8, "application/json") }),
+                 })
+            Assert.Equal("", Render<MapListingNotice>(p => p.Add(x => x.StoreId, "sto_1").Add(x => x.Send, send)).Markup.Trim());
     }
 
     [Fact]

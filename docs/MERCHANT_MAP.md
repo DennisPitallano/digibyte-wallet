@@ -3,8 +3,9 @@
 DigiPay's map of places that take DigiByte (specs/048). This page is for the people who run it. Merchants find help in
 DigiPay's own docs under "Merchant map".
 
-**Built so far**: merchants prepare and publish listings, operators review them, and visitors find them at `/map`. Filters, reports
-from visitors and suggestions for new places come next. Keep the map closed to the public until those are live and there are listings to show.
+**Built so far**: merchants prepare and publish listings, operators review them, visitors find them at `/map`, and can
+report what is wrong. Suggestions for places without a DigiPay store come next. Keep the map closed to the public until someone looks at reports
+regularly and there are listings to show.
 
 ## Settings
 
@@ -55,6 +56,29 @@ location puts it back under "To look over".
 
 "This account has a hidden listing" also counts listings whose store was deleted. For an area listing you see only the area: its
 address is private to the merchant.
+
+## Reports from visitors
+
+Under "Reports" on `/operator/map`, oldest first. Nothing notifies you, so look regularly. Each shows the reason, how often it was given, what
+visitors wrote and the listing. The count can be one person: each visitor can send 5 an hour. A report never hides anything by itself.
+
+- **Hide the listing**: the same as above, with a reason the merchant sees. Then close the report.
+- **Done with this report**: closes it. If someone reported the place again after you opened the page, you are shown the new report first.
+  After closing, the next report for the same reason starts a new one.
+
+"Someone says it is their business and wants it removed" can't be checked from here, because nobody is asked who they are. For a DigiPay store the merchant
+can take it off themselves. Hide it if the listing looks like it was made by somebody else.
+
+DigiPay stores nothing about who reported. Notes are text from strangers: don't open addresses in them. At most 500 reports can be open; beyond
+that only repeats of open ones are taken, so clear the list if it grows. Closed reports are deleted after 12 months.
+
+## What happens by itself
+
+Once a day, shortly after midnight UTC, Pay.Api refreshes "Recently paid with DGB" and takes listings off that nobody has edited, confirmed or been paid
+at for 6 months and 30 days. The merchant is asked from 6 months on and can put it back with one click. If Pay.Api was down, it catches up when it starts.
+A line in its log says how many listings left.
+
+## The record of actions
 
 Every action is stored in `MapOperatorActions` with who, when, what and why.
 

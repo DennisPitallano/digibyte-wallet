@@ -13,6 +13,7 @@ public static class MapEndpoints
     private const string ForAMinute = "public, max-age=60";
 
     public sealed record PlacesRequest(string? Q);
+    public sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
 
     public static IEndpointRouteBuilder MapMapData(this IEndpointRouteBuilder app)
     {
@@ -46,14 +47,18 @@ public static class MapEndpoints
         group.MapPost("/places", async (PlacesRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
             body.Q is { Length: > 0 and <= 60 } q ? await PassOnAsync(ctx, http, configuration, $"/places?q={Uri.EscapeDataString(q)}", ct) : Refused(ctx, HttpStatusCode.BadRequest))
             .WithMetadata(new RequestSizeLimitAttribute(4096));
+
+        // The API checks it, and counts it for this visitor.
+        group.MapPost("/reports", (ReportRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
+            PassOnAsync(ctx, http, configuration, "/reports", ct, body)).WithMetadata(new RequestSizeLimitAttribute(8192));
         return app;
     }
 
     private static bool HasToken(HttpContext ctx) => ctx.Request.Headers.Authorization.Count > 0;
 
-    private static async Task<IResult> PassOnAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string path, CancellationToken ct)
+    private static async Task<IResult> PassOnAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string path, CancellationToken ct, object? body = null)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Get, MapData.ApiPath + path);
+        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, MapData.ApiPath + path) { Content = body is null ? null : JsonContent.Create(body) };
         VisitorHeaders.Add(request, configuration, VisitorHeaders.AddressOf(ctx));
         if (HasToken(ctx)) request.Headers.TryAddWithoutValidation("Authorization", ctx.Request.Headers.Authorization.ToString());
         try
@@ -61,6 +66,7 @@ public static class MapEndpoints
             using var response = await http.CreateClient("PayApi").SendAsync(request, ct);
             if (!response.IsSuccessStatusCode) return Refused(ctx, response.StatusCode);
             ctx.Response.Headers.CacheControl = HasToken(ctx) || !HttpMethods.IsGet(ctx.Request.Method) ? "no-store" : ForAMinute;
+            if (response.StatusCode is HttpStatusCode.Created) return Results.StatusCode(StatusCodes.Status201Created);
             return Results.Bytes(await response.Content.ReadAsByteArrayAsync(ct), "application/json");
         }
         catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))

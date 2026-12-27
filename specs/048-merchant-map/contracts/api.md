@@ -67,11 +67,11 @@ Publish, remove and confirm write `AuditEvents`. Entries never include the exact
 
 | Route | Does |
 |---|---|
-| `GET /v1/pay/operator/map` | Counts and items for the five queues, oldest first: suggestions, reports, listings to look over, places due a check, hidden. Each has its `version`; listings also `accountHasHidden` |
+| `GET /v1/pay/operator/map` | Counts and items for the five queues, oldest first: suggestions, reports, listings to look over, places due a check, hidden. Each has its `version`; listings also `accountHasHidden` and `onMap`; reports carry the `listing` they are about |
 | `POST /v1/pay/operator/map/listings/{id}/{reviewed\|hide\|restore}` | `reason` required for hide. `hide` on a hidden listing keeps it hidden with a new reason and answers the merchant's request |
 | `POST /v1/pay/operator/map/places/{id}/{approve\|reject\|remove\|recheck}` | `approve` must carry `lat` and `lon`, and may carry corrected fields. 409 `maybe_same` if a similar place is within 200 m, unless confirmed. `reason` required for reject and remove |
 | `POST /v1/pay/operator/map/listings/{id}/replace-place` | Confirms the place the merchant named is the same; the place becomes `replaced` |
-| `POST /v1/pay/operator/map/reports/{id}/resolve` | |
+| `POST /v1/pay/operator/map/reports/{id}/resolve` | `{ "count" }`: how often it had been reported when the operator looked. 204; 409 `changed` if it was reported again since, so no note is closed unread; 404 once closed. Recorded with the report's reason |
 | `POST /v1/pay/map/find-address` | The merchant route above; operators use it to place a suggested pin |
 | `PUT /v1/pay/operator/map/open` | `{ "open": true\|false }` |
 

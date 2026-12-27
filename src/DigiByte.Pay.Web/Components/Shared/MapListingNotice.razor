@@ -1,0 +1,38 @@
+@using System.Text.Json
+
+@* On the dashboard's first page (specs/048 US4, scenario 4): a map listing that needs its merchant, who may never open the "Merchant
+   map" section otherwise. Says nothing in every other case, also when it can't be read. *@
+@if (state is { State: "lapsed" })
+{
+    <div class="ui-banner ui-banner-warning mb-4" role="status" data-map-notice="lapsed">
+        <Icon Name="map-pin" Class="" />
+        <p>This store left the merchant map after a long quiet time. <a href="/merchant/map" class="font-semibold underline">Put it back</a></p>
+    </div>
+}
+else if (state is { ConfirmDue: true })
+{
+    <div class="ui-banner ui-banner-warning mb-4" role="status" data-map-notice="confirm">
+        <Icon Name="map-pin" Class="" />
+        <p>Is this store's listing on the merchant map still right? <a href="/merchant/map" class="font-semibold underline">Check and confirm it</a>, or it leaves the map.</p>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public string StoreId { get; set; } = "";
+    /// <summary>A signed-in call to the Pay API.</summary>
+    [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
+
+    private StateDto? state;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var response = await Send(HttpMethod.Get, $"/v1/pay/stores/{Uri.EscapeDataString(StoreId)}/map-listing", null);
+            if (response.IsSuccessStatusCode) state = await response.Content.ReadFromJsonAsync<StateDto>();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { /* the map section says so when it is opened */ }
+    }
+
+    private sealed record StateDto(string? State, bool ConfirmDue);
+}

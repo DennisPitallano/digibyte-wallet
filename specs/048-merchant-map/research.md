@@ -272,6 +272,36 @@ drawing the new pins took up to 195 ms (R2). Moving the map only filters what is
 **Checked**: a browser test reads everything the page sends, the live connection included, while a link is opened, reloaded, returned to with Back
 and followed by another. With `link.js` blocked on purpose it fails, showing the position in Blazor's `StartCircuit` message.
 
+## R17. Security review of Phase 6 (T064, 2026-12-27)
+
+New for visitors: one anonymous route, `POST reports`, allowed by constitution 1.4.0. The pull request must be flagged security-relevant.
+
+**Found and fixed**: the limit counted single addresses. One IPv6 connection usually has a whole /64, so one person could have sent as many reports as
+they liked and filled the 500 places. Addresses from the same /64 now count as one visitor.
+
+| Checked | Result |
+|---|---|
+| Who may report | Anyone, only while the map is open (an operator also before) and only about something that is public then. Drafts, hidden and unknown places give the same 404. |
+| Limit | 5 stored reports an hour per visitor, in memory only; refused ones don't count, but every request counts towards the 120 a minute for reading the map. The forwarded address is believed only with the shared key. |
+| Merging and cap | One open row per place and reason, also when two arrive at once or two copies of the API run: the database's unique index decides. 500 open; two overlapping copies during a deploy could go a few over. |
+| What is stored | Place, reason, count, up to 5 notes and three times. No address, account or browser. Neither note nor address is logged. |
+| What a report can do | Nothing public changes, whatever the count. Merchants aren't told about reports. |
+| Notes | Up to 280 characters, control and direction characters removed, shown as text and never as a link. |
+| Other sites | The route takes JSON only, which a browser doesn't send from another site without asking first. |
+| Closing | Operators only, others get the same empty 404. It names the count that was seen, so a new note can't be closed unread. Closing and its record are saved together. |
+| Recently paid | Counts payments before today (UTC) only, so a restart can't show that one has just come in. The public answer is yes or no. |
+| Tests catch mistakes | Eleven rules were each broken on purpose, among them the limit, the cap, merging, who may close and what counts as paid. Tests failed every time. |
+
+**Also run on Postgres 16**, as in production, because the other tests use SQLite: the tests of the daily job, reporting and closing passed.
+
+**Remaining risks**:
+
+- Someone with many connections can still fill the 500 places. Repeats of open reports are taken then, new ones are refused until an operator clears the list.
+- The count can come from one person, and nobody proves that a business is theirs. The operators' page and `docs/MERCHANT_MAP.md` say so.
+- A merchant can pay themselves to get "Recently paid". It says that a payment was completed, not who made it.
+- Deleting a store deletes the reports about it. The record that an operator hid its listing is kept.
+
+## Sources
 
 - [Natural Earth](https://www.naturalearthdata.com/), packaged as [world-atlas](https://github.com/topojson/world-atlas)
 - For the option kept for later: [Protomaps downloads](https://docs.protomaps.com/basemaps/downloads),

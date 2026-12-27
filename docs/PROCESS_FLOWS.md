@@ -1119,6 +1119,27 @@ Name or location changed → back under "To look over"
 Take off the map → everything entered is deleted; a hidden listing stays hidden when filled in again
 ```
 
+### DigiPay: keeping the merchant map true (spec 048)
+
+```
+Once a day, shortly after midnight UTC (and at startup, which makes up for a missed day) → MapDailyJob
+  → "Recently paid with DGB": on if the merchant turned it on and a DGB payment was completed in the 30 days before today
+      not for DigiDollar, simulated or refunded payments; payments of today count from tomorrow
+  → quiet for 6 months + 30 days → the listing leaves the map
+      quiet = not published, edited or confirmed, and no completed payment in DGB or DigiDollar
+  → deletes reports 12 months after they were closed, and suggestions 12 months after they were rejected
+Quiet for 6 months → a notice on the dashboard's first page, and "Is this still right?" in Merchant map
+  → Yes, it's still right → POST .../map-listing/confirm → 6 more months
+Left the map → "Put it back" (the same call); a new payment alone doesn't bring it back
+
+Visitor → card → Report → reason, optional note → POST /map/data/reports (Pay.Web → POST /v1/pay/public/map/reports)
+  → same place and reason as an open report → its count goes up; first 2 and latest 3 notes are kept
+  → more than 5 an hour, or 500 open ones → refused; what was typed stays
+  → nothing is hidden by a report, and nothing about the visitor is stored
+Operator → /operator/map → Reports → Hide the listing (reason) | Done with this report
+      → reported again since the page was loaded → shown again first
+```
+
 ### DigiPay: finding a place on the merchant map (spec 048)
 
 ```
@@ -1137,7 +1158,7 @@ Menu or home page (only while the map is open) → /map
       after Near me the link leaves out where the map is, until the visitor moves it
   → open such a link → js/map/link.js takes the view out of the address before Blazor connects → same filters, position and place
       not found any more → "This place is no longer on the map."
-  → tap a place → card (GET /map/data/listings/{id}) → Directions in Apple Maps, Google Maps or OpenStreetMap | Pay this store
+  → tap a place → card (GET /map/data/listings/{id}) → Directions in Apple Maps, Google Maps or OpenStreetMap | Pay this store | Share | Report
 ```
 
 ## DigiDollar guide and in-context help (spec 040)

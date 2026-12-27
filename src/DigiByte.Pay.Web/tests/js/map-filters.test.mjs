@@ -50,9 +50,13 @@ test('"open now" goes by the clock of the place', () => {
 test('10,000 places are filtered well within half a second', () => {
     const zones = Intl.supportedValuesOf('timeZone');
     const many = Array.from({ length: 10_000 }, (_, i) => ({ ...cafe, name: `${i}`, tz: zones[i % zones.length] }));
-    const start = performance.now();
-    matching(many, new Set(['open=1', 'cat=food', 'cur=dgb']), at('08:30'));
-    assert.ok(performance.now() - start < 250);
+    // The best of three: other work on the computer only ever adds time. A new minute each time, so nothing worked out before is used again.
+    const times = ['08:30', '08:31', '08:32'].map(time => {
+        const start = performance.now();
+        matching(many, new Set(['open=1', 'cat=food', 'cur=dgb']), at(time));
+        return performance.now() - start;
+    });
+    assert.ok(Math.min(...times) < 250, times.join(', '));
 });
 
 test('only filters that make a difference are offered, and what is on stays', () => {

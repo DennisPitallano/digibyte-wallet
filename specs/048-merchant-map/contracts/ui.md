@@ -56,7 +56,7 @@ Section in `DashboardSections` under Payments, key and slug `map`, not in the ph
 5. **Publish**, then Save, Take off the map, View on the map.
 
 Banners: what to finish first (test network, no receiving address); map not open yet; hidden, with the reason and "Ask for another
-look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back".
+look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back". The dashboard's first page points to the last two.
 
 ## `/operator/map` (operators)
 

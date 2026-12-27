@@ -75,6 +75,30 @@
                     <p class="map-undrawn" data-map-undrawn hidden>This browser can't show the map. The list and the search still work.</p>
                 </div>
             </div>
+            @* The script opens it and fills in the name; a <dialog> keeps the focus inside and closes on Escape by itself. *@
+            <dialog class="card-raised map-report" data-map-report aria-labelledby="map-report-title">
+                <form novalidate>
+                    <h2 class="block-title" id="map-report-title">Report <span data-report-name></span></h2>
+                    <fieldset>
+                        <legend class="field-label">What is wrong?</legend>
+                        @foreach (var (value, label) in ReportReasons)
+                        {
+                            <label class="map-report-reason"><input type="radio" name="reason" value="@value" /> @label</label>
+                        }
+                    </fieldset>
+                    <p class="field-hint" data-report-owner hidden>If you are the merchant, you can take it off right away in your dashboard under <a class="underline" href="/merchant/map">Merchant map</a>.</p>
+                    <div class="field">
+                        <label class="field-label" for="map-report-note">Anything to add? (optional)</label>
+                        <textarea id="map-report-note" class="input" rows="3" maxlength="280" aria-describedby="map-report-hint" data-report-note></textarea>
+                        <p class="field-hint" id="map-report-hint">Only DigiPay reads this. Leave out personal details: DigiPay doesn't store who you are and can't reply. <span data-report-left></span></p>
+                    </div>
+                    <p class="field-error" role="alert" data-report-error></p>
+                    <div class="ui-dialog-actions">
+                        <button type="button" class="btn-secondary" data-report-cancel>Cancel</button>
+                        <button type="submit" class="btn-primary" data-report-send>Send report</button>
+                    </div>
+                </form>
+            </dialog>
         </main>
     }
     else
@@ -84,6 +108,12 @@
 </div>
 
 @code {
+    private static readonly (string Value, string Label)[] ReportReasons =
+    [
+        ("closed", "It has closed for good"), ("no_dgb", "It doesn't take DigiByte"), ("wrong_place", "It's in the wrong place"),
+        ("abusive", "It's fake or offensive"), ("owner_removal", "This is my business, please remove it"),
+    ];
+
     public sealed record ViewState(bool Open, int? Stores, int? Countries);
 
     /// <summary>Read while the page is drawn on the server and handed to the live page, which must not draw anything else first.</summary>

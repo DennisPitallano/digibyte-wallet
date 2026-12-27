@@ -1,4 +1,5 @@
 // Journeys (specs/048 US1): anyone finds a place that takes DGB on the merchant map, by town, by zooming and by keyboard.
+import { DatabaseSync } from 'node:sqlite';
 import { test, expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, expectNoSeriousA11yViolations } from './helpers.mjs';
@@ -16,7 +17,7 @@ const PLACES = [
 ];
 
 const merchantOfAll = testIdentity('map-merchant');
-let reviewer, homeId;
+let reviewer, owner, homeId;
 const setOpen = async (api, open) => expect((await api.put('/v1/pay/operator/map/open', { headers: bearer(reviewer.token), data: { open } })).ok()).toBe(true);
 
 /** Collects what must not happen: requests to other machines, and script errors. */
@@ -45,7 +46,7 @@ test.beforeAll(async () => {
     const api = await apiContext();
     // One merchant with a store for each place; sign-ins are limited to a few a minute. After a failed test this runs again.
     reviewer = await patiently(() => digiIdSignin(api, operator));
-    const owner = await patiently(() => digiIdSignin(api, merchantOfAll));
+    owner = await patiently(() => digiIdSignin(api, merchantOfAll));
     const headers = bearer(owner.token);
     const stores = (await (await api.get('/v1/pay/me/', { headers })).json()).stores.map((s) => s.id);
     for (const [i, place] of PLACES.entries()) {
@@ -508,5 +509,131 @@ test('the whole story by keyboard, on a phone, in the dark', async ({ browser })
     await expect(page.locator('.map-row').first()).toBeFocused();
     expect(seen.outside).toEqual([]);
     expect(seen.errors).toEqual([]);
+    await context.close();
+});
+
+test('report a place: by keyboard, with what goes wrong said, and an operator closes it', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    await page.getByRole('button', { name: /Upstairs Books/ }).click();
+    const open = page.getByRole('button', { name: 'Report a problem with Upstairs Books' });
+    const dialog = page.getByRole('dialog', { name: 'Report Upstairs Books' });
+
+    // Escape closes it, and the focus is back where it was.
+    await open.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio').first()).toBeFocused();
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-report-phone.png` });
+    expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(open).toBeFocused();
+
+    // Without a reason nothing is sent; a refusal keeps what was typed.
+    await page.keyboard.press('Enter');
+    await dialog.getByRole('button', { name: 'Send report' }).click();
+    await expect(dialog.getByRole('alert')).toHaveText('Choose a reason.');
+    await expect(dialog.getByRole('radio').first()).toBeFocused();
+    await dialog.getByRole('radio', { name: 'This is my business, please remove it' }).check();
+    await expect(dialog.getByRole('link', { name: 'Merchant map' })).toBeVisible();
+    await dialog.getByRole('radio', { name: 'It has closed for good' }).check();
+    await expect(dialog.getByRole('link', { name: 'Merchant map' })).toBeHidden();
+    await dialog.getByLabel('Anything to add?').fill('<b>Shut</b> since May');
+    for (const [status, text] of [[429, 'Try again in an hour'], [502, "couldn't be sent"]]) {
+        await page.route('**/map/data/reports', (r) => r.fulfill({ status, json: { error: 'x' } }), { times: 1 });
+        await dialog.getByRole('button', { name: 'Send report' }).click();
+        await expect(dialog.getByRole('alert')).toContainText(text);
+    }
+    await expect(dialog.getByLabel('Anything to add?')).toHaveValue('<b>Shut</b> since May');
+    await expectNoSeriousA11yViolations(page);
+    await dialog.getByRole('button', { name: 'Send report' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-map-message]')).toHaveText('Thanks for your report. DigiPay will look at it.');
+    await expect(open).toBeFocused();
+    if (shots) await page.screenshot({ path: `${shots}/map-report-sent.png` });
+    // Still on the map: a report hides nothing.
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await expect(page.getByRole('button', { name: /Upstairs Books/ })).toBeVisible();
+    expect(seen.outside).toEqual([]);
+    expect(seen.errors).toEqual([]);
+    await context.close();
+
+    // The operator.
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-tab="reports"]').click();
+    const item = op.locator('[data-map-item]');
+    await expect(item).toHaveCount(1);
+    await expect(item).toContainText('Closed for good');
+    await expect(item.locator('.map-report-notes li')).toHaveText('<b>Shut</b> since May');
+    await expect(item.locator('.map-card-name')).toHaveText('Upstairs Books');
+    await expectNoSeriousA11yViolations(op);
+    if (shots) await op.screenshot({ path: `${shots}/map-operator-reports.png`, fullPage: true });
+    await item.locator('[data-resolve]').click();
+    await expect(op.locator('[data-tab="reports"]')).toContainText('(0)');
+    await expect(op.getByText('No open reports.')).toBeVisible();
+    await desk.close();
+});
+
+test('a merchant shows "Recently paid", confirms an old listing and puts a lapsed one back', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const api = await apiContext();
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await seedMerchant(page, owner);
+    const listing = async () => (await api.get(`/v1/pay/stores/${owner.storeId}/map-listing`, { headers: bearer(owner.token) })).json();
+    const { listing: { id } } = await listing();
+    // Time passing, and what the daily job does then.
+    const change = (set, ...values) => {
+        const db = new DatabaseSync(process.env.E2E_DB_PATH, { timeout: 5000 });
+        try { expect(db.prepare(`UPDATE MapListings SET ${set} WHERE Id = ?`).run(...values, id).changes).toBe(1); } finally { db.close(); }
+    };
+    const ago = (months) => { const d = new Date(); d.setMonth(d.getMonth() - months); return d.toISOString().replace('T', ' ').replace('Z', ''); };
+
+    await page.goto('/merchant/map');
+    await page.getByLabel('Show when customers have recently paid with DGB').check();
+    await page.locator('[data-save]').click();
+    await expect.poll(async () => (await listing()).listing.showRecentlyPaid).toBe(true);
+    change('RecentlyPaid = 1, PublishedAt = ?, ConfirmedAt = ?', ago(8), ago(6.5));
+
+    await page.goto('/merchant');
+    await page.locator('[data-map-notice="confirm"] a').click();
+    await expect(page.locator('[data-map-confirm]')).toBeVisible();
+    await page.locator('[data-show-preview]').click();
+    await expect(page.locator('[data-map-preview]')).toContainText('Recently paid with DGB');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-confirm.png`, fullPage: true });
+    await page.locator('[data-confirm-listing]').click();
+    await expect(page.locator('[data-map-confirm]')).toHaveCount(0);
+    expect((await listing()).confirmDue).toBe(false);
+
+    // Visitors see the mark, and nothing about when or how much.
+    const card = await (await page.request.get(`/map/data/listings/${id}`)).json();
+    expect(card.paid).toBe(true);
+    await page.goto(`/map#id=${id}`);
+    await expect(page.locator('[data-map-card] .is-paid')).toHaveText('Recently paid with DGB');
+    if (shots) await page.screenshot({ path: `${shots}/map-paid.png` });
+
+    change('LapsedAt = ?', ago(0));
+    await page.goto('/merchant');
+    await page.locator('[data-map-notice="lapsed"] a').click();
+    await expect(page.locator('[data-map-lapsed]')).toContainText('This listing left the map');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-lapsed.png` });
+    await page.locator('[data-put-back]').click();
+    await expect(page.locator('[data-map-live]')).toBeVisible();
+    expect((await listing()).state).toBe('published');
     await context.close();
 });

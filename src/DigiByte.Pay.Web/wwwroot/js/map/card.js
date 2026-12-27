@@ -36,7 +36,7 @@ function hoursList(hours) {
     return list;
 }
 
-/** @param place an item as the API gives it: name, cat, address, cc, approx, dgb, dd, hours, tz, description, website, phone */
+/** @param place an item as the API gives it: name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
 export function buildCard(place, now = new Date()) {
     const card = make('article', 'map-card');
     const category = CATEGORIES[place.cat] ?? CATEGORIES.other;
@@ -51,6 +51,8 @@ export function buildCard(place, now = new Date()) {
     if (place.dd) marks.append(make('li', '', 'Takes DigiDollar'));
     const open = isOpen(place.hours, place.tz, now);
     if (open !== null) marks.append(make('li', open ? 'is-open' : 'is-closed', open ? 'Open now' : 'Closed now'));
+    // Never an amount, a number or a date: only the merchant knows those.
+    if (place.paid) marks.append(make('li', 'is-paid', 'Recently paid with DGB'));
     if (marks.children.length) card.append(marks);
 
     if (place.description) card.append(make('p', 'map-card-text', place.description));

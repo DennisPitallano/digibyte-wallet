@@ -52,23 +52,45 @@ else
         </section>
 
         <div class="segmented flex-wrap self-start" role="group" aria-label="Lists">
-            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@(hiddenTab ? "false" : "true")" data-tab="look" @onclick="() => ShowTab(false)">To look over (@queue.Counts.ToLookOver)</button>
-            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@(hiddenTab ? "true" : "false")" data-tab="hidden" @onclick="() => ShowTab(true)">Hidden (@queue.Counts.Hidden)</button>
+            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@Pressed(Tab.Reports)" data-tab="reports" @onclick="() => ShowTab(Tab.Reports)">Reports (@queue.Counts.Reports)</button>
+            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@Pressed(Tab.Look)" data-tab="look" @onclick="() => ShowTab(Tab.Look)">To look over (@queue.Counts.ToLookOver)</button>
+            <button type="button" class="segmented-item whitespace-nowrap" aria-pressed="@Pressed(Tab.Hidden)" data-tab="hidden" @onclick="() => ShowTab(Tab.Hidden)">Hidden (@queue.Counts.Hidden)</button>
         </div>
 
-        @if (Items.Count == 0)
+        @if (Entries.Count == 0)
         {
-            <p class="card p-6">@(hiddenTab ? "No hidden listings." : "Nothing to look over.")</p>
+            <p class="card p-6">@(tab switch { Tab.Reports => "No open reports.", Tab.Hidden => "No hidden listings.", _ => "Nothing to look over." })</p>
         }
-        else if (Items.Count < Total)
+        else if (Entries.Count < Total)
         {
-            <p class="text-sm" role="status">Showing the first @Items.Count of @Total. The rest follow as you finish these.</p>
+            <p class="text-sm" role="status">Showing the first @Entries.Count of @Total. The rest follow as you finish these.</p>
         }
-        @foreach (var item in Items)
+        @foreach (var (key, item, report) in Entries)
         {
-            <section class="card p-4 map-operator-item" @key="(item.Id, item.Version)" aria-label="@item.Name" data-map-item="@item.Id">
-                <div @ref="cards[item.Id]"></div>
+            <section class="card p-4 map-operator-item" @key="(key, item.Version)" aria-label="@(report is null ? item.Name : $"{item.Name}: {ReasonText(report)}")" data-map-item="@item.Id">
+                <div @ref="cards[key]"></div>
                 <div class="flex flex-col gap-3 items-start">
+                    @if (report is not null)
+                    {
+                        <div class="flex flex-col gap-1" data-report="@report.Id">
+                            <p><strong>@ReasonText(report)</strong></p>
+                            <p class="text-sm">@(report.Count == 1 ? $"Reported once, on {clock.Show(report.CreatedAt)}." : $"Reported {report.Count} times, first on {clock.Show(report.CreatedAt)}, last on {clock.Show(report.LastReportedAt)}. That may be the same person.")</p>
+                            @if (report.Notes.Count > 0)
+                            {
+                                <p class="text-sm">@(report.Count > 1 ? "What visitors wrote (at most the first 2 and the latest 3 notes):" : "What the visitor wrote:")</p>
+                                <ul class="list-disc pl-5 text-sm map-report-notes">
+                                    @foreach (var note in report.Notes)
+                                    {
+                                        <li>@note</li>
+                                    }
+                                </ul>
+                            }
+                            @if (!item.OnMap)
+                            {
+                                <p class="ui-banner ui-banner-info">This listing isn't on the map now.</p>
+                            }
+                        </div>
+                    }
                     @if (item.AccountHasHidden)
                     {
                         <p class="ui-banner ui-banner-warning" data-account-hidden>This account has a hidden listing.</p>
@@ -84,18 +106,26 @@ else
                     }
                     @if (item is { Lat: not null, Lon: not null })
                     {
-                        @if (shownMap == item.Id)
+                        @if (shownMap == key)
                         {
                             <div class="map-frame map-frame-small w-full" @ref="mapElement"></div>
                         }
                         else
                         {
-                            <button type="button" class="btn-ghost btn-sm" @onclick="() => ShowMapAsync(item.Id)">Show on a map</button>
+                            <button type="button" class="btn-ghost btn-sm" @onclick="() => ShowMapAsync(key)">Show on a map</button>
                         }
                         <a class="btn-ghost btn-sm" href="@SpotLink(item)" target="_blank" rel="noopener noreferrer">Check @(item.Approx ? "the area" : "this spot") on OpenStreetMap</a>
                     }
                     <div class="flex gap-2 flex-wrap">
-                        @if (hiddenTab)
+                        @if (report is not null)
+                        {
+                            <button type="button" class="btn-primary" data-resolve disabled="@busy" @onclick="() => ResolveAsync(report)">Done with this report</button>
+                            @if (item.HiddenAt is null)
+                            {
+                                <button type="button" class="btn-secondary" data-hide disabled="@busy" @onclick="() => AskReason(item)">Hide the listing</button>
+                            }
+                        }
+                        else if (tab == Tab.Hidden)
                         {
                             <button type="button" class="btn-primary" data-restore disabled="@busy" @onclick='() => ActAsync(item, "restore", null)'>Show it again</button>
                             @if (item.ReviewRequestedAt is not null)
@@ -115,7 +145,7 @@ else
     </main>
     </div>
 
-    <ConfirmDialog Open="hiding is not null" Title="@(hiddenTab ? "Keep this listing hidden?" : "Hide this listing?")" ConfirmLabel="@(hiddenTab ? "Keep hidden" : "Hide")"
+    <ConfirmDialog Open="hiding is not null" Title="@(tab == Tab.Hidden ? "Keep this listing hidden?" : "Hide this listing?")" ConfirmLabel="@(tab == Tab.Hidden ? "Keep hidden" : "Hide")"
                    Busy="busy" ConfirmDisabled="string.IsNullOrWhiteSpace(reason)" OnCancel="() => hiding = null" OnConfirm='() => ActAsync(hiding!, "hide", reason)'>
         <p>Visitors won't see it, whatever the merchant changes, until an operator shows it again.</p>
         <div class="field mt-3">
@@ -135,7 +165,7 @@ else
 
     private readonly LocalClock clock = new();
     private string? token, loadError, shownMap, mountedMap;
-    private bool missing, hiddenTab, busy, switching, cardsStale, disposed;
+    private bool missing, busy, switching, cardsStale, disposed;
     private string reason = "";
     private QueueDto? queue;
     private ItemDto? hiding;
@@ -143,8 +173,23 @@ else
     private ElementReference mapElement;
     private IJSObjectReference? cardModule, mapModule, map;
 
-    private List<ItemDto> Items => hiddenTab ? queue!.Hidden : queue!.ToLookOver;
-    private int Total => hiddenTab ? queue!.Counts.Hidden : queue!.Counts.ToLookOver;
+    private enum Tab { Reports, Look, Hidden }
+    private Tab tab = Tab.Look;
+
+    /// <summary>What the chosen tab shows. The same listing can be in it more than once, with different reports.</summary>
+    private List<(string Key, ItemDto Item, ReportDto? Report)> Entries => tab switch
+    {
+        Tab.Reports => [.. queue!.Reports.Where(r => r.Listing is not null).Select(r => (r.Id, r.Listing!, (ReportDto?)r))],
+        Tab.Hidden => [.. queue!.Hidden.Select(i => (i.Id, i, (ReportDto?)null))],
+        _ => [.. queue!.ToLookOver.Select(i => (i.Id, i, (ReportDto?)null))],
+    };
+    private int Total => tab switch { Tab.Reports => queue!.Counts.Reports, Tab.Hidden => queue!.Counts.Hidden, _ => queue!.Counts.ToLookOver };
+    private string Pressed(Tab which) => tab == which ? "true" : "false";
+    private static string ReasonText(ReportDto report) => report.Reason switch
+    {
+        "closed" => "Closed for good", "no_dgb" => "Doesn't take DigiByte", "wrong_place" => "In the wrong place", "abusive" => "Fake or offensive",
+        "owner_removal" => "Someone says it is their business and wants it removed", _ => report.Reason,
+    };
     private static string SpotLink(ItemDto i) => FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={i.Lat:0.#####}&mlon={i.Lon:0.#####}#map={(i.Approx ? 14 : 18)}/{i.Lat:0.#####}/{i.Lon:0.#####}");
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -166,8 +211,8 @@ else
             {
                 cardsStale = false;
                 cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
-                foreach (var item in Items.ToList())
-                    if (cards.TryGetValue(item.Id, out var element)) await cardModule.InvokeVoidAsync("show", element, item);
+                foreach (var (key, item, _) in Entries)
+                    if (cards.TryGetValue(key, out var element)) await cardModule.InvokeVoidAsync("show", element, item);
             }
             if (shownMap != mountedMap) await MountMapAsync();
         }
@@ -180,7 +225,7 @@ else
     {
         mountedMap = shownMap;
         await DisposeMapAsync();
-        if (Items.FirstOrDefault(i => i.Id == shownMap) is not { } item) return;
+        if (Entries.FirstOrDefault(e => e.Key == shownMap).Item is not { } item) return;
         mapModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/pin-picker.js");
         map = await mapModule.InvokeAsync<IJSObjectReference>("mountSpot", mapElement, new { lat = item.Lat, lon = item.Lon, approx = item.Approx });
         if (await map.InvokeAsync<bool>("drawn")) return;
@@ -191,9 +236,9 @@ else
 
     private void ShowMapAsync(string id) => shownMap = id;
 
-    private void ShowTab(bool hidden)
+    private void ShowTab(Tab which)
     {
-        hiddenTab = hidden;
+        tab = which;
         shownMap = null;
         cardsStale = true;
     }
@@ -248,6 +293,22 @@ else
         finally { busy = false; }
     }
 
+    private async Task ResolveAsync(ReportDto report)
+    {
+        if (busy) return;
+        busy = true;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, $"{Path}/reports/{Uri.EscapeDataString(report.Id)}/resolve", new { count = report.Count });
+            if (response.IsSuccessStatusCode) Toasts.Success("Report closed.");
+            else if (response.StatusCode == HttpStatusCode.Conflict) Toasts.Warning("Someone has just reported it again. Look at it once more.");
+            else if (response.StatusCode != HttpStatusCode.NotFound) Toasts.Error(await ApiError.ReadAsync(response));
+            await LoadAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Toasts.Error(ApiError.Network); }
+        finally { busy = false; }
+    }
+
     private async Task SwitchAsync()
     {
         busy = true;
@@ -281,9 +342,10 @@ else
             if (module is not null) try { await module.DisposeAsync(); } catch { /* the page is already gone */ }
     }
 
-    private sealed record QueueDto(bool Open, CountsDto Counts, List<ItemDto> ToLookOver, List<ItemDto> Hidden);
-    private sealed record CountsDto(int ToLookOver, int Hidden);
+    private sealed record QueueDto(bool Open, CountsDto Counts, List<ReportDto> Reports, List<ItemDto> ToLookOver, List<ItemDto> Hidden);
+    private sealed record CountsDto(int Reports, int ToLookOver, int Hidden);
+    private sealed record ReportDto(string Id, string Reason, int Count, List<string> Notes, DateTime CreatedAt, DateTime LastReportedAt, ItemDto? Listing);
     private sealed record ItemDto(string Id, Guid Version, string Name, string Cat, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
-        string? Tz, string? Cc, bool Approx, string? Address, double? Lat, double? Lon, bool Dgb, bool Dd, DateTime? PublishedAt, DateTime? HiddenAt, string? HiddenReason,
+        string? Tz, string? Cc, bool Approx, string? Address, double? Lat, double? Lon, bool Dgb, bool Dd, bool OnMap, DateTime? PublishedAt, DateTime? HiddenAt, string? HiddenReason,
         DateTime? ReviewRequestedAt, bool AccountHasHidden);
 }

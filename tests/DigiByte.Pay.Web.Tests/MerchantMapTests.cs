@@ -21,6 +21,7 @@ public sealed class MapApi : HttpMessageHandler, IHttpClientFactory
     public bool Open { get; set; } = true;
     public bool Broken { get; set; }
     public HttpStatusCode? Refuse { get; set; }
+    public List<string> Reports { get; } = [];
     public List<(string Path, HttpRequestHeaders Headers)> Asked { get; } = [];
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { BaseAddress = new("http://pay-api.test") };
     public int Count(string path) { lock (Asked) return Asked.Count(a => a.Path == MapData.ApiPath + path); }
@@ -34,6 +35,11 @@ public sealed class MapApi : HttpMessageHandler, IHttpClientFactory
         HttpResponseMessage Json(string text, HttpStatusCode code = HttpStatusCode.OK) => new(code) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
         if (path.EndsWith("/status")) return Task.FromResult(Json(Open ? """{"open":true}""" : """{"open":false}"""));
         if (!Open && request.Headers.Authorization?.Parameter != "dps_operator") return Task.FromResult(Json("""{"error":"map_closed"}""", HttpStatusCode.NotFound));
+        if (path.EndsWith("/reports"))
+        {
+            lock (Reports) Reports.Add($"{request.Method} {request.Content!.ReadAsStringAsync(ct).Result}");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Created));
+        }
         if (!path.EndsWith("/listings")) return Task.FromResult(Json("""{"ok":true}"""));
         var etag = new EntityTagHeaderValue("\"v1\"");
         var answer = request.Headers.IfNoneMatch.Contains(etag) ? new(HttpStatusCode.NotModified) : Json(List);
@@ -219,6 +225,35 @@ public class MerchantMapTests : BunitContext
         Assert.Contains(api.Asked, a => a.Path == $"{MapData.ApiPath}/listings/lst_a1");
         Assert.Contains(api.Asked, a => a.Path == $"{MapData.ApiPath}/places?q=S%C3%A3o%20Paulo%26x%3D1");
         Assert.All(api.Asked, a => Assert.Equal("203.0.113.9", a.Headers.GetValues("X-DigiPay-Client-Address").Single()));
+    }
+
+    [Fact]
+    public async Task A_report_is_passed_on_as_it_is_for_the_visitor()
+    {
+        await using var site = new Site(api);
+        async Task<HttpResponseMessage> Send(string json, string type = "application/json")
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, "/map/data/reports") { Content = new StringContent(json, Encoding.UTF8, type) };
+            request.Headers.TryAddWithoutValidation("X-Forwarded-For", "203.0.113.9");
+            return await Browser(site).SendAsync(request);
+        }
+        var answer = await Send("""{"targetId":"lst_a1","reason":"closed","note":"<b>Shut</b>","visitor":"me"}""");
+        Assert.Equal((HttpStatusCode.Created, "", true), (answer.StatusCode, await answer.Content.ReadAsStringAsync(), answer.Headers.CacheControl!.NoStore));
+        Assert.Equal("POST {\"targetId\":\"lst_a1\",\"reason\":\"closed\",\"note\":\"<b>Shut</b>\"}", System.Text.RegularExpressions.Regex.Unescape(Assert.Single(api.Reports)));
+        var (_, headers) = Assert.Single(api.Asked, a => a.Path.EndsWith("/reports"));
+        Assert.Equal(("203.0.113.9", "shared-key"), (headers.GetValues("X-DigiPay-Client-Address").Single(), headers.GetValues("X-DigiPay-Client-Key").Single()));
+
+        // Another site's form can't send one: a browser asks before it lets a page send JSON elsewhere.
+        Assert.False((await Send("""{"targetId":"lst_a1","reason":"closed"}""", "text/plain")).IsSuccessStatusCode);
+        Assert.Single(api.Reports);
+
+        foreach (var (refused, shown) in new[] { (HttpStatusCode.NotFound, 404), (HttpStatusCode.TooManyRequests, 429), (HttpStatusCode.BadRequest, 400), (HttpStatusCode.ServiceUnavailable, 502) })
+        {
+            api.Refuse = refused;
+            var no = await Send("""{"targetId":"lst_a1","reason":"closed"}""");
+            Assert.Equal(shown, (int)no.StatusCode);
+            Assert.DoesNotContain("secret", await no.Content.ReadAsStringAsync());
+        }
     }
 
     [Fact]
