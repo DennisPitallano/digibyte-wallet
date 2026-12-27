@@ -328,6 +328,62 @@ New for operators: approving, correcting, rejecting, removing, checking and repl
 - An operator could approve somebody's home. The form, the operators' guide and "This is my business, please remove it" are the safeguards.
 - A merchant could name a competitor's place as theirs. The operator sees both before deciding.
 
+## R19. Measurements with everything built (T083, 2026-12-27)
+
+Measured like R15: the published build and 10,000 made-up listings, on a desktop PC.
+
+| What | Now | Phase 4 (R15) | Limit |
+|---|---|---|---|
+| First visit to `/map` | 1.2 MB, of which the list 281 KB | 1.2 MB | 2 MB |
+| Repeat visit | 36 KB, nearly all of it the page itself | 28 KB | 200 KB |
+| List of places shown | 2.6 s on the first visit, 1.0 s on a repeat | not measured | 3 s, on a phone |
+| Memory of Pay.Api | 45 MB at rest, 90 MB with the listings, 109 MB at most after a town search | 43, 87 and 113 MB | none set |
+| Memory of Pay.Web | 65 MB at rest, 86 MB with the list, up to 107 MB after two visits | not measured | none set |
+| Building the list | 0.7 s, at most once a minute; others get the copy in 0.03 s | 1.1 s | none set |
+
+The 2.6 s were measured right after the start, on a fast connection to the same computer. **Still not measured: a real phone**, which is part of the
+opening checklist in `docs/MERCHANT_MAP.md`.
+
+**Monthly cost, estimated** with the prices on Railway's page on 2026-12-27 (memory $10 per GB, processor $20 per vCPU, sending $0.05 per GB):
+
+| Part | 10,000 listings, 1,000 first visits |
+|---|---|
+| Memory, about 0.065 GB in Pay.Api and 0.04 GB in Pay.Web | $1.05 |
+| Sending, 1.2 GB | $0.06 |
+| Processor: at most 0.7 s a minute for the list, if somebody looks all day and night | up to $0.23 |
+| Storage: about 1 KB a listing in the existing database | under $0.01 |
+| **Together** | **about $1 to $1.50** |
+
+It is an estimate: memory on Railway's Linux machines can differ from this PC, and how much a real visitor uses isn't known yet.
+
+## R20. Final security check of the whole feature (T084, 2026-12-27)
+
+Read again as one: every public, merchant and operator route, the way through Pay.Web, the page's scripts, the daily run and deletion. The
+pull request must be flagged security-relevant.
+
+**Found and fixed: approving a community place could give away a private address.** A merchant working from home shows only their area. If a
+visitor then suggested the same business with its street address, the operator was warned only if the pin was within 200 m of the area's centre,
+and not told that the address is private on purpose. The check now covers the whole area, and the operator's page says that the store shows
+only its area and that the suggestion should be rejected if it is the same business. Visitors still learn nothing new. Tests put a
+store near the corner of its area, both visible and hidden.
+
+| Phases together | Result |
+|---|---|
+| Closed map | Every public route starts with the same check, also reports and suggestions. Only `status` answers. |
+| Answers side by side | List, card, "Is it this one?" and "Is your store already on the map?" give only published fields. None says that something is hidden, waiting, removed or has left. |
+| Reports and suggestions | Answer the same for a hidden place as for one that never existed. Neither changes what is public. |
+| "Recently paid", "New" and the check date | Give a 30-day range, the day of publishing roughly, and when an operator checked. No amounts, no payment times. |
+| Position | "Near me", "Surprise me" and Share together send and share no position. |
+| Limits | Reports and suggestions are counted apart, and all of them per visitor, only if `DigiPay__TrustedClientKey` is set on both apps (opening checklist). |
+| Operators | Only the Digi-ID sign-in counts. Everyone else gets the same empty 404, before anything they sent is read. Every action is recorded. |
+| Logs | No address, search text, position or visitor. |
+| Deleting a store | Takes its listing and the reports about it along. The record that it was hidden stays, without content. |
+| Libraries | No known vulnerabilities in the NuGet packages of both apps or in MapLibre 6.23.1. |
+| Earlier findings | The points R13 left for later phases (empty 404, public fields only) are done and tested. |
+
+**Remaining risks**, all accepted before: those in R13, R14, R17 and R18. The first one to act on is that somebody has to look at the review page
+regularly. An operator can also still approve a home by mistake if the merchant used another name; "This is my business, please remove it" is the way back.
+
 ## Sources
 
 - [Natural Earth](https://www.naturalearthdata.com/), packaged as [world-atlas](https://github.com/topojson/world-atlas)

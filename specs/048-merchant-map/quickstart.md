@@ -61,3 +61,26 @@ Tests that must exist:
    checkout still works in the second case.
 8. **Motion**: turn on reduced motion. Expect a still globe and "Surprise me" jumping.
 9. **Time it**: a first-time person finds a store in a named town and opens directions (30 s), and a merchant publishes (2 min).
+
+## Results (T082, 2026-12-27)
+
+On a Windows PC with Microsoft Edge, with everything of Phases 1 to 9 built:
+
+| Checks | Result |
+|---|---|
+| API | 534 passed |
+| Website | 576 passed |
+| Scripts | 150 passed. Next to the other suites the 10,000-place speed test failed once; on a quiet computer it passed |
+| Browser | 32 passed, 16 of them about the map |
+| API tests about public answers, suggestions, reviewing places and the daily run, on Postgres 16 | 72 passed |
+
+Every row of "Tests that must exist" has its tests. Filtering 10,000 places took 41 to 70 ms. Downloads and memory: [research.md](research.md) R19.
+
+| By hand | Covered by browser tests | Left for the maintainer |
+|---|---|---|
+| 1 Publish, 2 Open, 4 Filters, 5 Fake listing, 6 Suggest, 8 Motion | Yes, on a simulated phone where it matters | A look on a real phone |
+| 3 Approximate | Choosing it, and the public card without the address | That the soft circle looks right |
+| 7 Outages | Both messages | A normal checkout while the borders file is blocked |
+| 9 Time it | No | With a first-time person (T085) |
+
+Never measured: a real phone (T049, T055).

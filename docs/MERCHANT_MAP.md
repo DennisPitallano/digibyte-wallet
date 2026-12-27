@@ -4,8 +4,8 @@ DigiPay's map of places that take DigiByte (specs/048). This page is for the peo
 DigiPay's own docs under "Merchant map".
 
 **Built so far**: merchants prepare and publish listings, operators review them, visitors find them at `/map`, can
-report what is wrong and suggest places without a DigiPay store. Keep the map closed to the public until someone looks at `/operator/map`
-regularly and there are listings to show.
+report what is wrong and suggest places without a DigiPay store. The map stays closed to the public until an operator opens it; go through
+[Before you open the map](#before-you-open-the-map) first.
 
 ## Settings
 
@@ -71,6 +71,8 @@ Under "Suggestions", oldest first. Nothing notifies you. A suggestion is a busin
 3. Look at "Similar name in the same area". "Removed earlier" may mean that its owner didn't want it on the map; the reason says so.
 4. **Check and approve**: correct the details, then place the pin with "Find address", on the map, or with coordinates. "Check this spot on
    OpenStreetMap" shows the streets. If something similar is within 200 metres, you are asked once more.
+   **"A DigiPay store that shows only its area"**: if it is the same business, reject the suggestion. Its merchant keeps the address private, and
+   approving would show it to everyone.
 5. **Reject** needs a reason, which only operators see. Rejected ones are deleted after 12 months.
 
 Each visitor can send 5 an hour, and at most 200 can wait. Beyond that the form says that suggestions aren't possible right now, so clear the list.
@@ -105,6 +107,31 @@ A line in its log says how many listings left.
 
 Every action is stored in `MapOperatorActions` with who, when, what and why.
 
+## Before you open the map
+
+Settings:
+
+- [ ] `DigiPay__OperatorAddresses` is set on Pay.Api. `/operator/map` opens for you and says "Page not found" for another account.
+- [ ] `DigiPay__TrustedClientKey` has the same value on Pay.Api and Pay.Web. Without it all visitors together share the limits meant for one, and
+  the map stops answering as soon as a few people use it.
+- [ ] You have decided about `DigiPay__AddressLookupUrl`. Leaving it empty is fine.
+
+People and content:
+
+- [ ] Someone looks at `/operator/map` every few days. Nothing notifies you of new listings, suggestions or reports.
+- [ ] Merchants were invited, and there are enough listings that the map doesn't look empty. They can publish while it is closed.
+- [ ] Every listing under "To look over" was looked at.
+
+Try it, with "View as operator" while it is still closed:
+
+- [ ] On a real, mid-range phone: stores show within 3 seconds, the map and the filters react within half a second, and the globe turns smoothly.
+  This was only measured on a computer.
+- [ ] The steps under "By hand" in `specs/048-merchant-map/quickstart.md`, with someone who hasn't seen the map before. They find a store in a
+  named town and open directions within 30 seconds, and a merchant publishes a listing within 2 minutes.
+- [ ] That person can tell a DigiPay store and a community place apart by their pins.
+
+Then open it at the top of `/operator/map`. If something is wrong, close it the same way: nothing is deleted.
+
 ## Opening and closing
 
 The switch is at the top of `/operator/map`. Closing hides every listing from the public and deletes nothing.
@@ -115,8 +142,27 @@ everyone sees the change.
 
 ## Cost
 
-Nothing extra to rent: the map runs inside Pay.Api and Pay.Web. Measured with 10,000 made-up listings (specs/048 research R15): a first
-visit downloads 1.2 MB, a repeat visit 28 KB, and Pay.Api uses about 45 MB more memory, 70 MB once someone has searched for a town.
+Nothing extra to rent: the map runs inside Pay.Api and Pay.Web, with the database they already use. Railway bills what they use, so the map adds a
+little to that. Measured with 10,000 made-up listings (specs/048 research R19): a first visit downloads 1.2 MB, a repeat visit 36 KB, Pay.Api
+uses about 45 MB more memory (65 MB once someone has searched for a town) and Pay.Web about 45 MB more.
+
+**Estimate: about $1 to $1.50 a month** with 10,000 listings and 1,000 first visits a month, at the [prices](https://docs.railway.com/reference/pricing)
+read on 2026-12-27 ($10 a month per GB of memory, $20 per vCPU, $0.05 per GB sent). Nearly all of it is memory, so it hardly grows with visitors: every
+further 1,000 first visits send about 1.2 GB, or $0.06. With a few hundred listings it is less. Compare the usage page a month after opening.
+
+### Streets, for later
+
+The map shows borders and towns but no streets, because those cost money to host; "Directions" opens a street map instead. If there is money for it one
+day: a street map of the world from Protomaps in a Railway bucket, as a layer under the pins. The page, the listings and the API stay as they are.
+
+| Detail | Size | Storage a month |
+|---|---|---|
+| Larger roads (zoom 12) | 18.0 GB | about $0.27 |
+| Main streets (zoom 13) | 36.4 GB | about $0.55 |
+| All streets (zoom 14) | 69.6 GB | about $1.05 |
+
+On top come $0.05 per GB sent to visitors, which nobody can predict: moving around a street map downloads far more than today's page. Specs/048 research
+R1 has the details; look at the prices again first.
 
 ## Map data
 

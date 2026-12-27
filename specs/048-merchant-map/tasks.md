@@ -169,11 +169,11 @@ report a store and see it in the operator queue.
 
 ## Phase 9: Polish and opening
 
-- [ ] T080 [P] Finish `docs/MERCHANT_MAP.md`: the opening checklist, measured cost, and the saved option for streets
-- [ ] T081 [P] Update `docs/ROADMAP.md`, and check that `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `CHANGELOG.md` and `src/DigiByte.Pay.Web/Components/Pages/Docs.razor` match what was built
-- [ ] T082 Run the full checks in `specs/048-merchant-map/quickstart.md`, side by side where independent, and record the results there
-- [ ] T083 Repeat the measurements of T049 with everything built, record them in `specs/048-merchant-map/research.md`, and estimate the monthly Railway cost
-- [ ] T084 Final security check of the whole feature together, before opening: earlier findings are fixed, and the phases combined leak nothing new; record it in `specs/048-merchant-map/research.md`
+- [x] T080 [P] Finish `docs/MERCHANT_MAP.md`: the opening checklist, measured cost, and the saved option for streets
+- [x] T081 [P] Update `docs/ROADMAP.md`, and check that `docs/ARCHITECTURE.md`, `docs/PROCESS_FLOWS.md`, `CHANGELOG.md` and `src/DigiByte.Pay.Web/Components/Pages/Docs.razor` match what was built
+- [x] T082 Run the full checks in `specs/048-merchant-map/quickstart.md`, side by side where independent, and record the results there
+- [x] T083 Repeat the measurements of T049 with everything built, record them in `specs/048-merchant-map/research.md`, and estimate the monthly Railway cost
+- [x] T084 Final security check of the whole feature together, before opening: earlier findings are fixed, and the phases combined leak nothing new; record it in `specs/048-merchant-map/research.md`
 - [ ] T085 With the maintainer, following `docs/MERCHANT_MAP.md`: confirm the settings of T037 are still in place, invite merchants to list, walk through the "By hand" steps with a first-time person (SC-001, SC-002) and ask whether they can tell the two kinds of pin apart (SC-009), then the maintainer opens the map
 
 ## Dependencies
