@@ -19,6 +19,7 @@ All notable changes to the DigiByte Wallet project.
 
 ### Fixed
 - **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
+- **DigiPay no longer starts again at a wallet's first address** — Deleting a store, or entering its public key again, made new payments reuse addresses that earlier shoppers already had. DigiPay now goes on where the key stopped.
 - **Long dialogs scroll on small screens** — They could run off the top and bottom of a phone.
 
 ## [0.14.0] - 2026-12-27

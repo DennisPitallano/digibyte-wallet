@@ -280,6 +280,46 @@ public class AccountDeletionTests
         });
     }
 
+    [Theory]
+    [InlineData("same key again")]
+    [InlineData("cleared")]
+    [InlineData("other key")]
+    [InlineData("single address")]
+    [InlineData("store deleted")]
+    public async Task A_store_that_loses_its_key_never_makes_it_start_over(string how)
+    {
+        await using var host = new MapTestHost();
+        var who = await host.Merchant();
+        async Task<HttpStatusCode> Receive(string storeId, string key) =>
+            (await host.Send(HttpMethod.Patch, $"/v1/pay/stores/{storeId}", who.Token, new { addressOrXpub = key })).Status;
+        async Task<string> Pay(string storeId) => (await host.Send(HttpMethod.Post, "/v1/pay/sessions", who.Token, new { storeId, amount = 1 }))
+            .Body.GetProperty("address").GetString()!;
+        static string At(int i) => MerchantAddressService.DeriveAddress(Xpub(), "mainnet", i);
+        var second = (await host.Send(HttpMethod.Post, "/v1/pay/stores", who.Token, new { name = "Second", network = "mainnet" })).Body.GetProperty("id").GetString()!;
+        Assert.Equal(HttpStatusCode.OK, await Receive(second, Xpub()));
+        Assert.Equal(At(0), await Pay(second));
+        Assert.Equal(At(1), await Pay(second));
+
+        var store = second;
+        switch (how)
+        {
+            case "cleared": Assert.Equal(HttpStatusCode.OK, await Receive(second, "")); break;
+            case "single address": Assert.Equal(HttpStatusCode.OK, await Receive(second, PayFactory.NewAddress())); break;
+            case "other key":
+                Assert.Equal(HttpStatusCode.OK, await Receive(second, Xpub(TestDdKeys.OtherWords)));
+                Assert.Equal(MerchantAddressService.DeriveAddress(Xpub(TestDdKeys.OtherWords), "mainnet", 0), await Pay(second));
+                break;
+            case "store deleted":
+                Assert.Equal(HttpStatusCode.OK, (await host.Send(HttpMethod.Delete, $"/v1/pay/stores/{second}", who.Token)).Status);
+                store = who.StoreId;
+                break;
+        }
+
+        Assert.Equal(HttpStatusCode.OK, await Receive(store, Xpub()));
+        Assert.Equal(At(2), await Pay(store));
+        Assert.Equal(At(3), await Pay(store));
+    }
+
     [Fact]
     public async Task Rows_written_just_after_the_deletion_go_in_the_second_pass()
     {
