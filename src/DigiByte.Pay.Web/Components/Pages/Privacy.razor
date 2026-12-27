@@ -36,6 +36,7 @@
         </p>
         <p class="@Text">
             <strong>Anyone who has the link to a payment can open it</strong> and see its amount, status, label, memo and transaction number.
+            The payment page and the receipt stop working when the merchant deletes their account.
         </p>
 
         <DocsHeading Id="merchants">When you have a merchant account</DocsHeading>
@@ -48,7 +49,7 @@
                     <tr><td>Your payments, refunds and payment notes</td><td>To show them to you and to watch for the money.</td></tr>
                     <tr><td>API keys and sign-ins</td><td>To recognise you. The secret part is stored only as a fingerprint (hash), which can't be turned back.</td></tr>
                     <tr><td>Messages sent to your webhook, and the start of your server's answer</td><td>To send them again if they fail, and to help you find mistakes.</td></tr>
-                    <tr><td>An activity log: what was changed, when, with which key or sign-in, and the network address the request reached us from</td><td>So that you can see if somebody else used your account. You find it in your dashboard.</td></tr>
+                    <tr><td>An activity log: what was changed, when, with which key or sign-in, and your network address if we know it</td><td>So that you can see if somebody else used your account. You find it in your dashboard.</td></tr>
                 </tbody>
             </table>
         </div>
@@ -112,27 +113,32 @@
             <table class="dp-table dp-table-text">
                 <thead><tr><th scope="col">What</th><th scope="col">How long</th></tr></thead>
                 <tbody>
-                    <tr><td>Accounts, stores, payments, webhook messages and the activity log</td><td>Without a limit, until you ask us to delete them.</td></tr>
-                    <tr><td>Your map listing</td><td>Until you remove it or delete the store. After about 7 months without a sign of life it leaves the map, and stays in your dashboard.</td></tr>
+                    <tr><td>Accounts, stores, payments, webhook messages and the activity log</td><td>Until you delete your account. There is no other limit.</td></tr>
+                    <tr><td>Your map listing</td><td>Until you remove it, or delete the store or your account. After about 7 months without a sign of life it leaves the map, and stays in your dashboard.</td></tr>
                     <tr><td>Reports about places</td><td>12 months after they were dealt with.</td></tr>
                     <tr><td>Suggestions we turned down</td><td>12 months.</td></tr>
                     <tr><td>Suggested places on the map, or removed from it</td><td>As long as the map exists, so that a place that was removed isn't added again by mistake.</td></tr>
-                    <tr><td>What the people who review the map did, and why</td><td>Without a limit.</td></tr>
+                    <tr><td>What the people who review the map did, and why</td><td>Without a limit, also after you delete your account. It refers to the account and listing only by random numbers.</td></tr>
+                    <tr><td>How many addresses of your public key were used, with a fingerprint (hash) of the key</td><td>Without a limit, also after you delete your account, so that an address is never given to a second shopper.</td></tr>
                     <tr><td>Trial payments made with the public demo</td><td>About a day.</td></tr>
                 </tbody>
             </table>
         </div>
         <p class="@Text">
-            Deleting a store removes its settings and map listing. Its past payments, webhook messages and activity log entries stay. An account
-            always keeps at least one store.
+            Deleting a store removes its settings and map listing. Its past payments, webhook messages and activity log entries stay
+            until you delete your account. An account always keeps at least one store.
         </p>
         <p class="@Text">Backups may still hold deleted data for a limited time, until they expire.</p>
 
         <DocsHeading Id="your-choices">Your choices</DocsHeading>
         <p class="@Text">
-            You can change or remove most things yourself in the dashboard. To get a copy of your data, to have your account deleted or to ask
-            anything else, write to <a href="@($"mailto:{Contact}")">@Contact</a>. We answer within 30 days. We will ask you to sign in with the
-            same Digi-ID, because it is the only way we can tell that the account is yours.
+            You can change or remove most things yourself in the dashboard. Under Settings, "Delete account" deletes your account with its stores,
+            payments, keys, activity log and map listings, for good. You can download your payments there first. It waits until no payment is
+            in progress.
+        </p>
+        <p class="@Text">
+            To get a copy of other data, or if you can't delete the account yourself, write to <a href="@($"mailto:{Contact}")">@Contact</a>. We
+            answer within 30 days. We will ask you to show that the account is yours, for example by signing in with the same Digi-ID.
         </p>
         <p class="@Text">Depending on where you live, you may have more rights, such as complaining to your data protection authority.</p>
 
