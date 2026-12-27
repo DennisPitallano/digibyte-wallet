@@ -121,7 +121,8 @@ public class StorePayTests : BunitContext
 
         var cut = Show();
 
-        Assert.Contains("not found", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("This store isn't on DigiPay", cut.Find("h1").TextContent);
+        Assert.Contains("Don't send money", cut.Find("main").TextContent);
         Assert.Empty(cut.FindAll("form"));
     }
 

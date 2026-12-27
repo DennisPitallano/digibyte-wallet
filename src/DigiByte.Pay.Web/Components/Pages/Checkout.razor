@@ -21,15 +21,18 @@
     <div class="w-full max-w-md">
         @if (loadFailed)
         {
-            var failed = CheckoutStates.For(CheckoutStates.LoadFailed);
+            var failed = CheckoutStates.For(missing ? CheckoutStates.NotFound : CheckoutStates.LoadFailed);
             <div data-digipay-measure class="card ui-checkout ui-checkout-center">
-                <StatusBadge Status="@CheckoutStates.LoadFailed" />
+                <StatusBadge Status="@failed.Key" />
                 <h1 class="page-title">@failed.Heading</h1>
                 <p class="ui-checkout-muted">@failed.Explanation</p>
-                <button type="button" class="btn-primary w-full" @onclick="RetryAsync" disabled="@loading">
-                    <Icon Name="refresh" Class="w-4 h-4" />
-                    <span>@(loading ? "Trying again…" : "Try again")</span>
-                </button>
+                @if (!missing)
+                {
+                    <button type="button" class="btn-primary w-full" @onclick="RetryAsync" disabled="@loading">
+                        <Icon Name="refresh" Class="w-4 h-4" />
+                        <span>@(loading ? "Trying again…" : "Try again")</span>
+                    </button>
+                }
             </div>
         }
         else if (session == null)
@@ -218,6 +221,7 @@
     private string? merchantName;
     private string? qrDataUrl;
     private bool loadFailed;
+    private bool missing; // the API answered that there is no such payment
     private bool loading;
     private bool reconnecting;
     private string? lastAnnouncedStatus;
@@ -377,7 +381,8 @@
         if (ex is not null) Log.LogWarning(ex, "Checkout could not load session {SessionId}", SessionId);
         else Log.LogInformation("Checkout session {SessionId} not found", SessionId);
         loadFailed = true;
-        Announcer.Announce(CheckoutStates.For(CheckoutStates.LoadFailed).Announcement!, assertive: true);
+        missing = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound };
+        Announcer.Announce(CheckoutStates.For(missing ? CheckoutStates.NotFound : CheckoutStates.LoadFailed).Announcement!, assertive: true);
     }
 
     private async Task RetryAsync()

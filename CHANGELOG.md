@@ -12,6 +12,14 @@ All notable changes to the DigiByte Wallet project.
 - **Merchant map listings in DigiPay** (spec 048) — A new **Merchant map** section in the merchant dashboard prepares a store's place on a public world map of merchants that take DigiByte: address or only the area, pin, category, hours and contact details, with a preview of what visitors will see. Nothing is shown until you publish it and the map is open.
 - **Review page for the merchant map** (spec 048) — The people who run DigiPay can look over listings, hide one with a reason the merchant sees, show it again, and open or close the map. The dashboard menu shows how much is waiting. It needs `DigiPay__OperatorAddresses`; see `docs/MERCHANT_MAP.md`.
 - **Previews for shared DigiPay links** — A link to DigiPay's public pages, among them the merchant map, now shows a title, a short description and a picture when it is posted in a chat or on social media. Payment pages are unchanged.
+- **Delete your DigiPay account** — **Settings → Delete account** in the merchant dashboard deletes the account with its stores, payments, keys and map listings, for good. It needs a Digi-ID sign-in and the account's name, offers a download of all payments first, and waits until no payment is in progress. Addresses that were already given out are never used again, also if you come back with the same wallet.
+
+### Changed
+- **Clearer pages for payments and stores DigiPay doesn't have** — A sign, payment link or receipt of a store that left DigiPay now says so and warns against sending money to a saved code, instead of asking you to check your connection.
+
+### Fixed
+- **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
+- **Long dialogs scroll on small screens** — They could run off the top and bottom of a phone.
 
 ## [0.14.0] - 2026-12-27
 

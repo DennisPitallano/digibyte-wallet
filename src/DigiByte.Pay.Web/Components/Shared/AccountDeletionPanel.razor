@@ -1,0 +1,199 @@
+@* The dashboard's "Delete account" (Settings): says what goes, stops while payments are in progress, offers a copy of the
+   payments, and asks for the account's name before deleting everything for good. *@
+@inject IHttpClientFactory HttpFactory
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject LiveAnnouncer Announcer
+@inject ILogger<AccountDeletionPanel> Log
+@using System.Net
+@using System.Net.Http.Json
+@using DigiByte.Pay.Web.Components.Shared.Ui
+
+<section class="card p-5 sm:p-6 flex flex-col gap-3 mt-4" data-delete-account>
+    <h2 class="block-title">Delete account</h2>
+    <p class="dp-muted m-0">Deletes your DigiPay account with all its stores and payments, for good. Money you received is in your own wallet and stays there.</p>
+    @* Busy buttons here stay enabled: a disabled one loses the keyboard focus, and the dialog returns it to this one. *@
+    <button type="button" class="btn-danger self-start" @onclick="OpenAsync" aria-busy="@(loading ? "true" : null)">
+        @(loading ? "One moment…" : "Delete account…")
+    </button>
+    @if (loadError is not null) { <p class="field-error" role="alert">@loadError</p> }
+</section>
+
+<ConfirmDialog Open="@(info is not null)" Title="Delete your DigiPay account?" ConfirmLabel="@(deleting ? "Deleting…" : "Delete account")"
+               CancelLabel="Keep account" Busy="deleting" ConfirmDisabled="@(!CanDelete)" OnCancel="Close" OnConfirm="DeleteAsync">
+    @if (info is { } i)
+    {
+        <div class="flex flex-col gap-3">
+            <p class="m-0">We delete, for good:</p>
+            <ul class="list-disc pl-5 m-0">
+                <li>@Count(i.StoreCount, "store") with settings, webhooks and any place on the merchant map</li>
+                <li>@Count(i.PaymentCount, "payment") with receipts and notes</li>
+                <li>your API keys, paired tablets, sign-ins and activity log</li>
+            </ul>
+            <p class="m-0">Printed signs, payment links and receipts stop working.</p>
+
+            @if (i.OpenCount > 0)
+            {
+                <div class="ui-banner ui-banner-warning flex-col items-stretch" role="status" data-open-payments>
+                    <p>@(i.OpenCount == 1 ? "1 payment is" : $"{i.OpenCount} payments are") still in progress. You can delete your account once every payment is finished or cancelled.</p>
+                    <ul class="list-disc pl-5 m-0">
+                        @foreach (var payment in i.Open)
+                        {
+                            <li><a class="underline" style="overflow-wrap:anywhere" href="/merchant/sessions/@payment.Id">@(string.IsNullOrWhiteSpace(payment.Label) ? payment.Id : payment.Label)</a> (@StatusText(payment.Status), @payment.StoreName)</li>
+                        }
+                    </ul>
+                    @if (i.OpenCount > i.Open.Count) { <p>These are the newest @i.Open.Count.</p> }
+                    <p>If new ones keep coming, turn off your store's pay page and any website that creates payments first.</p>
+                </div>
+            }
+            @if (i.WatchedCount > 0)
+            {
+                <p class="m-0" data-watched-payments>We still watch @Count(i.WatchedCount, "finished payment") from the last days for late money. If some arrives after you delete, it still goes to your wallet, but nobody tells you.</p>
+            }
+            @if (i.PaymentCount > 0)
+            {
+                <button type="button" class="btn-secondary btn-sm self-start" @onclick="DownloadAsync" disabled="@deleting" aria-busy="@(downloading ? "true" : null)">
+                    @(downloading ? "Downloading…" : "Download payments (CSV)")
+                </button>
+            }
+            @if (i.OpenCount == 0)
+            {
+                @* Next to the field: on a small screen the dialog opens scrolled to its buttons. *@
+                <p class="m-0"><strong>This can't be undone.</strong></p>
+                <div class="field">
+                    <label class="field-label" for="delete-confirm">Type <strong>@i.ConfirmText</strong> to confirm</label>
+                    <input id="delete-confirm" class="input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="130"
+                           disabled="@deleting" @bind="typed" @bind:event="oninput" />
+                </div>
+            }
+            @if (deleteError is not null) { <p class="field-error" role="alert">@deleteError</p> }
+        </div>
+    }
+</ConfirmDialog>
+
+@code {
+    /// <summary>The dashboard's Digi-ID sign-in token.</summary>
+    [Parameter, EditorRequired] public string Token { get; set; } = "";
+
+    /// <summary>The most payments the API puts in one export.</summary>
+    private const int ExportPage = 10_000;
+
+    private Preview? info;
+    private bool loading, deleting, downloading;
+    private string typed = "";
+    private string? loadError, deleteError;
+
+    private bool CanDelete => info is { OpenCount: 0 } i && !downloading
+        && string.Equals(typed.Trim(), i.ConfirmText, StringComparison.OrdinalIgnoreCase);
+
+    private async Task OpenAsync()
+    {
+        if (loading) return;
+        loading = true;
+        loadError = null;
+        try
+        {
+            typed = "";
+            deleteError = null;
+            using var response = await SendAsync(HttpMethod.Get, "/v1/pay/me/deletion");
+            if (response.IsSuccessStatusCode) info = await response.Content.ReadFromJsonAsync<Preview>();
+            else loadError = await ApiError.ReadAsync(response);
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Account deletion: the summary could not be loaded");
+            loadError = ApiError.Network;
+        }
+        finally { loading = false; }
+    }
+
+    private void Close()
+    {
+        info = null;
+        typed = "";
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (!CanDelete || deleting) return;
+        deleting = true;
+        deleteError = null;
+        try
+        {
+            using var response = await SendAsync(HttpMethod.Post, "/v1/pay/me/delete", new { confirm = typed.Trim() });
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                // A payment came in while the dialog was open: show it.
+                await OpenAsync();
+                deleteError = loadError ?? "A new payment has just started, so nothing was deleted.";
+                return;
+            }
+            if (!response.IsSuccessStatusCode) { deleteError = await ApiError.ReadAsync(response); return; }
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Account deletion failed");
+            deleteError = "We couldn't tell whether your account was deleted. Reload this page: if you are asked to sign in, it is gone.";
+            return;
+        }
+        finally { deleting = false; }
+
+        Close();
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.removeItem", "digipay-token");
+            await JS.InvokeVoidAsync("localStorage.removeItem", "digipay-merchant-id");
+            await JS.InvokeVoidAsync("DigiPayAuth.refresh");
+        }
+        catch (JSException) { /* the token no longer works anyway */ }
+        Nav.NavigateTo("/merchant/deleted");
+    }
+
+    /// <summary>Every payment of every store in one file, fetched in parts.</summary>
+    private async Task DownloadAsync()
+    {
+        if (downloading) return;
+        downloading = true;
+        try
+        {
+            using var file = new MemoryStream();
+            for (var skip = 0; skip == 0 || skip < info!.PaymentCount; skip += ExportPage)
+            {
+                using var response = await SendAsync(HttpMethod.Get, $"/v1/pay/sessions?format=csv&take={ExportPage}&skip={skip}");
+                if (!response.IsSuccessStatusCode) { deleteError = $"The CSV couldn't be downloaded. {await ApiError.ReadAsync(response)}"; return; }
+                var part = await response.Content.ReadAsByteArrayAsync();
+                // Later parts repeat the header line.
+                file.Write(part.AsSpan(skip == 0 ? 0 : Array.IndexOf(part, (byte)'\n') + 1));
+            }
+            await JS.InvokeVoidAsync("digipayDownloadBlob", $"digipay-payments-{DateTime.UtcNow:yyyyMMdd}.csv", "text/csv;charset=utf-8",
+                Convert.ToBase64String(file.ToArray()));
+            deleteError = null;
+            Announcer.Announce("Payments downloaded.");
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "Account deletion: CSV export failed");
+            deleteError = "The CSV couldn't be downloaded. Check your connection and try again.";
+        }
+        finally { downloading = false; }
+    }
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body = null)
+    {
+        var request = new HttpRequestMessage(method, path) { Content = body is null ? null : JsonContent.Create(body) };
+        request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Token}");
+        return HttpFactory.CreateClient("PayApi").SendAsync(request);
+    }
+
+    private static string Count(int n, string noun) => n == 1 ? $"1 {noun}" : $"{n:N0} {noun}s";
+
+    private static string StatusText(string status) => status switch
+    {
+        "pending" => "waiting for payment",
+        "seen" => "seen, not confirmed yet",
+        _ => "paid, not final yet",
+    };
+
+    private sealed record Preview(string ConfirmText, int StoreCount, int PaymentCount, int OpenCount, List<OpenPayment> Open, int WatchedCount);
+    private sealed record OpenPayment(string Id, string StoreId, string StoreName, string? Label, string Status);
+}

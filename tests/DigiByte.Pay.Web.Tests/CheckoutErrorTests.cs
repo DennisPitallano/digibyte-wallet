@@ -34,14 +34,27 @@ public class CheckoutErrorTests : BunitContext
     }
 
     [Fact]
-    public void A_wrong_link_shows_the_same_plain_message()
+    public void A_wrong_link_or_a_deleted_payment_says_so_and_warns_against_saved_codes()
     {
         UseApi(new StatusHandler(HttpStatusCode.NotFound));
         var cut = Render<Checkout>(p => p.Add(x => x.SessionId, "ses_does_not_exist"));
 
-        cut.WaitForAssertion(() => Assert.Contains("This payment page could not be loaded", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("This payment isn't on DigiPay", cut.Find("h1").TextContent));
+        Assert.Contains("Don't send money", cut.Find("main").TextContent);
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("Try again"));
         Assert.DoesNotContain("404", cut.Markup);
         Assert.DoesNotContain("Response status code", cut.Markup);
+    }
+
+    [Fact]
+    public void A_deleted_receipt_points_to_the_wallet()
+    {
+        UseApi(new StatusHandler(HttpStatusCode.NotFound));
+        var cut = Render<Receipt>(p => p.Add(x => x.SessionId, "ses_gone"));
+
+        cut.WaitForAssertion(() => Assert.Contains("This receipt isn't on DigiPay", cut.Find("h1").TextContent));
+        Assert.Contains("your wallet's history", cut.Find("main").TextContent);
+        Assert.DoesNotContain(cut.FindAll("button"), b => b.TextContent.Contains("Try again"));
     }
 
     private sealed class StubFactory(HttpMessageHandler handler) : IHttpClientFactory

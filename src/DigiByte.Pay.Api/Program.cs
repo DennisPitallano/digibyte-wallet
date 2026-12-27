@@ -263,6 +263,9 @@ builder.Services.AddScoped<DdAddressAllocator>();
 builder.Services.AddScoped<StoreAddressAllocator>();
 builder.Services.AddSingleton(_ => new StorefrontLimiter());
 builder.Services.AddScoped<StorefrontCheckoutService>();
+builder.Services.AddScoped<AccountDeletion>();
+builder.Services.AddSingleton<AccountDeletionFollowUp>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<AccountDeletionFollowUp>());
 builder.Services.AddSingleton<DgbPriceService>();
 builder.Services.AddSingleton<AuthChallengeStore>();
 builder.Services.AddScoped<WebhookDispatcher>();
@@ -472,6 +475,11 @@ using (var scope = app.Services.CreateScope())
                 "CREATE INDEX IF NOT EXISTS \"IX_Sessions_StoreId_Source_Status_ExpiresAt\" ON \"Sessions\" (\"StoreId\", \"Source\", \"Status\", \"ExpiresAt\")");
         }
         catch { /* a very old dev DB gets the columns from the loop below; the index follows on the next start */ }
+
+        // ...and before AddAccountDeletion.
+        try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"DdKeySequences\" ADD COLUMN \"LastPaidIndex\" INTEGER NULL"); } catch { }
+        await db.Database.ExecuteSqlRawAsync(
+            "CREATE TABLE IF NOT EXISTS \"DgbKeySequences\" (\"Id\" TEXT NOT NULL CONSTRAINT \"PK_DgbKeySequences\" PRIMARY KEY, \"NextIndex\" INTEGER NOT NULL)");
 
         // ...and before AddMerchantMap (specs/048).
         await DigiByte.Pay.Api.Services.Map.MapSqliteTables.CreateMissingAsync(db);

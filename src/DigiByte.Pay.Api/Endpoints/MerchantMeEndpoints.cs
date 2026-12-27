@@ -82,6 +82,30 @@ public static class MerchantMeEndpoints
             return Results.NoContent();
         });
 
+        // GET /v1/pay/me/deletion: what deleting the account would remove, and the payments that still stand in the way.
+        // This and the deletion itself are for a Digi-ID sign-in (dps_) only, never an API key or a till tablet.
+        group.MapGet("/deletion", async (HttpRequest http, DigiPayDbContext db, AccountDeletion deletion, CancellationToken ct) =>
+        {
+            var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
+            if (caller is null) return Results.Unauthorized();
+            if (caller.KeyKind is not null) return Results.Json(new { error = "digi_id_sign_in_required" }, statusCode: StatusCodes.Status403Forbidden);
+            return Results.Ok(await deletion.PreviewAsync(caller.Merchant, ct));
+        });
+
+        // POST /v1/pay/me/delete { confirm }: deletes the account for good. confirm is the preview's confirmText. Not tied
+        // to the request's lifetime: a browser that closes halfway doesn't decide whether it happens.
+        group.MapPost("/delete", async (DeleteAccountRequest body, HttpRequest http, DigiPayDbContext db, AccountDeletion deletion) =>
+        {
+            var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
+            if (caller is null) return Results.Unauthorized();
+            if (caller.KeyKind is not null) return Results.Json(new { error = "digi_id_sign_in_required" }, statusCode: StatusCodes.Status403Forbidden);
+            if (!string.Equals(body.Confirm?.Trim(), AccountDeletion.ConfirmTextOf(caller.Merchant), StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest(new { error = "confirm_mismatch" });
+            return await deletion.DeleteAsync(caller.Merchant.Id)
+                ? Results.NoContent()
+                : Results.Conflict(new { error = "payments_in_progress" });
+        });
+
         // GET /v1/pay/me/audit?limit=50&cursor={iso-utc}
         //
         // Merchant-scoped audit trail. Reverse-chronological, cursor-paginated
@@ -142,16 +166,16 @@ public static class MerchantMeEndpoints
     /// For each DD key: how many addresses its sequence has given out since the highest-index one that ever received DD
     /// (research R11). Counted per key across stores, since the merchant's wallet scans by key.
     /// </summary>
-    internal static async Task<Dictionary<string, int>> DdUnpaidRunsAsync(DigiPayDbContext db, IEnumerable<string?> keyIds)
+    public static async Task<Dictionary<string, int>> DdUnpaidRunsAsync(DigiPayDbContext db, IEnumerable<string?> keyIds)
     {
         var ids = keyIds.OfType<string>().Distinct().ToList();
         if (ids.Count == 0) return [];
         var next = await db.DdKeySequences.AsNoTracking().Where(k => ids.Contains(k.Id))
-            .ToDictionaryAsync(k => k.Id, k => k.NextIndex);
+            .ToDictionaryAsync(k => k.Id, k => (k.NextIndex, LastPaid: k.LastPaidIndex ?? -1));
         var lastPaid = await db.DdAddresses.AsNoTracking().Where(a => ids.Contains(a.DdKeyId) && a.FirstPaidAt != null)
             .GroupBy(a => a.DdKeyId).Select(g => new { Key = g.Key, Max = g.Max(a => a.Index) })
             .ToDictionaryAsync(x => x.Key, x => x.Max);
-        return next.ToDictionary(kv => kv.Key, kv => kv.Value - (lastPaid.TryGetValue(kv.Key, out var max) ? max + 1 : 0));
+        return next.ToDictionary(kv => kv.Key, kv => kv.Value.NextIndex - (Math.Max(lastPaid.GetValueOrDefault(kv.Key, -1), kv.Value.LastPaid) + 1));
     }
 
     internal static object StoreDto(PayStore s, bool ddSurfacesEnabled, int ddUnpaidRun = 0) => new
@@ -209,3 +233,5 @@ public static class MerchantMeEndpoints
 }
 
 public record UpdateMeRequest(string? DisplayName);
+
+public record DeleteAccountRequest(string? Confirm);

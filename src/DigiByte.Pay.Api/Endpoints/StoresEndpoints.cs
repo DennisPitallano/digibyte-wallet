@@ -137,7 +137,7 @@ public static class StoresEndpoints
                     {
                         store.Xpub = trimmed;
                         store.ReceiveAddress = null;
-                        store.NextAddressIndex = 0;
+                        store.NextAddressIndex = await DgbKeySequences.StartIndexAsync(db, trimmed, store.Network);
                     }
                     else
                     {
@@ -402,20 +402,20 @@ public static class StoresEndpoints
         // ?format=csv returns a downloadable spreadsheet (cap 10 000 rows).
         group.MapGet("/{storeId}/webhook-deliveries", async (
             string storeId, HttpRequest http, DigiPayDbContext db,
-            int take = 25, string? sessionId = null, string? format = null) =>
+            int? take = null, string? sessionId = null, string? format = null) =>
         {
             var (_, store, err) = await LoadOwnedAsync(storeId, http, db);
             if (err is not null) return err;
 
             var wantsCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
-            take = wantsCsv ? Math.Clamp(take, 1, 10_000) : Math.Clamp(take, 1, 100);
+            var count = wantsCsv ? Math.Clamp(take ?? 10_000, 1, 10_000) : Math.Clamp(take ?? 25, 1, 100);
             var query = db.WebhookDeliveries.AsNoTracking()
                 .Where(d => d.StoreId == store!.Id);
             if (!string.IsNullOrWhiteSpace(sessionId))
                 query = query.Where(d => d.SessionId == sessionId);
             var rows = await query
                 .OrderByDescending(d => d.CreatedAt)
-                .Take(take)
+                .Take(count)
                 .ToListAsync();
 
             if (wantsCsv)

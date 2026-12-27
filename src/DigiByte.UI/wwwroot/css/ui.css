@@ -1094,6 +1094,9 @@ textarea.input { min-height: 96px; resize: vertical; }
 .ui-dialog {
     width: 100%;
     max-width: 26rem;
+    /* A long dialog scrolls inside a small screen instead of running off it. */
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
     padding: 1.5rem;
     animation: scale-in var(--motion-base) var(--ease-out) both;
 }
