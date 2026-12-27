@@ -21,12 +21,20 @@
         {
             <div class="card ui-checkout ui-checkout-center">
                 <StatusBadge Status="@CheckoutStates.LoadFailed" />
-                <h1 class="page-title">This receipt could not be loaded</h1>
-                <p class="ui-checkout-muted">Check your connection and try again. If it keeps happening, ask the merchant for a copy.</p>
-                <button type="button" class="btn-primary w-full" @onclick="LoadAsync" disabled="@loading">
-                    <Icon Name="refresh" Class="w-4 h-4" />
-                    <span>@(loading ? "Trying again…" : "Try again")</span>
-                </button>
+                @if (missing)
+                {
+                    <h1 class="page-title">This receipt isn't on DigiPay</h1>
+                    <p class="ui-checkout-muted">The shop may have left DigiPay, or the link may be wrong. Your payment is still on the DigiByte blockchain: look it up in your wallet's history.</p>
+                }
+                else
+                {
+                    <h1 class="page-title">This receipt could not be loaded</h1>
+                    <p class="ui-checkout-muted">Check your connection and try again. If it keeps happening, ask the merchant for a copy.</p>
+                    <button type="button" class="btn-primary w-full" @onclick="LoadAsync" disabled="@loading">
+                        <Icon Name="refresh" Class="w-4 h-4" />
+                        <span>@(loading ? "Trying again…" : "Try again")</span>
+                    </button>
+                }
             </div>
         }
         else if (session == null)
@@ -176,6 +184,7 @@
     private string? merchantName;
     private string? qrDataUrl;
     private bool loadFailed;
+    private bool missing; // the API answered that there is no such payment
     private bool loading;
 
     // Same explorer the wallet uses for transaction PDFs (TransactionDetailModal).
@@ -242,6 +251,7 @@
             // Details go to the server log only (FR-010).
             Log.LogWarning(ex, "Receipt could not load session {SessionId}", SessionId);
             loadFailed = true;
+            missing = ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.NotFound };
         }
         finally { loading = false; }
     }

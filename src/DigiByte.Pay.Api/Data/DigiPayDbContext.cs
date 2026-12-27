@@ -18,6 +18,7 @@ public class DigiPayDbContext : DbContext
     public DbSet<PaySessionOption> SessionOptions => Set<PaySessionOption>();
     // DigiDollar on the merchant's own key (specs/035).
     public DbSet<DdKeySequence> DdKeySequences => Set<DdKeySequence>();
+    public DbSet<DgbKeySequence> DgbKeySequences => Set<DgbKeySequence>();
     public DbSet<DdAddress> DdAddresses => Set<DdAddress>();
     // Public merchant map (specs/048).
     public DbSet<MapListing> MapListings => Set<MapListing>();
@@ -62,6 +63,13 @@ public class DigiPayDbContext : DbContext
             e.HasKey(k => k.Id);
             e.Property(k => k.Id).HasMaxLength(64);
             e.Property(k => k.Network).HasMaxLength(20).IsRequired();
+        });
+
+        modelBuilder.Entity<DgbKeySequence>(e =>
+        {
+            e.ToTable("DgbKeySequences");
+            e.HasKey(k => k.Id);
+            e.Property(k => k.Id).HasMaxLength(64);
         });
 
         modelBuilder.Entity<DdAddress>(e =>

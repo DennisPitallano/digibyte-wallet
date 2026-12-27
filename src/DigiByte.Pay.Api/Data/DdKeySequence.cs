@@ -15,5 +15,8 @@ public class DdKeySequence
     /// <summary>The next unused receive index. Only ever increases, and starts at 0.</summary>
     public int NextIndex { get; set; }
 
+    /// <summary>The highest index known to be paid among <see cref="DdAddress"/> rows that were deleted with an account.</summary>
+    public int? LastPaidIndex { get; set; }
+
     public DateTime CreatedAt { get; init; } = DateTime.UtcNow;
 }

@@ -133,6 +133,9 @@ namespace DigiByte.Pay.Api.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("LastPaidIndex")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Network")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -144,6 +147,20 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("DdKeySequences", (string)null);
+                });
+
+            modelBuilder.Entity("DigiByte.Pay.Api.Data.DgbKeySequence", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<int>("NextIndex")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DgbKeySequences", (string)null);
                 });
 
             modelBuilder.Entity("DigiByte.Pay.Api.Data.IdempotencyRecord", b =>

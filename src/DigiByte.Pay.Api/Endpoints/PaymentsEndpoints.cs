@@ -85,6 +85,8 @@ public static class PaymentsEndpoints
                 ReceiveAddress = kind == MerchantAddressService.MerchantKeyKind.Address ? key.Trim() : null,
                 WebhookUrl = string.IsNullOrWhiteSpace(body.WebhookUrl) ? null : body.WebhookUrl.Trim(),
                 WebhookSecret = webhookSecret,
+                NextAddressIndex = kind == MerchantAddressService.MerchantKeyKind.Xpub
+                    ? await DgbKeySequences.StartIndexAsync(db, key, network) : 0,
             });
             await db.SaveChangesAsync();
 
@@ -348,7 +350,7 @@ public static class PaymentsEndpoints
             DigiPayDbContext db,
             string? status = null,
             string? storeId = null,
-            int take = 25,
+            int? take = null,
             int skip = 0,
             string? format = null) =>
         {
@@ -363,7 +365,8 @@ public static class PaymentsEndpoints
             }
 
             var wantsCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
-            take = wantsCsv ? Math.Clamp(take, 1, 10_000) : Math.Clamp(take, 1, 100);
+            // An export without take is the whole list up to the cap; use skip for the rest.
+            var count = wantsCsv ? Math.Clamp(take ?? 10_000, 1, 10_000) : Math.Clamp(take ?? 25, 1, 100);
             skip = Math.Max(skip, 0);
 
             var query = db.Sessions.AsNoTracking().Where(s => s.MerchantId == merchant.Id);
@@ -383,8 +386,8 @@ public static class PaymentsEndpoints
                 // CSV path projects only the columns it needs so the DB doesn't
                 // ship every PaySession field (xpub-derived address bytes,
                 // refund metadata, etc.) for a 10k-row export.
-                var csvRows = await query.OrderByDescending(s => s.CreatedAt)
-                    .Take(take)
+                var csvRows = await query.OrderByDescending(s => s.CreatedAt).ThenBy(s => s.Id)
+                    .Skip(skip).Take(count)
                     .Select(s => new
                     {
                         s.Id, s.StoreId, s.Status, s.Address, s.AmountSatoshis,
@@ -429,13 +432,13 @@ public static class PaymentsEndpoints
 
             var total = await query.CountAsync();
             var rows = await query.OrderByDescending(s => s.CreatedAt)
-                .Skip(skip).Take(take).ToListAsync();
+                .Skip(skip).Take(count).ToListAsync();
 
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
             return Results.Ok(new
             {
                 total,
-                take,
+                take = count,
                 skip,
                 sessions = rows.Select(s => ToDto(s, $"{checkoutBase}/pay/{s.Id}", forMerchant: true)),
             });

@@ -18,6 +18,7 @@ public class StatusBadgeTests : BunitContext
         { "voided",       "Cancelled by the merchant",  BadgeTone.Neutral, "ban",          "The merchant cancelled this payment." },
         { "reconnecting", "Reconnecting…",              BadgeTone.Neutral, "refresh",      "Reconnecting. Your payment is still being watched." },
         { "load-failed",  "Not available",              BadgeTone.Danger,  "alert",        "This payment page could not be loaded." },
+        { "not-found",    "Not available",              BadgeTone.Danger,  "alert",        "This payment isn't on DigiPay. Don't send money to a saved code." },
     };
 
     [Theory]
