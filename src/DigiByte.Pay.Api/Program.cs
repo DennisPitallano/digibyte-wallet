@@ -182,6 +182,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("claim",         ctx => PerIp(ctx, 20, TimeSpan.FromMinutes(1)));
     // Anonymous checkout and tip-page calls that may create a DD address or read donation options (specs/033).
     options.AddPolicy("checkout-option", ctx => PerIp(ctx, 30, TimeSpan.FromMinutes(1)));
+    // The public merchant map (specs/048). Pay.Web keeps the list for a minute, so visitors mostly count for opened cards.
+    options.AddPolicy(MapPublicEndpoints.ReadLimit,   ctx => PerIp(ctx, 120, TimeSpan.FromMinutes(1)));
+    options.AddPolicy(MapPublicEndpoints.SearchLimit, ctx => PerIp(ctx, 60, TimeSpan.FromMinutes(1)));
     options.AddPolicy("authenticated", ctx => PerToken(ctx, 120, TimeSpan.FromMinutes(1)));
 });
 
@@ -243,6 +246,7 @@ builder.Services.AddSingleton<DdSurfacesGate>();
 builder.Services.AddSingleton<OperatorGate>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.AddressLookup>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSnapshot>();
 // No logging: request addresses hold what the merchant typed.
 builder.Services.AddHttpClient(DigiByte.Pay.Api.Services.Map.AddressLookup.HttpClientName, client =>
 {
@@ -563,6 +567,7 @@ app.MapGroup("/v1/pay/stores").MapStoresEndpoints().WithTags("Stores & webhooks"
 app.MapGroup("/v1/pay/stores").MapMapListingEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 app.MapGroup("/v1/pay/map").MapMapLocationEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 app.MapGroup("/v1/pay/operator/map").MapMapOperatorEndpoints().ExcludeFromDescription().AllowPosKey().RequireRateLimiting("authenticated");
+app.MapGroup("/v1/pay/public/map").MapMapPublicEndpoints().ExcludeFromDescription().AllowPosKey();
 app.MapGroup("/v1/pay/api-keys").MapApiKeysEndpoints().ExcludeFromDescription().RequireRateLimiting("authenticated");
 // POS device pairing. /claim is unauthed (it's how a new tablet bootstraps)
 // but rate-limited to blunt brute-force on the 6-char pairing code; the
