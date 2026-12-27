@@ -21,6 +21,8 @@ All notable changes to the DigiByte Wallet project.
 - **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
 - **DigiPay no longer starts again at a wallet's first address** — Deleting a store, or entering its public key again, made new payments reuse addresses that earlier shoppers already had. DigiPay now goes on where the key stopped.
 - **Long dialogs scroll on small screens** — They could run off the top and bottom of a phone.
+- **DigiPay's audit log shows your address, not a server's** — Changes made in the dashboard or on a POS tablet were logged with the address of DigiPay's own web server. They now show the address you connected from, or "Unknown" when DigiPay can't tell. Entries already in the log stay as they are. Self-hosting? Set the same `DigiPay:TrustedClientKey` on the API and the web app, or these entries say "Unknown".
+- **DigiPay keeps your refund and cancellation notes private** — Anyone with a payment's link could read the note through the API, though the checkout and receipt never showed it. `GET /v1/pay/sessions/{id}` now returns `refundNote` only to the merchant who owns the payment, and null to everyone else. Your dashboard, your API key and your webhooks still get it.
 
 ## [0.14.0] - 2026-12-27
 

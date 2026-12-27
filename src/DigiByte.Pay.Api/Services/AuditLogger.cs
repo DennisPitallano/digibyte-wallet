@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -37,7 +38,8 @@ public class AuditLogger
     {
         var ctx = _http.HttpContext;
         var (actorType, actorId) = ResolveActor(ctx);
-        var ip = ctx?.Connection.RemoteIpAddress?.ToString();
+        var ip = ctx is null ? null : TrustedClient.AuditAddressOf(ctx,
+            usedThroughPayWeb: actorType == "Session" || MerchantAuthenticator.ResolvedCaller(ctx) is { IsPosKey: true });
 
         string? metaJson = null;
         if (metadata is not null)

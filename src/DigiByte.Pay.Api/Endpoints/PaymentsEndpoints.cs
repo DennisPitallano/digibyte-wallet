@@ -197,7 +197,7 @@ public static class PaymentsEndpoints
                     {
                         if (!caller.CanUseStore(prior.StoreId)) return ApiCaller.OutsideStore();
                         var checkoutBase0 = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
-                        return Results.Ok(ToDto(prior, $"{checkoutBase0}/pay/{prior.Id}"));
+                        return Results.Ok(ToDto(prior, $"{checkoutBase0}/pay/{prior.Id}", forMerchant: true));
                     }
                     // Mapping exists but session was deleted (rare: demo cleanup).
                     // Fall through and create fresh; we'll overwrite the record.
@@ -329,14 +329,15 @@ public static class PaymentsEndpoints
                     if (winnerSession is not null)
                     {
                         var winBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
-                        return Results.Ok(ToDto(winnerSession, $"{winBase}/pay/{winnerSession.Id}"));
+                        return Results.Ok(ToDto(winnerSession, $"{winBase}/pay/{winnerSession.Id}",
+                            forMerchant: caller.CanUseStore(winnerSession.StoreId)));
                     }
                 }
                 throw;
             }
 
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
-            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}", sessionOptions));
+            return Results.Ok(ToDto(session, $"{checkoutBase}/pay/{session.Id}", sessionOptions, forMerchant: true));
         }).AllowPosKey();
 
         // GET /v1/pay/sessions — list sessions for the authenticated merchant.
@@ -444,7 +445,8 @@ public static class PaymentsEndpoints
         }).AllowPosKey();
 
         // GET /v1/pay/sessions/{id} — public read of session status.
-        // Safe to expose without auth because id is random and contains no secret.
+        // Safe to expose without auth because id is random and the merchant's private fields
+        // (shopperNote, refundNote) are left null for anyone but the merchant.
         // Used by the hosted checkout page for initial load.
         group.MapGet("/sessions/{id}", async (string id, HttpRequest http, DigiPayDbContext db, SessionOptionService optionService, DdAvailability availability) =>
         {
@@ -454,8 +456,10 @@ public static class PaymentsEndpoints
             var merchant = await db.Merchants.AsNoTracking().FirstOrDefaultAsync(m => m.Id == session.MerchantId);
             var checkoutBase = (config["ClientWebUrl"] ?? "https://dgbwallet.app").TrimEnd('/');
             var store = await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == session.StoreId);
-            // specs/045: the read stays public; only the checkout's own merchant also gets the shopper's note.
-            var caller = session.ShopperNote is null ? null : await MerchantAuthenticator.GetCallerAsync(http, db);
+            // The read stays public; only the checkout's own merchant also gets the shopper's note (specs/045) and
+            // the refund or cancellation note. Without either there is nothing to hide, so skip the lookup.
+            var hasPrivateNote = session.ShopperNote is not null || session.RefundNote is not null;
+            var caller = !hasPrivateNote ? null : await MerchantAuthenticator.GetCallerAsync(http, db);
             var owns = caller is not null && caller.Merchant.Id == session.MerchantId && caller.CanUseStore(session.StoreId);
             // A shopper who scanned a store's sign is told the store's name, not the merchant account's.
             var merchantName = session.Source == StorefrontCheckoutService.Source ? store?.Name : merchant?.DisplayName;
@@ -689,7 +693,8 @@ public static class PaymentsEndpoints
         // parallel set of Voided* fields — Status disambiguates).
         s.RefundTxid,
         s.RefundedAt,
-        s.RefundNote,
+        // The note is the merchant's own record: null for anyone else.
+        RefundNote = forMerchant ? s.RefundNote : null,
         // Optional merchant-supplied URL the hosted checkout sends the buyer
         // back to after payment confirms. Null for SDK / direct-API merchants
         // who own their own success page.

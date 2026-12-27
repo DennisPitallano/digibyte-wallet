@@ -158,7 +158,7 @@
                 The web app asks the API from its own server, so to the API every merchant signing in looks like one client. Set the same secret as
                 <InlineCode>DigiPay:TrustedClientKey</InlineCode> on both the API and the web app, and the web app passes on each visitor's address,
                 so the sign-in limit (10 a minute) counts each visitor separately. Without it, everyone signing in through the web app shares that
-                limit. The Development settings of both apps already set a local key.
+                limit, and the audit log can't show the address of anything done in the dashboard or on a POS tablet. The Development settings of both apps already set a local key.
             </p>
             <p class="@P">
                 The <em>Pay with DigiByte Wallet</em> and <em>Sign in with DigiByte Wallet</em> buttons open <InlineCode>https://dgbwallet.app</InlineCode>.

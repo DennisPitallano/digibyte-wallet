@@ -92,7 +92,18 @@ else
                                 }
                             </td>
                             <td data-label="IP" class="px-4 py-3 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                @(ev.ActorIp ?? "—")
+                                @if (ev.ActorIp is not null)
+                                {
+                                    @ev.ActorIp
+                                }
+                                else if (ev.ActorType == "System")
+                                {
+                                    <text>—</text>
+                                }
+                                else
+                                {
+                                    <span title="DigiPay couldn't tell which address this came from">Unknown</span>
+                                }
                             </td>
                             <td data-label="" class="px-4 py-3 text-right">
                                 @if (!string.IsNullOrEmpty(ev.Metadata))
