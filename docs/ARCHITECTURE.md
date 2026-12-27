@@ -405,6 +405,28 @@ Merchants list a store on a public world map; operators look listings over after
 - **Reports** are anonymous (constitution 1.4.0): `MapReportIntake` keeps the limit per visitor in memory only, merges reports for the same place and reason into one row and stops at 500 open ones. A report never changes what is shown.
 - **While the map is closed** the API answers 404 to everyone but an operator, and `/map` shows a plain message. The page's script then asks once with the stored sign-in token; Pay.Web passes it on and never keeps or shares what comes back.
 
+## DigiPay account deletion
+
+A merchant deletes their own account in the dashboard under **Settings → Delete account** (`AccountDeletionPanel`), for good.
+
+- **Who**: only a Digi-ID sign-in (`dps_`), never an API key or a till tablet. `GET /v1/pay/me/deletion` says what would go and what stands in the way; `POST /v1/pay/me/delete` needs the account's name (`confirm`).
+- **Refused (409) while a payment is in progress**: open for payment, seen, or paid with fewer than 6 confirmations. Sandbox payments don't count. Expired payments still watched for late money are only a warning, since that money reaches the merchant's wallet anyway.
+- **What goes** (`AccountDeletion.EraseAsync`, one transaction): every row tied to the merchant or to any store they ever had, so also what an earlier deleted store left behind. A new table that names a merchant, store or payment must be added there; `AccountDeletionTests` fails until it is. A second pass 5 minutes later (`AccountDeletionFollowUp`, in memory) removes what a request or webhook already running wrote after the first.
+- **What stays**: the address counters, so no used address is given out again, and `MapOperatorAction` with the random ids of the listing and account and the operator's reason. `DdKeySequence` keeps its next index and the last paid one. `DgbKeySequence` keeps the next index of an xpub under a hash of the key, and a store that is given that xpub later starts there. It is also kept when only a store is deleted or its xpub is changed, removed or entered again. Two stores using one xpub at the same time still count separately.
+- **Coming back** with the same Digi-ID makes a new account with a new id, so operators no longer see that the earlier one had a hidden listing.
+- **Afterwards** store signs, payment links and receipts say that DigiPay doesn't have them and warn against paying to a saved code. The API can't tell a deleted account from a wrong link, and the pages say so. A tip link that holds a plain address keeps working: it never needed the account.
+
+## DigiPay audit log addresses
+
+`AuditLogger` records who did what and the merchant's network address (`AuditEvent.ActorIp`). Dashboard and POS pages call Pay.Api from Pay.Web's server, so the socket address alone would be a server's. `TrustedClient.AuditAddressOf` decides what to store:
+
+- **Pay.Web names the visitor** (`X-DigiPay-Client-Address` with the matching `X-DigiPay-Client-Key`): that address. Pay.Web takes it from the page's live connection (`VisitorConnection`, one per circuit, read again after a reconnect) and sends it on signed-in calls that change something (`VisitorHeaders.AddToChange`).
+- **A dashboard session or POS tablet key without that:** null, shown as "Unknown". Without `DigiPay:TrustedClientKey` on both apps this is every dashboard and POS entry. The address header without the right key is ignored.
+- **Any other API key:** the caller's address as the rate limits read it (`ClientAddress.Of`, the rightmost `X-Forwarded-For` entry). A merchant API key typed into the POS page by hand looks the same as a direct call, so without the trusted key its entries show Pay.Web's address.
+- **Background jobs:** null, shown as "—".
+
+Entries written before this rule keep the address they were stored with.
+
 ## DigiPay buyer's choice of DGB or DigiDollar (specs/033)
 
 A payment priced in a regular currency can be paid in DGB or DD. It stays one `PaySession` with one `PaySessionOption` row per currency; the session's own `Currency`, `Address` and amounts always describe the currency in effect.

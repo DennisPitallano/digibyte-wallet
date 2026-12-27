@@ -4,6 +4,7 @@
 @inject IHttpClientFactory HttpFactory
 @inject PayApiUrl PayApi
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 @inject LiveAnnouncer Announcer
 @inject ILogger<Pos> Log
 @using Microsoft.AspNetCore.SignalR.Client
@@ -904,6 +905,7 @@
                 var http = HttpFactory.CreateClient("PayApi");
                 using var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/pay/sessions/{Uri.EscapeDataString(posActual.Id)}/options/dd");
                 req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", device.ApiKey);
+                VisitorHeaders.AddToChange(req, Services);
                 using var resp = await http.SendAsync(req, lifetime.Token);
                 if (!resp.IsSuccessStatusCode) { posSwitchError = await ApiError.ReadAsync(resp); return; }
                 var option = await resp.Content.ReadFromJsonAsync<SessionOptionDto>(lifetime.Token);
@@ -1541,6 +1543,7 @@
             var http = HttpFactory.CreateClient("PayApi");
             var req = new HttpRequestMessage(HttpMethod.Post, "/v1/pay/sessions") { Content = JsonContent.Create(body) };
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", device.ApiKey);
+            VisitorHeaders.AddToChange(req, Services);
             req.Headers.Add("Idempotency-Key", chargeKey);
             var resp = await http.SendAsync(req);
             apiReachable = true;
@@ -1927,6 +1930,7 @@
                 Content = JsonContent.Create(new { note = "Cancelled at the till" }),
             };
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", device.ApiKey);
+            VisitorHeaders.AddToChange(req, Services);
             var resp = await http.SendAsync(req, lifetime.Token);
             if (resp.IsSuccessStatusCode)
             {

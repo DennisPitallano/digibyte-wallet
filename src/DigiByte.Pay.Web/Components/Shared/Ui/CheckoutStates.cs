@@ -16,12 +16,14 @@ public sealed record CheckoutState(
 
 /// <summary>
 /// The checkout's states (specs/032-digipay-ui-refresh/data-model.md §5, FR-009): the Pay API's
-/// session statuses plus two the page adds itself, "reconnecting" and "load-failed".
+/// session statuses plus three the page adds itself, "reconnecting", "load-failed" and "not-found".
 /// </summary>
 public static class CheckoutStates
 {
     public const string Reconnecting = "reconnecting";
     public const string LoadFailed = "load-failed";
+    /// <summary>DigiPay has no such payment: a wrong link, or the merchant deleted their account.</summary>
+    public const string NotFound = "not-found";
 
     /// <summary>Blocks a payment needs before the Pay API marks it confirmed (InvoiceMonitor.ConfirmedAt).</summary>
     public const int ConfirmationsRequired = 6;
@@ -83,12 +85,17 @@ public static class CheckoutStates
             "This payment page could not be loaded",
             "Check your connection and try again. If it keeps happening, go back to the shop and start the payment again.",
             false),
+        [NotFound] = new(NotFound, "Not available", BadgeTone.Danger, "alert",
+            "This payment isn't on DigiPay. Don't send money to a saved code.",
+            "This payment isn't on DigiPay",
+            "The shop may have left DigiPay, or the link may be wrong. Don't send money to an address or QR code you saved from it. Ask the shop how to pay.",
+            false),
     };
 
     /// <summary>Every key the page knows, API statuses first.</summary>
     public static IReadOnlyCollection<string> Keys => Map.Keys;
 
-    /// <summary>The Pay API statuses (not the two client-only states).</summary>
+    /// <summary>The Pay API statuses (not the client-only states).</summary>
     public static readonly IReadOnlyList<string> ApiStatuses =
         ["pending", "seen", "paid", "confirmed", "underpaid", "expired", "refunded", "voided"];
 

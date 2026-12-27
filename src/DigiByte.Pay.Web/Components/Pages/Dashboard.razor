@@ -4,6 +4,7 @@
 @rendermode InteractiveServer
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
+@inject IServiceProvider Services
 @inject NavigationManager Nav
 @inject ToastService Toasts
 @using System.Net.Http.Json
@@ -1287,6 +1288,8 @@ else
                         <p class="@Muted m-0">Applies to payments priced in a regular currency. Payments you create in DGB or in DD stay in that currency.</p>
                     }
                 </section>
+
+                <AccountDeletionPanel Token="@(token ?? string.Empty)" />
             }
             </div>
             }
@@ -1972,6 +1975,7 @@ else
     {
         var req = new HttpRequestMessage(method, path) { Content = content };
         req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
+        VisitorHeaders.AddToChange(req, Services);
         return req;
     }
 

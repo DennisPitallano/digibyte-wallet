@@ -127,7 +127,6 @@ public static class StoresEndpoints
                 {
                     store!.Xpub = null;
                     store.ReceiveAddress = null;
-                    store.NextAddressIndex = 0;
                 }
                 else
                 {
@@ -137,7 +136,6 @@ public static class StoresEndpoints
                     {
                         store.Xpub = trimmed;
                         store.ReceiveAddress = null;
-                        store.NextAddressIndex = 0;
                     }
                     else
                     {
@@ -217,7 +215,22 @@ public static class StoresEndpoints
                 store!.DefaultCurrency = currency;
             }
 
-            await db.SaveChangesAsync();
+            if (changed.Contains("receive"))
+            {
+                // The old key's counter is remembered before the store leaves it, and the new one goes on where it stopped.
+                // That also covers entering the same key again.
+                await using var transaction = await db.Database.BeginTransactionAsync(ct);
+                await DgbKeySequences.RetireAsync(db, storeId, ct);
+                store!.NextAddressIndex = store.Xpub is null ? 0 : await DgbKeySequences.StartIndexAsync(db, store.Xpub, store.Network);
+                // Written even when it equals the number loaded earlier: a payment may have raised the saved one since.
+                db.Entry(store).Property(s => s.NextAddressIndex).IsModified = true;
+                await db.SaveChangesAsync(ct);
+                await transaction.CommitAsync(ct);
+            }
+            else
+            {
+                await db.SaveChangesAsync();
+            }
 
             if (changed.Count > 0)
             {
@@ -257,10 +270,13 @@ public static class StoresEndpoints
             if (count <= 1) return Results.BadRequest(new { error = "cannot delete your only store" });
             var snapshotName = store!.Name;
             var snapshotNetwork = store.Network;
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            await DgbKeySequences.RetireAsync(db, storeId);
             // The database deletes the store's map listing with it (specs/048), but not the reports about that listing.
             db.MapReports.RemoveRange(await db.MapReports.Where(r => db.MapListings.Any(l => l.StoreId == storeId && l.Id == r.TargetId)).ToListAsync());
             db.Stores.Remove(store!);
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             await audit.LogAsync(merchant!.Id, "store.delete", "Store", storeId,
                 summary: $"Deleted store \"{snapshotName}\"",
@@ -402,20 +418,20 @@ public static class StoresEndpoints
         // ?format=csv returns a downloadable spreadsheet (cap 10 000 rows).
         group.MapGet("/{storeId}/webhook-deliveries", async (
             string storeId, HttpRequest http, DigiPayDbContext db,
-            int take = 25, string? sessionId = null, string? format = null) =>
+            int? take = null, string? sessionId = null, string? format = null) =>
         {
             var (_, store, err) = await LoadOwnedAsync(storeId, http, db);
             if (err is not null) return err;
 
             var wantsCsv = string.Equals(format, "csv", StringComparison.OrdinalIgnoreCase);
-            take = wantsCsv ? Math.Clamp(take, 1, 10_000) : Math.Clamp(take, 1, 100);
+            var count = wantsCsv ? Math.Clamp(take ?? 10_000, 1, 10_000) : Math.Clamp(take ?? 25, 1, 100);
             var query = db.WebhookDeliveries.AsNoTracking()
                 .Where(d => d.StoreId == store!.Id);
             if (!string.IsNullOrWhiteSpace(sessionId))
                 query = query.Where(d => d.SessionId == sessionId);
             var rows = await query
                 .OrderByDescending(d => d.CreatedAt)
-                .Take(take)
+                .Take(count)
                 .ToListAsync();
 
             if (wantsCsv)
