@@ -38,7 +38,14 @@ public static class MapPublicEndpoints
             if (access is Access.None) return Closed();
             var listing = await MapVisibility.Listings(db, access is Access.Operator).FirstOrDefaultAsync(l => l.Id == id && l.PublicLat != null && l.PublicLon != null, ct);
             var store = listing is null ? null : await db.Stores.AsNoTracking().FirstOrDefaultAsync(s => s.Id == listing.StoreId, ct);
-            if (store is null) return Results.NotFound(new { error = "not_found" });
+            if (store is null)
+            {
+                if (await MapVisibility.Places(db, DateTime.UtcNow, access is Access.Operator).FirstOrDefaultAsync(p => p.Id == id, ct) is not { } place)
+                    return Results.NotFound(new { error = "not_found" });
+                var p = snapshot.ToItem(place);
+                // No payment link: DigiPay can't take payments for it (FR-032). The proof link is for operators only.
+                return Results.Ok(new { p.Id, p.Kind, p.Name, p.Cat, p.Lat, p.Lon, p.Approx, p.Cc, p.Dgb, p.Dd, p.Paid, p.New, place.Address, place.Website, place.CheckedAt });
+            }
             var i = snapshot.ToItem(listing!, store, dd);
             return Results.Ok(new
             {
@@ -61,9 +68,7 @@ public static class MapPublicEndpoints
         {
             var access = await AccessAsync(ctx.Request, db, gate, ct);
             if (access is Access.None) return Closed();
-            ReportRequest? body;
-            try { body = await ctx.Request.ReadFromJsonAsync<ReportRequest>(ct); }
-            catch (Exception ex) when (ex is JsonException or InvalidOperationException or BadHttpRequestException) { body = null; }
+            var body = await ReadAsync<ReportRequest>(ctx.Request, ct);
             if (body?.TargetId is not { Length: > 0 and <= 32 } id) return Invalid("targetId");
             if (body.Reason is not { } reason || !MapReportReason.All.Contains(reason)) return Invalid("reason");
             var note = MapListingRules.Reason(body.Note);
@@ -75,19 +80,57 @@ public static class MapPublicEndpoints
                 return Results.NotFound(new { error = "not_found" });
 
             var (result, retryAfter) = await reports.AddAsync(TrustedClient.AddressOf(ctx), id, reason, note, ct);
-            if (result is MapReportResult.TooMany)
+            return result switch
             {
-                ctx.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
-                return Results.Json(new { error = "too_many_requests" }, statusCode: StatusCodes.Status429TooManyRequests);
+                MapReportResult.TooMany => TooMany(ctx, retryAfter),
+                MapReportResult.QueueFull => QueueFull(),
+                _ => Results.StatusCode(StatusCodes.Status201Created),
+            };
+        }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(8192));
+
+        // Anonymous too, and not public until an operator approves it (FR-024, FR-030). DigiPay never opens the links in it.
+        group.MapPost("/suggestions", async (HttpContext ctx, DigiPayDbContext db, OperatorGate gate, PlaceIndex places, MapSuggestionIntake suggestions, CancellationToken ct) =>
+        {
+            var access = await AccessAsync(ctx.Request, db, gate, ct);
+            if (access is Access.None) return Closed();
+            if (await ReadAsync<MapSuggestionInput>(ctx.Request, ct) is not { } body) return Invalid("name");
+            var (place, field) = MapSuggestionIntake.Check(body, places);
+            if (place is null)
+                return field == "proofUrl" && string.IsNullOrWhiteSpace(body.ProofUrl) ? Results.BadRequest(new { error = "proof_required", field }) : Invalid(field!);
+
+            if (!body.SameAsChecked)
+            {
+                // Only what is public, or the question itself would tell what is waiting, hidden or removed.
+                var known = await PlaceMatcher.PublicAsync(db, DateTime.UtcNow, access is Access.Operator, place.TownLat, PlaceMatcher.TownKm, ct);
+                if (PlaceMatcher.Similar(known, place.Name, place.TownLat, place.TownLon, PlaceMatcher.TownKm) is [var same, ..])
+                    return Results.Conflict(new { error = "maybe_same", match = new { same.Id, same.Kind, same.Name, same.Cat, same.Address, same.Cc } });
             }
-            return result is MapReportResult.QueueFull
-                ? Results.Json(new { error = "queue_full" }, statusCode: StatusCodes.Status503ServiceUnavailable)
-                : Results.StatusCode(StatusCodes.Status201Created);
+            var (result, retryAfter) = await suggestions.AddAsync(TrustedClient.AddressOf(ctx), place, ct);
+            return result switch
+            {
+                MapSuggestionResult.TooMany => TooMany(ctx, retryAfter),
+                MapSuggestionResult.QueueFull => QueueFull(),
+                _ => Results.StatusCode(StatusCodes.Status201Created),
+            };
         }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(8192));
         return group;
     }
 
     private sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
+
+    private static async Task<T?> ReadAsync<T>(HttpRequest http, CancellationToken ct) where T : class
+    {
+        try { return await http.ReadFromJsonAsync<T>(ct); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or BadHttpRequestException) { return null; }
+    }
+
+    private static IResult TooMany(HttpContext ctx, TimeSpan retryAfter)
+    {
+        ctx.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return Results.Json(new { error = "too_many_requests" }, statusCode: StatusCodes.Status429TooManyRequests);
+    }
+
+    private static IResult QueueFull() => Results.Json(new { error = "queue_full" }, statusCode: StatusCodes.Status503ServiceUnavailable);
 
     private static IResult Invalid(string field) => Results.BadRequest(new { error = "invalid_field", field });
 

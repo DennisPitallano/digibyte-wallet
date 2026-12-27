@@ -1,5 +1,3 @@
-using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using DigiByte.Pay.Api.Data;
 using Microsoft.EntityFrameworkCore;
@@ -19,37 +17,24 @@ public sealed class MapReportIntake(IServiceScopeFactory scopes, TimeProvider? c
     public const int MaxOpen = 500;
     /// <summary>The first notes and the latest ones: many junk reports can't keep a later request to remove a business out.</summary>
     private const int FirstNotes = 2, LatestNotes = 3;
-    private static readonly TimeSpan Window = TimeSpan.FromHours(1);
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _storing = new(1, 1);
-    private readonly Dictionary<string, Queue<DateTimeOffset>> _recent = new(StringComparer.Ordinal);
+    private readonly VisitorLimit _limit = new(PerVisitor);
 
     /// <summary>Stores a report that was already checked. A refused one doesn't count towards the visitor's limit.</summary>
     public async Task<(MapReportResult Result, TimeSpan RetryAfter)> AddAsync(string visitor, string targetId, string reason, string? note, CancellationToken ct)
     {
-        visitor = Connection(visitor);
         await _storing.WaitAsync(ct);
         try
         {
             var now = _clock.GetUtcNow();
-            if (_recent.Count > 10_000) Prune(now);
-            var mine = Drop(_recent.GetValueOrDefault(visitor) ?? new(), now);
-            if (mine.Count >= PerVisitor) return (MapReportResult.TooMany, mine.Peek() + Window - now);
+            if (_limit.WaitFor(visitor, now) is { } wait) return (MapReportResult.TooMany, wait);
             if (!await StoreAsync(targetId, reason, note, now.UtcDateTime, ct)) return (MapReportResult.QueueFull, TimeSpan.Zero);
-            mine.Enqueue(now);
-            _recent[visitor] = mine;
+            _limit.Count(visitor, now);
             return (MapReportResult.Stored, TimeSpan.Zero);
         }
         finally { _storing.Release(); }
-    }
-
-    /// <summary>One IPv6 connection usually has a whole /64 of addresses to choose from, so those count as one visitor.</summary>
-    private static string Connection(string visitor)
-    {
-        if (!IPAddress.TryParse(visitor[(visitor.IndexOf("visitor:", StringComparison.Ordinal) is 0 ? 8 : 0)..], out var address)) return visitor;
-        if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-        return address.AddressFamily is AddressFamily.InterNetworkV6 ? Convert.ToHexString(address.GetAddressBytes(), 0, 8) : address.ToString();
     }
 
     private async Task<bool> StoreAsync(string targetId, string reason, string? note, DateTime now, CancellationToken ct)
@@ -89,17 +74,5 @@ public sealed class MapReportIntake(IServiceScopeFactory scopes, TimeProvider? c
         if (notes.Count >= FirstNotes + LatestNotes) notes.RemoveAt(FirstNotes);
         notes.Add(note);
         return JsonSerializer.Serialize(notes);
-    }
-
-    private static Queue<DateTimeOffset> Drop(Queue<DateTimeOffset> queue, DateTimeOffset now)
-    {
-        while (queue.Count > 0 && queue.Peek() + Window <= now) queue.Dequeue();
-        return queue;
-    }
-
-    private void Prune(DateTimeOffset now)
-    {
-        foreach (var (key, queue) in _recent.ToList())
-            if (Drop(queue, now).Count == 0) _recent.Remove(key);
     }
 }

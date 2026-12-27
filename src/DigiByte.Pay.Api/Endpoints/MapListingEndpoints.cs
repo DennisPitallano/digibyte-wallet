@@ -82,6 +82,26 @@ public static class MapListingEndpoints
             return Results.Ok(await StateAsync(db, store, listing, dd, lookup));
         });
 
+        // "This is the same place": the owner's listing should replace a community one. An operator decides (FR-033).
+        group.MapPost("/{storeId}/map-listing/same-place", async (string storeId, SamePlaceRequest body, HttpRequest http, DigiPayDbContext db,
+            DdSurfacesGate dd, AddressLookup lookup, AuditLogger audit) =>
+        {
+            var (store, listing, error) = await LoadAsync(storeId, http, db);
+            if (error is not null) return error;
+            if (listing is not { PublishedAt: not null, LapsedAt: null, HiddenAt: null }) return Conflict("not_published");
+            if (body.PlaceId is not null && (await SamePlacesAsync(db, listing)).All(p => p.Id != body.PlaceId)) return Results.NotFound(new { error = "place not found" });
+            if (listing.ReplacesPlaceId != body.PlaceId)
+            {
+                listing.ReplacesPlaceId = body.PlaceId;
+                if (body.PlaceId is not null) listing.ReviewedAt = null;
+                if (!await TrySaveAsync(db, listing)) return Conflict("changed");
+                await audit.LogAsync(store!.MerchantId, "map.same_place", "Store", store.Id, body.PlaceId is null
+                    ? $"Took back that store \"{store.Name}\" is a place suggested by the community"
+                    : $"Said that store \"{store.Name}\" is a place suggested by the community");
+            }
+            return Results.Ok(await StateAsync(db, store!, listing, dd, lookup));
+        });
+
         group.MapPost("/{storeId}/map-listing/request-review", async (string storeId, HttpRequest http, DigiPayDbContext db,
             DdSurfacesGate dd, AddressLookup lookup, AuditLogger audit) =>
         {
@@ -239,6 +259,7 @@ public static class MapListingEndpoints
             AddressLookup = lookup.IsOn,
             Dgb = AcceptsDgb(store),
             Dd = AcceptsDd(store, dd),
+            SamePlaces = l is null ? [] : (await SamePlacesAsync(db, l)).Select(p => new { p.Id, p.Name, p.Address, Chosen = p.Id == l.ReplacesPlaceId }),
             Listing = new
             {
                 Id = l?.PublishedAt is null ? null : l.Id,
@@ -248,6 +269,16 @@ public static class MapListingEndpoints
                 l?.Address, l?.Lat, l?.Lon, Approximate = l?.Approximate ?? false, ShowRecentlyPaid = l?.ShowRecentlyPaid ?? false, RecentlyPaid = l?.RecentlyPaid ?? false,
             },
         };
+    }
+
+    /// <summary>Community places that may be this store: on the map now, and with a similar name in the area or right at its pin.</summary>
+    private static async Task<List<MapMatch>> SamePlacesAsync(DigiPayDbContext db, MapListing l)
+    {
+        if (l is not { PublishedAt: not null, LapsedAt: null, HiddenAt: null, PublicLat: { } lat, PublicLon: { } lon }) return [];
+        var places = (await PlaceMatcher.PublicAsync(db, DateTime.UtcNow, asOperator: false, lat, PlaceMatcher.TownKm, default)).Where(m => m.Kind == "place").ToList();
+        return [.. PlaceMatcher.Similar(places, l.Name, lat, lon, PlaceMatcher.TownKm)
+            .Concat(places.Where(m => PlaceMatcher.Km(lat, lon, m.Lat!.Value, m.Lon!.Value) <= PlaceMatcher.PinKm))
+            .DistinctBy(m => m.Id).Take(3)];
     }
 
     // FR-020: what the store really takes, not what the merchant types.
@@ -263,5 +294,6 @@ public static class MapListingEndpoints
     }
 }
 
+public sealed record SamePlaceRequest(string? PlaceId);
 public sealed record FindRequest(string? Q);
 public sealed record NearRequest(double? Lat, double? Lon, string? Country);

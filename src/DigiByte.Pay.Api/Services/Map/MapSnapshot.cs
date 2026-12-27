@@ -56,7 +56,8 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
                           where l.PublicLat != null && l.PublicLon != null
                           orderby l.Id
                           select new { Listing = l, Store = s }).ToListAsync(ct);
-        var items = rows.ConvertAll(r => ToItem(r.Listing, r.Store, dd, now));
+        var places = await MapVisibility.Places(db, now, asOperator).OrderBy(p => p.Id).ToListAsync(ct);
+        List<MapItem> items = [.. rows.Select(r => ToItem(r.Listing, r.Store, dd, now)), .. places.Select(p => ToItem(p, now))];
         var content = JsonSerializer.SerializeToUtf8Bytes(items, JsonSerializerOptions.Web);
         return new(JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -68,6 +69,12 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
     }
 
     public MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd) => ToItem(l, store, dd, _clock.GetUtcNow().UtcDateTime);
+
+    public MapItem ToItem(MapPlace place) => ToItem(place, _clock.GetUtcNow().UtcDateTime);
+
+    /// <summary>A community place: DigiPay sees no payments there, so it never has the paid mark (FR-032).</summary>
+    private static MapItem ToItem(MapPlace p, DateTime now) => new(
+        p.Id, "place", p.Name, p.Category, p.Lat!.Value, p.Lon!.Value, false, p.Country, p.AcceptsDgb, p.AcceptsDd, Paid: false, p.CreatedAt > now - NewFor, null, null);
 
     private static MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, DateTime now) => new(
         l.Id, "store", l.Name, l.Category, l.PublicLat!.Value, l.PublicLon!.Value, l.Approximate, l.Country,

@@ -83,6 +83,16 @@ public sealed class PlaceIndex
         return best < 0 ? null : At(data, best);
     }
 
+    /// <summary>The town a page got from <see cref="Search"/>; null when it isn't one of ours.</summary>
+    public FoundPlace? FindTown(string name, string country, double lat, double lon)
+    {
+        var data = _data.Value;
+        for (var i = 0; i < data.Names.Length; i++)
+            if (Math.Abs(data.Lats[i] - lat) < 0.0002 && Math.Abs(data.Lons[i] - lon) < 0.0002 && data.Names[i] == name
+                && data.Shared[data.Countries[i]] == country && data.Shared[data.Zones[i]].Length > 0) return At(data, i);
+        return null;
+    }
+
     // Rows are stored countries first, then by size, so the first matches are the ones to show.
     private static void Collect(Data data, ReadOnlySpan<byte> wanted, ReadOnlySpan<string> within, List<int> rows)
     {

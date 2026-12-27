@@ -17,12 +17,15 @@ public static class MapOperatorEndpoints
     public const int MaxItems = 100;
 
     private sealed record ActionRequest(Guid? Version, string? Reason);
+    /// <summary>Fields left out stay as they are; an empty website removes it.</summary>
+    private sealed record PlaceRequest(Guid? Version, string? Reason, double? Lat, double? Lon, string? Name, string? Category, string? Website, string? Country, string? Address,
+        bool? Dgb, bool? Dd, bool SameAsChecked);
     private sealed record OpenRequest(bool? Open);
     private sealed record ResolveRequest(int? Count);
 
     public static RouteGroupBuilder MapMapOperatorEndpoints(this RouteGroupBuilder group)
     {
-        group.MapGet("", async (HttpRequest http, DigiPayDbContext db, OperatorGate gate, DdSurfacesGate dd) =>
+        group.MapGet("", async (HttpRequest http, DigiPayDbContext db, OperatorGate gate, DdSurfacesGate dd, AddressLookup lookup) =>
         {
             if (await gate.GetOperatorAsync(http, db) is null) return Results.NotFound();
             var toLookOver = MapVisibility.Listings(db, asOperator: true).Where(l => l.ReviewedAt == null);
@@ -30,10 +33,21 @@ public static class MapOperatorEndpoints
             // A report whose listing is gone waits only for the daily run to delete it.
             var reports = db.MapReports.AsNoTracking().Where(r => r.ResolvedAt == null
                 && (db.MapListings.Any(l => l.Id == r.TargetId) || db.MapPlaces.Any(p => p.Id == r.TargetId)));
+            var suggestions = db.MapPlaces.AsNoTracking().Where(p => p.Status == MapPlaceStatus.Waiting);
+            // Also those that have left the map since, so that a check can bring them back.
+            var checkedBefore = DateTime.UtcNow.AddMonths(-6);
+            var dueCheck = db.MapPlaces.AsNoTracking().Where(p => p.Status == MapPlaceStatus.Approved && (p.CheckedAt == null || p.CheckedAt < checkedBefore));
             return Results.Ok(new
             {
                 Open = await MapVisibility.IsOpenAsync(db),
-                Counts = new { ToLookOver = await toLookOver.CountAsync(), Reports = await reports.CountAsync(), Hidden = await hidden.CountAsync() },
+                AddressLookup = lookup.IsOn,
+                Counts = new
+                {
+                    Suggestions = await suggestions.CountAsync(), Reports = await reports.CountAsync(), ToLookOver = await toLookOver.CountAsync(),
+                    DueCheck = await dueCheck.CountAsync(), Hidden = await hidden.CountAsync(),
+                },
+                Suggestions = await SuggestionsAsync(db, await suggestions.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Take(MaxItems).ToListAsync()),
+                DueCheck = (await dueCheck.OrderBy(p => p.CheckedAt).ThenBy(p => p.Id).Take(MaxItems).ToListAsync()).Select(p => PlaceItem(p)),
                 // By first publishing, which editing doesn't move, so nobody can stay at the end of the queue.
                 ToLookOver = await ItemsAsync(db, dd, await toLookOver.OrderBy(l => l.PublishedAt).ThenBy(l => l.Id).Take(MaxItems).ToListAsync()),
                 Reports = await ReportsAsync(db, dd, await reports.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(MaxItems).ToListAsync()),
@@ -59,6 +73,8 @@ public static class MapOperatorEndpoints
                 case "reviewed":
                     if (listing.HiddenAt is not null) return Results.Conflict(new { error = "hidden" });
                     listing.ReviewedAt = now;
+                    // Looked over without replacing the place it named: that was a no.
+                    listing.ReplacesPlaceId = null;
                     break;
                 case "hide":
                     listing.HiddenAt ??= now;
@@ -78,6 +94,82 @@ public static class MapOperatorEndpoints
             // One save, so an action can't happen without its record.
             if (!await MapListingEndpoints.TrySaveAsync(db, listing)) return await ChangedAsync(db, dd, id);
             return Results.Ok((await ItemsAsync(db, dd, [listing]))[0]);
+        });
+
+        // The owner's own listing takes the place of the community one (FR-033).
+        group.MapPost("/listings/{id}/replace-place", async (string id, HttpRequest http, DigiPayDbContext db, OperatorGate gate, DdSurfacesGate dd) =>
+        {
+            if (await gate.GetOperatorAsync(http, db) is not { } op) return Results.NotFound();
+            var body = await ReadAsync<ActionRequest>(http);
+            var listing = await db.MapListings.FirstOrDefaultAsync(l => l.Id == id);
+            if (listing is null) return Results.NotFound();
+            if (body?.Version != listing.Version) return await ChangedAsync(db, dd, id);
+            // Otherwise the business would be gone from the map altogether.
+            if (!await MapVisibility.Listings(db, asOperator: true).AnyAsync(l => l.Id == id)) return Results.Conflict(new { error = "not_on_map" });
+            var place = listing.ReplacesPlaceId is { } named ? await db.MapPlaces.FirstOrDefaultAsync(p => p.Id == named && p.Status == MapPlaceStatus.Approved) : null;
+            if (place is null) return Results.Conflict(new { error = "no_place" });
+
+            place.Status = MapPlaceStatus.Replaced;
+            place.Version = Guid.NewGuid();
+            listing.ReplacesPlaceId = null;
+            Record(db, op, "replace", MapListingRules.Reason(body.Reason), place.Id, listing.MerchantId);
+            if (!await MapListingEndpoints.TrySaveAsync(db, listing)) return await ChangedAsync(db, dd, id);
+            return Results.Ok((await ItemsAsync(db, dd, [listing]))[0]);
+        });
+
+        group.MapPost("/places/{id}/{action}", async (string id, string action, HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
+        {
+            if (await gate.GetOperatorAsync(http, db) is not { } op) return Results.NotFound();
+            if (action is not ("approve" or "reject" or "remove" or "recheck")) return Results.NotFound();
+            var body = await ReadAsync<PlaceRequest>(http);
+            var reason = MapListingRules.Reason(body?.Reason);
+            if (reason is null && (action is "reject" or "remove" || !string.IsNullOrWhiteSpace(body?.Reason))) return Invalid("reason");
+
+            var place = await db.MapPlaces.FirstOrDefaultAsync(p => p.Id == id);
+            if (place is null) return Results.NotFound();
+            if (body?.Version != place.Version) return await PlaceChangedAsync(db, id);
+            // Only an approved place can be corrected, removed or checked again, only a waiting one rejected.
+            var approved = place.Status == MapPlaceStatus.Approved;
+            if (action switch { "approve" => !approved && place.Status != MapPlaceStatus.Waiting, "reject" => place.Status != MapPlaceStatus.Waiting, _ => !approved })
+                return Results.Conflict(new { error = "wrong_status" });
+
+            var now = DateTime.UtcNow;
+            switch (action)
+            {
+                case "approve":
+                    if (body.Lat is not { } lat || body.Lon is not { } lon || !MapListingRules.IsPoint(lat, lon)) return Invalid("location");
+                    var (clean, field) = MapPlaceRules.Check(new(body.Name ?? place.Name, body.Category ?? place.Category, body.Website ?? place.Website, body.Country ?? place.Country,
+                        body.Address ?? place.Address, body.Dgb ?? place.AcceptsDgb, body.Dd ?? place.AcceptsDd));
+                    if (field is not null) return Invalid(field);
+                    if (!body.SameAsChecked)
+                    {
+                        var known = (await PlaceMatcher.AllAsync(db)).Where(m => m.Id != id && m is { Lat: not null, Lon: not null });
+                        var same = PlaceMatcher.Similar(known, clean!.Name!, lat, lon, PlaceMatcher.PinKm);
+                        if (same.Count > 0) return Results.Conflict(new { error = "maybe_same", matches = await MatchItemsAsync(db, same) });
+                    }
+                    (place.Name, place.Category, place.Website, place.Country, place.Address) = (clean!.Name!, clean.Category!, clean.Website, clean.Country!, clean.Address!);
+                    (place.AcceptsDgb, place.AcceptsDd) = (clean.Dgb, clean.Dd);
+                    // Five decimals are about a metre.
+                    (place.Lat, place.Lon) = (Math.Round(lat, 5), Math.Round(lon, 5));
+                    place.Status = MapPlaceStatus.Approved;
+                    place.CheckedAt = now;
+                    break;
+                case "reject":
+                    place.Status = MapPlaceStatus.Rejected;
+                    place.RejectedAt = now;
+                    break;
+                case "remove":
+                    place.Status = MapPlaceStatus.Removed;
+                    break;
+                case "recheck":
+                    place.CheckedAt = now;
+                    break;
+            }
+            place.Version = Guid.NewGuid();
+            Record(db, op, action == "approve" && approved ? "correct" : action, reason, place.Id, null);
+            try { await db.SaveChangesAsync(); }
+            catch (DbUpdateConcurrencyException) { return await PlaceChangedAsync(db, id); }
+            return Results.Ok(PlaceItem(place));
         });
 
         group.MapPost("/reports/{id}/resolve", async (string id, HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
@@ -116,6 +208,8 @@ public static class MapOperatorEndpoints
         return group;
     }
 
+    private static IResult Invalid(string field) => Results.BadRequest(new { error = "invalid_field", field });
+
     private static async Task<T?> ReadAsync<T>(HttpRequest http) where T : class
     {
         try { return await http.ReadFromJsonAsync<T>(); }
@@ -135,12 +229,48 @@ public static class MapOperatorEndpoints
         return current is null ? Results.NotFound() : Results.Conflict(new { error = "changed", current = (await ItemsAsync(db, dd, [current]))[0] });
     }
 
+    private static async Task<IResult> PlaceChangedAsync(DigiPayDbContext db, string id)
+    {
+        db.ChangeTracker.Clear();
+        var current = await db.MapPlaces.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+        return current is null ? Results.NotFound() : Results.Conflict(new { error = "changed", current = PlaceItem(current) });
+    }
+
+    private static object PlaceItem(MapPlace p, List<object>? similar = null) => new
+    {
+        p.Id, p.Version, Kind = "place", p.Name, Cat = p.Category, p.Website, Cc = p.Country, p.Address, p.Town, p.TownLat, p.TownLon, p.Lat, p.Lon,
+        Dgb = p.AcceptsDgb, Dd = p.AcceptsDd, p.ProofUrl, p.Status, p.CreatedAt, p.CheckedAt, Similar = similar ?? [],
+        OnMap = p.Status == MapPlaceStatus.Approved && p.CheckedAt >= MapVisibility.QuietSince(DateTime.UtcNow),
+    };
+
+    /// <summary>Waiting places with whatever has a similar name around the same town, also what visitors can't see.</summary>
+    private static async Task<List<object>> SuggestionsAsync(DigiPayDbContext db, IReadOnlyList<MapPlace> places)
+    {
+        if (places.Count == 0) return [];
+        var known = await PlaceMatcher.AllAsync(db);
+        var items = new List<object>();
+        foreach (var p in places)
+            items.Add(PlaceItem(p, await MatchItemsAsync(db, PlaceMatcher.Similar(known.Where(m => m.Id != p.Id), p.Name, p.TownLat, p.TownLon, PlaceMatcher.TownKm).Take(3).ToList())));
+        return items;
+    }
+
+    /// <summary>With why a removed one was removed, which may be that its owner asked for it.</summary>
+    private static async Task<List<object>> MatchItemsAsync(DigiPayDbContext db, IReadOnlyList<MapMatch> matches)
+    {
+        var removed = matches.Where(m => m.State == MapPlaceStatus.Removed).Select(m => m.Id).ToList();
+        var reasons = removed.Count == 0 ? [] : (await db.MapOperatorActions.AsNoTracking().Where(a => a.Action == "remove" && removed.Contains(a.TargetId!)).ToListAsync())
+            .GroupBy(a => a.TargetId!).ToDictionary(g => g.Key, g => g.MaxBy(a => a.CreatedAt)!.Reason);
+        return matches.Select(m => (object)new { m.Id, m.Kind, m.Name, m.Address, m.State, Reason = reasons.GetValueOrDefault(m.Id) }).ToList();
+    }
+
     /// <summary>What an operator sees: the public fields. For an approximate listing the exact address stays private to its merchant.</summary>
     private static async Task<List<object>> ItemsAsync(DigiPayDbContext db, DdSurfacesGate dd, IReadOnlyList<MapListing> listings)
     {
         var flagged = await OwnersWithHiddenAsync(db, listings.Select(l => l.MerchantId).Distinct().ToList());
         var storeIds = listings.Select(l => l.StoreId).ToList();
         var stores = await db.Stores.AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
+        var named = listings.Where(l => l.ReplacesPlaceId != null).Select(l => l.ReplacesPlaceId!).ToList();
+        var replaces = named.Count == 0 ? [] : await db.MapPlaces.AsNoTracking().Where(p => named.Contains(p.Id) && p.Status == MapPlaceStatus.Approved).ToDictionaryAsync(p => p.Id);
         return listings.Select(l => (object)new
         {
             l.Id, l.Version, l.Name, Cat = l.Category, l.Description, l.Website, l.Phone, Hours = MapListingRules.ParseHours(l.Hours), Tz = l.TimeZone,
@@ -149,19 +279,22 @@ public static class MapOperatorEndpoints
             Dd = store is not null && MapListingEndpoints.AcceptsDd(store, dd),
             OnMap = l is { PublishedAt: not null, LapsedAt: null, HiddenAt: null } && store is not null && MapVisibility.CanBePublic(store),
             l.PublishedAt, l.HiddenAt, l.HiddenReason, l.ReviewRequestedAt,
+            Replaces = l.ReplacesPlaceId is { } place && replaces.TryGetValue(place, out var p) ? PlaceItem(p) : null,
             AccountHasHidden = flagged.TryGetValue(l.MerchantId, out var ids) && ids.Any(id => id != l.Id),
         }).ToList();
     }
 
-    /// <summary>Reports with the listing each is about, so that an operator can judge and hide it on the spot.</summary>
+    /// <summary>Reports with the listing or community place each is about, so that an operator can judge and hide it on the spot.</summary>
     private static async Task<List<object>> ReportsAsync(DigiPayDbContext db, DdSurfacesGate dd, IReadOnlyList<MapReport> reports)
     {
         var ids = reports.Select(r => r.TargetId).Distinct().ToList();
         var listings = await db.MapListings.AsNoTracking().Where(l => ids.Contains(l.Id)).ToListAsync();
         var items = listings.Zip(await ItemsAsync(db, dd, listings)).ToDictionary(x => x.First.Id, x => x.Second);
+        var places = await db.MapPlaces.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
         return reports.Select(r => (object)new
         {
             r.Id, r.Reason, r.Count, Notes = MapReportIntake.NotesOf(r.Notes), r.CreatedAt, r.LastReportedAt, Listing = items.GetValueOrDefault(r.TargetId),
+            Place = places.TryGetValue(r.TargetId, out var place) ? PlaceItem(place) : null,
         }).ToList();
     }
 

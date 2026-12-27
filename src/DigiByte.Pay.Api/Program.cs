@@ -248,6 +248,7 @@ builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.PlaceIndex>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.AddressLookup>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSnapshot>();
 builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapReportIntake>();
+builder.Services.AddSingleton<DigiByte.Pay.Api.Services.Map.MapSuggestionIntake>();
 // No logging: request addresses hold what the merchant typed.
 builder.Services.AddHttpClient(DigiByte.Pay.Api.Services.Map.AddressLookup.HttpClientName, client =>
 {

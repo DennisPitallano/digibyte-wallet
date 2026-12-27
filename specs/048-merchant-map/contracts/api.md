@@ -28,7 +28,8 @@ inside `payUrl`), proof links, payment details, review or hidden state.
 ### The page's own routes, on Pay.Web
 `GET /map/data/listings`, `GET /map/data/listings/{id}` and `POST /map/data/places` `{ "q" }` give the same answers from the site's own
 address, for the page's script. POST, so that search text is in no access log. Kept for a minute, except search results and anything asked
-for with a sign-in token. Errors are only `not_found` (also while closed), `invalid_field`, `too_many_requests` or `unavailable` (502).
+for with a sign-in token. Errors are only `not_found` (also while closed), `invalid_field`, `too_many_requests` or `unavailable` (502);
+for suggestions also the API's own 400 and 409.
 
 ### `POST /v1/pay/public/map/suggestions`
 `{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked" }`.
@@ -37,8 +38,8 @@ for with a sign-in token. Errors are only `not_found` (also while closed), `inva
 | Status | `error` | When |
 |---|---|---|
 | 201 | | stored as waiting; returns no id |
-| 400 | `invalid_field` / `proof_required` | input refused; does not count against the limit |
-| 409 | `maybe_same` | similar public place in that town, returned as `match`; send again with `sameAsChecked: true` |
+| 400 | `invalid_field` / `proof_required` | input refused, with `field` (`currency` when neither is chosen); does not count against the limit |
+| 409 | `maybe_same` | similar public place in that town, returned as `match` (`id`, `kind`, `name`, `cat`, `address`, `cc`); send again with `sameAsChecked: true` |
 | 429 | `too_many_requests` | over 5 an hour per visitor (`Retry-After`) |
 | 503 | `queue_full` | 200 already waiting |
 
@@ -56,6 +57,7 @@ Per-visitor limits use `TrustedClient.AddressOf`, as the store pay page does.
 | `PUT /v1/pay/stores/{id}/map-listing` | Saves; `publish: true` also publishes. 409 `not_eligible` or `hidden` when publishing, and then nothing is saved. Once public, a listing must stay complete: a bad or missing field gives 400 `invalid_field` with `field` |
 | `DELETE /v1/pay/stores/{id}/map-listing` | Takes it off the map and clears its content |
 | `POST .../map-listing/confirm` | Restarts the 6 months; restores a lapsed listing |
+| `POST .../map-listing/same-place` | `{ "placeId" }`: the community place this store is, or null to take that back. 404 unless it is one of `samePlaces` in the listing's state (public, and a similar name within 15 km or any within 200 m of the public point); 409 `not_published`. Puts the listing back in the operators' queue |
 | `POST .../map-listing/request-review` | Hidden listings only; 409 `not_hidden` otherwise. Asking again while a request is open changes nothing |
 | `POST /v1/pay/map/find-address` | `{ "q" }` to up to 5 `{ "label", "area", "lat", "lon", "country", "tz" }`. 503 `lookup_unavailable` when it is off or fails; 10 a minute per account |
 | `POST /v1/pay/map/find-town` | `{ "q" }` to up to 8 towns or countries from DigiPay's own list; nothing leaves the server |
@@ -67,10 +69,10 @@ Publish, remove and confirm write `AuditEvents`. Entries never include the exact
 
 | Route | Does |
 |---|---|
-| `GET /v1/pay/operator/map` | Counts and items for the five queues, oldest first: suggestions, reports, listings to look over, places due a check, hidden. Each has its `version`; listings also `accountHasHidden` and `onMap`; reports carry the `listing` they are about |
+| `GET /v1/pay/operator/map` | Counts and items for the five queues, oldest first: suggestions, reports, listings to look over, places due a check, hidden. Each has its `version`; listings also `accountHasHidden` and `onMap`; reports carry the `listing` or `place` they are about. Suggestions carry `proofUrl` and `similar`, listings `replaces`. `addressLookup` says whether "Find address" is on |
 | `POST /v1/pay/operator/map/listings/{id}/{reviewed\|hide\|restore}` | `reason` required for hide. `hide` on a hidden listing keeps it hidden with a new reason and answers the merchant's request |
-| `POST /v1/pay/operator/map/places/{id}/{approve\|reject\|remove\|recheck}` | `approve` must carry `lat` and `lon`, and may carry corrected fields. 409 `maybe_same` if a similar place is within 200 m, unless confirmed. `reason` required for reject and remove |
-| `POST /v1/pay/operator/map/listings/{id}/replace-place` | Confirms the place the merchant named is the same; the place becomes `replaced` |
+| `POST /v1/pay/operator/map/places/{id}/{approve\|reject\|remove\|recheck}` | `approve` must carry `lat` and `lon`, and may carry corrected fields. 409 `maybe_same` with `matches` if a similar place is within 200 m, unless `sameAsChecked`. On an approved place it corrects it and is recorded as `correct`. `reason` required for reject and remove. 409 `wrong_status` when the action doesn't fit |
+| `POST /v1/pay/operator/map/listings/{id}/replace-place` | Confirms the place the merchant named is the same; the place becomes `replaced`. 409 `no_place` or `not_on_map`. `reviewed` instead says that it is another one |
 | `POST /v1/pay/operator/map/reports/{id}/resolve` | `{ "count" }`: how often it had been reported when the operator looked. 204; 409 `changed` if it was reported again since, so no note is closed unread; 404 once closed. Recorded with the report's reason |
 | `POST /v1/pay/map/find-address` | The merchant route above; operators use it to place a suggested pin |
 | `PUT /v1/pay/operator/map/open` | `{ "open": true\|false }` |
