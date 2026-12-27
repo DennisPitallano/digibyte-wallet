@@ -4,6 +4,9 @@ All notable changes to the DigiByte Wallet project.
 
 ## [Unreleased]
 
+### Fixed
+- **DigiPay keeps your refund and cancellation notes private** — Anyone with a payment's link could read the note through the API, though the checkout and receipt never showed it. `GET /v1/pay/sessions/{id}` now returns `refundNote` only to the merchant who owns the payment, and null to everyone else. Your dashboard, your API key and your webhooks still get it.
+
 ## [0.14.0] - 2026-12-27
 
 NFC tags and printed signs. DigiPay stores can print a **Storefront QR** sign and put the same link on an NFC tag, wallet users can write a tag that asks for a payment to them, and the scanner reads both. Writing and reading tags in the app needs Chrome on an Android phone with NFC. The "Sent" screen now stays until you close it, and DigiPay settles each transaction to one payment only.
