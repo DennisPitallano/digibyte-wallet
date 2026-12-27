@@ -24,6 +24,9 @@ No extra service, volume or bucket is needed.
 3. "Review the map" appears in the dashboard menu, and `/operator/map` opens. Check with another account that it says "Page not
    found".
 
+The number next to "Review the map" counts everything that waits: suggestions, reports, listings to look over, places due a check, and hidden
+listings whose merchant asked for another look. It is read when the dashboard opens. On a phone, a dot on "More" says that something waits.
+
 Only the Digi-ID sign-in counts, never an API key. Whoever has a browser that is signed in as operator can act as one, so sign out on
 shared computers. To remove an operator, take the address out and restart.
 
@@ -63,7 +66,7 @@ name a competitor's place.
 
 ## Suggestions from visitors
 
-Under "Suggestions", oldest first. Nothing notifies you. A suggestion is a business without a DigiPay store, and nobody sees it until you approve it.
+Under "Suggestions", oldest first. A suggestion is a business without a DigiPay store, and nobody sees it until you approve it.
 
 1. Open the proof link. It should show publicly that this business takes DigiByte. **It is a link from a stranger**: DigiPay never opens it, so look at
    the address before you do, don't sign in and don't download anything there. Dead, private or about something else: reject.
@@ -82,7 +85,7 @@ Each visitor can send 5 an hour, and at most 200 can wait. Beyond that the form 
 
 ## Reports from visitors
 
-Under "Reports" on `/operator/map`, oldest first. Nothing notifies you, so look regularly. Each shows the reason, how often it was given, what
+Under "Reports" on `/operator/map`, oldest first. Each shows the reason, how often it was given, what
 visitors wrote and the listing. The count can be one person: each visitor can send 5 an hour. A report never hides anything by itself.
 
 - **Hide the listing**: the same as above, with a reason the merchant sees. Then close the report.
@@ -118,7 +121,7 @@ Settings:
 
 People and content:
 
-- [ ] Someone looks at `/operator/map` every few days. Nothing notifies you of new listings, suggestions or reports.
+- [ ] Someone looks at the dashboard every few days. The number next to "Review the map" says how much waits; DigiPay sends no message.
 - [ ] Merchants were invited, and there are enough listings that the map doesn't look empty. They can publish while it is closed.
 - [ ] Every listing under "To look over" was looked at.
 

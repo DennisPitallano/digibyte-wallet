@@ -28,15 +28,8 @@ public static class MapOperatorEndpoints
         group.MapGet("", async (HttpRequest http, DigiPayDbContext db, OperatorGate gate, DdSurfacesGate dd, AddressLookup lookup) =>
         {
             if (await gate.GetOperatorAsync(http, db) is null) return Results.NotFound();
-            var toLookOver = MapVisibility.Listings(db, asOperator: true).Where(l => l.ReviewedAt == null);
-            var hidden = db.MapListings.AsNoTracking().Where(l => l.HiddenAt != null);
-            // A report whose listing is gone waits only for the daily run to delete it.
-            var reports = db.MapReports.AsNoTracking().Where(r => r.ResolvedAt == null
-                && (db.MapListings.Any(l => l.Id == r.TargetId) || db.MapPlaces.Any(p => p.Id == r.TargetId)));
-            var suggestions = db.MapPlaces.AsNoTracking().Where(p => p.Status == MapPlaceStatus.Waiting);
-            // Also those that have left the map since, so that a check can bring them back.
-            var checkedBefore = DateTime.UtcNow.AddMonths(-6);
-            var dueCheck = db.MapPlaces.AsNoTracking().Where(p => p.Status == MapPlaceStatus.Approved && (p.CheckedAt == null || p.CheckedAt < checkedBefore));
+            var (suggestions, reports, toLookOver) = (MapQueue.Suggestions(db), MapQueue.Reports(db), MapQueue.ToLookOver(db));
+            var (dueCheck, hidden) = (MapQueue.DueCheck(db, DateTime.UtcNow), MapQueue.Hidden(db));
             return Results.Ok(new
             {
                 Open = await MapVisibility.IsOpenAsync(db),

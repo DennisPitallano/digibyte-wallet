@@ -173,6 +173,32 @@ public class MapPlaceReviewTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_account_says_how_much_waits_only_to_an_operator()
+    {
+        async Task<int?> Waiting(string token) =>
+            (await host.Send(HttpMethod.Get, "/v1/pay/me", token)).Body.GetProperty("mapWaiting") is { ValueKind: JsonValueKind.Number } n ? n.GetInt32() : null;
+        var op = await host.Operator();
+        Assert.Equal(0, await Waiting(op.Token));
+
+        await Add("plc_a");
+        await Add("plc_b", "Due Shop", "approved", Lat, Lon, DateTime.UtcNow.AddMonths(-6).AddDays(-1));
+        await host.Send(HttpMethod.Post, "/v1/pay/public/map/reports", null, new { targetId = "plc_b", reason = "closed" });
+        var shop = await host.Merchant();
+        await host.Put(shop, MapTestHost.Listing());
+        // A suggestion, a place due a check, a report and a listing to look over.
+        Assert.Equal(4, await Waiting(op.Token));
+
+        // Hidden is dealt with, until its merchant asks again.
+        await host.Act(shop, "hide", "Fake");
+        Assert.Equal(3, await Waiting(op.Token));
+        await host.Send(HttpMethod.Post, MapTestHost.Url(shop, "/request-review"), shop.Token);
+        Assert.Equal(4, await Waiting(op.Token));
+
+        Assert.Null(await Waiting(shop.Token));
+        Assert.Null(await Waiting(op.ApiKey));
+    }
+
+    [Fact]
     public async Task A_place_is_due_after_6_months_gone_after_30_more_days_and_a_check_brings_it_back()
     {
         var now = DateTime.UtcNow;

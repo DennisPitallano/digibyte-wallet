@@ -2,7 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { test, expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
-import { apiContext, bearer, digiIdSignin, seedMerchant, expectNoSeriousA11yViolations } from './helpers.mjs';
+import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
 
 // The first journey opens the map for the others.
 test.describe.configure({ mode: 'serial' });
@@ -708,7 +708,24 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     const op = await desk.newPage();
     op.setDefaultTimeout(15_000);
     await seedMerchant(op, reviewer);
-    await op.goto('/operator/map');
+    // The dashboard menu says that something waits, also with the menu folded to icons.
+    await op.goto('/merchant');
+    const waiting = op.locator('.dp-rail [data-map-waiting]');
+    await expect(waiting).toHaveText(/^[1-9]\d* waiting$/);
+    await expectNoSeriousA11yViolations(op);
+    await op.getByRole('button', { name: 'Collapse menu' }).click();
+    await expect(waiting).toBeInViewport({ ratio: 1 });
+    if (shots) { await settleAnimations(op); await op.screenshot({ path: `${shots}/map-waiting-folded.png` }); }
+    await op.getByRole('button', { name: 'Expand menu' }).click();
+    if (shots) { await settleAnimations(op); await op.screenshot({ path: `${shots}/map-waiting.png` }); }
+    await expect(waiting).toBeInViewport({ ratio: 1 });
+    // On a phone a dot on More leads there.
+    await op.setViewportSize({ width: 390, height: 844 });
+    await expect(op.getByRole('button', { name: /More.*waiting on the map/ })).toBeVisible();
+    if (shots) await op.screenshot({ path: `${shots}/map-waiting-phone.png` });
+    await op.setViewportSize({ width: 1280, height: 720 });
+    await op.locator('.dp-rail [data-map-operator]').click();
+    await op.waitForURL('**/operator/map');
     await op.locator('[data-tab="suggestions"]').click();
     const item = op.locator('[data-map-item]');
     await expect(item).toHaveCount(1);

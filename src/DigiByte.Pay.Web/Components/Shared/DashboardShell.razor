@@ -41,6 +41,7 @@
             @StoreSwitcher("rail")
         }
 
+        @OperatorLink
         <nav aria-label="Sections" class="dp-rail-nav">
             @SectionLinks(DashboardSections.All, "rail", false)
         </nav>
@@ -107,8 +108,12 @@
         }
         <button type="button" class="dp-bottom-item" aria-haspopup="dialog" aria-expanded="@(moreOpen ? "true" : "false")"
                 aria-current="@(DashboardSections.More.Any(IsCurrent) ? "page" : null)" @onclick="OpenMore">
-            <span class="dp-bottom-icon"><Icon Name="more" Class="w-5 h-5" /></span>
+            <span class="dp-bottom-icon @(IsMapOperator && MapWaiting > 0 ? "has-waiting" : "")"><Icon Name="more" Class="w-5 h-5" /></span>
             <span class="dp-bottom-label">More</span>
+            @if (IsMapOperator && MapWaiting > 0)
+            {
+                <span class="sr-only">, @MapWaiting waiting on the map</span>
+            }
         </button>
     </nav>
 
@@ -124,6 +129,7 @@
                     <button type="button" class="icon-btn" aria-label="Close" data-autofocus @onclick="CloseMore"><Icon Name="close" Class="w-5 h-5" /></button>
                 </div>
                 @StoreSwitcher("sheet")
+                @OperatorLink
                 <nav aria-label="More sections" class="dp-sheet-list">
                     @SectionLinks(DashboardSections.More, "sheet", true)
                 </nav>
@@ -155,6 +161,8 @@
     [Parameter] public string? DigiIdAddress { get; set; }
     /// <summary>Shows the link to the merchant map's operator page (specs/048). The page checks for itself.</summary>
     [Parameter] public bool IsMapOperator { get; set; }
+    /// <summary>How much waits on that page. Nothing notifies operators, so the menu says it.</summary>
+    [Parameter] public int MapWaiting { get; set; }
     [Parameter] public IReadOnlyList<StoreOption> Stores { get; set; } = [];
     [Parameter] public string? ActiveStoreId { get; set; }
     /// <summary>The merchant picked another store in the switcher.</summary>
@@ -390,14 +398,23 @@
         }
     }
 
-    private RenderFragment ResourceLinks => __builder =>
+    /// <summary>At the top, or nobody would see the count without scrolling.</summary>
+    private RenderFragment OperatorLink => __builder =>
     {
         @if (IsMapOperator)
         {
-            <a href="/operator/map" class="dp-rail-item" data-label="Review the map" data-map-operator>
+            <a href="/operator/map" class="dp-rail-item" data-label="@(MapWaiting > 0 ? $"Review the map ({MapWaiting} waiting)" : "Review the map")" data-map-operator>
                 <Icon Name="shield" Class="w-5 h-5 shrink-0" /><span class="flex-1 dp-rail-label">Review the map</span>
+                @if (MapWaiting > 0)
+                {
+                    <span class="ui-badge ui-badge-info" data-map-waiting>@(MapWaiting > 99 ? "99+" : MapWaiting)<span class="sr-only"> waiting</span></span>
+                }
             </a>
         }
+    };
+
+    private RenderFragment ResourceLinks => __builder =>
+    {
         <a href="/docs" target="_blank" rel="noopener" class="dp-rail-item" data-label="How it works">
             <Icon Name="book" Class="w-5 h-5 shrink-0" /><span class="flex-1 dp-rail-label">How it works</span><Icon Name="external-link" Class="w-3.5 h-3.5 opacity-60" /><span class="sr-only">(opens in a new tab)</span>
         </a>

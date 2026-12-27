@@ -94,7 +94,7 @@ on. Answers to requests with a token are never cached or shared.
 
 Borders and town names are ordinary static files of the site.
 
-`GET /v1/pay/me` adds `isOperator`: `true` for operators only, `false` for everyone else and for every API key; the dashboard uses it to show the operator link.
+`GET /v1/pay/me` adds `isOperator`: `true` for operators only, `false` for everyone else and for every API key; the dashboard uses it to show the operator link. `mapWaiting`: for operators how much waits on their page (suggestions, reports, listings to look over, places due a check, hidden ones asking for another look), otherwise null.
 
 ## Settings
 

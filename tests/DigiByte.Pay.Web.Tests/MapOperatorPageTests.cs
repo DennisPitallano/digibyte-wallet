@@ -237,5 +237,17 @@ public class MapOperatorPageTests : BunitContext
         Show();
         var shell = Render<DashboardShell>(p => p.Add(x => x.AccountName, "Shop").Add(x => x.IsMapOperator, isOperator));
         Assert.Equal(isOperator, shell.FindAll("a[href='/operator/map']").Count > 0);
+        Assert.Empty(shell.FindAll("[data-map-waiting]"));
+    }
+
+    [Theory]
+    [InlineData(12, "12 waiting")]
+    [InlineData(250, "99+ waiting")]
+    public void The_dashboard_says_how_much_waits_for_an_operator(int waiting, string shown)
+    {
+        Show();
+        var shell = Render<DashboardShell>(p => p.Add(x => x.AccountName, "Shop").Add(x => x.IsMapOperator, true).Add(x => x.MapWaiting, waiting));
+        Assert.All(shell.FindAll("[data-map-waiting]"), badge => Assert.Equal(shown, badge.TextContent));
+        Assert.NotEmpty(shell.FindAll("[data-map-waiting]"));
     }
 }

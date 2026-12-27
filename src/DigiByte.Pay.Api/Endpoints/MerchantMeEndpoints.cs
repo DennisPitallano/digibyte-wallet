@@ -1,6 +1,7 @@
 using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
 using DigiByte.Pay.Api.Services;
+using DigiByte.Pay.Api.Services.Map;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Endpoints;
@@ -40,6 +41,8 @@ public static class MerchantMeEndpoints
                 DdUnavailableNetworks = ddDown,
                 // specs/048: shows the link to the merchant map's operator page. The page checks for itself.
                 IsOperator = operators.IsOperator(caller),
+                // How much waits on that page; null for everyone else.
+                MapWaiting = operators.IsOperator(caller) ? await MapQueue.WaitingAsync(db, DateTime.UtcNow) : (int?)null,
                 // A store-bound POS tablet only sees its own store.
                 Stores = stores.Where(s => caller.CanUseStore(s.Id))
                     .Select(s => StoreDto(s, http, s.DdKeyId is { } k && unpaidRuns.TryGetValue(k, out var run) ? run : 0)),

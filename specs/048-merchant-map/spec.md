@@ -350,7 +350,7 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - Customer reviews, ratings, photos, bookings and paid placement are out of scope.
 - The map background ships with the site and needs no extra hosting or storage. Street detail comes from the visitor's own maps
   app through "Directions". A street-level background is out of scope for now.
-- The operator page is DigiPay's first. Operators look at it regularly; nothing notifies them, as DigiPay sends no email.
+- The operator page is DigiPay's first. Operators look at it regularly; the dashboard menu shows how much waits, and nothing else notifies them, as DigiPay sends no email.
 - Suggestions and reports are kept in DigiPay, visible only to operators, as constitution 1.4.0 allows.
 - Checking suggestions and looking over new listings is ongoing work for the operator.
 - Importing places in bulk from other directories is out of scope.
