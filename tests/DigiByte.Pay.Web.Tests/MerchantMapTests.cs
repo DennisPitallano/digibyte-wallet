@@ -107,6 +107,25 @@ public class MerchantMapTests : BunitContext
     }
 
     [Theory]
+    [InlineData("/", "share-digipay")]
+    [InlineData("/docs", "share-digipay")]
+    [InlineData("/map", "share-map")]
+    public async Task A_shared_link_shows_a_title_and_a_picture(string address, string picture)
+    {
+        await using var site = new Site(api);
+        var client = Browser(site);
+        var html = await client.GetStringAsync(address);
+        Assert.Contains("property=\"og:title\"", html);
+        Assert.Contains("name=\"twitter:card\" content=\"summary_large_image\"", html);
+        // Other sites need the whole address of the picture, and it must exist.
+        Assert.Contains($"property=\"og:image\" content=\"http://localhost/images/{picture}.png\"", html);
+        var image = await client.GetAsync($"/images/{picture}.png");
+        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+        // It would replace the shared address, and with it the view after "#".
+        Assert.DoesNotContain("og:url", html);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task While_closed_or_unknown_the_page_says_so_and_nothing_links_to_it(bool broken)
