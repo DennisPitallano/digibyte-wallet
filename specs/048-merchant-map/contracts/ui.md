@@ -11,7 +11,8 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
 | Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
 | Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on. Any of the chosen categories, and all of the rest. A filter that would change nothing on this map isn't offered |
-| Pins | DigiPay store: filled drop with the DigiPay mark. Community place: outlined diamond. Groups: circle with a count. Approximate: soft circle, no point |
+| Pins | DigiPay store: filled drop. Community place: outlined diamond. Both hold a symbol for the category. Groups: circle with a count. Approximate: soft circle, no point. Close up, name and category stand under it |
+| Preview at a pin | For a mouse only: kind, name, new, currencies, open now, recently paid; for several at one spot up to three names. From the list already loaded, so DigiPay isn't asked. Gone with Escape, on leaving and when the map moves; hidden from screen readers, as the list has the same facts. A tap opens the card at once |
 | Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
 | Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |

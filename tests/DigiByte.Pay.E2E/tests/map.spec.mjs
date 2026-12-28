@@ -262,6 +262,53 @@ function onGlobe(box, lat, lon) {
     return { x: box.x + box.width / 2 + x * radius * scale, y: box.y + box.height / 2 - y * radius * scale };
 }
 
+for (const theme of ['light', 'dark']) test(`pointing at a pin says what is there, without asking DigiPay (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((t) => localStorage.setItem('dp-theme', t), theme);
+    const errors = [], cards = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('request', (r) => { if (/listings\/./.test(r.url())) cards.push(r.url()); });
+    // One of each kind around a town, from the middle outwards; two at one address; an area.
+    const allDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, ['00:00-00:00']]));
+    const at = (x, y) => ({ lat: 52.52 + y * 0.006, lon: 13.4 + x * 0.018 });
+    await page.route(DATA, (r) => r.fulfill({ json: list([
+        { name: 'Corner Cafe', ...at(0, 0), hours: allDay, tz: 'Europe/Berlin', new: true, paid: true, dd: true },
+        { name: 'Blue Note Records', ...at(1, 1), cat: 'shopping', kind: 'place' },
+        ...['shopping', 'services', 'travel', 'health', 'entertainment', 'other'].map((cat, i) => ({ name: `Shop ${cat}`, cat, ...at(i % 3 - 1, i < 3 ? -1 : -2) })),
+        ...['food', 'services', 'travel'].map((cat, i) => ({ name: `Community ${cat}`, cat, kind: 'place', ...at(i - 1, 2) })),
+        { name: 'Home Bakery', ...at(-1, 1), approx: true },
+    ]) }));
+    await page.goto('/map#at=52.52,13.4,13');
+    await ready(page);
+    await drawn(page);
+    await expect(rows(page).first()).toBeVisible();
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const preview = page.locator('.map-preview');
+    // The pin stands on its place.
+    await expect(async () => {
+        await page.mouse.move(centre.x + 200, centre.y + 40);
+        await page.mouse.move(centre.x, centre.y - 18);
+        await expect(preview).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    for (const text of ['DigiPay store · Food and drink', 'Corner Cafe', 'New', 'Takes DGB', 'Takes DigiDollar', 'Open now', 'Recently paid with DGB']) await expect(preview).toContainText(text);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/map-preview-${theme}.png` }); }
+    expect(cards).toEqual([]);
+    // Escape and moving away hide it; a click opens the card instead.
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await page.mouse.move(centre.x + 200, centre.y + 40);
+    await page.mouse.move(centre.x, centre.y - 18);
+    await expect(preview).toBeVisible();
+    await page.mouse.move(centre.x + 200, centre.y + 40);
+    await expect(preview).toHaveCount(0);
+    await page.mouse.click(centre.x, centre.y - 18);
+    await expect(page.locator('[data-map-card] .map-card-name')).toHaveText('Corner Cafe');
+    await expect(preview).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test('near me stays in the browser, and refusing it leads to the search', async ({ browser }) => {
     test.setTimeout(90_000);
     // With the usual motion here, unlike the other journeys.

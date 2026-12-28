@@ -26,6 +26,15 @@ span.map-pin { cursor: default; }
 .map-card-marks .is-new { border-color: #0052a3; background: #0052a3; color: #ffffff; }
 .map-card-marks .is-paid { border-color: #0052a3; color: #0052a3; }
 .dark .map-card-marks .is-paid { border-color: #7cc0ff; color: #7cc0ff; }
+/* The preview at a pin. The map library places it and draws its tip; it never catches the pointer. */
+.map-preview.maplibregl-popup { pointer-events: none; font: inherit; }
+.map-preview .maplibregl-popup-content { padding: 0.625rem 0.75rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 8px 24px rgba(0, 21, 41, 0.3); pointer-events: none; overflow-wrap: anywhere; }
+.map-preview .maplibregl-popup-tip { display: none; }
+.map-preview-text { display: flex; flex-direction: column; gap: 0.25rem; }
+.map-preview-text p, .map-preview-text ul { margin: 0; }
+.map-preview-name { font-size: 0.9375rem; font-weight: 700; line-height: 1.3; }
+.map-preview-text .map-card-marks { gap: 0.25rem; }
+.map-preview-text .map-card-marks li { padding: 0 0.5rem; font-size: 0.75rem; }
 .map-card-hours { display: grid; grid-template-columns: max-content 1fr; gap: 0.125rem 1rem; font-size: 0.875rem; }
 .map-card-hours dd { margin: 0; }
 .map-card-contact { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.9375rem; }

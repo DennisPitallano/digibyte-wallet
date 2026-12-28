@@ -1,6 +1,7 @@
 // The places on the merchant map (specs/048 contracts/ui.md, "Pins"): groups with a count, filled drops for DigiPay stores, outlined
-// diamonds for community places, and soft circles for approximate ones, which never get a point.
+// diamonds for community places, both with a symbol for the kind of business, and soft circles for approximate ones, which never get a point.
 import { areaCircle, colours } from './base-map.js';
+import { CATEGORIES } from './card.js';
 import { fadeAtEdge } from './discover.js';
 import { toPoints } from './view.js';
 
@@ -13,12 +14,38 @@ const DROP = 'M16 1C8 1 2 7 2 15c0 10 14 24 14 24s14-14 14-24C30 7 24 1 16 1z';
 
 const none = { type: 'FeatureCollection', features: [] };
 
-/** The pin of a DigiPay store: a filled drop with the DigiPay mark. */
-async function pinImage() {
+/** What kind of business it is, as lines on a 24 by 24 grid. */
+const SYMBOLS = {
+    food: 'M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 21V3c-2.5 1.5-3 5-3 9h3',
+    shopping: 'M5 8h14l1 13H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
+    services: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z',
+    travel: 'M3 5v15M3 17h18M21 20v-6a3 3 0 0 0-3-3h-7v6M7 13.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+    health: 'M12 20.5C5.5 15.5 3 12.5 3 9a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 3.5-2.5 6.5-9 11.5z',
+    entertainment: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    other: 'M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z',
+};
+
+/** A picture in twice the size it is shown in, drawn in the units of its own shape. */
+function draw(width, height, scale, paint) {
     const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [64, 80];
+    [canvas.width, canvas.height] = [width * scale, height * scale];
     const c = canvas.getContext('2d');
-    c.scale(2, 2);
+    c.scale(scale, scale);
+    c.lineJoin = c.lineCap = 'round';
+    paint(c);
+    return c.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+function symbol(c, category, x, y, size) {
+    c.translate(x - size / 2, y - size / 2);
+    c.scale(size / 24, size / 24);
+    c.strokeStyle = BLUE;
+    c.lineWidth = 2.5;
+    c.stroke(new Path2D(SYMBOLS[category]));
+}
+
+/** The pin of a DigiPay store: a filled drop, with the kind of business on a white disc. */
+const pinImage = category => draw(32, 40, 2.5, c => {
     const drop = new Path2D(DROP);
     c.fillStyle = BLUE;
     c.strokeStyle = '#ffffff';
@@ -27,53 +54,40 @@ async function pinImage() {
     c.stroke(drop);
     c.fillStyle = '#ffffff';
     c.beginPath();
-    c.arc(16, 15, 9.5, 0, 7);
+    c.arc(16, 15, 10.5, 0, 7);
     c.fill();
-    try {
-        const mark = new Image(64, 64);
-        mark.src = '/digipay-logo.svg';
-        await mark.decode();
-        c.beginPath();
-        c.roundRect(9.5, 8.5, 13, 13, 3);
-        c.clip();
-        c.drawImage(mark, 9.5, 8.5, 13, 13);
-    } catch { /* a pin without the mark will do */ }
-    return c.getImageData(0, 0, canvas.width, canvas.height);
-}
+    symbol(c, category, 16, 15, 14);
+});
 
 /** A community place: an outlined diamond, so another shape and not just another colour (FR-032). Its lowest point is the place. */
-function diamondImage() {
-    const canvas = document.createElement('canvas');
-    [canvas.width, canvas.height] = [64, 64];
-    const c = canvas.getContext('2d');
-    c.scale(2, 2);
-    c.lineJoin = 'round';
-    const diamond = new Path2D('M16 4 28 16 16 28 4 16z');
-    for (const [colour, width] of [['#ffffff', 8], [BLUE, 4]]) {
+const diamondImage = category => draw(40, 40, 2, c => {
+    const diamond = new Path2D('M20 4 36 20 20 36 4 20z');
+    for (const [colour, width] of [['#ffffff', 7], [BLUE, 3]]) {
         c.strokeStyle = colour;
         c.lineWidth = width;
         c.stroke(diamond);
     }
     c.fillStyle = '#ffffff';
     c.fill(diamond);
-    c.fillStyle = BLUE;
-    c.beginPath();
-    c.arc(16, 16, 3, 0, 7);
-    c.fill();
-    return c.getImageData(0, 0, canvas.width, canvas.height);
-}
+    symbol(c, category, 20, 20, 14);
+});
 
-export async function addPins(map) {
-    map.addImage('pin', await pinImage(), { pixelRatio: 2 });
-    map.addImage('diamond', diamondImage(), { pixelRatio: 2 });
+export function addPins(map) {
+    for (const category of Object.keys(SYMBOLS)) {
+        map.addImage(`pin-${category}`, pinImage(category), { pixelRatio: 2 });
+        map.addImage(`diamond-${category}`, diamondImage(category), { pixelRatio: 2 });
+    }
     map.addSource('places', { type: 'geojson', data: none, cluster: true, clusterRadius: 44, clusterMaxZoom: LAST_GROUPED_ZOOM });
     for (const id of ['areas', 'chosen', 'me']) map.addSource(id, { type: 'geojson', data: none });
 
     const area = { 'fill-color': colours().area, 'fill-opacity': 0.25 };
     const single = ['!', ['has', 'point_count']];
-    const pin = { 'icon-image': ['match', ['get', 'kind'], 'place', 'diamond', 'pin'], 'icon-anchor': 'bottom', 'icon-allow-overlap': true };
+    const category = ['match', ['get', 'cat'], Object.keys(SYMBOLS), ['get', 'cat'], 'other'];
+    const pin = { 'icon-image': ['concat', ['match', ['get', 'kind'], 'place', 'diamond-', 'pin-'], category], 'icon-anchor': 'bottom', 'icon-allow-overlap': true };
     const name = {
-        'text-field': ['step', ['zoom'], '', 11, ['get', 'name']], 'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true, 'text-max-width': 12,
+        // Close up, what it is stands under the name.
+        'text-field': ['step', ['zoom'], ['format', ''], 11, ['format', ['get', 'name'], '\n', ['match', ['get', 'cat'], ...Object.entries(CATEGORIES).flat(), CATEGORIES.other], { 'font-scale': 0.85 }]],
+        'text-size': 13, 'text-anchor': 'top', 'text-offset': [0, 0.3], 'text-optional': true, 'text-max-width': 12,
     };
     const clear = ['coalesce', ['feature-state', 'clear'], 1];
     const text = { 'text-color': colours().text, 'text-halo-color': colours().halo, 'text-halo-width': 1.5 };
@@ -95,7 +109,7 @@ export async function addPins(map) {
         layout: { 'text-field': ['get', 'point_count_abbreviated'], 'text-size': 14, 'text-allow-overlap': true }, paint: { 'text-color': '#ffffff', 'text-opacity': clear },
     });
     fadeAtEdge(map, 'places');
-    map.addLayer({ id: 'chosen', type: 'symbol', source: 'chosen', layout: { ...pin, 'icon-size': 1.4 } });
+    map.addLayer({ id: 'chosen', type: 'symbol', source: 'chosen', layout: { ...pin, 'icon-size': 1.25 } });
     map.addLayer({
         id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 7, 'circle-color': '#c2410c', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 },
     });

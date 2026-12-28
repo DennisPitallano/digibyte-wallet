@@ -6,6 +6,7 @@ import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
+import { pinPreview } from './preview.js';
 import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
 import { suggestDialog } from './suggest-dialog.js';
@@ -134,8 +135,7 @@ export async function mount(root) {
         }).catch(() => null);
         if (signal.aborted) { made?.dispose(); return; }
         if (!made) { part('undrawn').hidden = false; return; }
-        const area = addArea(made.map), drawn = await addPins(made.map);
-        if (signal.aborted) { made.dispose(); return; }
+        const area = addArea(made.map), drawn = addPins(made.map);
         [base, pins, showArea] = [made, drawn, area];
         pins.set(shown);
         const { map } = base;
@@ -166,7 +166,16 @@ export async function mount(root) {
                 if (zoom > LAST_GROUPED_ZOOM) choose(ids);
             }
         });
-        map.on('mousemove', e => { map.getCanvas().style.cursor = pins.at(e.point) ? 'pointer' : ''; });
+        const preview = pinPreview(map, base.library, signal);
+        map.on('mousemove', e => {
+            const hit = pins.at(e.point);
+            map.getCanvas().style.cursor = hit ? 'pointer' : '';
+            // Not for the one whose card is open.
+            const pointed = map.isMoving() ? [] : (hit?.ids ?? []).filter(id => id !== opened).map(id => byId.get(id)).filter(Boolean);
+            // Someone looks at this one, so it mustn't turn away.
+            if (pointed.length) rest.stop();
+            preview.show(pointed);
+        });
         drawList();
         // Only the opening view turns, not one that a link or a reload asked for.
         if (!moved && !opened) turn(map, rest);
