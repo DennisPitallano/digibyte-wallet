@@ -20,7 +20,7 @@ All notable changes to the DigiByte Wallet project.
 - **Clearer pages for payments and stores DigiPay doesn't have** — A sign, payment link or receipt of a store that left DigiPay now says so and warns against sending money to a saved code, instead of asking you to check your connection.
 
 ### Fixed
-- **DigiPay pages keep their styles when you click quickly** — A link clicked before the page had finished connecting could open the merchant map without its styles until you refreshed.
+- **Quick clicks work on DigiPay** — A link clicked before the page had finished connecting could open a page without its styles, or jump back to the page you came from. Both are fixed.
 - **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
 - **DigiPay no longer starts again at a wallet's first address** — Deleting a store, or entering its public key again, made new payments reuse addresses that earlier shoppers already had. DigiPay now goes on where the key stopped.
 - **DigiPay stores with the same public key no longer share addresses** — Two stores using one xpub at the same time gave their shoppers the same addresses, so a payment could be marked paid in the wrong store. All stores with a key now take their addresses from one row, and existing stores go on after the highest one used. Many unpaid payments in a row can hide a later one from a wallet that stops looking after 20 unused addresses; if that happens, search further under **Recovery** in the DigiByte Wallet, or give each store its own key.
