@@ -159,10 +159,10 @@ uses about 45 MB more memory (65 MB once someone has searched for a town) and Pa
 read on 2026-12-27 ($10 a month per GB of memory, $20 per vCPU, $0.05 per GB sent). Nearly all of it is memory, so it hardly grows with visitors: every
 further 1,000 first visits send about 1.2 GB, or $0.06. With a few hundred listings it is less. Compare the usage page a month after opening.
 
-### Streets, for later
+### Streets
 
-The map shows borders and towns but no streets, because those cost money to host; "Directions" opens a street map instead. If there is money for it one
-day: a street map of the world from Protomaps in a Railway bucket, as a layer under the pins. The page, the listings and the API stay as they are.
+Close up, the public map shows streets from OpenFreeMap. That costs nothing and sends nothing through Railway, but OpenFreeMap promises no
+availability and may stop; the simple map then stays. To depend on nobody, if there is money for it one day: a street map of the world from Protomaps in a Railway bucket, as a layer under the pins. The page, the listings and the API stay as they are.
 
 | Detail | Size | Storage a month |
 |---|---|---|
@@ -180,6 +180,7 @@ R1 has the details; look at the prices again first.
 | Borders | Natural Earth, public domain | `scripts/map/build-map-data.mjs` |
 | Town names on the map | GeoNames, CC BY 4.0 | `scripts/map/build-map-data.mjs` |
 | Town search and time zones | GeoNames, CC BY 4.0 | `scripts/map/build-places.mjs` |
+| Streets close up | OpenFreeMap, from OpenStreetMap (ODbL) and OpenMapTiles | nothing to do: the visitor's browser loads them. Free, without a promise; if it stops for good, take `streets: true` out of `map-page.js` |
 | Addresses found with "Find address" | OpenStreetMap, ODbL | not stored apart from the listing |
 
 Once a year is enough. `scripts/map/README.md` says how; run them, look at the result on `/map` and commit the files. The

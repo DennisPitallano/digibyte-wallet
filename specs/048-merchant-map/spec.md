@@ -42,6 +42,8 @@
 - Q: How does a business owner without a DigiPay account get on the map, and can that start before the map opens? → A: On a public
   page "Add your business" with the suggestion form, worded for owners. It also works while the map is closed; the operator
   checks each one as before.
+- Q: Should the map show streets when zoomed in, although the visitor's browser then contacts another company? → A: Yes, by
+  itself and without a button, from OpenFreeMap, which is free. This replaces the answers above that ruled streets out.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -226,7 +228,8 @@ store somewhere in the world, with its card open. Newly listed stores are marked
   world map. "Store" in FR-002 to FR-013 covers both.
 - **FR-002**: Visitors MUST be able to move, zoom, search by place or store name, and jump to their own location.
 - **FR-003**: Location MUST be requested only when the visitor asks for "Near me". The
-  position, and which part of the map is in view, MUST NOT leave the browser.
+  position, and which part of the map is in view, MUST NOT leave the browser, except that close up the view is known to the
+  street map service (FR-042). The view "Near me" chose MUST show no streets until the visitor moves the map or picks a place.
 - **FR-004**: Nearby stores MUST be grouped with a count when they would overlap.
 - **FR-005**: The page MUST show a list of the same stores as the map, kept in step with it and usable on its own.
 - **FR-006**: Selecting a store MUST show its card as described in User Story 1, with directions and a shareable link.
@@ -243,9 +246,9 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - **FR-013**: When the map, place search or listing data is unavailable, the page MUST behave as described
   in Edge Cases. No payment, checkout or dashboard function may depend on the map.
 - **FR-037**: The visitor's browser MUST contact only DigiPay for the map background, place search and everything else on the
-  page, until the visitor opens an outside link such as directions or a store's website. If DigiPay passes a place search or
+  page, except for streets (FR-042), until the visitor opens an outside link such as directions or a store's website. If DigiPay passes a place search or
   address to an outside lookup service, it MUST send only the text, nothing about who asked. The map MUST show
-  coastlines, country borders and town names, and credit its data sources. Streets are not required.
+  coastlines, country borders and town names, and credit its data sources.
 - **FR-039**: The public page MUST stay closed until the operator opens it. Until then merchants can publish listings, only
   operators can view the page, nothing links to it and no listing data can be fetched by anyone else. Businesses can already be
   sent in (FR-041). The operator MUST be able to close it again, with a plain "not available" message to visitors.
@@ -254,6 +257,10 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - **FR-041**: A public page MUST let an owner add their business without an account, with the fields, limits and operator check of
   FR-030, FR-031 and FR-024. It MUST work while the map is closed, and then MUST NOT tell whether a similar place is
   already listed. It MUST say that DigiPay can't reply, and point to a DigiPay store for owners who want to manage their listing.
+- **FR-042**: Zoomed in on a town, the public map MUST show streets, from a free outside service that needs no account and that the
+  visitor's browser asks directly. Nothing may be asked of it before that. The privacy page MUST name the service and what it can
+  see. When it fails, the simple map, pins and list MUST go on working and the page MUST say so with a way to retry. The maps in the
+  dashboard and on the review page show no streets.
 
 **Listing a store**
 
@@ -357,8 +364,8 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - DigiPay stores hold no address today, so every merchant enters one; none is guessed from other data.
 - The interface is in English like the rest of DigiPay; merchants may write in their own language.
 - Customer reviews, ratings, photos, bookings and paid placement are out of scope.
-- The map background ships with the site and needs no extra hosting or storage. Street detail comes from the visitor's own maps
-  app through "Directions". A street-level background is out of scope for now.
+- The map background ships with the site and needs no extra hosting or storage. Close up, streets come from OpenFreeMap (FR-042),
+  which promises no availability.
 - The operator page is DigiPay's first. Operators look at it regularly; the dashboard menu shows how much waits, and nothing else notifies them, as DigiPay sends no email.
 - Suggestions and reports are kept in DigiPay, visible only to operators, as constitution 1.4.0 allows.
 - Checking suggestions and looking over new listings is ongoing work for the operator.

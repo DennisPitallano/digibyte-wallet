@@ -59,7 +59,8 @@ span.map-pin { cursor: default; }
 .dark .map-stage { background: radial-gradient(circle at 50% 45%, #0b1f3d, #00060f); }
 .map-stage .map-canvas { position: absolute; inset: 0; } /* stronger than the map library's own rule */
 .map-canvas .maplibregl-canvas:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: -3px; }
-.map-canvas .maplibregl-ctrl-attrib { display: none; } /* the credits are always in the panel */
+.map-canvas:not(.has-streets) .maplibregl-ctrl-attrib { display: none; } /* the credits are always in the panel */
+.map-canvas .maplibregl-ctrl-attrib a { color: #334155; text-decoration: underline; }
 [data-map-state="failed"] .map-stage { visibility: hidden; }
 .map-surprise { position: absolute; top: 0.75rem; left: 0.75rem; z-index: 2; box-shadow: 0 4px 14px rgba(0, 21, 41, 0.25); }
 .map-notice { position: absolute; top: 4rem; left: 0.75rem; right: 3.5rem; z-index: 2; width: fit-content; margin: 0; padding: 0.375rem 0.75rem; border-radius: var(--ui-radius-sm); background: var(--ui-surface); border: 1px solid var(--ui-border); font-size: 0.875rem; }
@@ -147,7 +148,7 @@ span.map-pin { cursor: default; }
     .map-chip[aria-pressed="true"] { order: -1; }
     .map-chip-clear { order: -1; }
     .map-panel-head h1 { font-size: 1.125rem; }
-    .map-canvas .maplibregl-ctrl-bottom-left { bottom: var(--sheet); }
+    .map-canvas .maplibregl-ctrl-bottom-left, .map-canvas .maplibregl-ctrl-bottom-right { bottom: var(--sheet); }
 }
 @media (prefers-reduced-motion: reduce) { .map-panel { transition: none; } }
 .map-list-title:focus { outline: none; } /* only ever focused by the script, as the start of the list */

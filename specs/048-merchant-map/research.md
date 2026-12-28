@@ -32,7 +32,7 @@ merchant checks the pin with a link to OpenStreetMap.
 month to store, plus $0.05 per GB sent to visitors. It can be added as a layer under the pins without changing the page, the
 listings or the API.
 
-**Refused**: outside tile services, because the visitor's browser would contact them.
+**Refused at first**: outside tile services, because the visitor's browser would contact them. Changed on 2026-12-28, see R21.
 
 ## R2. Drawing the map
 
@@ -383,6 +383,28 @@ store near the corner of its area, both visible and hidden.
 
 **Remaining risks**, all accepted before: those in R13, R14, R17 and R18. The first one to act on is that somebody has to look at the review page
 regularly. An operator can also still approve a home by mistake if the merchant used another name; "This is my business, please remove it" is the way back.
+
+## R21. Streets close up (2026-12-28)
+
+**Decision**: From zoom 10.5 the public map adds vector streets from [OpenFreeMap](https://openfreemap.org/) (OpenStreetMap data), up to zoom 17.
+`streets.js` adds the source only when the map gets that close, so whoever stays further out never contacts it.
+
+**Rationale**: The user wants streets, and by themselves. OpenFreeMap costs nothing, needs no account or key, has no limit on views and allows
+commercial use. Hosting the file ourselves would cost money every month (R1).
+
+**What it sees**: the visitor's network address, that the request comes from DigiPay's website, and which squares of the map are loaded. Its
+[privacy policy](https://openfreemap.org/privacy/) (read 2026-12-28): no cookies; access logs without network addresses; error logs may hold them for 7
+days and logs of security incidents for 30. Cloudflare delivers the data.
+
+**"Near me"**: the squares around a visitor would tell OpenFreeMap roughly where they are. So that view has no streets, and the source is
+taken away, until the visitor moves the map or picks a place or town.
+
+**What we take from it**: only map data. The styles are ours, letters come from the device, and the credit is our own text, because the map
+library would put the one in the answer on the page as HTML, where a sign-in is stored.
+
+**When it fails**: no promise of availability, and it may stop at any time. The simple map stays, with "Some of the map couldn't load" and Retry.
+
+**Not on the other maps**: in the dashboard and on the review page the pin can be a private address.
 
 ## Sources
 

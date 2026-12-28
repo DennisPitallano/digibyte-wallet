@@ -1,8 +1,20 @@
 // Journeys (specs/048 US1): anyone finds a place that takes DGB on the merchant map, by town, by zooming and by keyboard.
 import { DatabaseSync } from 'node:sqlite';
-import { test, expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
+import { fakeStreets, isStreets } from './streets.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
+
+/** The tests answer for OpenFreeMap, so that they neither depend on it nor use it. */
+const test = base.extend({
+    context: async ({ context }, use) => { await fakeStreets(context); await use(context); },
+    browser: [async ({ browser }, use) => {
+        const real = browser.newContext.bind(browser);
+        browser.newContext = async (options) => { const context = await real(options); await fakeStreets(context); return context; };
+        await use(browser);
+        browser.newContext = real;
+    }, { scope: 'worker' }],
+});
 
 // The first journey opens the map for the others.
 test.describe.configure({ mode: 'serial' });
@@ -20,11 +32,11 @@ const merchantOfAll = testIdentity('map-merchant');
 let reviewer, owner, homeId;
 const setOpen = async (api, open) => expect((await api.put('/v1/pay/operator/map/open', { headers: bearer(reviewer.token), data: { open } })).ok()).toBe(true);
 
-/** Collects what must not happen: requests to other machines, and script errors. */
+/** Collects what must not happen: requests to other machines, and script errors. Streets are kept apart: they may be loaded, but only close up. */
 function watch(page) {
-    const seen = { outside: [], errors: [], bodies: [] };
+    const seen = { outside: [], streets: [], errors: [], bodies: [] };
     page.on('request', (r) => {
-        if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') seen.outside.push(r.url());
+        if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') (isStreets(r.url()) ? seen.streets : seen.outside).push(r.url());
         seen.bodies.push(`${r.url()} ${r.postData() ?? ''}`);
     });
     page.on('websocket', (ws) => ws.on('framesent', (f) => seen.bodies.push(String(f.payload))));
@@ -336,8 +348,8 @@ test('near me stays in the browser, and refusing it leads to the search', async 
     await page.mouse.move(box.x + 120, box.y + 200, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    // Blazor's connection keeps itself alive; nothing else may be sent, and never the position.
-    expect(seen.bodies.slice(before).filter((b) => /^http/.test(b))).toEqual([]);
+    // Blazor's connection keeps itself alive; nothing else may be sent but for the streets around the opened place, and never the position.
+    expect(seen.bodies.slice(before).filter((b) => /^http/.test(b) && !isStreets(b.split(' ')[0]))).toEqual([]);
     for (const part of ['14.55', '121.04']) expect(seen.bodies.filter((b) => b.includes(part))).toEqual([]);
     expect(page.url()).not.toContain('14.');
     expect(seen.outside).toEqual([]);
@@ -352,6 +364,87 @@ test('near me stays in the browser, and refusing it leads to the search', async 
     await expect(other.getByText('Search for a town instead.')).toBeVisible();
     await expect(other.getByRole('combobox')).toBeFocused();
     await refusing.close();
+});
+
+/** The colour of the map a little above and left of its middle. */
+async function colour(page) {
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    const png = await page.screenshot({ clip: { x: box.x + box.width / 2 - 150, y: box.y + box.height / 2 - 100, width: 1, height: 1 } });
+    return page.evaluate(async (data) => {
+        const c = new OffscreenCanvas(1, 1).getContext('2d');
+        c.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob()), 0, 0);
+        return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
+    }, png.toString('base64'));
+}
+const WATER = '197,217,236', PLAIN = '255,255,255';
+
+test('streets show close up, are asked for only then, and the map goes on without them', async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await page.waitForTimeout(1500);
+    const credit = page.locator('.maplibregl-ctrl-attrib');
+    await expect(credit).toBeHidden();
+    expect(seen.streets).toEqual([]);
+    // The made-up streets are all water.
+    await page.getByRole('combobox').fill('Berlin');
+    await page.getByRole('option', { name: /^Berlin.*Germany/ }).first().click();
+    await expect.poll(() => colour(page)).toBe(WATER);
+    for (const name of ['OpenFreeMap', '© OpenMapTiles', '© OpenStreetMap']) await expect(credit.getByRole('link', { name })).toBeVisible();
+    // Not the credit in the answer, which would be put on the page as HTML.
+    await expect(credit).not.toContainText('Evil');
+    await expect(rows(page)).toHaveCount(2);
+    await expectNoSeriousA11yViolations(page);
+    // The other theme.
+    await page.getByRole('button', { name: /dark/i }).first().click();
+    await expect.poll(() => colour(page)).toBe('0,21,41');
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    // Without streets the simple map stays, says so, and tries again.
+    await context.route(isStreets, (r) => r.abort());
+    await page.evaluate(() => localStorage.setItem('dp-theme', 'light'));
+    await page.goto('about:blank');
+    await page.goto('/map#at=52.52437,13.41053,14');
+    await ready(page);
+    await expect(page.locator('[data-map-partial]')).toBeVisible();
+    await expect(rows(page)).toHaveCount(2);
+    expect(await colour(page)).toBe(PLAIN);
+    await context.unroute(isStreets);
+    await fakeStreets(context);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => colour(page)).toBe(WATER);
+    await expect(page.locator('[data-map-partial]')).toBeHidden();
+});
+
+test('"Near me" shows streets only once the map is moved', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce', geolocation: { latitude: 52.52, longitude: 13.405 }, permissions: ['geolocation'] });
+    const page = await context.newPage();
+    const seen = watch(page);
+    await page.route(DATA, (r) => r.fulfill({ json: list([1, 2, 3].map((n) => ({ name: `Shop ${n}`, lat: 52.52 + n * 0.004, lon: 13.4 + n * 0.004 }))) }));
+    // Also when the map was close up, with streets, before.
+    await page.goto('/map#at=48.85,2.35,14');
+    await ready(page);
+    await drawn(page);
+    await expect.poll(() => seen.streets.length).toBeGreaterThan(1);
+    await page.waitForTimeout(1000);
+    const before = seen.streets.length;
+    const why = page.getByText('Move the map to see streets.');
+    await page.getByRole('button', { name: 'Near me' }).click();
+    await expect(why).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    const canvas = page.locator('[data-map-canvas] canvas');
+    await canvas.focus();
+    for (let i = 0; i < 2; i++) { await page.keyboard.press('='); await page.waitForTimeout(400); }
+    await page.waitForTimeout(800);
+    expect(seen.streets.slice(before)).toEqual([]);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => seen.streets.length).toBeGreaterThan(before);
+    await expect(why).toBeHidden();
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+    await context.close();
 });
 
 const title = (page) => page.locator('[data-map-title]');

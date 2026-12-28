@@ -6,6 +6,7 @@ import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
+import { STREETS_FROM } from './streets.js';
 import { pinPreview } from './preview.js';
 import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
@@ -52,6 +53,9 @@ export async function mount(root) {
     let opened = null, me = null;
     // Where the map is, for a link; null while it is where it started, or where "Near me" put it (FR-009).
     let at = null, atMe = false, moved = false;
+    // While the view is the one "Near me" chose, streets would tell another company where the visitor is.
+    let aroundMe = false;
+    const WHY_NO_STREETS = 'Move the map to see streets. Until then your position stays in this browser.';
     const rest = stillness(window, signal);
     let surprised = null;  // the last one "Surprise me" went to
 
@@ -110,6 +114,12 @@ export async function mount(root) {
 
     // ----- The map -----
 
+    function holdStreets() {
+        base?.streets.hold(aroundMe);
+        if (aroundMe && base?.map.getZoom() >= STREETS_FROM) say(WHY_NO_STREETS);
+        else if (part('message').textContent === WHY_NO_STREETS) say('');
+    }
+
     /** Shows some points together, no closer than `zoom`. */
     function fit(points, zoom) {
         if (!base) return;
@@ -130,6 +140,7 @@ export async function mount(root) {
         part('undrawn').hidden = true;
         const made = await createMap(part('canvas'), {
             label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? (phone() ? 0.6 : 1.4), ...(at && { center: [at.lon, at.lat] }),
+            streets: true,
             onPartial: () => { part('partial').hidden = false; },
             onTheme: () => { pins?.recolour(); if (base) recolourArea(base.map); },
         }).catch(() => null);
@@ -141,8 +152,10 @@ export async function mount(root) {
         const { map } = base;
         makeRoom();
         on(window, 'resize', makeRoom);
+        base.streets.hold(aroundMe);
         map.on('moveend', e => {
             if (e.turning) return;
+            holdStreets();
             if (e.originalEvent) moved = true;
             if (moved && !atMe) {
                 const { lng: lon, lat } = map.getCenter().wrap();
@@ -152,7 +165,7 @@ export async function mount(root) {
             if (!picked && !opened) drawList();
         });
         // Zooming in on where "Near me" put the map would still give away where that is; moving away from it is a choice.
-        const away = () => { moved = true; atMe = false; };
+        const away = () => { moved = true; atMe = aroundMe = false; holdStreets(); };
         map.on('dragstart', () => { away(); if (picked) { picked = null; drawList(); } });
         on(map.getCanvas(), 'keydown', e => { if (e.key.startsWith('Arrow')) away(); });
         map.on('click', async e => {
@@ -161,7 +174,7 @@ export async function mount(root) {
             else if (hit) {
                 const { zoom, ids } = await pins.open(hit.group);
                 const [lon, lat] = hit.group.geometry.coordinates;
-                moved = true;
+                [moved, aroundMe] = [true, false];
                 goTo(map, lat, lon, Math.min(zoom, LAST_GROUPED_ZOOM + 1));
                 if (zoom > LAST_GROUPED_ZOOM) choose(ids);
             }
@@ -341,7 +354,7 @@ export async function mount(root) {
         input.value = q;
         at = spot;
         // Without a position the map stays where it is, which may be where "Near me" put it.
-        if (spot) [moved, atMe] = [true, false];
+        if (spot) [moved, atMe, aroundMe] = [true, false, false];
         if (base && spot) goTo(base.map, spot.lat, spot.lon, spot.zoom);
         setFilters(wanted);
         if (!id) return;
@@ -422,7 +435,8 @@ export async function mount(root) {
             pins.choose(place);
             showArea(place.approx ? place : null);
             moved = true;
-            if (go) goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), 12), flight);
+            // The map goes to the place, away from the visitor; streets follow when it is there.
+            if (go) { aroundMe = false; goTo(base.map, place.lat, place.lon, Math.max(base.map.getZoom(), place.approx ? 13 : 15), flight); }
         }
         try {
             const whole = await read(`/listings/${encodeURIComponent(id)}`);
@@ -471,6 +485,9 @@ export async function mount(root) {
         from = spot;
         picked = null;
         [moved, atMe, at] = [true, !!spot.me, null];
+        aroundMe = atMe;
+        // At once when it starts; when it ends, only after the map has left.
+        if (aroundMe) base?.streets.hold(true);
         limit = PAGE_OF_ROWS;
         closeCard(false);
         const close = nearest(shown, spot).filter((p, i) => i < atLeast || (i < 5 && p.km <= within)).map(p => p.place);
@@ -561,7 +578,7 @@ export async function mount(root) {
             const place = byId.get(opened);
             pins.choose(place);
             showArea(place.approx ? place : null);
-            if (!at) goTo(base.map, place.lat, place.lon, 12);
+            if (!at) goTo(base.map, place.lat, place.lon, place.approx ? 13 : 15);
         }
     }
 

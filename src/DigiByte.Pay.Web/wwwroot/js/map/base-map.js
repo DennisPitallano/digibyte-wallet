@@ -1,10 +1,14 @@
 // The world map under every merchant map view (specs/048 contracts/ui.md): borders and town names, all from this site.
+// Only the public map adds streets close up, from another company (streets.js).
 // Loads the map library only when a page asks for a map.
 import { readBorders, readTowns } from './map-data.js';
+import { addStreets } from './streets.js';
 
 const LIBRARY = '/vendor/maplibre/';
 const DATA = '/data/map/';
-export const MAX_ZOOM = 14;
+const MAX_ZOOM = 14;
+/** With streets there is something to see closer up. */
+const MAX_STREET_ZOOM = 17;
 
 const COLOURS = {
     light: { sea: '#dbe7f3', land: '#ffffff', line: '#93a5bd', text: '#334155', halo: '#ffffff', area: '#0066cc' },
@@ -74,17 +78,18 @@ function applyTheme(map) {
 /**
  * Draws the map in `container`. Resolves once it can be used, before all borders have arrived.
  * @param options.label what screen readers call the map
+ * @param options.streets whether to show streets close up, which the visitor's browser then gets from OpenFreeMap
  * @param options.onPartial called when some of the background couldn't load
- * @returns {{ map, library, load, dispose }} or null; `load()` tries the background again when this browser can't draw it
+ * @returns {{ map, library, load, streets, dispose }} or null; `load()` tries the background again when this browser can't draw it
  */
-export async function createMap(container, { center = [10, 25], zoom = 1.2, label = 'Map', onPartial, onTheme } = {}) {
+export async function createMap(container, { center = [10, 25], zoom = 1.2, label = 'Map', streets = false, onPartial, onTheme } = {}) {
     if (!canDraw()) return null;
     addStyles();
     const library = await import(`${LIBRARY}maplibre-gl.mjs`);
     let map;
     try {
         map = new library.Map({
-            container, center, zoom, style: style(), maxZoom: MAX_ZOOM, minZoom: 0.5, dragRotate: false, pitchWithRotate: false, touchPitch: false,
+            container, center, zoom, style: style(), maxZoom: streets ? MAX_STREET_ZOOM : MAX_ZOOM, minZoom: 0.5, dragRotate: false, pitchWithRotate: false, touchPitch: false,
             fadeDuration: reducedMotion() ? 0 : 200, locale: { 'Map.Title': label },
             attributionControl: { compact: true, customAttribution: '<a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a> · <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a>' },
         });
@@ -102,16 +107,18 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
         map.getSource('lines').setData(lines);
     };
     // The rough outline first, so something shows quickly.
-    const load = () => json('borders-small.json').then(show, () => {}).then(() => Promise.all([
+    const loadWorld = () => json('borders-small.json').then(show, () => {}).then(() => Promise.all([
         json('borders.json').then(show),
         json('towns.json').then(data => { if (!gone) map.getSource('towns').setData(readTowns(data)); }),
     ])).catch(() => { if (!gone) onPartial?.(); });
-    load();
+    loadWorld();
+    const close = streets ? addStreets(map, isDark, () => { if (!gone) onPartial?.(); }) : null;
+    const load = () => { loadWorld(); close?.retry(); };
 
-    const themes = new MutationObserver(() => { applyTheme(map); onTheme?.(); });
+    const themes = new MutationObserver(() => { applyTheme(map); close?.recolour(); onTheme?.(); });
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return {
-        map, library, load,
+        map, library, load, streets: close,
         dispose() {
             gone = true;
             themes.disconnect();
