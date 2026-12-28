@@ -5,6 +5,8 @@ All notable changes to the DigiByte Wallet project.
 ## [Unreleased]
 
 ### Added
+- **Streets on the merchant map** (spec 048) — Zoom in on a town to see streets, buildings, water and street names, in light and dark, and get closer than before. Your browser loads them from OpenFreeMap, a free service; after "Near me" only once you move the map. The privacy page says what it can see.
+- **Pins that say more on the merchant map** (spec 048) — Each pin shows what kind of business it is, and close up its category stands under the name. Point at a pin with a mouse to see what it takes, whether it is open and whether it was recently paid with DGB.
 - **Add your business to the merchant map** (spec 048) — Owners who take DigiByte can add their business at `/add-your-business`, without an account or a DigiPay store. DigiPay checks each one before it appears. The page also works before the map opens.
 - **Merchant map** (spec 048) — A public world map of places that take DigiByte, at `/map` in DigiPay. Move the map, search for a town or a store, or press **Near me**; each place has a card with hours, contact details and directions. **Filters** narrow it down by category, currency, open now and more, and **Share** gives a link to what you see. The list next to the map shows the same places and also works by keyboard, by screen reader and in browsers that can't draw the map. Your position never leaves your browser, and the page contacts no site but DigiPay. It stays closed, and nothing links to it, until DigiPay opens it.
 - **"Surprise me" on the merchant map** (spec 048) — The map opens as a slowly turning globe, and **Surprise me** flies you to a random place that takes DigiByte, within the filters you chose. Places added in the last 30 days are marked **New**. The globe stops as soon as you touch, scroll or type, and with reduced motion on your device nothing turns or flies.
@@ -20,7 +22,7 @@ All notable changes to the DigiByte Wallet project.
 - **Clearer pages for payments and stores DigiPay doesn't have** — A sign, payment link or receipt of a store that left DigiPay now says so and warns against sending money to a saved code, instead of asking you to check your connection.
 
 ### Fixed
-- **DigiPay pages keep their styles when you click quickly** — A link clicked before the page had finished connecting could open the merchant map without its styles until you refreshed.
+- **Quick clicks work on DigiPay** — A link clicked before the page had finished connecting could open a page without its styles, or jump back to the page you came from. Both are fixed.
 - **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
 - **DigiPay no longer starts again at a wallet's first address** — Deleting a store, or entering its public key again, made new payments reuse addresses that earlier shoppers already had. DigiPay now goes on where the key stopped.
 - **DigiPay stores with the same public key no longer share addresses** — Two stores using one xpub at the same time gave their shoppers the same addresses, so a payment could be marked paid in the wrong store. All stores with a key now take their addresses from one row, and existing stores go on after the highest one used. Many unpaid payments in a row can hide a later one from a wallet that stops looking after 20 unused addresses; if that happens, search further under **Recovery** in the DigiByte Wallet, or give each store its own key.

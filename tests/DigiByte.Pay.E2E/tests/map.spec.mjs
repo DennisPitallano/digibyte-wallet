@@ -1,8 +1,20 @@
 // Journeys (specs/048 US1): anyone finds a place that takes DGB on the merchant map, by town, by zooming and by keyboard.
 import { DatabaseSync } from 'node:sqlite';
-import { test, expect } from '@playwright/test';
+import { test as base, expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
+import { fakeStreets, isStreets } from './streets.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
+
+/** The tests answer for OpenFreeMap, so that they neither depend on it nor use it. */
+const test = base.extend({
+    context: async ({ context }, use) => { await fakeStreets(context); await use(context); },
+    browser: [async ({ browser }, use) => {
+        const real = browser.newContext.bind(browser);
+        browser.newContext = async (options) => { const context = await real(options); await fakeStreets(context); return context; };
+        await use(browser);
+        browser.newContext = real;
+    }, { scope: 'worker' }],
+});
 
 // The first journey opens the map for the others.
 test.describe.configure({ mode: 'serial' });
@@ -20,11 +32,11 @@ const merchantOfAll = testIdentity('map-merchant');
 let reviewer, owner, homeId;
 const setOpen = async (api, open) => expect((await api.put('/v1/pay/operator/map/open', { headers: bearer(reviewer.token), data: { open } })).ok()).toBe(true);
 
-/** Collects what must not happen: requests to other machines, and script errors. */
+/** Collects what must not happen: requests to other machines, and script errors. Streets are kept apart: they may be loaded, but only close up. */
 function watch(page) {
-    const seen = { outside: [], errors: [], bodies: [] };
+    const seen = { outside: [], streets: [], errors: [], bodies: [] };
     page.on('request', (r) => {
-        if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') seen.outside.push(r.url());
+        if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') (isStreets(r.url()) ? seen.streets : seen.outside).push(r.url());
         seen.bodies.push(`${r.url()} ${r.postData() ?? ''}`);
     });
     page.on('websocket', (ws) => ws.on('framesent', (f) => seen.bodies.push(String(f.payload))));
@@ -262,6 +274,56 @@ function onGlobe(box, lat, lon) {
     return { x: box.x + box.width / 2 + x * radius * scale, y: box.y + box.height / 2 - y * radius * scale };
 }
 
+for (const theme of ['light', 'dark']) test(`pointing at a pin says what is there, without asking DigiPay (${theme})`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((t) => localStorage.setItem('dp-theme', t), theme);
+    const errors = [], cards = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('request', (r) => { if (/listings\/./.test(r.url())) cards.push(r.url()); });
+    // One of each kind around a town, from the middle outwards; two at one address; an area.
+    const allDay = Object.fromEntries(['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'].map((d) => [d, ['00:00-00:00']]));
+    const at = (x, y) => ({ lat: 52.52 + y * 0.006, lon: 13.4 + x * 0.018 });
+    await page.route(DATA, (r) => r.fulfill({ json: list([
+        { name: 'Corner Cafe', ...at(0, 0), hours: allDay, tz: 'Europe/Berlin', new: true, paid: true, dd: true },
+        { name: 'Blue Note Records', ...at(1, 1), cat: 'shopping', kind: 'place' },
+        ...['shopping', 'services', 'travel', 'health', 'entertainment', 'other'].map((cat, i) => ({ name: `Shop ${cat}`, cat, ...at(i % 3 - 1, i < 3 ? -1 : -2) })),
+        ...['food', 'services', 'travel'].map((cat, i) => ({ name: `Community ${cat}`, cat, kind: 'place', ...at(i - 1, 2) })),
+        { name: 'Home Bakery', ...at(-1, 1), approx: true },
+    ]) }));
+    // The API doesn't know these places and would say that they are gone.
+    await page.route(`${DATA}/*`, (r) => r.fulfill({ json: { ...list([{ name: 'Corner Cafe', ...at(0, 0) }]).items[0], address: 'Teststrasse 12, Berlin' } }));
+    await page.goto('/map#at=52.52,13.4,13');
+    await ready(page);
+    await drawn(page);
+    await expect(rows(page).first()).toBeVisible();
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const preview = page.locator('.map-preview');
+    // The pin stands on its place.
+    await expect(async () => {
+        await page.mouse.move(centre.x + 200, centre.y + 40);
+        await page.mouse.move(centre.x, centre.y - 18);
+        await expect(preview).toBeVisible({ timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    for (const text of ['DigiPay store · Food and drink', 'Corner Cafe', 'New', 'Takes DGB', 'Takes DigiDollar', 'Open now', 'Recently paid with DGB']) await expect(preview).toContainText(text);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) { await page.waitForTimeout(500); await page.screenshot({ path: `${shots}/map-preview-${theme}.png` }); }
+    expect(cards).toEqual([]);
+    // Escape and moving away hide it; a click opens the card instead.
+    await page.keyboard.press('Escape');
+    await expect(preview).toHaveCount(0);
+    await page.mouse.move(centre.x + 200, centre.y + 40);
+    await page.mouse.move(centre.x, centre.y - 18);
+    await expect(preview).toBeVisible();
+    await page.mouse.move(centre.x + 200, centre.y + 40);
+    await expect(preview).toHaveCount(0);
+    await page.mouse.click(centre.x, centre.y - 18);
+    await expect(page.locator('[data-map-card] .map-card-name')).toHaveText('Corner Cafe');
+    await expect(page.locator('[data-map-card]')).toContainText('Teststrasse 12, Berlin');
+    await expect(preview).toHaveCount(0);
+    expect(errors).toEqual([]);
+});
+
 test('near me stays in the browser, and refusing it leads to the search', async ({ browser }) => {
     test.setTimeout(90_000);
     // With the usual motion here, unlike the other journeys.
@@ -289,8 +351,8 @@ test('near me stays in the browser, and refusing it leads to the search', async 
     await page.mouse.move(box.x + 120, box.y + 200, { steps: 5 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    // Blazor's connection keeps itself alive; nothing else may be sent, and never the position.
-    expect(seen.bodies.slice(before).filter((b) => /^http/.test(b))).toEqual([]);
+    // Blazor's connection keeps itself alive; nothing else may be sent but for the streets around the opened place, and never the position.
+    expect(seen.bodies.slice(before).filter((b) => /^http/.test(b) && !isStreets(b.split(' ')[0]))).toEqual([]);
     for (const part of ['14.55', '121.04']) expect(seen.bodies.filter((b) => b.includes(part))).toEqual([]);
     expect(page.url()).not.toContain('14.');
     expect(seen.outside).toEqual([]);
@@ -305,6 +367,87 @@ test('near me stays in the browser, and refusing it leads to the search', async 
     await expect(other.getByText('Search for a town instead.')).toBeVisible();
     await expect(other.getByRole('combobox')).toBeFocused();
     await refusing.close();
+});
+
+/** The colour of the map a little above and left of its middle. */
+async function colour(page) {
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    const png = await page.screenshot({ clip: { x: box.x + box.width / 2 - 150, y: box.y + box.height / 2 - 100, width: 1, height: 1 } });
+    return page.evaluate(async (data) => {
+        const c = new OffscreenCanvas(1, 1).getContext('2d');
+        c.drawImage(await createImageBitmap(await (await fetch(`data:image/png;base64,${data}`)).blob()), 0, 0);
+        return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3).join();
+    }, png.toString('base64'));
+}
+const WATER = '197,217,236', PLAIN = '255,255,255';
+
+test('streets show close up, are asked for only then, and the map goes on without them', async ({ page, context }) => {
+    test.setTimeout(90_000);
+    await page.emulateMedia({ reducedMotion: 'reduce', colorScheme: 'light' });
+    const seen = watch(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    await page.waitForTimeout(1500);
+    const credit = page.locator('.maplibregl-ctrl-attrib');
+    await expect(credit).toBeHidden();
+    expect(seen.streets).toEqual([]);
+    // The made-up streets are all water.
+    await page.getByRole('combobox').fill('Berlin');
+    await page.getByRole('option', { name: /^Berlin.*Germany/ }).first().click();
+    await expect.poll(() => colour(page)).toBe(WATER);
+    for (const name of ['OpenFreeMap', '© OpenMapTiles', '© OpenStreetMap']) await expect(credit.getByRole('link', { name })).toBeVisible();
+    // Not the credit in the answer, which would be put on the page as HTML.
+    await expect(credit).not.toContainText('Evil');
+    await expect(rows(page)).toHaveCount(2);
+    await expectNoSeriousA11yViolations(page);
+    // The other theme.
+    await page.getByRole('button', { name: /dark/i }).first().click();
+    await expect.poll(() => colour(page)).toBe('0,21,41');
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    // Without streets the simple map stays, says so, and tries again.
+    await context.route(isStreets, (r) => r.abort());
+    await page.evaluate(() => localStorage.setItem('dp-theme', 'light'));
+    await page.goto('about:blank');
+    await page.goto('/map#at=52.52437,13.41053,14');
+    await ready(page);
+    await expect(page.locator('[data-map-partial]')).toBeVisible();
+    await expect(rows(page)).toHaveCount(2);
+    expect(await colour(page)).toBe(PLAIN);
+    await context.unroute(isStreets);
+    await fakeStreets(context);
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect.poll(() => colour(page)).toBe(WATER);
+    await expect(page.locator('[data-map-partial]')).toBeHidden();
+});
+
+test('"Near me" shows streets only once the map is moved', async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: 'reduce', geolocation: { latitude: 52.52, longitude: 13.405 }, permissions: ['geolocation'] });
+    const page = await context.newPage();
+    const seen = watch(page);
+    await page.route(DATA, (r) => r.fulfill({ json: list([1, 2, 3].map((n) => ({ name: `Shop ${n}`, lat: 52.52 + n * 0.004, lon: 13.4 + n * 0.004 }))) }));
+    // Also when the map was close up, with streets, before.
+    await page.goto('/map#at=48.85,2.35,14');
+    await ready(page);
+    await drawn(page);
+    await expect.poll(() => seen.streets.length).toBeGreaterThan(1);
+    await page.waitForTimeout(1000);
+    const before = seen.streets.length;
+    const why = page.getByText('Move the map to see streets.');
+    await page.getByRole('button', { name: 'Near me' }).click();
+    await expect(why).toBeVisible();
+    await expect(rows(page)).toHaveCount(3);
+    const canvas = page.locator('[data-map-canvas] canvas');
+    await canvas.focus();
+    for (let i = 0; i < 2; i++) { await page.keyboard.press('='); await page.waitForTimeout(400); }
+    await page.waitForTimeout(800);
+    expect(seen.streets.slice(before)).toEqual([]);
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => seen.streets.length).toBeGreaterThan(before);
+    await expect(why).toBeHidden();
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+    await context.close();
 });
 
 const title = (page) => page.locator('[data-map-title]');

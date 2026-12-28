@@ -41,13 +41,11 @@ for (const theme of themes) {
     }
 }
 
-// A click before the live connection is up makes Blazor copy the next page's tags onto this one.
+// Before the live connection is up, a click loads the next page in full, so that it has its styles and stays (App.razor, <body>).
 for (const [from, to] of [['/', '/features'], ['/', '/map'], ['/merchant', '/map'], ['/map', '/features']]) {
     test(`styles stay on after an early click from ${from} to ${to}`, async ({ page }) => {
         await page.route('**/_blazor/**', (route) => route.abort());
         await page.goto(from, { waitUntil: 'load' });
-        let documents = 0;
-        page.on('request', (r) => { if (r.resourceType() === 'document') documents++; });
         await page.evaluate((href) => {
             const link = document.createElement('a');
             link.href = href;
@@ -56,10 +54,31 @@ for (const [from, to] of [['/', '/features'], ['/', '/map'], ['/merchant', '/map
         }, to);
         await expect(page).toHaveURL(to);
         await expect(page.locator('h1:visible').first()).toBeVisible();
-        expect(documents, 'the page was swapped in, not loaded anew').toBe(0);
         const off = () => page.evaluate(() => ['dashboard', 'pos', 'map'].filter((name) =>
             ![...document.styleSheets].some((s) => s.href?.includes(`digipay-${name}`) && s.media.mediaText !== 'print')));
         await expect.poll(off).toEqual([]);
-        expect(await page.locator('link[data-late-style][media="print"]').count()).toBe(0);
     });
 }
+
+test('a click while the page is still connecting is not undone', async ({ page }) => {
+    // The live page was asked for at the old address; hold back the server's answer until after the click.
+    let release, started, asked = false;
+    const clicked = new Promise((done) => { release = done; }), connecting = new Promise((done) => { started = done; });
+    await page.routeWebSocket(/_blazor/, (ws) => {
+        const server = ws.connectToServer();
+        ws.onMessage((message) => {
+            server.send(message);
+            if (message.includes('StartCircuit')) { asked = true; started(); }
+        });
+        server.onMessage(async (message) => { if (asked) await clicked; ws.send(message); });
+    });
+    await page.goto('/');
+    await connecting;
+    await page.getByRole('link', { name: 'Privacy' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+    release();
+    // Long enough for the live page to take over.
+    await page.waitForTimeout(3000);
+    await expect(page.getByRole('heading', { level: 1, name: 'Privacy' })).toBeVisible();
+    await expect(page).toHaveURL('/privacy');
+});

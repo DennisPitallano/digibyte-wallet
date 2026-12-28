@@ -35,7 +35,7 @@ Tests that must exist:
 | Proves | How |
 |---|---|
 | Exact location never leaks (SC-005) | Publish an approximate listing; search every public response, page and audit entry for the exact address and coordinates |
-| Browser contacts only DigiPay (FR-037) | Playwright fails on any request to another host during a full `/map` journey |
+| Browser contacts only DigiPay (FR-037), and OpenFreeMap close up (FR-042) | Playwright fails on any request to another host during a full `/map` journey, and on one to OpenFreeMap from afar or after "Near me". The tests answer for OpenFreeMap themselves |
 | "Near me" stays in the browser (FR-003) | With a fake position, no request contains its coordinates, and moving the map sends no request. Opening and reloading a shared link sends no coordinates either |
 | Reports don't pile up (FR-025) | The same report twice gives one with a count of 2; a new one is refused at 500 open |
 | Hidden stays hidden (FR-026) | Hide, then edit, remove and publish again: never public |

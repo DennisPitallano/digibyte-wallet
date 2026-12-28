@@ -24,17 +24,17 @@
     @if (Prerendered)
     {
         @* The dashboard and POS styles aren't used by pages that arrive as full HTML, so they load without
-           holding up the first paint; they are in place long before an in-app link opens the dashboard.
-           late-styles.js keeps them on when an in-app link replaces these tags. The map pages need theirs at once. *@
-        <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" data-late-style media="print" onload="this.media='all'" />
-        <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" data-late-style media="print" onload="this.media='all'" />
+           holding up the first paint; they are in place long before an in-app link opens the dashboard. The map pages
+           need theirs at once. *@
+        <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" media="print" onload="this.media='all'" />
+        <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" media="print" onload="this.media='all'" />
         @if (UsesMapStyles(HttpContext?.Request.Path.Value))
         {
             <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" />
         }
         else
         {
-            <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" data-late-style media="print" onload="this.media='all'" />
+            <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" media="print" onload="this.media='all'" />
         }
         <noscript>
             <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" />
@@ -65,7 +65,6 @@
     <link rel="stylesheet" href="@Assets["auth-state.css"]" />
     @* The helpers below are `defer`: they download alongside the styles but don't hold up the first paint, and
        run in this order once the page is parsed, before blazor.web.js (also deferred, at the end of <body>). *@
-    <script src="@Assets["late-styles.js"]" defer></script>
     @* Checkout countdown — pure JS so the timer works inside the embed iframe
        where Blazor's InteractiveServer circuit can't reliably hydrate. *@
     <script src="@Assets["checkout-countdown.js"]" defer></script>
@@ -88,7 +87,9 @@
     <script src="@Assets["dialog.js"]" defer></script>
 </head>
 
-<body>
+@* An early click loads the next page in full. Swapping it in while the live page is still starting would be undone: that page was
+   asked for at the old address and puts its content back. Once it runs, its own router changes pages without loading. *@
+<body data-enhance-nav="false">
     @* Shopper pages (/pay/...) are rendered on the server first so the amount and QR code arrive in
        the first HTML, then become interactive for live updates (spec 032, FR-013a, research R8).
        The public website (/, /features, /about, /sdks, /docs/...) is prerendered the same way.

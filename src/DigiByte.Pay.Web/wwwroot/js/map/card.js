@@ -44,16 +44,10 @@ function noteOf(place) {
     return `Suggested by the community. DigiPay hasn't verified payments here.${when}`;
 }
 
-/** @param place an item as the API gives it: kind ("place" for a community one), checkedAt, name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
-export function buildCard(place, now = new Date()) {
-    const card = make('article', 'map-card');
-    const category = CATEGORIES[place.cat] ?? CATEGORIES.other;
-    card.append(make('p', 'map-card-kind', `${place.kind === 'place' ? 'Community place' : 'DigiPay store'} · ${category}`), make('h3', 'map-card-name', place.name));
+const kindOf = place => `${place.kind === 'place' ? 'Community place' : 'DigiPay store'} · ${CATEGORIES[place.cat] ?? CATEGORIES.other}`;
 
-    const where = [place.address, countryName(place.cc)].filter(Boolean).join(', ');
-    card.append(make('p', 'map-card-address', where));
-    if (place.approx) card.append(make('p', 'map-card-muted', 'Shows the area, not the exact address.'));
-
+/** What stands out about a place, as a list, or null. */
+function marksOf(place, now) {
     const marks = make('ul', 'map-card-marks');
     if (place.new) marks.append(make('li', 'is-new', 'New'));
     if (place.dgb) marks.append(make('li', '', 'Takes DGB'));
@@ -62,7 +56,37 @@ export function buildCard(place, now = new Date()) {
     if (open !== null) marks.append(make('li', open ? 'is-open' : 'is-closed', open ? 'Open now' : 'Closed now'));
     // Never an amount, a number or a date: only the merchant knows those.
     if (place.paid) marks.append(make('li', 'is-paid', 'Recently paid with DGB'));
-    if (marks.children.length) card.append(marks);
+    return marks.children.length ? marks : null;
+}
+
+const NAMED = 3;
+
+/** The short version for someone who points at a pin: from the list alone, so DigiPay isn't asked. */
+export function buildPreview(places, now = new Date()) {
+    const preview = make('div', 'map-preview-text');
+    if (places.length === 1) {
+        const [place] = places, marks = marksOf(place, now);
+        preview.append(make('p', 'map-card-kind', kindOf(place)), make('p', 'map-preview-name', place.name));
+        if (place.approx) preview.append(make('p', 'map-card-muted', 'Area only'));
+        if (marks) preview.append(marks);
+    } else {
+        preview.append(make('p', 'map-card-kind', `${places.length} places here`), ...places.slice(0, NAMED).map(p => make('p', 'map-preview-name', p.name)));
+        if (places.length > NAMED) preview.append(make('p', 'map-card-muted', `and ${places.length - NAMED} more`));
+    }
+    return preview;
+}
+
+/** @param place an item as the API gives it: kind ("place" for a community one), checkedAt, name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
+export function buildCard(place, now = new Date()) {
+    const card = make('article', 'map-card');
+    card.append(make('p', 'map-card-kind', kindOf(place)), make('h3', 'map-card-name', place.name));
+
+    const where = [place.address, countryName(place.cc)].filter(Boolean).join(', ');
+    card.append(make('p', 'map-card-address', where));
+    if (place.approx) card.append(make('p', 'map-card-muted', 'Shows the area, not the exact address.'));
+
+    const marks = marksOf(place, now);
+    if (marks) card.append(marks);
 
     if (place.description) card.append(make('p', 'map-card-text', place.description));
     if (place.hours) card.append(hoursList(place.hours));

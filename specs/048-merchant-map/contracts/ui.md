@@ -10,8 +10,10 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it for good; it rests after one round and while the tab is hidden. Reduced motion: still. Not when a link or reload asks for a position. Groups fade towards the globe's edge |
 | Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
 | Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
+| Streets | From zoom 10.5, up to 17, by themselves. After "Near me" only once the map is moved: "Move the map to see streets. Until then your position stays in this browser." Not available: the simple map with "Some of the map couldn't load" and Retry |
 | Filters | Chips: category, DGB, DigiDollar, Open now, Recently paid, DigiPay stores only. Act at once; result count announced to screen readers; "Clear all" when any is on. Any of the chosen categories, and all of the rest. A filter that would change nothing on this map isn't offered |
-| Pins | DigiPay store: filled drop with the DigiPay mark. Community place: outlined diamond. Groups: circle with a count. Approximate: soft circle, no point |
+| Pins | DigiPay store: filled drop. Community place: outlined diamond. Both hold a symbol for the category. Groups: circle with a count. Approximate: soft circle, no point. Close up, name and category stand under it |
+| Preview at a pin | For a mouse only: kind, name, new, currencies, open now, recently paid; for several at one spot up to three names. From the list already loaded, so DigiPay isn't asked. Gone with Escape, on leaving and when the map moves; hidden from screen readers, as the list has the same facts. A tap opens the card at once |
 | Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
 | Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |
@@ -41,8 +43,8 @@ position in the browser's history entry. Share on a card gives only `id`.
 | No listings at all | "Be the first": link for merchants |
 
 **Keyboard and screen readers**: the list offers everything the pins do; opening a card moves focus into it and closing returns it.
-The map has a text label and arrow and +/- keys. Credits for Natural Earth and GeoNames, and for OpenStreetMap (address lookup), are always
-reachable.
+The map has a text label and arrow and +/- keys. Credits for Natural Earth and GeoNames, and for OpenStreetMap (streets and address lookup), OpenFreeMap and OpenMapTiles, are always
+reachable; with streets they also stand on the map.
 
 ## Dashboard: "Merchant map" (`/merchant/map`)
 
