@@ -118,6 +118,7 @@ public class DocsSiteTests : BunitContext
     [InlineData("/privacy", true)]
     [InlineData("/sdks", true)]
     [InlineData("/map", true)]
+    [InlineData("/add-your-business", true)]
     [InlineData("/docs", true)]
     [InlineData("/docs/", true)]
     [InlineData("/docs/api", true)]

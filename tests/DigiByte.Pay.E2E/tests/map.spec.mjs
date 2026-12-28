@@ -69,6 +69,59 @@ async function patiently(signin) {
     }
 }
 
+test('an owner adds a business while the map is closed', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const api = await apiContext();
+    await setOpen(api, false);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
+    await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
+    const page = await context.newPage();
+    const seen = watch(page);
+    await page.goto('/');
+    await page.getByRole('link', { name: 'Add your business to the map' }).click();
+    const name = page.getByLabel('Name of your business');
+    await expect(name).toBeEnabled();
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/add-business-phone.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+    // Listed already, but on a closed map nobody is told.
+    await name.fill('Corner Cafe');
+    await page.getByRole('button', { name: 'Add my business' }).click();
+    await expect(page.getByRole('alert')).toContainText('Choose a category');
+    await expect(page.getByLabel('Category')).toBeFocused();
+    await page.getByLabel('Category').selectOption('food');
+    await page.getByLabel('Address').fill('Teststrasse 12');
+    await page.getByRole('combobox', { name: 'Town', exact: true }).fill('Berlin');
+    await expect(page.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.getByLabel('DigiByte (DGB)').check();
+    await page.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+    await page.route('**/map/data/suggestions', (r) => r.fulfill({ status: 502, json: { error: 'x' } }), { times: 1 });
+    await page.getByRole('button', { name: 'Add my business' }).click();
+    await expect(page.getByRole('alert')).toContainText('What you typed is still here');
+    await expect(name).toHaveValue('Corner Cafe');
+    await page.getByRole('button', { name: 'Add my business' }).click();
+    await expect(page.getByRole('heading', { name: 'Thank you. We have your details.' })).toBeFocused();
+    await expect(page.getByText('once it opens')).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/add-business-sent.png` });
+    await page.getByRole('button', { name: 'Add another business' }).click();
+    await expect(name).toBeFocused();
+    await expect(name).toHaveValue('');
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+    await context.close();
+
+    // The operator has it, next to the store it may be. Turned down, so that the other journeys start without it.
+    const headers = bearer(reviewer.token);
+    const { suggestions } = await (await api.get('/v1/pay/operator/map', { headers })).json();
+    const added = suggestions.find((s) => s.name === 'Corner Cafe');
+    expect(added.similar.length).toBeGreaterThan(0);
+    const rejected = await api.post(`/v1/pay/operator/map/places/${added.id}/reject`, { headers, data: { version: added.version, reason: 'Test' } });
+    expect(rejected.ok(), await rejected.text()).toBe(true);
+});
+
 test('while closed only an operator sees the map; then it opens', async ({ page, browser }) => {
     test.setTimeout(300_000);
     const api = await apiContext();

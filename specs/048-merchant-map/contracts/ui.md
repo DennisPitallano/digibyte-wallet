@@ -18,6 +18,7 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Surprise me | On the map itself, so it can be pressed again while a card is open. Flies to a random match in 3.5 seconds and opens its card; never the same twice in a row unless it is the only one. No match: a message. Reduced motion: jumps |
 | New | On the card and in the list: a store published, or a place suggested, in the last 30 days |
 | Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website. No pin to place. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
+| Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners; it also works while the map is closed. Afterwards it says that DigiPay checks the business and can't reply |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the
 community. DigiPay hasn't verified payments here. Last checked {date}."
