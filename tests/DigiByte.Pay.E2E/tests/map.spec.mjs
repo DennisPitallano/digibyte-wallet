@@ -290,6 +290,8 @@ for (const theme of ['light', 'dark']) test(`pointing at a pin says what is ther
         ...['food', 'services', 'travel'].map((cat, i) => ({ name: `Community ${cat}`, cat, kind: 'place', ...at(i - 1, 2) })),
         { name: 'Home Bakery', ...at(-1, 1), approx: true },
     ]) }));
+    // The API doesn't know these places and would say that they are gone.
+    await page.route(`${DATA}/*`, (r) => r.fulfill({ json: { ...list([{ name: 'Corner Cafe', ...at(0, 0) }]).items[0], address: 'Teststrasse 12, Berlin' } }));
     await page.goto('/map#at=52.52,13.4,13');
     await ready(page);
     await drawn(page);
@@ -317,6 +319,7 @@ for (const theme of ['light', 'dark']) test(`pointing at a pin says what is ther
     await expect(preview).toHaveCount(0);
     await page.mouse.click(centre.x, centre.y - 18);
     await expect(page.locator('[data-map-card] .map-card-name')).toHaveText('Corner Cafe');
+    await expect(page.locator('[data-map-card]')).toContainText('Teststrasse 12, Berlin');
     await expect(preview).toHaveCount(0);
     expect(errors).toEqual([]);
 });
