@@ -10,8 +10,8 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiByte.Pay.Api.Endpoints;
 
 /// <summary>
-/// The merchant map as anyone may see it (specs/048 contracts/api.md). While it is closed, everything but its status answers 404,
-/// except to an operator. Answers hold only what a listing publishes, so nothing here may read a listing's private fields.
+/// The merchant map as anyone may see it (specs/048 contracts/api.md). While it is closed, everything that tells what is
+/// on it answers 404, except to an operator; its status, the town search and new suggestions still work. Answers hold only what a listing publishes, so nothing here may read a listing's private fields.
 /// </summary>
 public static class MapPublicEndpoints
 {
@@ -55,10 +55,10 @@ public static class MapPublicEndpoints
             });
         }).RequireRateLimiting(ReadLimit);
 
-        // DigiPay's own list of towns; what is typed goes nowhere else and isn't logged.
-        group.MapGet("/places", async (string? q, HttpRequest http, DigiPayDbContext db, OperatorGate gate, PlaceIndex places, CancellationToken ct) =>
+        // DigiPay's own list of towns; what is typed goes nowhere else and isn't logged. It says nothing about the map, and "Add your
+        // business" needs it while the map is closed.
+        group.MapGet("/places", (string? q, PlaceIndex places) =>
         {
-            if (await AccessAsync(http, db, gate, ct) is Access.None) return Closed();
             if (!PlaceIndex.IsValidQuery(q)) return Results.BadRequest(new { error = "invalid_field", field = "q" });
             return Results.Ok(places.Search(q!).Select(p => new { p.Name, p.Region, cc = p.Country, p.Lat, p.Lon, tz = p.TimeZone }));
         }).RequireRateLimiting(SearchLimit);
@@ -89,16 +89,17 @@ public static class MapPublicEndpoints
         }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(8192));
 
         // Anonymous too, and not public until an operator approves it (FR-024, FR-030). DigiPay never opens the links in it.
+        // Also taken while the map is closed, so that it can be filled before it opens (FR-041).
         group.MapPost("/suggestions", async (HttpContext ctx, DigiPayDbContext db, OperatorGate gate, PlaceIndex places, MapSuggestionIntake suggestions, CancellationToken ct) =>
         {
             var access = await AccessAsync(ctx.Request, db, gate, ct);
-            if (access is Access.None) return Closed();
             if (await ReadAsync<MapSuggestionInput>(ctx.Request, ct) is not { } body) return Invalid("name");
             var (place, field) = MapSuggestionIntake.Check(body, places);
             if (place is null)
                 return field == "proofUrl" && string.IsNullOrWhiteSpace(body.ProofUrl) ? Results.BadRequest(new { error = "proof_required", field }) : Invalid(field!);
 
-            if (!body.SameAsChecked)
+            // On a closed map the question itself would tell what is on it; operators are shown similar places anyway.
+            if (!body.SameAsChecked && access is not Access.None)
             {
                 // Only what is public, or the question itself would tell what is waiting, hidden or removed.
                 var known = await PlaceMatcher.PublicAsync(db, DateTime.UtcNow, access is Access.Operator, place.TownLat, PlaceMatcher.TownKm, ct);

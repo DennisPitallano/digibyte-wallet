@@ -25,10 +25,10 @@
     {
         @* The dashboard and POS styles aren't used by pages that arrive as full HTML, so they load without
            holding up the first paint; they are in place long before an in-app link opens the dashboard.
-           late-styles.js keeps them on when an in-app link replaces these tags. The map page needs its own at once. *@
+           late-styles.js keeps them on when an in-app link replaces these tags. The map pages need theirs at once. *@
         <link rel="stylesheet" href="@Assets["css/digipay-dashboard.css"]" data-late-style media="print" onload="this.media='all'" />
         <link rel="stylesheet" href="@Assets["css/digipay-pos.css"]" data-late-style media="print" onload="this.media='all'" />
-        @if (IsMapPage(HttpContext?.Request.Path.Value))
+        @if (UsesMapStyles(HttpContext?.Request.Path.Value))
         {
             <link rel="stylesheet" href="@Assets["css/digipay-map.css"]" />
         }
@@ -136,7 +136,7 @@
         return p.StartsWith("/docs/", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool IsMapPage(string? path) => "/map".Equals(path?.TrimEnd('/'), StringComparison.OrdinalIgnoreCase);
+    private static bool UsesMapStyles(string? path) => path?.TrimEnd('/').ToLowerInvariant() is "/map" or "/add-your-business";
 
-    private static readonly string[] PublicPages = ["/features", "/use-cases", "/map", "/about", "/privacy", "/sdks", "/docs"];
+    private static readonly string[] PublicPages = ["/features", "/use-cases", "/map", "/add-your-business", "/about", "/privacy", "/sdks", "/docs"];
 }

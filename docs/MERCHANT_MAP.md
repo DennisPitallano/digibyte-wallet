@@ -64,9 +64,13 @@ If a merchant says their store is the same as a community place, you see that pl
 community place off, so only the merchant's listing stays. **Looks good, but another place** keeps both. Compare name and address first: a merchant could
 name a competitor's place.
 
-## Suggestions from visitors
+## Suggestions from visitors and owners
 
 Under "Suggestions", oldest first. A suggestion is a business without a DigiPay store, and nobody sees it until you approve it.
+
+They come from "Suggest it" on the map and from the public page `/add-your-business`, where owners add their own business. That page also
+works while the map is closed, so you can share it to fill the map before you open it. You can't tell who sent one: check them all the
+same way, also when it says it comes from the owner.
 
 1. Open the proof link. It should show publicly that this business takes DigiByte. **It is a link from a stranger**: DigiPay never opens it, so look at
    the address before you do, don't sign in and don't download anything there. Dead, private or about something else: reject.
@@ -124,7 +128,7 @@ Settings:
 People and content:
 
 - [ ] Someone looks at the dashboard every few days. The number next to "Review the map" says how much waits; DigiPay sends no message.
-- [ ] Merchants were invited, and there are enough listings that the map doesn't look empty. They can publish while it is closed.
+- [ ] Merchants were invited, and there are enough listings that the map doesn't look empty. They can publish while it is closed, and owners without a DigiPay store can use `/add-your-business`.
 - [ ] Every listing under "To look over" was looked at.
 
 Try it, with "View as operator" while it is still closed:

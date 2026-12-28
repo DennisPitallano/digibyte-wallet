@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { apiContext, devSignin, createSession, advance, seedMerchant, expectNoSeriousA11yViolations } from './helpers.mjs';
 
-for (const path of ['/', '/use-cases', '/docs', '/privacy']) {
+for (const path of ['/', '/use-cases', '/docs', '/privacy', '/add-your-business']) {
     test(`a11y: ${path}`, async ({ page }) => {
         await page.goto(path);
         await expect(page.locator('nav.dp-sitenav')).toBeVisible();

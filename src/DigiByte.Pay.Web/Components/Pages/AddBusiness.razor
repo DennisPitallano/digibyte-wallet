@@ -1,0 +1,79 @@
+@page "/add-your-business"
+@layout SiteLayout
+@implements IAsyncDisposable
+@inject MapData Map
+@inject IJSRuntime JS
+@inject ILogger<AddBusiness> Log
+
+@* A business owner without a DigiPay store asks for a place on the merchant map (specs/048 FR-041). The same form, rules and check
+   by an operator as "Suggest it" on the map, but it also works while the map is closed. js/map/add-business.js runs it. *@
+<PageTitle>Add your business — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="Add your business to the DigiByte map" Picture="share-map" PictureText="Places that take DigiByte, on a world map" Description="Do you take DigiByte? Put your business on DigiPay's world map for free. No account needed." /></HeadContent>
+
+<main id="main" class="flex-1 page-enter" @ref="root">
+    <div class="map-add">
+        <div data-add-form>
+            <h1 class="dp-docs-title">Add your business to the map</h1>
+            <p class="dp-docs-lead">Do you take DigiByte? Show people where to find you. It's free, and you don't need an account.</p>
+            <p>@(open ? "DigiPay checks every business before it appears on the map." : "The map hasn't opened yet. DigiPay checks every business now, so it can be there when the map opens.")</p>
+            <div class="ui-banner ui-banner-info flex-col items-start">
+                <p><strong>Want to manage it yourself?</strong> With a free DigiPay store you choose the pin, add opening hours, change or remove
+                    your listing at any time, and can take payments straight to your own wallet.</p>
+                <a href="/merchant/map">Put your store on the map</a>
+            </div>
+            <noscript><p class="ui-banner ui-banner-warning">This form needs JavaScript.</p></noscript>
+            <form class="card map-form p-5 sm:p-6" novalidate data-add-fields>
+                @* Off until the script runs: the live page replaces what arrived first, and would lose what was typed. *@
+                <fieldset disabled data-add-ready>
+                    <legend class="sr-only">Your business</legend>
+                    <p class="text-sm">Only businesses open to the public, never a private home.</p>
+                    <MapSuggestFields Owner="true" />
+                    <button type="submit" class="btn-primary" data-suggest-send>Add my business</button>
+                </fieldset>
+            </form>
+        </div>
+        <div class="card p-6 map-add-sent" data-add-sent hidden>
+            <h1 class="block-title" tabindex="-1" data-add-thanks>Thank you. We have your details.</h1>
+            <p>DigiPay checks it before it appears on the map. We don't ask who you are, so we can't write to you: look for it on the map@(open ? "" : " once it opens").</p>
+            <p>To change or remove it later, choose "Report" on its card.</p>
+            <button type="button" class="btn-secondary" data-add-again>Add another business</button>
+        </div>
+    </div>
+</main>
+
+@code {
+    private ElementReference root;
+    private IJSObjectReference? module, page;
+    private bool open, disposed;
+
+    protected override async Task OnInitializedAsync() => open = await Map.IsOpenAsync();
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/add-business.js");
+            page = await module.InvokeAsync<IJSObjectReference>("mount", root);
+            if (disposed) await StopAsync();
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { Log.LogWarning(ex, "\"Add your business\" couldn't start"); }
+    }
+
+    private async Task StopAsync()
+    {
+        try
+        {
+            if (page is { } running) { page = null; await running.InvokeVoidAsync("dispose"); await running.DisposeAsync(); }
+            if (module is { } loaded) { module = null; await loaded.DisposeAsync(); }
+        }
+        catch { /* the page is already gone */ }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        await StopAsync();
+    }
+}

@@ -37,6 +37,12 @@
 - Q: How does someone suggesting a business give its location? → A: They type the address and choose the town. The operator
   places the exact pin when approving.
 
+### Session 2026-12-28
+
+- Q: How does a business owner without a DigiPay account get on the map, and can that start before the map opens? → A: On a public
+  page "Add your business" with the suggestion form, worded for owners. It also works while the map is closed; the operator
+  checks each one as before.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Find a place that takes DGB (Priority: P1)
@@ -241,10 +247,13 @@ store somewhere in the world, with its card open. Newly listed stores are marked
   address to an outside lookup service, it MUST send only the text, nothing about who asked. The map MUST show
   coastlines, country borders and town names, and credit its data sources. Streets are not required.
 - **FR-039**: The public page MUST stay closed until the operator opens it. Until then merchants can publish listings, only
-  operators can view the page, nothing links to it, no listing data can be fetched by anyone else, and community suggestions
-  are not taken. The operator MUST be able to close it again, with a plain "not available" message to visitors.
+  operators can view the page, nothing links to it and no listing data can be fetched by anyone else. Businesses can already be
+  sent in (FR-041). The operator MUST be able to close it again, with a plain "not available" message to visitors.
 - **FR-040**: The feature MUST run inside DigiPay's existing apps and database, with no new hosted service, storage or paid
   outside service.
+- **FR-041**: A public page MUST let an owner add their business without an account, with the fields, limits and operator check of
+  FR-030, FR-031 and FR-024. It MUST work while the map is closed, and then MUST NOT tell whether a similar place is
+  already listed. It MUST say that DigiPay can't reply, and point to a DigiPay store for owners who want to manage their listing.
 
 **Listing a store**
 

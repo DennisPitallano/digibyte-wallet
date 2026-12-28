@@ -2,7 +2,7 @@
 // in both themes.
 import { test, expect } from '@playwright/test';
 
-const pages = ['/', '/use-cases', '/docs', '/docs/api', '/features', '/privacy'];
+const pages = ['/', '/use-cases', '/docs', '/docs/api', '/features', '/privacy', '/add-your-business'];
 const widths = [375, 820, 1280];
 const themes = ['light', 'dark'];
 

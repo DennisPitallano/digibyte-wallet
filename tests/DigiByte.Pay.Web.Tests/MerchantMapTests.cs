@@ -35,7 +35,7 @@ public sealed class MapApi : HttpMessageHandler, IHttpClientFactory
         if (Refuse is { } status) return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent("Npgsql: secret detail") });
         HttpResponseMessage Json(string text, HttpStatusCode code = HttpStatusCode.OK) => new(code) { Content = new StringContent(text, Encoding.UTF8, "application/json") };
         if (path.EndsWith("/status")) return Task.FromResult(Json(Open ? """{"open":true}""" : """{"open":false}"""));
-        if (!Open && request.Headers.Authorization?.Parameter != "dps_operator") return Task.FromResult(Json("""{"error":"map_closed"}""", HttpStatusCode.NotFound));
+        if (!Open && !path.EndsWith("/suggestions") && !path.Contains("/places") && request.Headers.Authorization?.Parameter != "dps_operator") return Task.FromResult(Json("""{"error":"map_closed"}""", HttpStatusCode.NotFound));
         if (path.EndsWith("/reports"))
         {
             lock (Reports) Reports.Add($"{request.Method} {request.Content!.ReadAsStringAsync(ct).Result}");
@@ -90,6 +90,30 @@ public class MerchantMapTests : BunitContext
     }
 
     private static HttpClient Browser(Site site) => site.CreateClient(new() { AllowAutoRedirect = false });
+
+    // ----- "Add your business" -----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_business_can_be_added_whether_or_not_the_map_is_open(bool open)
+    {
+        api.Open = open;
+        await using var site = new Site(api);
+        var browser = Browser(site);
+        var html = await browser.GetStringAsync("/add-your-business");
+        Assert.Contains("Add your business to the map", html);
+        Assert.Contains("Name of your business", html);
+        Assert.Equal(!open, html.Contains("The map hasn&#x27;t opened yet") || html.Contains("The map hasn't opened yet"));
+        // Off until the script runs, and the map's own styles at once.
+        Assert.Matches("<fieldset disabled", html);
+        Assert.Matches("<link rel=\"stylesheet\" href=\"css/digipay-map[^\"]*\" />", html);
+        if (!open) Assert.DoesNotContain("href=\"/map\"", html);
+        Assert.Contains("/add-your-business", await browser.GetStringAsync("/"));
+
+        using var sent = await browser.PostAsync("/map/data/suggestions", new StringContent("""{"name":"Blue Note"}""", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
+    }
 
     // ----- The page -----
 

@@ -1,5 +1,5 @@
-// "Suggest it" on the merchant map (specs/048 contracts/ui.md, FR-030, FR-031, FR-034). The markup is in MerchantMap.razor. What is
-// typed stays until it was sent, also when the dialog is closed. Nothing about the visitor is asked or added.
+// "Suggest it" on the merchant map, and the page "Add your business" (specs/048 contracts/ui.md, FR-030, FR-031, FR-034, FR-041). The
+// fields are in MapSuggestFields.razor. What is typed stays until it was sent, also when the dialog is closed. Nothing about the visitor is asked or added.
 import { countryName } from './card.js';
 import { searchBox } from './search.js';
 
@@ -25,19 +25,19 @@ export function wrongField(s) {
 }
 
 /** What a visitor reads when a suggestion couldn't be taken. */
-export const problem = status => status === 429 ? "You've sent several suggestions already. Try again in an hour. What you typed stays here until you leave this page."
-    : status === 404 ? "The map is closed at the moment, so suggestions aren't possible."
-    : "Your suggestion couldn't be sent right now. What you typed is still here. Try again later.";
+export const problem = status => status === 429 ? "You've sent several places already. Try again in an hour. What you typed stays here until you leave this page."
+    : "This couldn't be sent right now. What you typed is still here. Try again later.";
 
 /**
- * @param dialog the <dialog> with the form
+ * @param dialog the <dialog> with the form, or on a page of its own any element with it
  * @param options.towns finds towns, as for the map's own search box
  * @param options.send sends the suggestion; fails with an error that has `status` and, if there was one, the answer's `body`
  * @param options.done called after it was sent
  * @param options.show opens a place that is already on the map
  * @param options.closed called each time the dialog closes, to put the focus back
  */
-export function suggestDialog(dialog, { signal, towns, send, done, show, closed }) {
+export function suggestDialog(dialog, { signal, towns, send, done, show, closed = () => {} }) {
+    const close = () => dialog.close?.();
     const form = dialog.querySelector('form');
     const part = name => dialog.querySelector(`[data-suggest-${name}]`);
     const field = name => part(`field-${name}`);
@@ -91,7 +91,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
     field('town').addEventListener('input', () => { town = null; }, { signal });
     // The question was about what was typed before.
     form.addEventListener('input', () => { fail(''); if (match) ask(null); }, { signal });
-    part('cancel').addEventListener('click', () => dialog.close(), { signal });
+    part('cancel')?.addEventListener('click', close, { signal });
     dialog.addEventListener('close', () => {
         sending?.abort();
         sending = null;
@@ -114,7 +114,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             town = null;
             townNote.textContent = '';
             ask(null);
-            dialog.close();
+            close();
             done();
         } catch (e) {
             // Closed in the meantime: there is nobody to tell.
@@ -138,7 +138,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
     part('yes').addEventListener('click', () => {
         const { id } = match;
         ask(null);
-        dialog.close();
+        close();
         show(id);
     }, { signal });
 

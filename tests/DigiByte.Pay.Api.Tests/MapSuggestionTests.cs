@@ -142,12 +142,23 @@ public class MapSuggestionTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Closed_means_closed_except_for_an_operator()
+    public async Task A_closed_map_takes_them_too_but_never_says_what_is_listed()
     {
+        var shop = await host.Merchant();
+        await host.Put(shop, MapTestHost.Listing());
         await Open(false);
-        Assert.Equal((HttpStatusCode.NotFound, """{"error":"map_closed"}"""), (await Suggest(Body())) is var a ? (a.Status, a.Text) : default);
-        Assert.Equal((HttpStatusCode.NotFound, """{"error":"map_closed"}"""), (await Suggest(null)) is var b ? (b.Status, b.Text) : default);
-        Assert.Equal(HttpStatusCode.Created, (await Suggest(Body(), token: (await host.Operator()).Token)).Status);
+        // "Corner Cafe" is listed in that town. The answer is the same as for a place nobody has listed.
+        foreach (var name in new[] { "Corner Cafe", "Blue Note Records" })
+            foreach (var token in new[] { null, shop.Token, "dps_wrong_token" })
+                Assert.Equal((HttpStatusCode.Created, ""), (await Suggest(Body(("name", name)), token: token)) is var a ? (a.Status, a.Text) : default);
+        Assert.All(await Stored(), p => Assert.Equal(MapPlaceStatus.Waiting, p.Status));
+
+        var op = (await host.Operator()).Token;
+        Assert.Equal(HttpStatusCode.Conflict, (await Suggest(Body(("name", "Corner Cafe")), token: op)).Status);
+        // The same rules and limits as on the open map.
+        Assert.Equal((HttpStatusCode.BadRequest, """{"error":"proof_required","field":"proofUrl"}"""), (await Suggest(Body(("proofUrl", null)))) is var b ? (b.Status, b.Text) : default);
+        for (var i = 0; i < MapSuggestionIntake.PerVisitor; i++) Assert.Equal(HttpStatusCode.Created, (await Suggest(Body(), "203.0.113.77")).Status);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Suggest(Body(), "203.0.113.77")).Status);
     }
 
     // ----- "Is it this one?" -----

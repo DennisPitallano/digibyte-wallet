@@ -43,7 +43,7 @@ else
         <section class="card p-4 flex flex-wrap items-center justify-between gap-3" aria-label="Map status">
             <p data-map-open="@(queue.Open ? "true" : "false")">
                 @if (queue.Open) { <span><strong>The map is open.</strong> Everyone can see published listings.</span> }
-                else { <span><strong>The map is closed.</strong> Merchants can prepare listings, but visitors see nothing.</span> }
+                else { <span><strong>The map is closed.</strong> Merchants can prepare listings and anyone can <a href="/add-your-business" class="underline">add a business</a>, but visitors see nothing.</span> }
             </p>
             <div class="flex flex-wrap gap-2">
                 <a href="/map" class="btn-ghost" data-view-map>@(queue.Open ? "View the map" : "View as operator")</a>

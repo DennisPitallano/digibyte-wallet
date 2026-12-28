@@ -30,7 +30,7 @@ public class MapPublicEndpointTests
         var shop = await host.Merchant();
         await host.Put(shop, MapTestHost.Listing());
         var id = (await host.Row(shop)).Id;
-        string[] routes = ["/listings", $"/listings/{id}", "/listings/lst_unknown", "/places?q=Berlin", "/places"];
+        string[] routes = ["/listings", $"/listings/{id}", "/listings/lst_unknown"];
 
         async Task AssertClosed()
         {
@@ -44,6 +44,9 @@ public class MapPublicEndpointTests
         }
 
         await AssertClosed();
+        // The town search says nothing about the map, and "Add your business" needs it (FR-041).
+        Assert.Equal(HttpStatusCode.OK, (await Get(host, "/places?q=Berlin")).Status);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Get(host, "/places")).Status);
         var op = (await host.Operator()).Token;
         Assert.Equal(1, (await Get(host, "/listings", op)).Body.GetProperty("stores").GetInt32());
         Assert.Equal(HttpStatusCode.OK, (await Get(host, $"/listings/{id}", op)).Status);

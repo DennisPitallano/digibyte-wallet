@@ -4,7 +4,8 @@ Field rules are in [data-model.md](../data-model.md). Errors are `{ "error": "<c
 
 ## Public, on Pay.Api (no sign-in)
 
-While the map is closed every route here except `status` answers 404 `map_closed`, except for a signed-in operator.
+While the map is closed the routes for listings and reports answer 404 `map_closed`, except for a signed-in operator. `status`, `places`
+and `suggestions` always work: they say nothing about what is on the map.
 
 ### `GET /v1/pay/public/map/status`
 `{ "open": true|false }`, nothing else. Pay.Web keeps the answer for a minute and uses it for the menu and home links. If it can't
@@ -33,7 +34,8 @@ for suggestions also the API's own 400 and 409.
 
 ### `POST /v1/pay/public/map/suggestions`
 `{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked" }`.
-`town` is one of the results of the places route; the server checks it against its own list.
+`town` is one of the results of the places route; the server checks it against its own list. While the map is closed it never answers 409,
+except to an operator, as that would tell what is listed; operators see similar places when they review.
 
 | Status | `error` | When |
 |---|---|---|
