@@ -1,7 +1,10 @@
 // "Suggest it" on the merchant map, and the page "Add your business" (specs/048 contracts/ui.md, FR-030, FR-031, FR-034, FR-041). The
 // fields are in MapSuggestFields.razor. What is typed stays until it was sent, also when the dialog is closed. Nothing about the visitor is asked or added.
 import { countryName } from './card.js';
+import { locate } from './here.js';
+import { mount as mountPicker } from './pin-picker.js';
 import { searchBox } from './search.js';
+import { streetView } from './view.js';
 
 /** What to correct, by the field's name in the API. */
 export const PROBLEMS = {
@@ -9,6 +12,7 @@ export const PROBLEMS = {
     category: 'Choose a category.',
     address: 'Enter the address, up to 200 characters.',
     town: 'Search for the town and choose it from the results.',
+    pin: 'The pin is far from the town. Move it or remove it, or choose another town.',
     currency: 'Choose what the place takes.',
     proofUrl: 'Add a link that starts with https:// to a public page or post showing that it takes DigiByte. Without one DigiPay can\'t check it.',
     website: 'Enter a full address that starts with https://, or leave it empty.',
@@ -46,11 +50,13 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
 
     const value = name => field(name).value.trim();
     const read = () => ({
-        name: value('name'), category: value('category'), address: value('address'), town,
+        name: value('name'), category: value('category'), address: value('address'), town, pin,
         dgb: field('currency').checked, dd: part('dd').checked, proofUrl: value('proofUrl'), website: value('website') || null,
     });
     function mark(name) {
         for (const key of Object.keys(PROBLEMS)) {
+            // A button, which has no wrong value of its own.
+            if (key === 'pin') continue;
             if (key === name) field(key).setAttribute('aria-invalid', 'true');
             else field(key).removeAttribute('aria-invalid');
         }
@@ -75,6 +81,78 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
         same.scrollIntoView({ block: 'nearest' });
     }
 
+    // ----- The pin -----
+
+    const [pinMap, pinTools, pinNote, here] = ['pin-map', 'pin-tools', 'pin-note', 'here'].map(part);
+    let pin = null, picker = null, asked = 0;
+    function showPinTools() {
+        const look = part('pin-look');
+        part('pin-remove').hidden = look.hidden = !pin;
+        if (pin) look.href = streetView(pin);
+    }
+    function setPin(lat, lon, text = 'Pin placed.') {
+        pin = lat === null ? null : { lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6 };
+        showPinTools();
+        pinNote.textContent = text;
+        // What was wrong, or the question about a similar place, was about the form as it was.
+        fail('');
+        if (match) ask(null);
+    }
+    /** Shows the map, once: at the pin, or else at the town. False when this browser can't draw it. */
+    function openMap() {
+        pinMap.hidden = pinTools.hidden = false;
+        showPinTools();
+        return picker ??= mountPicker(pinMap, {
+            invokeMethodAsync: async (what, lat, lon) => {
+                if (what === 'OnPinMoved') setPin(lat, lon);
+                else pinNote.textContent = "Some of the map couldn't load. You can still place the pin.";
+            },
+        }, pin ?? {}).catch(() => null).then(made => {
+            if (made?.drawn() && !signal.aborted) return made;
+            made?.dispose();
+            closeMap();
+            return null;
+        });
+    }
+    function closeMap() {
+        const old = picker;
+        picker = null;
+        pinMap.hidden = pinTools.hidden = true;
+        old?.then(made => made?.dispose());
+    }
+    field('pin').addEventListener('click', async () => {
+        if (!pin && !town) { fail('Choose the town first, so that the map can start there.', 'town'); return; }
+        const made = await openMap();
+        if (!made) { pinNote.textContent = "This browser can't show the map. You can send this without a pin."; return; }
+        if (pin) made.show(pin.lat, pin.lon, 16, true);
+        else {
+            made.show(town.lat, town.lon, 13, false);
+            pinNote.textContent = 'Zoom in and click the spot.';
+        }
+        pinMap.scrollIntoView({ block: 'nearest' });
+    }, { signal });
+    here.addEventListener('click', async () => {
+        const mine = ++asked;
+        pinNote.textContent = 'Finding where you are…';
+        const spot = await locate();
+        // Asked again, sent or left in the meantime.
+        if (mine !== asked || signal.aborted) return;
+        if (!spot) { pinNote.textContent = "Your location isn't available. Place the pin on the map instead."; return; }
+        setPin(spot.lat, spot.lon, spot.metres > 50 ? `Pin placed, but your device may be off by ${spot.metres < 1000 ? `about ${Math.ceil(spot.metres / 10) * 10} m` : `about ${(spot.metres / 1000).toFixed(1)} km`}. Move it to the right spot.`
+            : 'Pin placed where you are. Move it if needed.');
+        const made = await openMap();
+        if (mine !== asked || !pin) return;
+        made?.show(pin.lat, pin.lon, 16, true);
+        if (made) pinMap.scrollIntoView({ block: 'nearest' });
+    }, { signal });
+    part('pin-middle').addEventListener('click', async () => (await picker)?.placeInMiddle(), { signal });
+    part('pin-remove').addEventListener('click', () => {
+        asked++;
+        closeMap();
+        setPin(null, null, 'Pin removed.');
+        field('pin').focus();
+    }, { signal });
+
     searchBox(field('town'), part('towns'), {
         signal, prefix: 'map-suggest-option', names: () => [],
         towns: async (q, abort) => (await towns(q, abort)).filter(t => t.tz),
@@ -85,6 +163,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             town = { name, cc, lat, lon };
             townNote.classList.remove('sr-only');
             townNote.textContent = [name, region, countryName(cc)].filter(Boolean).join(', ');
+            if (!pin) picker?.then(made => made?.show(lat, lon, 13, false));
         },
     });
     // Another text is another town, until one is chosen again.
@@ -97,7 +176,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
         sending = null;
         closed();
     }, { signal });
-    signal.addEventListener('abort', () => sending?.abort());
+    signal.addEventListener('abort', () => { sending?.abort(); closeMap(); });
 
     async function post(sameAsChecked) {
         if (sending) return;
@@ -113,6 +192,9 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             form.reset();
             town = null;
             townNote.textContent = '';
+            asked++;
+            closeMap();
+            setPin(null, null, '');
             ask(null);
             close();
             done();

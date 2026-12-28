@@ -56,7 +56,7 @@ published or lapsed --operator hides--> hidden --operator restores--> published
 | Id | `plc_` + random |
 | Name, Category, Website, Country, Address | as for a listing |
 | Town, TownLat, TownLon | chosen by the visitor; used for the duplicate check, not shown as the pin |
-| Lat, Lon | null until the operator sets them; required to approve; shown exactly |
+| Lat, Lon | the visitor's pin if they placed one, at most 50 km from the town; the operator confirms, moves or sets it; required to approve; shown exactly |
 | AcceptsDgb, AcceptsDd | at least one |
 | ProofUrl | required, `https`, up to 500; operators only |
 | Status | `waiting`, `approved`, `rejected`, `removed`, `replaced` |

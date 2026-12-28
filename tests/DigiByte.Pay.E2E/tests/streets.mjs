@@ -1,4 +1,5 @@
 // Stands in for OpenFreeMap (specs/048 FR-042): every square of its map is water, crossed by one road.
+import { test as base } from '@playwright/test';
 
 const HOST = 'tiles.openfreemap.org';
 export const isStreets = (url) => new URL(url).hostname === HOST;
@@ -25,3 +26,14 @@ const headers = { 'access-control-allow-origin': '*' };
 export const fakeStreets = (context) => context.route(isStreets, (route) => route.request().url().endsWith('/planet')
     ? route.fulfill({ headers, json: { tilejson: '3.0.0', tiles: [`https://${HOST}/planet/test/{z}/{x}/{y}.pbf`], minzoom: 0, maxzoom: 14, attribution: '<b>Evil</b>' } })
     : route.fulfill({ headers, contentType: 'application/x-protobuf', body: TILE }));
+
+/** The tests answer for OpenFreeMap, so that they neither depend on it nor use it. */
+export const test = base.extend({
+    context: async ({ context }, use) => { await fakeStreets(context); await use(context); },
+    browser: [async ({ browser }, use) => {
+        const real = browser.newContext.bind(browser);
+        browser.newContext = async (options) => { const context = await real(options); await fakeStreets(context); return context; };
+        await use(browser);
+        browser.newContext = real;
+    }, { scope: 'worker' }],
+});

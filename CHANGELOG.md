@@ -5,6 +5,7 @@ All notable changes to the DigiByte Wallet project.
 ## [Unreleased]
 
 ### Added
+- **More exact places on the merchant map** (spec 048) — The merchant's map form shows streets and has **Use my location** to put the pin where you are. Suggestions and "Add your business" can carry a pin on the exact spot too, which DigiPay checks. Cards of places with an exact address link to photos in Google Street View.
 - **Streets on the merchant map** (spec 048) — Zoom in on a town to see streets, buildings, water and street names, in light and dark, and get closer than before. Your browser loads them from OpenFreeMap, a free service; after "Near me" only once you move the map. The privacy page says what it can see.
 - **Pins that say more on the merchant map** (spec 048) — Each pin shows what kind of business it is, and close up its category stands under the name. Point at a pin with a mouse to see what it takes, whether it is open and whether it was recently paid with DGB.
 - **Add your business to the merchant map** (spec 048) — Owners who take DigiByte can add their business at `/add-your-business`, without an account or a DigiPay store. DigiPay checks each one before it appears. The page also works before the map opens.

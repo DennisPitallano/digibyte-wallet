@@ -20,7 +20,8 @@ const BERLIN = { name: 'Berlin', region: 'State of Berlin', cc: 'DE', lat: 52.5,
 const settle = () => new Promise(r => setTimeout(r));
 
 async function setup(send, towns = async () => [{ name: 'Berlinland', cc: 'DE', lat: 0, lon: 0, tz: null }, BERLIN]) {
-    const names = [...Object.keys(PROBLEMS).map(n => `field-${n}`), 'dd', 'error', 'send', 'same', 'town-note', 'towns', 'match-name', 'match-where', 'yes', 'no', 'cancel'];
+    const names = [...Object.keys(PROBLEMS).map(n => `field-${n}`), 'dd', 'error', 'send', 'same', 'town-note', 'towns', 'match-name', 'match-where', 'yes', 'no', 'cancel',
+        'here', 'pin-note', 'pin-map', 'pin-tools', 'pin-look', 'pin-middle', 'pin-remove'];
     const parts = Object.fromEntries(names.map(n => [n, new Part()]));
     const state = { sent: [], done: 0, closed: 0, shown: [] };
     const form = Object.assign(new Part(), { reset() { for (const p of Object.values(parts)) { p.value = ''; p.checked = false; } } });
@@ -73,10 +74,50 @@ test('a suggestion holds what was typed and the chosen town, and the form is emp
     await t.fill();
     await t.submit();
     assert.deepEqual(t.state.sent[0].body, {
-        name: 'Blue Note', category: 'shopping', address: 'Street 5', town: { name: 'Berlin', cc: 'DE', lat: 52.5, lon: 13.4 },
+        name: 'Blue Note', category: 'shopping', address: 'Street 5', town: { name: 'Berlin', cc: 'DE', lat: 52.5, lon: 13.4 }, pin: null,
         dgb: true, dd: false, proofUrl: 'https://example.org/post', website: null, sameAsChecked: false,
     });
     assert.deepEqual([t.dialog.open, t.state.done, t.state.closed, t.parts['field-name'].value], [false, 1, 1, '']);
+});
+
+const at = (coords) => Object.defineProperty(globalThis, 'navigator', {
+    configurable: true, value: { geolocation: { getCurrentPosition: (found, refused) => coords ? found({ coords }) : refused() } },
+});
+
+test('a pin where they are is sent, also without a map, and is gone afterwards', async () => {
+    const t = await setup(async () => null);
+    await t.fill();
+    at({ latitude: 52.53100049, longitude: 13.402, accuracy: 1840 });
+    await t.press('here');
+    assert.match(t.parts['pin-note'].textContent, /off by about 1\.8 km/);
+    assert.match(t.parts['pin-look'].href, /viewpoint=52\.531%2C13\.402$/);
+    await t.submit();
+    assert.deepEqual(t.state.sent[0].body.pin, { lat: 52.531, lon: 13.402 });
+    await t.fill();
+    await t.submit();
+    assert.equal(t.state.sent[1].body.pin, null);
+});
+
+test('a pin can be removed, and a refused location places none', async () => {
+    const t = await setup(async () => null);
+    await t.fill();
+    at({ latitude: 52.531, longitude: 13.402, accuracy: 5 });
+    await t.press('here');
+    await t.press('pin-remove');
+    at(null);
+    await t.press('here');
+    assert.match(t.parts['pin-note'].textContent, /isn't available/);
+    await t.submit();
+    assert.equal(t.state.sent[0].body.pin, null);
+});
+
+test('a pin too far from the town is explained, and a map needs a town first', async () => {
+    const t = await setup(async () => refuse(400, { error: 'invalid_field', field: 'pin' }));
+    await t.press('field-pin');
+    assert.match(t.parts.error.textContent, /Choose the town first/);
+    await t.fill();
+    await t.submit();
+    assert.deepEqual([t.parts.error.textContent, t.parts['field-pin'].focused, t.parts['field-pin'].attributes['aria-invalid']], [PROBLEMS.pin, 1, undefined]);
 });
 
 test('without a proof link nothing is sent and it is explained at the field', async () => {

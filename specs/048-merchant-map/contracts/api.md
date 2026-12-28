@@ -33,7 +33,7 @@ for with a sign-in token. Errors are only `not_found` (also while closed), `inva
 for suggestions also the API's own 400 and 409.
 
 ### `POST /v1/pay/public/map/suggestions`
-`{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked" }`.
+`{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked", "pin": { "lat", "lon" }? }`. A `pin` more than 50 km from the town is refused with `field` `pin`.
 `town` is one of the results of the places route; the server checks it against its own list. While the map is closed it never answers 409,
 except to an operator, as that would tell what is listed; operators see similar places when they review.
 

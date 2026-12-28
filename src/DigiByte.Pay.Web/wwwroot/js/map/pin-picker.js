@@ -1,5 +1,6 @@
 // Placing the pin of a listing, and showing where a listing is (specs/048 contracts/ui.md).
 import { addArea, createMap, goTo, recolourArea } from './base-map.js';
+export { locate } from './here.js';
 
 const PIN = 'M16 1C8 1 2 7 2 15c0 10 14 24 14 24s14-14 14-24C30 7 24 1 16 1z';
 
@@ -26,14 +27,14 @@ export function step(key, shift) {
 }
 
 /**
- * The map with a pin the merchant can move. Calls `OnPinMoved(lat, lon)` on `owner` when it comes to rest, and `OnMapPartial()` if
+ * The map with a pin that can be moved. Calls `OnPinMoved(lat, lon)` on `owner` when it comes to rest, and `OnMapPartial()` if
  * some of the background couldn't load. `drawn()` is false when this browser can't show the map; the rest then does nothing.
  */
-export async function mount(container, owner, { lat = null, lon = null } = {}) {
+export async function mount(container, owner, { lat = null, lon = null, approx = false } = {}) {
     const placed = lat !== null && lon !== null;
     let destroyed = false;
     const base = await createMap(container, {
-        center: placed ? [lon, lat] : undefined, zoom: placed ? 12 : undefined, label: 'Map for placing your pin',
+        center: placed ? [lon, lat] : undefined, zoom: placed ? (approx ? 14 : 16) : undefined, label: 'Map for placing the pin', streets: true,
         onPartial: () => { if (!destroyed) owner.invokeMethodAsync('OnMapPartial').catch(() => {}); },
         onTheme: () => recolourArea(base.map),
     });
@@ -100,7 +101,7 @@ export async function mount(container, owner, { lat = null, lon = null } = {}) {
 
 /** A small map that only shows a place: a pin, or the circle of an approximate one. */
 export async function mountSpot(container, { lat, lon, approx }) {
-    const base = await createMap(container, { center: [lon, lat], zoom: approx ? 11 : 12, label: 'Where this place is', onTheme: () => recolourArea(base.map) });
+    const base = await createMap(container, { center: [lon, lat], zoom: approx ? 13 : 16, label: 'Where this place is', streets: true, onTheme: () => recolourArea(base.map) });
     if (!base) return NOT_DRAWN;
     if (approx) addArea(base.map)({ lat, lon });
     else new base.library.Marker({ element: pinElement(false), anchor: 'bottom' }).setLngLat([lon, lat]).addTo(base.map);

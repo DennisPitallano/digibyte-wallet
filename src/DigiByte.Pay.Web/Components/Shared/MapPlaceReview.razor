@@ -70,14 +70,14 @@
         }
         else
         {
-            <p class="field-hint">The map starts at the town. Click it to place the pin, then drag it or move it with the arrow keys.</p>
+            <p class="field-hint">@(SentPin ? "Whoever sent this placed the pin. Check that it is right." : "The map starts at the town.") Click it to place the pin, then drag it or move it with the arrow keys.</p>
             <div class="map-frame w-full" @ref="mapElement"></div>
             <button type="button" class="btn-secondary btn-sm self-start" data-pin-middle disabled="@(picker is null)" @onclick='() => PickerAsync("placeInMiddle")'>Put the pin in the middle</button>
         }
         <p class="text-sm" role="status" data-pin-place>
             @if (HasPin)
             {
-                <text>Pin placed. <a class="underline" href="@SpotLink" target="_blank" rel="noopener noreferrer">Check this spot on OpenStreetMap</a></text>
+                <text>Pin placed. <a class="underline" href="@SpotLink" target="_blank" rel="noopener noreferrer">Check this spot on OpenStreetMap</a> or <a class="underline" href="@MapListingPanel.StreetView(lat, lon)" target="_blank" rel="noopener noreferrer">in Street View</a></text>
             }
             else
             {
@@ -152,6 +152,8 @@
     private DotNetObjectReference<MapPlaceReview>? self;
 
     private bool Approved => Place.Status == "approved";
+    /// <summary>The pin came with the suggestion; no operator has looked at it.</summary>
+    private bool SentPin => Place is { Status: "waiting", Lat: not null };
     private bool HasPin => lat is not null && lon is not null;
     private string SpotLink => FormattableString.Invariant($"https://www.openstreetmap.org/?mlat={lat:0.#####}&mlon={lon:0.#####}#map=18/{lat:0.#####}/{lon:0.#####}");
     private static string Coordinate(double? value) => value?.ToString("0.#####", CultureInfo.InvariantCulture) ?? "";
@@ -170,7 +172,7 @@
             picker = made;
             if (disposed) { await StopAsync(); return; }
             drawn = await made.InvokeAsync<bool>("drawn");
-            if (!HasPin) await PickerAsync("show", Place.TownLat, Place.TownLon, 11, false);
+            if (!HasPin) await PickerAsync("show", Place.TownLat, Place.TownLon, 13, false);
         }
         catch (JSDisconnectedException) { return; }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
@@ -216,7 +218,7 @@
     {
         double? value = double.TryParse(typed?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && Math.Abs(number) <= (isLat ? 90 : 180) ? number : null;
         MovePin(isLat ? value : lat, isLat ? lon : value);
-        if (HasPin) await PickerAsync("show", lat, lon, 12, true);
+        if (HasPin) await PickerAsync("show", lat, lon, 16, true);
     }
 
     private async Task FindAsync()
@@ -245,7 +247,7 @@
         found = [];
         searchNote = "Pin placed. Check it on the map and move it if needed.";
         MovePin(result.Lat, result.Lon);
-        await PickerAsync("show", result.Lat, result.Lon, 12, true);
+        await PickerAsync("show", result.Lat, result.Lon, 16, true);
     }
 
     private async Task SaveAsync(bool sameAsChecked)

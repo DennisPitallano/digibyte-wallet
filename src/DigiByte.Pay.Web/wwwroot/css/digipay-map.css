@@ -2,8 +2,11 @@
 .map-frame { position: relative; height: 22rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); overflow: hidden; background: #dbe7f3; }
 .dark .map-frame { background: #001529; }
 .map-frame-small { height: 14rem; }
+.map-frame-suggest { height: 16rem; }
+.map-frame[hidden] { display: none; }
 .map-frame .maplibregl-canvas:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: -3px; }
-.map-frame .maplibregl-ctrl-attrib a { color: #334155; text-decoration: underline; }
+/* Always on white, also in the dark: the page's own link colours must not win. */
+.map-frame .maplibregl-ctrl-attrib a { color: #334155 !important; text-decoration: underline; }
 
 .map-pin { display: block; padding: 0; border: 0; background: none; cursor: grab; line-height: 0; border-radius: 0.5rem; }
 span.map-pin { cursor: default; }

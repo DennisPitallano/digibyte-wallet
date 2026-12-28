@@ -404,7 +404,18 @@ library would put the one in the answer on the page as HTML, where a sign-in is 
 
 **When it fails**: no promise of availability, and it may stop at any time. The simple map stays, with "Some of the map couldn't load" and Retry.
 
-**Not on the other maps**: in the dashboard and on the review page the pin can be a private address.
+**The other maps**: first left out, because in the dashboard the pin can be a private address. The user asked for them, as a pin can't be
+placed well without streets. OpenFreeMap sees squares of the map, about 1.5 km wide or more, and never the pin; the form says so.
+
+## R22. Exact spots (2026-12-28)
+
+**A pin in a suggestion** uses the position fields a place has anyway, so no new column. It isn't public before an operator approves, who reads
+that the sender placed it. The API refuses one more than 50 km from the town.
+
+**"Use my location"** is read in the browser and becomes the pin, which is sent like any other. How exact the device is isn't sent.
+
+**Street View**: Google's [Maps URLs](https://developers.google.com/maps/documentation/urls/get-started) are plain links. Showing the photos in the page
+would need a Google key and tell Google about every visitor who opens a card. Not every street has photos.
 
 ## Sources
 

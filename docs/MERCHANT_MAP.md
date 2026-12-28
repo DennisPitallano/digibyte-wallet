@@ -180,7 +180,7 @@ R1 has the details; look at the prices again first.
 | Borders | Natural Earth, public domain | `scripts/map/build-map-data.mjs` |
 | Town names on the map | GeoNames, CC BY 4.0 | `scripts/map/build-map-data.mjs` |
 | Town search and time zones | GeoNames, CC BY 4.0 | `scripts/map/build-places.mjs` |
-| Streets close up | OpenFreeMap, from OpenStreetMap (ODbL) and OpenMapTiles | nothing to do: the visitor's browser loads them. Free, without a promise; if it stops for good, take `streets: true` out of `map-page.js` |
+| Streets close up | OpenFreeMap, from OpenStreetMap (ODbL) and OpenMapTiles | nothing to do: the visitor's browser loads them. Free, without a promise; if it stops for good, take `streets: true` out of `map-page.js` and `pin-picker.js`, and the sentences about it out of the forms and the privacy page |
 | Addresses found with "Find address" | OpenStreetMap, ODbL | not stored apart from the listing |
 
 Once a year is enough. `scripts/map/README.md` says how; run them, look at the result on `/map` and commit the files. The
