@@ -73,6 +73,9 @@ export const toPoints = places => ({
     })),
 });
 
+/** Photos of the street at a point, on Google's own page: a plain link, so nothing is loaded from Google before it is opened. */
+export const streetView = ({ lat, lon }) => `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(`${lat},${lon}`)}`;
+
 /** The smallest box around some points, across the date line if that is shorter: [[west, south], [east, north]]. */
 export function box(points) {
     const lats = points.map(p => p.lat), first = points[0].lon;

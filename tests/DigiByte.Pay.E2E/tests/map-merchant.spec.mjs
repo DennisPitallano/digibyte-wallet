@@ -1,6 +1,7 @@
 // Journey (specs/048 US2): a merchant puts their store on the merchant map; an operator looks it over, hides it and shows it again.
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { merchant, operator } from '../scripts/digi-id.mjs';
+import { isStreets, test } from './streets.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, expectNoSeriousA11yViolations } from './helpers.mjs';
 
 test('merchant map: find the address → place the pin → publish → operator hides and restores', async ({ page, browser }) => {
@@ -11,11 +12,11 @@ test('merchant map: find the address → place the pin → publish → operator 
     const reviewer = await digiIdSignin(api, operator);
     const listing = async () => (await api.get(`/v1/pay/stores/${shop.storeId}/map-listing`, { headers: bearer(shop.token) })).json();
 
-    // Every request of the pages must stay on this machine.
+    // Every request of the pages must stay on this machine, but for the streets.
     const outside = [];
     const errors = [];
     const watch = (p) => {
-        p.on('request', (r) => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost') outside.push(r.url()); });
+        p.on('request', (r) => { if (/^(https?|wss?):/.test(r.url()) && new URL(r.url()).hostname !== 'localhost' && !isStreets(r.url())) outside.push(r.url()); });
         p.on('pageerror', (e) => errors.push(String(e)));
     };
     watch(page);
@@ -41,6 +42,14 @@ test('merchant map: find the address → place the pin → publish → operator 
     await page.keyboard.press('Shift+ArrowRight');
     await expect(page.locator('#map-lon')).not.toHaveValue('13.41053');
     expect(Number(await page.locator('#map-lat').inputValue())).toBeGreaterThan(52.52437);
+
+    // Where they are now, and back.
+    await page.context().grantPermissions(['geolocation']);
+    await page.context().setGeolocation({ latitude: 52.5201, longitude: 13.4049, accuracy: 12 });
+    await page.locator('[data-pin-here]').click();
+    await expect(page.locator('[data-here-note]')).toHaveText('Pin placed where you are. Move it if needed.');
+    await expect(page.locator('#map-lat')).toHaveValue('52.5201');
+    await expect(page.locator('[data-street-view]')).toHaveAttribute('href', /viewpoint=52\.5201%2C13\.4049/);
 
     // About, with hours.
     await page.getByLabel('Name on the map').fill('Corner <b>Cafe</b>');

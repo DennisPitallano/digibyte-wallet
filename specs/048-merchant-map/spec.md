@@ -44,6 +44,8 @@
   checks each one as before.
 - Q: Should the map show streets when zoomed in, although the visitor's browser then contacts another company? → A: Yes, by
   itself and without a button, from OpenFreeMap, which is free. This replaces the answers above that ruled streets out.
+- Q: Can the forms be more exact? → A: Yes. Streets and "Use my location" in the merchant's form, an optional pin in the suggestion form, and
+  street photos. These are links to Google Street View, as showing them inside the page would need a Google account.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -228,7 +230,7 @@ store somewhere in the world, with its card open. Newly listed stores are marked
   world map. "Store" in FR-002 to FR-013 covers both.
 - **FR-002**: Visitors MUST be able to move, zoom, search by place or store name, and jump to their own location.
 - **FR-003**: Location MUST be requested only when the visitor asks for "Near me". The
-  position, and which part of the map is in view, MUST NOT leave the browser, except that close up the view is known to the
+  position, and which part of the map is in view, MUST NOT leave the browser, except when "Use my location" places a pin (FR-043), and except that close up the view is known to the
   street map service (FR-042). The view "Near me" chose MUST show no streets until the visitor moves the map or picks a place.
 - **FR-004**: Nearby stores MUST be grouped with a count when they would overlap.
 - **FR-005**: The page MUST show a list of the same stores as the map, kept in step with it and usable on its own.
@@ -260,7 +262,11 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - **FR-042**: Zoomed in on a town, the public map MUST show streets, from a free outside service that needs no account and that the
   visitor's browser asks directly. Nothing may be asked of it before that. The privacy page MUST name the service and what it can
   see. When it fails, the simple map, pins and list MUST go on working and the page MUST say so with a way to retry. The maps in the
-  dashboard and on the review page show no streets.
+  dashboard, in the suggestion form and on the review page show streets too, and the forms MUST say where they come from.
+- **FR-043**: The merchant's form and the suggestion form MUST offer "Use my location", which asks for the position only when pressed and
+  places the pin there. It MUST say when the device may be more than 50 metres off, and the pin MUST stay movable.
+- **FR-044**: The card of a place with an exact address, and the forms and the review page once there is a pin, MUST link to street photos in
+  Google Street View. Nothing may be loaded from Google before the link is opened. Areas MUST NOT have this link.
 
 **Listing a store**
 
@@ -269,7 +275,7 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 - **FR-015**: A store's listing MUST have a public name (pre-filled from the store), a category from a fixed set, and a
   location. Description, hours, website, phone and the recently-paid mark are optional.
 - **FR-016**: Merchants MUST be able to place the location by address lookup or by hand, adjust it, and choose between
-  exact address and approximate area (about 1 km).
+  exact address and approximate area (about 1 km). They can also place it where they are (FR-043).
 - **FR-017**: For approximate listings, the exact address and point MUST NOT leave the merchant's own dashboard in any
   public form.
 - **FR-018**: Merchants MUST see a preview and a clear notice that the listing is public before publishing.
@@ -289,7 +295,7 @@ store somewhere in the world, with its card open. Newly listed stores are marked
   listings, and changes to a published listing's name or location, MUST be put on the operator page to be looked over
   while they stay public.
 - **FR-024**: A community suggestion MUST NOT be public until the operator approves it. The operator MUST be able to
-  correct, approve or reject it, and MUST set its exact position, by address lookup or by hand, before approving.
+  correct, approve or reject it, and MUST set its exact position, by address lookup or by hand, or confirm the pin that came with it, before approving.
 - **FR-025**: Visitors MUST be able to report a listing with a reason (closed, does not take DGB, wrong place,
   abusive, or "this is my business, please remove it").
   Reports MUST be limited to 5 an hour per visitor and MUST NOT remove a listing on their own. Open reports about the same
@@ -314,7 +320,7 @@ store somewhere in the world, with its card open. Newly listed stores are marked
 **Community suggestions**
 
 - **FR-030**: Anyone MUST be able to suggest a business without an account, giving its name, address, town, category, accepted
-  currency and a link to a public page or post showing that it takes DGB; the business's own website is optional. A
+  currency and a link to a public page or post showing that it takes DGB; the business's own website and a pin on the exact spot are optional. A pin far from the town MUST be refused. A
   suggestion without a proof link MUST be refused with an explanation. Suggestions MUST be validated, size-limited,
   limited to 5 an hour per visitor, and checked for duplicates.
 - **FR-031**: The form MUST say that only businesses open to the public may be suggested, not private homes, and MUST

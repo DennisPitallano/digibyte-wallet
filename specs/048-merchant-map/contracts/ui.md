@@ -16,10 +16,10 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Preview at a pin | For a mouse only: kind, name, new, currencies, open now, recently paid; for several at one spot up to three names. From the list already loaded, so DigiPay isn't asked. Gone with Escape, on leaving and when the map moves; hidden from screen readers, as the list has the same facts. A tap opens the card at once |
 | Card | Name, kind, category, address or area, hours with "Open now", currencies, marks, description, contact, Directions, Share, Pay (if offered), Report |
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
-| Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Approximate: "Goes to the area, not the exact address" |
+| Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Exact address: also Street View. Approximate: "Goes to the area, not the exact address" |
 | Surprise me | On the map itself, so it can be pressed again while a card is open. Flies to a random match in 3.5 seconds and opens its card; never the same twice in a row unless it is the only one. No match: a message. Reduced motion: jumps |
 | New | On the card and in the list: a store published, or a place suggested, in the last 30 days |
-| Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website. No pin to place. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
+| Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website, and if they like a pin: "Place a pin" opens a map at the town, "Use my location" puts it where they are. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
 | Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners; it also works while the map is closed. Afterwards it says that DigiPay checks the business and can't reply |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the

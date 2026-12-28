@@ -11,7 +11,7 @@ import { pinPreview } from './preview.js';
 import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
 import { suggestDialog } from './suggest-dialog.js';
-import { box, byName, directions, distanceText, nearest, rows, searchNames } from './view.js';
+import { box, byName, directions, distanceText, nearest, rows, searchNames, streetView } from './view.js';
 
 const DATA = '/map/data';
 const PAGE_OF_ROWS = 50;
@@ -384,9 +384,11 @@ export async function mount(root) {
     function drawCard(place, note) {
         const card = buildCard(place);
         const go = make('section', 'map-card-go');
-        go.append(make('h4', '', 'Directions'));
+        go.append(make('h4', '', place.approx ? 'Directions' : 'Directions and street photos'));
         const links = make('ul');
-        for (const { name, href } of directions(place)) {
+        // Street View shows one spot, so never for an area.
+        const outside = place.approx ? directions(place) : [...directions(place), { name: 'Street View', href: streetView(place) }];
+        for (const { name, href } of outside) {
             const link = make('a', 'btn-secondary btn-sm', name);
             Object.assign(link, { href, target: '_blank', rel: 'noopener noreferrer' });
             link.append(make('span', 'sr-only', ' (opens in a new tab)'));

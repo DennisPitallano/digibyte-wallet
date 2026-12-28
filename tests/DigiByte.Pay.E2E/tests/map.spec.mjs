@@ -1,20 +1,9 @@
 // Journeys (specs/048 US1): anyone finds a place that takes DGB on the merchant map, by town, by zooming and by keyboard.
 import { DatabaseSync } from 'node:sqlite';
-import { test as base, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
-import { fakeStreets, isStreets } from './streets.mjs';
+import { fakeStreets, isStreets, test } from './streets.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
-
-/** The tests answer for OpenFreeMap, so that they neither depend on it nor use it. */
-const test = base.extend({
-    context: async ({ context }, use) => { await fakeStreets(context); await use(context); },
-    browser: [async ({ browser }, use) => {
-        const real = browser.newContext.bind(browser);
-        browser.newContext = async (options) => { const context = await real(options); await fakeStreets(context); return context; };
-        await use(browser);
-        browser.newContext = real;
-    }, { scope: 'worker' }],
-});
 
 // The first journey opens the map for the others.
 test.describe.configure({ mode: 'serial' });
@@ -110,6 +99,27 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     await page.keyboard.press('Enter');
     await page.getByLabel('DigiByte (DGB)').check();
     await page.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+    // Where they are now: too far from the town first, then right, then moved on the map.
+    const note = page.locator('[data-suggest-pin-note]');
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 48.85, longitude: 2.35, accuracy: 10 });
+    await page.getByRole('button', { name: 'Use my location' }).click();
+    await expect(note).toHaveText('Pin placed where you are. Move it if needed.');
+    await page.getByRole('button', { name: 'Add my business' }).click();
+    await expect(page.getByRole('alert')).toContainText('far from the town');
+    await page.getByRole('button', { name: 'Remove the pin' }).click();
+    await expect(page.locator('[data-suggest-pin-map]')).toBeHidden();
+    await context.setGeolocation({ latitude: 52.531, longitude: 13.402, accuracy: 400 });
+    await page.getByRole('button', { name: 'Use my location' }).click();
+    await expect(note).toContainText('off by about 400 m');
+    await expect(page.locator('[data-suggest-pin-map] canvas')).toBeVisible();
+    await page.locator('button.map-pin').focus();
+    await page.keyboard.press('Shift+ArrowUp');
+    await expect(note).toHaveText('Pin placed.');
+    await expect(page.getByRole('link', { name: /Street View/ })).toHaveAttribute('href', /viewpoint=52\.53/);
+    await expectNoSeriousA11yViolations(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (shots) { await page.waitForTimeout(800); await page.screenshot({ path: `${shots}/add-business-pin.png`, fullPage: true }); }
     await page.route('**/map/data/suggestions', (r) => r.fulfill({ status: 502, json: { error: 'x' } }), { times: 1 });
     await page.getByRole('button', { name: 'Add my business' }).click();
     await expect(page.getByRole('alert')).toContainText('What you typed is still here');
@@ -130,6 +140,8 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     const { suggestions } = await (await api.get('/v1/pay/operator/map', { headers })).json();
     const added = suggestions.find((s) => s.name === 'Corner Cafe');
     expect(added.similar.length).toBeGreaterThan(0);
+    expect(added.lat).toBeGreaterThan(52.531);
+    expect(added.lon).toBeCloseTo(13.402, 4);
     const rejected = await api.post(`/v1/pay/operator/map/places/${added.id}/reject`, { headers, data: { version: added.version, reason: 'Test' } });
     expect(rejected.ok(), await rejected.text()).toBe(true);
 });
@@ -211,7 +223,8 @@ test('find a place by town, by zooming and at a shared address', async ({ page }
     await page.getByRole('button', { name: /Upstairs Books/ }).click();
     await expect(card.locator('.map-card-name')).toHaveText('Upstairs Books');
     const maps = card.locator('.map-card-go a');
-    await expect(maps).toHaveCount(3);
+    await expect(maps).toHaveCount(4);
+    await expect(maps.last()).toHaveAttribute('href', /map_action=pano&viewpoint=52\.52437%2C13\.41053/);
     await expect(maps.first()).toHaveAttribute('href', /52\.52437,13\.41053/);
     await page.keyboard.press('Escape');
     await expect(card).toBeHidden();
@@ -220,6 +233,7 @@ test('find a place by town, by zooming and at a shared address', async ({ page }
     await page.goto(`/map#id=${homeId}`);
     await expect(card.locator('.map-card-name')).toHaveText('Home Bakery');
     await expect(card).toContainText('Goes to the area, not the exact address.');
+    await expect(card).not.toContainText('Street View');
     const shown = await card.innerHTML();
     for (const exact of ['14.6123', '121.0234']) expect(shown).not.toContain(exact);
     if (shots) { await page.waitForTimeout(1000); await page.screenshot({ path: `${shots}/map-area.png` }); }
@@ -892,6 +906,15 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     // Another one; a failure keeps what was typed.
     await open.click();
     await dialog.getByLabel('Name of the business').fill('Blue Note Records');
+    // With a pin this time, on a map that starts at the town. Clicking it doesn't send or close anything.
+    await dialog.getByRole('button', { name: 'Place a pin' }).click();
+    const spot = dialog.locator('[data-suggest-pin-map] canvas');
+    await expect(spot).toBeVisible();
+    await expect(dialog.locator('[data-suggest-pin-note]')).toHaveText('Zoom in and click the spot.');
+    await spot.click();
+    await expect(dialog.locator('[data-suggest-pin-note]')).toHaveText('Pin placed.');
+    await expectNoSeriousA11yViolations(page);
+    if (shots) { await page.waitForTimeout(800); await page.screenshot({ path: `${shots}/map-suggest-pin.png` }); }
     await page.route('**/map/data/suggestions', (r) => r.fulfill({ status: 502, json: { error: 'x' } }), { times: 1 });
     await send.click();
     await expect(dialog.getByRole('alert')).toContainText("couldn't be sent right now");
@@ -932,8 +955,7 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     const id = await item.getAttribute('data-map-item');
     await item.locator('[data-review]').click();
     await expect(item.locator('canvas')).toBeVisible();
-    await expect(item.locator('[data-approve]')).toBeDisabled();
-    await item.locator('[data-pin-middle]').click();
+    await expect(item).toContainText('Whoever sent this placed the pin.');
     await expect(item.locator('[data-approve]')).toBeEnabled();
     await expectNoSeriousA11yViolations(op);
     if (shots) { await op.waitForTimeout(1000); await op.screenshot({ path: `${shots}/map-operator-suggestion.png`, fullPage: true }); }

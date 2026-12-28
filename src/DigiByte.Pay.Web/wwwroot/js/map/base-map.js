@@ -1,5 +1,5 @@
 // The world map under every merchant map view (specs/048 contracts/ui.md): borders and town names, all from this site.
-// Only the public map adds streets close up, from another company (streets.js).
+// Streets close up come from another company (streets.js).
 // Loads the map library only when a page asks for a map.
 import { readBorders, readTowns } from './map-data.js';
 import { addStreets } from './streets.js';

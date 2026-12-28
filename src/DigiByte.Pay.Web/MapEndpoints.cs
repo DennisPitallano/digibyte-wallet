@@ -16,7 +16,8 @@ public static class MapEndpoints
     public sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
 
     public sealed record TownRequest(string? Name, string? Cc, double? Lat, double? Lon);
-    public sealed record SuggestionRequest(string? Name, string? Category, string? Address, TownRequest? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked);
+    public sealed record PinRequest(double? Lat, double? Lon);
+    public sealed record SuggestionRequest(string? Name, string? Category, string? Address, TownRequest? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, PinRequest? Pin = null);
 
     public static IEndpointRouteBuilder MapMapData(this IEndpointRouteBuilder app)
     {

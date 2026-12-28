@@ -116,6 +116,25 @@ public class MapSuggestionTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_pin_waits_for_the_operator_and_must_be_near_the_town()
+    {
+        foreach (var bad in new object[] { new { }, new { lat = 52.5 }, new { lat = 95.0, lon = 13.4 }, new { lat = 52.5, lon = 200.0 }, new { lat = 48.85, lon = 2.35 } })
+        {
+            var (status, text, _) = await Suggest(Body(("pin", bad)));
+            Assert.Equal((HttpStatusCode.BadRequest, "{\"error\":\"invalid_field\",\"field\":\"pin\"}"), (status, text));
+        }
+        Assert.Empty(await Stored());
+
+        Assert.Equal(HttpStatusCode.Created, (await Suggest(Body(("pin", new { lat = 52.531, lon = 13.402 })))).Status);
+        var row = Assert.Single(await Stored());
+        Assert.Equal((52.531, 13.402, "waiting"), (row.Lat, row.Lon, row.Status));
+        var token = (await host.Operator()).Token;
+        Assert.DoesNotContain("52.531", (await host.Send(HttpMethod.Get, "/v1/pay/public/map/listings", token)).Text);
+        Assert.Equal(HttpStatusCode.NotFound, (await host.Send(HttpMethod.Get, $"/v1/pay/public/map/listings/{row.Id}", token)).Status);
+        Assert.Equal(52.531, (await host.Send(HttpMethod.Get, "/v1/pay/operator/map", token)).Body.GetProperty("suggestions")[0].GetProperty("lat").GetDouble());
+    }
+
+    [Fact]
     public async Task A_visitor_gets_five_an_hour()
     {
         const string me = "2001:db8:1:2::1";

@@ -318,7 +318,7 @@ public class MerchantMapTests : BunitContext
             if (type == "application/json") Assert.True(answer.Headers.CacheControl!.NoStore);
             return ((int)answer.StatusCode, await answer.Content.ReadAsStringAsync());
         }
-        const string body = """{"name":"Shop","category":"food","address":"Street 1","town":{"name":"Berlin","cc":"DE","lat":52.5,"lon":13.4},"dgb":true,"dd":false,"proofUrl":"https://example.org/","website":null,"sameAsChecked":false}""";
+        const string body = """{"name":"Shop","category":"food","address":"Street 1","town":{"name":"Berlin","cc":"DE","lat":52.5,"lon":13.4},"dgb":true,"dd":false,"proofUrl":"https://example.org/","website":null,"sameAsChecked":false,"pin":{"lat":52.51,"lon":13.41}}""";
         Assert.Equal((201, ""), await Send(body));
         Assert.Equal($"POST {body}", Assert.Single(api.Reports));
         var (_, headers) = Assert.Single(api.Asked, a => a.Path.EndsWith("/suggestions"));

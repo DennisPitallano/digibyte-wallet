@@ -71,6 +71,33 @@ public class MapListingPanelTests : BunitContext
     private bool Sent(string method) { lock (sent) return sent.Any(s => s.Method == method); }
 
     [Fact]
+    public void Use_my_location_places_the_pin_and_says_how_sure_it_is()
+    {
+        var here = picker.Setup<MapListingPanel.Here?>("locate");
+        var cut = Show();
+        Assert.Empty(cut.FindAll("[data-street-view]"));
+        cut.Find("[data-pin-here]").Click();
+        here.SetResult(new(52.51234567, 13.41, 1840));
+        cut.WaitForAssertion(() => Assert.Contains("off by about 1.8 km", cut.Find("[data-here-note]").TextContent));
+        Assert.Equal("52.51235", cut.Find("#map-lat").GetAttribute("value"));
+        cut.WaitForAssertion(() => Assert.Contains("Near Berlin", cut.Find("[data-pin-place]").TextContent));
+    }
+
+    [Fact]
+    public void Without_a_location_the_pin_stays_as_it_was()
+    {
+        picker.Setup<MapListingPanel.Here?>("locate").SetResult(null);
+        var cut = Show(State(filled: true));
+        cut.Find("[data-pin-here]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("isn't available", cut.Find("[data-here-note]").TextContent));
+        Assert.Equal("52.5", cut.Find("#map-lat").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Street_View_is_a_plain_link_to_the_spot() =>
+        Assert.Equal("https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=52.5%2C-13.41", MapListingPanel.StreetView(52.5, -13.41));
+
+    [Fact]
     public void The_section_has_its_own_address() => Assert.Equal("map", DashboardSections.ForSlug("map")?.Key);
 
     [Fact]

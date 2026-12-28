@@ -4,7 +4,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiByte.Pay.Api.Services.Map;
 
 /// <summary>What a visitor sends to suggest a business (specs/048 contracts/api.md).</summary>
-public sealed record MapSuggestionInput(string? Name, string? Category, string? Address, MapSuggestionTown? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked);
+public sealed record MapSuggestionInput(string? Name, string? Category, string? Address, MapSuggestionTown? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, MapSuggestionPin? Pin = null);
+/// <summary>Where the visitor says it is. Only a help for the operator, who confirms or moves it.</summary>
+public sealed record MapSuggestionPin(double? Lat, double? Lon);
 public sealed record MapSuggestionTown(string? Name, string? Cc, double? Lat, double? Lon);
 
 public enum MapSuggestionResult { Stored, TooMany, QueueFull }
@@ -18,6 +20,8 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
     public const int PerVisitor = 5;
     public const int MaxWaiting = 200;
     public const int MaxProof = 500;
+    /// <summary>A pin further than this from the chosen town is a mistake.</summary>
+    public const double MaxPinKm = 50;
 
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private readonly SemaphoreSlim _storing = new(1, 1);
@@ -29,6 +33,7 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
         var (fields, field) = MapPlaceRules.Check(new(input.Name, input.Category, input.Website, null, input.Address, input.Dgb, input.Dd));
         if (field is not null and not "country") return (null, field);
         if (input.Town is not { Name: { } name, Cc: { } cc, Lat: { } lat, Lon: { } lon } || places.FindTown(name, cc, lat, lon) is not { } town) return (null, "town");
+        if (input.Pin is { } pin && !(pin is { Lat: >= -90 and <= 90, Lon: >= -180 and <= 180 } && PlaceMatcher.Km(town.Lat, town.Lon, pin.Lat.Value, pin.Lon.Value) <= MaxPinKm)) return (null, "pin");
         if (!MapListingRules.TryWebsite(input.ProofUrl, MaxProof, out var proof) || proof is null) return (null, "proofUrl");
 
         // Visitors tend to give only the street, as the town has its own field. The card shows one line.
@@ -39,6 +44,7 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
         {
             Id = $"plc_{RandomId.New(16)}", Name = fields.Name!, Category = fields.Category!, Website = fields.Website, Country = town.Country, Address = address,
             Town = town.Region.Length == 0 || town.Region == town.Name ? town.Name : $"{town.Name}, {town.Region}", TownLat = town.Lat, TownLon = town.Lon,
+            Lat = input.Pin?.Lat, Lon = input.Pin?.Lon,
             AcceptsDgb = input.Dgb, AcceptsDd = input.Dd, ProofUrl = proof,
         }, null);
     }

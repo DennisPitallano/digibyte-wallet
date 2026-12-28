@@ -21,7 +21,7 @@ public class MapPlace
     public double TownLat { get; set; }
     public double TownLon { get; set; }
 
-    /// <summary>Set by the operator; required to approve.</summary>
+    /// <summary>The visitor's pin, if they placed one, until the operator confirms or moves it. Required to approve.</summary>
     public double? Lat { get; set; }
     public double? Lon { get; set; }
 
