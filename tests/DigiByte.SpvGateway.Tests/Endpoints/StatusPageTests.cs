@@ -38,12 +38,62 @@ public class StatusPageTests
         Assert.NotEmpty(urls);
         Assert.All(urls, u => Assert.Matches("^/(fonts|baku)/", u));
     }
+
+    [Fact]
+    public async Task Text_from_the_server_is_never_put_on_the_page_as_html()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        foreach (var sink in new[] { "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser", "eval(" })
+            Assert.DoesNotContain(sink, html);
+    }
+
+    [Fact]
+    public async Task The_page_asks_no_more_than_every_two_seconds_and_not_while_it_is_hidden()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        Assert.Contains("if (!paused && !document.hidden) timer = setTimeout(tick, 2000);", html);
+        Assert.DoesNotContain("setInterval(tick", html);
+    }
+
+    [Fact]
+    public async Task The_page_respects_reduced_motion_high_contrast_and_has_a_sound_switch()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        Assert.Contains("prefers-reduced-motion: reduce", html);
+        Assert.Contains("forced-colors: active", html);
+        Assert.Contains("id=\"sound\"", html);
+    }
+
+    [Fact]
+    public async Task The_icon_is_served_by_the_gateway_itself()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        Assert.Contains("href=\"/favicon.svg\"", await client.GetStringAsync("/"));
+        var response = await client.GetAsync("/favicon.svg");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/svg+xml", response.Content.Headers.ContentType!.MediaType);
+    }
 }
 
 public class StatusJsonTests
 {
     [Fact]
-    public async Task The_status_json_reports_only_index_heights_and_the_request_summary_and_is_empty_before_indexing()
+    public async Task The_status_json_reports_only_heights_and_the_request_summary_and_is_empty_before_indexing()
     {
         using var factory = new GatewayFactory();
         using var client = factory.CreateClient();
@@ -51,8 +101,9 @@ public class StatusJsonTests
         var text = await client.GetStringAsync("/status.json");
         using var doc = System.Text.Json.JsonDocument.Parse(text);
 
-        Assert.Equal(["indexedFromHeight", "indexedToHeight", "requests"], doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToList());
+        Assert.Equal(["headersFromHeight", "indexedFromHeight", "indexedToHeight", "requests"], doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToList());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, doc.RootElement.GetProperty("indexedFromHeight").ValueKind);
+        Assert.Equal(DigiByte.Crypto.Headers.Checkpoints.Mainnet.Height, doc.RootElement.GetProperty("headersFromHeight").GetInt32());
     }
 
     [Fact]

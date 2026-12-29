@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using DigiByte.Crypto.Headers;
 using DigiByte.SpvGateway.Index;
 
 namespace DigiByte.SpvGateway.Endpoints;
@@ -9,20 +10,23 @@ public static class StatusPage
     private static readonly Lazy<string> Html = new(LoadHtml);
 
     /// <summary>
-    /// GET /: a page for the operator that shows the sync progress by polling /v1/health and /status.json every two seconds. It shows only
+    /// GET /: a page for the operator that shows the sync progress by polling /v1/health and /status.json every two seconds while it is on
+    /// screen. It shows only
     /// what the gateway reports about itself (no wallet or client data exists to show), and everything it uses (fonts, the mascot images)
     /// is served by the gateway itself, so it loads nothing from another site.
     /// </summary>
     public static void MapStatusPage(this IEndpointRouteBuilder app)
     {
         app.MapGet("/", () => Results.Content(Html.Value, "text/html; charset=utf-8"));
-        // Where the block index has got to: the part of the picture /v1/health does not carry. Heights only.
+        // Where the headers start (the built-in checkpoint) and where the block index has got to: the part of the picture /v1/health does
+        // not carry. Heights only.
         // The recent requests come with it (route, status and time only; see RequestLog), unless the operator turned that off.
         app.MapGet("/status.json", (BlockIndexStore index, RequestLog log, SpvGatewayOptions options) =>
         {
             var (total, errors, byRoute, recent) = log.Snapshot();
             return Results.Json(new
             {
+                headersFromHeight = Checkpoints.Mainnet.Height,
                 indexedFromHeight = index.IndexedFromHeight(),
                 indexedToHeight = index.IndexedToHeight(),
                 requests = options.ShowRequestLog ? new { total, errors, byRoute, recent, canReset = options.AdminToken is not null } : null,

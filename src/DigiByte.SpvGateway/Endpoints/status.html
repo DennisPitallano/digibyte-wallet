@@ -3,459 +3,924 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Live status of the DigiByte SPV gateway: its peers, the headers it has checked and the blocks it has indexed for wallets.">
 <title>DigiByte SPV gateway</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
+  /* The gateway as one machine that carries every reading on its front, in the style of the Node API's pages. The two are deployed apart,
+     so what they share is copied here. One file: the page needs nothing but its fonts, the mascot and the icon, all served by the gateway. */
   @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: swap; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2'); }
   @font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; font-display: swap; src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); }
 
   :root {
-    --bg1: #061226; --bg2: #0b2447; --card: rgba(18, 41, 74, .62); --line: rgba(255,255,255,.09);
-    --text: #eaf2ff; --muted: #8fa9cf; --blue: #2f80ed; --blue2: #5aa2ff; --green: #22c55e; --amber: #f5a623; --red: #ef4444;
-    --glow: 0 0 0 1px var(--line), 0 18px 50px -20px rgba(0,0,0,.65);
+    color-scheme: light;
+    --bg: #f3f6fb; --bg-glow: rgba(0, 102, 255, .08);
+    --text: #0e1a2b; --muted: #4a5970; --edge: #8794a8; --border: #d5deea;
+    --accent: #0a5fd6; --ok: #0f7040; --busy: #0a5fd6; --warn: #8a5100; --bad: #c0281f;
+    --shell: #d3dce9; --shell-hi: #eef2f8; --shell-lo: #a9b6c9; --shell-edge: #b9c5d6;
+    --bay: #f8fafd; --slot: #e6ecf5; --groove: rgba(30, 50, 85, .24); --lit: 20%;
+    --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
   }
-  @media (prefers-color-scheme: light) {
-    :root { --bg1: #eaf1fb; --bg2: #f8fbff; --card: rgba(255,255,255,.8); --line: rgba(11,36,71,.1); --text: #0b2447; --muted: #5a6f93; --glow: 0 0 0 1px var(--line), 0 18px 40px -22px rgba(11,36,71,.35); }
+  /* The dark theme, by choice or by the device. The machine's screens are dark glass in either theme, so they take the same colours. */
+  :root[data-theme="dark"], .screen {
+    color-scheme: dark;
+    --text: #e8eef8; --muted: #a3b2c8; --edge: #6d7d95; --border: #22324d;
+    --accent: #5c9eff; --ok: #5fd394; --busy: #7dbcff; --warn: #f3c159; --bad: #ff8d84;
   }
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { min-height: 100%; }
-  body {
-    font: 15px/1.5 'Inter', system-ui, sans-serif; color: var(--text);
-    background: radial-gradient(1200px 600px at 80% -10%, #2f80ed26, transparent 60%), radial-gradient(900px 500px at -10% 110%, #22c55e14, transparent 60%), linear-gradient(160deg, var(--bg1), var(--bg2));
-    background-attachment: fixed; -webkit-font-smoothing: antialiased;
+  :root[data-theme="dark"] {
+    --bg: #0a111e; --bg-glow: rgba(40, 120, 255, .12);
+    --shell: #1b2840; --shell-hi: #2b3c5b; --shell-lo: #16213a; --shell-edge: #31435f;
+    --bay: #101a2b; --slot: #1a2740; --groove: rgba(0, 0, 0, .6); --lit: 34%;
   }
-  .num, .tabular-nums { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
-  main { max-width: 760px; margin: 0 auto; padding: 22px 16px 48px; display: grid; gap: 16px; }
-  .card { position: relative; overflow: hidden; background: var(--card); border-radius: 20px; padding: 18px; box-shadow: var(--glow); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-          animation: rise .7s cubic-bezier(.2,.8,.2,1) both; }
-  .card:nth-of-type(2) { animation-delay: .08s } .card:nth-of-type(3) { animation-delay: .16s } .card:nth-of-type(4) { animation-delay: .24s }
-  @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
-  h1 { font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
-  h2 { font-size: 12px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
-  small, .muted { color: var(--muted); }
-
-  /* --- Baku and his bubble --- */
-  .hero { display: flex; align-items: center; gap: 14px; }
-  .baku { position: relative; width: 112px; height: 112px; flex: none; }
-  .baku::before { content: ''; position: absolute; inset: 10% 8% 0; border-radius: 50%; background: radial-gradient(closest-side, var(--halo, #2f80ed66), transparent); filter: blur(6px); animation: halo 3.2s ease-in-out infinite; }
-  .baku img { position: relative; width: 100%; height: 100%; object-fit: contain; animation: bob 3.4s ease-in-out infinite; transition: opacity .25s, transform .25s; filter: drop-shadow(0 10px 14px rgba(0,0,0,.35)); }
-  .baku img.swap { opacity: 0; transform: scale(.9) rotate(-3deg); }
-  @keyframes bob { 0%,100% { transform: translateY(0) rotate(-1.2deg); } 50% { transform: translateY(-7px) rotate(1.2deg); } }
-  @keyframes halo { 0%,100% { opacity: .55; transform: scale(.95); } 50% { opacity: 1; transform: scale(1.08); } }
-  .bubble { position: relative; flex: 1; background: linear-gradient(180deg, #ffffff12, #ffffff06); border: 1px solid var(--line); border-radius: 18px; padding: 12px 16px; }
-  .bubble::before { content: ''; position: absolute; left: -7px; top: 34px; width: 14px; height: 14px; background: inherit; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: rotate(45deg); background: #ffffff0d; }
-  .bubble .who { font-size: 11px; font-weight: 700; color: var(--blue2); letter-spacing: .06em; }
-  .bubble p { margin-top: 2px; min-height: 3em; }
-  .caret::after { content: '▍'; margin-left: 2px; color: var(--blue2); animation: blink 1s steps(2) infinite; }
-  @keyframes blink { 50% { opacity: 0; } }
-  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 3px 12px 3px 10px; border-radius: 999px; font-weight: 700; font-size: 12px; color: #fff; transition: background .4s; }
-  .pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: ping 1.6s ease-out infinite; }
-  @keyframes ping { 0% { box-shadow: 0 0 0 0 #fff9; } 100% { box-shadow: 0 0 0 9px #fff0; } }
-
-  /* --- headers --- */
-  .headers { display: grid; grid-template-columns: 148px 1fr; gap: 18px; align-items: center; }
-  .ring { position: relative; width: 148px; height: 148px; }
-  .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
-  .ring .track { stroke: #ffffff14; } .ring .arc { stroke: url(#grad); stroke-linecap: round; transition: stroke-dashoffset .9s cubic-bezier(.2,.8,.2,1); }
-  .ring.syncing .arc { animation: dash-glow 2s ease-in-out infinite; }
-  @keyframes dash-glow { 50% { filter: drop-shadow(0 0 7px #5aa2ffcc); } }
-  .ring .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
-  .ring .pct { font-size: 30px; font-weight: 700; } .ring .lbl { font-size: 11px; color: var(--muted); }
-  .rail { position: relative; height: 46px; overflow: hidden; border-radius: 12px; background: #ffffff08; border: 1px solid var(--line); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
-  .rail .track { position: absolute; top: 7px; left: 0; display: flex; gap: 8px; animation: slide 9s linear infinite; }
-  .rail.done .track { animation: none; transform: translateX(10px); }
-  @keyframes slide { to { transform: translateX(-50%); } }
-  .chip { flex: none; height: 32px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 9px; font-size: 12px; color: var(--blue2); background: #2f80ed1f; border: 1px solid #2f80ed44; }
-  .chip.new { animation: pop .6s cubic-bezier(.2,1.4,.4,1) both; background: #22c55e22; border-color: #22c55e66; color: #6ee7a0; }
-  @keyframes pop { from { transform: scale(.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-  .headline { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; }
-  .bigline { display: flex; align-items: baseline; gap: 8px; margin: 12px 0 4px; }
-  .bigline .big { font-size: 26px; font-weight: 700; } .bigline small { font-size: 12px; }
-
-  /* --- block chain --- */
-  .chain { --cube: 38px; display: flex; align-items: center; margin: 18px 2px 6px; }
-  .node { position: relative; flex: none; text-align: center; }
-  .cube { position: relative; z-index: 2; width: var(--cube); height: var(--cube); border-radius: 12px; display: grid; place-items: center; background: #ffffff0d; border: 1px solid var(--line); color: var(--muted); transition: background .5s, border-color .5s, transform .5s; }
-  .cube svg { width: 18px; height: 18px; }
-  .node.done .cube { background: linear-gradient(145deg, #22c55e, #16a34a); border-color: #22c55e; color: #fff; box-shadow: 0 6px 18px -6px #22c55e99; animation: pop .55s cubic-bezier(.2,1.4,.4,1) both; }
-  .node.now .cube { background: linear-gradient(145deg, #3b8cff, #2f6fe0); border-color: #5aa2ff; color: #fff; animation: pulse 1.4s ease-in-out infinite; }
-  .node.now .cube svg { animation: spin 2.4s linear infinite; }
-  .node.now::after { content: ''; position: absolute; left: 50%; top: calc(var(--cube) / 2); width: var(--cube); height: var(--cube); margin: calc(var(--cube) / -2) 0 0 calc(var(--cube) / -2); border-radius: 12px; background: #5aa2ff; opacity: .35; z-index: 1; animation: ring 1.4s ease-out infinite; }
-  @keyframes pulse { 50% { transform: scale(1.1); } } @keyframes spin { to { transform: rotate(360deg); } }
-  @keyframes ring { to { transform: scale(2); opacity: 0; } }
-  .node .h { margin-top: 6px; font-size: 10px; color: var(--muted); }
-  .link { flex: 1; min-width: 2px; height: 3px; border-radius: 3px; background: #ffffff14; overflow: hidden; margin-bottom: 18px; }
-  .link > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #22c55e, #2f80ed); transition: width .7s ease; }
-  .link.full > i { width: 100%; }
-  .chain.complete .node.done .cube { animation: wave 1.6s ease-in-out infinite; animation-delay: calc(var(--i) * 90ms); }
-  @keyframes wave { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-7px); } }
-  .progress { height: 12px; border-radius: 8px; background: #ffffff14; overflow: hidden; margin: 8px 0 6px; position: relative; }
-  .progress > div { height: 100%; width: 0; border-radius: 8px; background: linear-gradient(90deg, #2f80ed, #5aa2ff); transition: width .9s cubic-bezier(.2,.8,.2,1); position: relative; }
-  .progress > div::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, #ffffff66 50%, transparent 80%); transform: translateX(-100%); animation: shimmer 1.8s infinite; }
-  .progress.done > div { background: linear-gradient(90deg, #16a34a, #22c55e); } .progress.done > div::after { animation: none; }
-  @keyframes shimmer { to { transform: translateX(100%); } }
-  .row2 { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-  .row2 b { font-weight: 600; }
-
-  /* --- peers + tiles --- */
-  .peers { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
-  .peer { width: 18px; height: 18px; border-radius: 50%; background: #ffffff14; border: 1px solid var(--line); transition: all .4s; }
-  .peer.on { background: var(--green); border-color: transparent; box-shadow: 0 0 12px #22c55e99; animation: peerpop .6s cubic-bezier(.2,1.4,.4,1) both; animation-delay: calc(var(--i) * 70ms); }
-  .peer.filter { border-radius: 5px; transform: rotate(45deg); background: var(--blue2); box-shadow: 0 0 12px #5aa2ff99; }
-  @keyframes peerpop { from { transform: scale(0); } to { transform: scale(1); } }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 12px; }
-  .tile { background: #ffffff0a; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-  .tile .k { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); } .tile .k svg { width: 14px; height: 14px; }
-  .tile .v { margin-top: 4px; font-size: 19px; font-weight: 700; word-break: break-all; }
-  .tile .v.small { font-size: 14px; }
-  .tile .sub { margin-top: 3px; font-size: 11px; color: var(--muted); line-height: 1.35; }
-  .resetbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .resetbar[hidden], #resetForm[hidden] { display: none; }
-  #resetForm { display: flex; gap: 8px; flex: 1; min-width: 0; }
-  .link-btn { background: none; border: 0; color: var(--blue2); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; padding: 4px 2px; }
-  .tok { flex: 1; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: #ffffff0d; color: var(--text); font: inherit; font-size: 13px; }
-  .btn.small { padding: 8px 12px; font-size: 12px; border-radius: 10px; box-shadow: none; }
-  .resetmsg { font-size: 12px; color: var(--muted); } .resetmsg.ok { color: var(--green); } .resetmsg.bad { color: var(--red); }
-  .tester { display: grid; gap: 8px; margin-top: 12px; }
-  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 11px 14px; border: 0; border-radius: 12px; font: inherit; font-weight: 700; color: #fff; cursor: pointer; background: linear-gradient(135deg, var(--blue), #1fb6a6); box-shadow: 0 10px 22px -12px var(--blue); transition: transform .15s, opacity .2s; }
-  .btn svg { width: 15px; height: 15px; } .btn:active { transform: scale(.98); } .btn:disabled { opacity: .55; cursor: progress; }
-  .btn.busy svg { animation: spin 1s linear infinite; }
-  .testrow { display: flex; gap: 8px; } .testrow .btn { flex: 1; }
-  .sel { appearance: none; padding: 0 12px; border-radius: 12px; border: 1px solid var(--line); background: #ffffff0d; color: var(--text); font: inherit; font-size: 13px; }
-  .sel option { color: #0b2447; }
-  .resp { margin-top: 8px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #00000022; animation: rise .35s ease both; }
-  .resp .rh { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 8px 10px; background: #ffffff0a; font-size: 12px; }
-  .resp pre { margin: 0; padding: 10px; max-height: 220px; overflow: auto; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 11.5px; line-height: 1.5; color: #cfe0ff; white-space: pre-wrap; word-break: break-word; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
-  .resp pre .k { color: #7fb4ff; } .resp pre .s { color: #8be9a8; } .resp pre .n { color: #ffcf7a; }
-  .testout { font-size: 12px; color: var(--muted); min-height: 1.4em; }
-  .testout .res { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; animation: rise .35s ease both; }
-  .testout .res b { font-weight: 700; } .testout .ok { color: var(--green); } .testout .bad { color: var(--red); }
-  .req .tt { font-style: normal; font-size: 9px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; border-radius: 6px; margin-left: 6px; background: #5aa2ff33; color: var(--blue2); font-family: inherit; }
-  .reqs { display: grid; gap: 6px; margin-top: 12px; max-height: 330px; overflow: auto; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; }
-  .req { display: grid; grid-template-columns: auto auto 1fr auto auto; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 12px; background: #ffffff0a; border: 1px solid var(--line); font-size: 12px; }
-  .req.fresh { animation: reqin .7s cubic-bezier(.2,.9,.3,1) both; }
-  @keyframes reqin { from { opacity: 0; transform: translateX(-14px); background: #5aa2ff55; } to { opacity: 1; transform: none; } }
-  .req .t { color: var(--muted); font-size: 11px; }
-  .req .m { font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 2px 7px; border-radius: 6px; background: #ffffff14; }
-  .req .r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .req .s { font-weight: 700; padding: 2px 8px; border-radius: 999px; font-size: 11px; }
-  .req .s.ok { color: var(--green); background: #22c55e22; } .req .s.warn { color: var(--amber); background: #f5a62322; } .req .s.bad { color: var(--red); background: #ef444422; }
-  .req .d { color: var(--muted); font-size: 11px; min-width: 44px; text-align: right; }
-  .noreq { margin-top: 12px; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; border: 1px dashed var(--line); border-radius: 14px; }
-  .routes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .routes span { font-size: 11px; padding: 3px 9px; border-radius: 999px; background: #ffffff0a; border: 1px solid var(--line); color: var(--muted); } .routes b { color: var(--text); }
-  @media (max-width: 560px) { .req { grid-template-columns: auto 1fr auto; } .req .m, .req .d { display: none; } }
-  footer { text-align: center; font-size: 12px; color: var(--muted); }
-  @media (max-width: 560px) { .headers { grid-template-columns: 1fr; justify-items: center; } .rail { width: 100%; } .hero { flex-direction: column; text-align: center; } .bubble::before { display: none; } }
-  /* Phones: one column, smaller block cubes so all nine fit, two-up tiles, stacked card headings, and room for the notch. */
-  @media (max-width: 560px) {
-    main { padding: max(14px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(36px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); gap: 12px; }
-    .card { padding: 14px; border-radius: 18px; }
-    .baku { width: 92px; height: 92px; }
-    .headline { flex-direction: column; align-items: flex-start; gap: 2px; }
-    .chain { --cube: 28px; margin-left: 0; margin-right: 0; }
-    .cube svg { width: 14px; height: 14px; }
-    .cube { border-radius: 9px; }
-    .node .h { font-size: 9px; }
-    .bigline { flex-wrap: wrap; }
-    .bigline .big { font-size: 24px; }
-    .tiles { grid-template-columns: repeat(2, 1fr); gap: 8px; }
-    .tile { padding: 10px; min-width: 0; }
-    .tile .v { font-size: 16px; }
-    .tile .v.small { font-size: 13px; }
-    .row2 { gap: 4px 10px; }
-    .reqs { max-height: 280px; }
-    .req { padding: 8px; gap: 8px; }
-    .req .r { font-size: 12px; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --text: #e8eef8; --muted: #a3b2c8; --edge: #6d7d95; --border: #22324d;
+      --accent: #5c9eff; --ok: #5fd394; --busy: #7dbcff; --warn: #f3c159; --bad: #ff8d84;
+      --bg: #0a111e; --bg-glow: rgba(40, 120, 255, .12);
+      --shell: #1b2840; --shell-hi: #2b3c5b; --shell-lo: #16213a; --shell-edge: #31435f;
+      --bay: #101a2b; --slot: #1a2740; --groove: rgba(0, 0, 0, .6); --lit: 34%;
+    }
   }
-  @media (max-width: 360px) { .chain { --cube: 24px; } .ring { width: 124px; height: 124px; } .headers { gap: 12px; } }
-  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; transition-duration: .001s !important; } }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  html { background: var(--bg); }
+  body { position: relative; min-height: 100vh; color: var(--text); font: .94rem/1.5 var(--sans); -webkit-font-smoothing: antialiased; }
+  /* The glow is a layer of its own that stays put, so it never repeats down a long page. */
+  body::before {
+    content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+    background: radial-gradient(1200px 560px at 82% -10%, var(--bg-glow), transparent 65%), radial-gradient(1000px 520px at -6% 4%, var(--bg-glow), transparent 60%);
+  }
+  h1, h2, h3, p, dl, dd, ol, ul { margin: 0; padding: 0; }
+  ol, ul { list-style: none; }
+  [hidden] { display: none !important; }
+  .num { font-family: var(--mono); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  .skip { position: absolute; left: 12px; top: -60px; z-index: 5; padding: 8px 14px; border-radius: 6px; background: #0a5fd6; color: #fff; font-weight: 600; }
+  .skip:focus { top: 10px; }
+  .wrap { max-width: 1520px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-right)) 0 max(16px, env(safe-area-inset-left)); }
+
+  /* --- top bar: the nameplate and the theme key, dark in both themes --- */
+  .topbar { background: linear-gradient(180deg, var(--shell-hi), var(--shell)); border-bottom: 1px solid var(--shell-edge); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+  .topbar .wrap { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-top: 8px; padding-bottom: 10px; }
+  .brand {
+    display: flex; align-items: center; gap: 11px; min-width: 0; padding: 5px 14px 5px 5px; border: 1px solid #000; border-radius: 7px;
+    background: linear-gradient(180deg, #070d18, #111e34); color: #e8eef8; box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(255, 255, 255, .14);
+  }
+  .logo {
+    position: relative; flex: none; width: 38px; height: 38px; border-radius: 5px; overflow: hidden; display: grid; place-items: center; border: 1px solid #5aafff;
+    background: radial-gradient(circle at 50% 35%, #3d95ff, #0a5fd6 55%, #002a6e); box-shadow: 0 0 12px rgba(40, 130, 255, .5), inset 0 1px 0 rgba(255, 255, 255, .4);
+  }
+  .logo::after { content: ''; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, .28) 0 32%, transparent 32.5%); }
+  .logo svg { position: absolute; left: -9px; top: -9px; width: 54px; height: 54px; }
+  .brand-text { display: grid; gap: 5px; min-width: 0; line-height: 1.05; }
+  .brand-text strong { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 7px; font-size: 1.02rem; letter-spacing: -.01em; }
+  .brand-text strong span { color: #8fd0ff; font-family: var(--mono); font-size: .74rem; letter-spacing: .06em; text-transform: uppercase; }
+  .host { display: flex; align-items: center; gap: 6px; color: #a9b7cd; font-family: var(--mono); font-size: .75rem; letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .host i { --lamp: #6d7d95; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 7px var(--lamp); }
+  :root:has(#gate[data-tone="ok"]) .host i { --lamp: #5fd394; }
+  :root:has(#gate[data-tone="busy"]) .host i { --lamp: #7dbcff; }
+  :root:has(#gate[data-tone="warn"]) .host i { --lamp: #f3c159; }
+  :root:has(#gate[data-tone="bad"]) .host i { --lamp: #ff8d84; }
+
+  /* --- keys --- */
+  button, select, input { font: inherit; color: inherit; }
+  .key {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 6px 13px; cursor: pointer;
+    border: 1px solid var(--shell-lo); border-radius: 5px; color: var(--text); font: 600 .82rem/1.2 var(--mono); letter-spacing: -.02em;
+    background: linear-gradient(180deg, var(--shell-hi), var(--shell)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), 0 3px 0 var(--shell-lo), 0 5px 8px rgba(0, 0, 0, .3);
+  }
+  .key:hover { filter: brightness(1.08); }
+  .key:active, .key[aria-pressed="true"]:not(.sound) { transform: translateY(2px); box-shadow: inset 0 1px 4px rgba(0, 0, 0, .35), 0 1px 0 var(--shell-lo); }
+  .key:disabled { cursor: progress; }
+  .key svg { flex: none; width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  .key.dark { border-color: #000; color: #d5e1f2; background: linear-gradient(180deg, #1f3557, #0f1c31); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 3px 0 rgba(0, 0, 0, .4); }
+  .key.go { border-color: #063b8a; color: #fff; background: linear-gradient(180deg, #1a70ea, #0a55c4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 3px 0 #063b8a, 0 5px 10px rgba(0, 0, 0, .3); }
+  .key.go:active { box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5), 0 1px 0 #063b8a; }
+  .ask { width: 30px; min-height: 30px; padding: 0; border-radius: 50%; font-size: .86rem; }
+  .ask[aria-expanded="true"] { background: #0a55c4; border-color: #063b8a; color: #fff; }
+  .pause i { width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px; }
+  .pause[aria-pressed="true"] i { width: 0; height: 0; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
+  .sound .speaker { fill: currentColor; }
+  .sound .waves, .sound[aria-pressed="true"] .cross { display: none; }
+  .sound[aria-pressed="true"] .waves { display: inline; }
+  .theme i { flex: none; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; background: linear-gradient(90deg, currentColor 50%, transparent 50%); }
+  .theme[data-mode="light"] i { background: transparent; }
+  .theme[data-mode="dark"] i { background: currentColor; }
+
+  /* --- the case --- */
+  .gate { --depth: 24px; --light: var(--edge); position: relative; isolation: isolate; margin: calc(var(--depth) + 20px) var(--depth) 0 0; }
+  .gate[data-tone="ok"] { --light: var(--ok); } .gate[data-tone="busy"] { --light: var(--busy); }
+  .gate[data-tone="warn"] { --light: var(--warn); } .gate[data-tone="bad"] { --light: var(--bad); }
+  .gate::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 8px; pointer-events: none; box-shadow: 0 0 90px 6px color-mix(in srgb, var(--light) var(--lit), transparent); transition: box-shadow .8s; }
+  .lid {
+    position: absolute; left: 0; right: 0; bottom: 100%; height: var(--depth); transform-origin: bottom left; transform: skewX(-45deg); border-radius: 6px 6px 0 0;
+    background: repeating-linear-gradient(90deg, var(--groove) 0 5px, transparent 5px 13px) center / 46% 34% no-repeat, linear-gradient(180deg, var(--shell), var(--shell-hi));
+  }
+  .side {
+    position: absolute; left: 100%; top: 0; bottom: 0; width: var(--depth); transform-origin: top left; transform: skewY(-45deg); border-radius: 0 6px 6px 0;
+    background: repeating-linear-gradient(180deg, var(--groove) 0 4px, transparent 4px 12px) center 90px / 34% 220px no-repeat, linear-gradient(90deg, var(--shell-lo), color-mix(in srgb, var(--shell-lo) 80%, #000));
+  }
+  .front {
+    position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 14px 16px; border: 1px solid var(--shell-edge); border-radius: 4px;
+    background: linear-gradient(180deg, var(--shell-hi), var(--shell) 90px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 26px 40px -18px rgba(0, 0, 0, .45);
+  }
+  .feet { display: flex; justify-content: space-between; padding: 0 7%; }
+  .feet i { width: 84px; height: 9px; border-radius: 0 0 7px 7px; background: linear-gradient(180deg, #05080e, #2a3547); }
+
+  .bezel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+  .plate-name { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 700; }
+  .updated { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .86rem; }
+  .updated .lcd { --on: #8fd0ff; font-size: 1.1rem; padding: 7px 10px; border-radius: 4px; background: #060c17; box-shadow: inset 0 1px 5px #000, 0 1px 0 rgba(255, 255, 255, .16); }
+  .bezel-keys { display: flex; gap: 8px; }
+  .explain { max-width: 100ch; color: var(--muted); }
+
+  .screen { background: linear-gradient(165deg, #101d33, #0a1322 45%); color: var(--text); border: 1px solid #000; border-radius: 9px; box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .16); }
+
+  /* Seven-segment digits: unlit segments stay faintly visible, as on a real display. */
+  .lcd { --on: var(--light); --off-seg: rgba(150, 175, 215, .07); display: inline-flex; align-items: flex-end; gap: .1em; line-height: 1; }
+  .seg { width: .58em; height: .97em; overflow: visible; transform: skewX(-5deg); }
+  .seg polygon { fill: var(--off-seg); transition: fill .12s; } .seg .on { fill: var(--on); }
+  .comma-mark { width: .12em; height: .2em; margin: 0 .01em -.08em; border-radius: .03em; background: var(--on); transform: skewX(-14deg); }
+  .point-mark { width: .13em; height: .13em; border-radius: .03em; background: var(--on); }
+  .colon-mark { align-self: center; width: .12em; height: .52em; background: linear-gradient(var(--on) 0 .13em, transparent 0 .39em, var(--on) 0); }
+  .sign-mark { align-self: center; padding: 0 .12em; color: var(--on); font: 700 .62em/1 var(--mono); }
+
+  /* --- the main screen: Baku on watch, the state in words, the height in lit digits --- */
+  .hero {
+    --tone: var(--edge); --light: var(--tone); position: relative; overflow: hidden; display: grid; gap: 18px 28px; padding: 18px 24px 20px;
+    background: radial-gradient(520px 280px at 90px 45%, color-mix(in srgb, var(--light) 17%, transparent), transparent), linear-gradient(165deg, #101d33, #0a1322 45%);
+    box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .16), 0 0 26px color-mix(in srgb, var(--light) var(--lit), transparent);
+  }
+  [data-tone="ok"] .hero { --tone: var(--ok); } [data-tone="busy"] .hero { --tone: var(--busy); } [data-tone="warn"] .hero { --tone: var(--warn); } [data-tone="bad"] .hero { --tone: var(--bad); }
+  .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), linear-gradient(112deg, transparent 52%, rgba(255, 255, 255, .045) 52.2%, rgba(255, 255, 255, .015) 68%, transparent 68.2%); }
+  .hero > * { min-width: 0; }
+  .watch { display: flex; align-items: center; gap: 22px; }
+  .baku { position: relative; flex: none; width: 132px; height: 132px; border-radius: 50%; border: 1px solid #000; background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--light) 34%, #0a1322), #060c17 72%); box-shadow: 0 0 0 5px #1b2a45, 0 0 0 6px #000, 0 0 26px color-mix(in srgb, var(--light) 34%, transparent), inset 0 4px 14px #000; }
+  .baku img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; transition: opacity .2s, transform .2s; animation: bob 3.6s ease-in-out infinite; }
+  .baku img.swap { opacity: 0; transform: scale(.9); }
+  @keyframes bob { 0%, 100% { transform: translateY(1px) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1deg); } }
+  .say { min-width: 0; }
+  .hero h1 { font: 700 clamp(1.2rem, 1rem + 1.2vw, 1.75rem)/1.25 var(--mono); letter-spacing: -.04em; color: color-mix(in srgb, var(--light) 72%, #fff); text-shadow: 0 0 16px color-mix(in srgb, var(--light) 45%, transparent); }
+  .speech { margin-top: 5px; max-width: 62ch; min-height: 1.5em; }
+  .speech b { margin-right: 7px; color: #8fd0ff; font: 700 .76rem var(--mono); letter-spacing: .04em; }
+  .typing::after { content: '▍'; color: #8fd0ff; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+  .badge { display: inline-flex; align-items: center; gap: 7px; padding: 2px 9px; border: 1px solid currentColor; border-radius: 3px; font: 600 .78rem/1.5 var(--mono); color: #9cc3ff; }
+  .badge.state { color: var(--light); }
+  .badge.state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+  .hero .readout { color: var(--muted); font-size: .86rem; }
+  #height-lcd { margin: 8px 0 9px; font-size: min(clamp(2.3rem, 1.3rem + 2.9vw, 4rem), 12.5vw); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--on) 45%, transparent)); }
+
+  /* The two steps, while there is still work to do. */
+  .steps { grid-column: 1 / -1; display: grid; gap: 12px; }
+  .step { min-width: 0; padding: 13px 16px 14px; border: 1px solid #1d2d48; border-radius: 6px; background: rgba(4, 9, 18, .55); --light: var(--edge); }
+  .step[data-at="now"] { --light: var(--busy); border-color: color-mix(in srgb, var(--busy) 55%, #1d2d48); box-shadow: 0 0 22px color-mix(in srgb, var(--busy) 16%, transparent); }
+  .step[data-at="done"] { --light: var(--ok); }
+  .step-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 14px; }
+  .step h2 { font-size: .95rem; } .step h2 span { display: block; color: var(--muted); font: 600 .76rem var(--mono); }
+  .step .lcd { font-size: 2.1rem; }
+  .step p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: var(--muted); font-size: .84rem; }
+  .step p b { color: var(--text); font-weight: 600; }
+  /* A meter of small cells, lit as far as the reading goes. */
+  .meter { height: 16px; margin: 10px 0 8px; background: color-mix(in srgb, var(--edge) 24%, transparent); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); }
+  .meter i { display: block; height: 100%; width: calc(var(--fill, 0) * 100%); background: var(--light); transition: width .9s cubic-bezier(.2, .7, .2, 1); }
+
+  .means { grid-column: 1 / -1; display: grid; gap: 10px 28px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--light) 45%, transparent); border-radius: 6px; background: rgba(4, 9, 18, .55); }
+  .means dt { color: color-mix(in srgb, var(--light) 72%, #fff); font: 700 .8rem var(--mono); }
+  .means dd { font-size: .9rem; }
+
+  /* --- bays --- */
+  .bay { min-width: 0; padding: 12px 16px 16px; border: 1px solid var(--shell-edge); border-radius: 7px; background: var(--bay); box-shadow: 0 1px 3px var(--groove); }
+  .head { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-bottom: 10px; }
+  .head h2 { font-size: 1rem; letter-spacing: -.015em; }
+  .head .vent { flex: 1; min-width: 12px; height: 10px; opacity: .55; background: repeating-linear-gradient(115deg, var(--groove) 0 3px, transparent 3px 9px); }
+  .hint { color: var(--muted); font-size: .84rem; }
+  .led { --led: transparent; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--led); box-shadow: inset 0 0 0 1.5px var(--edge); }
+  [data-light="ok"] > .led, [data-light="ok"] > * > .led { --led: var(--ok); box-shadow: 0 0 8px var(--led); }
+  [data-light="busy"] > .led, [data-light="busy"] > * > .led { --led: var(--busy); box-shadow: 0 0 8px var(--led); }
+  [data-light="warn"] > .led, [data-light="warn"] > * > .led { --led: var(--warn); box-shadow: 0 0 8px var(--led); }
+  [data-light="bad"] > .led, [data-light="bad"] > * > .led { --led: var(--bad); box-shadow: 0 0 8px var(--led); }
+  .terms { display: grid; gap: 10px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-bottom: 12px; padding: 12px 14px; border-radius: 5px; background: var(--slot); box-shadow: inset 0 1px 3px var(--groove); }
+  .terms dt { font-size: .86rem; font-weight: 650; } .terms dd { font-size: .84rem; line-height: 1.45; color: var(--muted); }
+
+  /* The working parts, in the order a block passes through them, joined by pipes. */
+  .works { --gap: 12px; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
+  .unit { --light: var(--edge); position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 16px; align-items: center; align-content: start; min-width: 0; padding: 12px 14px 13px; border-radius: 6px; border: 1px solid var(--shell-edge); background: var(--slot); }
+  .unit[data-light="ok"] { --light: var(--ok); } .unit[data-light="busy"] { --light: var(--busy); } .unit[data-light="warn"] { --light: var(--warn); } .unit[data-light="bad"] { --light: var(--bad); }
+  .unit[data-light="busy"], .unit[data-light="warn"], .unit[data-light="bad"] { border-color: var(--light); }
+  .unit h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; font-size: .9rem; }
+  .gadget { width: 92px; height: 72px; border-radius: 5px; background: #0a1322; border: 1px solid #000; box-shadow: inset 0 2px 7px #000; display: grid; place-items: center; }
+  .unit .big { font: 700 1.3rem/1.2 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .unit .sub { color: var(--muted); font-size: .82rem; line-height: 1.4; }
+  .unit[data-light="warn"] .big, .unit[data-light="bad"] .big { color: var(--light); }
+  .pipe { position: absolute; z-index: 1; left: 50%; top: 100%; width: 10px; height: calc(var(--gap) + 2px); margin-left: -5px; background: linear-gradient(90deg, #22324d, #4b6186 45%, #1a2740); overflow: hidden; }
+  .pipe i { display: none; }
+  /* the peers' rack: a lamp each */
+  .rack, .drawers, .bars { place-items: normal; }
+  .rack { grid-template-columns: repeat(4, 13px); gap: 7px 8px; align-content: center; justify-content: center; }
+  .rack.many { grid-template-columns: repeat(8, 7px); gap: 4px 3px; }
+  .rack i { aspect-ratio: 1; border-radius: 50%; background: #1b2940; box-shadow: inset 0 1px 2px #000; }
+  .rack i.on { background: #5fd394; box-shadow: 0 0 7px rgba(95, 211, 148, .7); }
+  .rack i.on.filter { border-radius: 2px; background: #7dbcff; box-shadow: 0 0 7px rgba(125, 188, 255, .7); }
+  /* the header check: a dial */
+  .dial { position: relative; }
+  .dial svg { width: 62px; height: 62px; transform: rotate(-90deg); fill: none; stroke-width: 6; }
+  .dial .track { stroke: #1b2940; } .dial .arc { stroke: var(--lamp); transition: stroke-dashoffset .9s cubic-bezier(.2, .7, .2, 1); }
+  .dial b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 12px var(--mono); letter-spacing: -.04em; color: #e8eef8; }
+  .gadget { --lamp: #6d7d95; }
+  [data-light="ok"] .gadget { --lamp: #5fd394; } [data-light="busy"] .gadget { --lamp: #7dbcff; } [data-light="warn"] .gadget { --lamp: #f3c159; } [data-light="bad"] .gadget { --lamp: #ff8d84; }
+  /* the block index: drawers that fill from the bottom */
+  .drawers { grid-template-columns: repeat(5, 11px); gap: 3px; align-content: center; justify-content: center; }
+  .drawers i { height: 11px; border-radius: 2px; background: #1b2940; }
+  .drawers i.full { background: var(--lamp); }
+  .drawers i.now { background: #7dbcff; animation: blink 1.2s steps(2, jump-none) infinite; }
+  @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
+  /* the answers: one bar per call, the taller the slower */
+  .bars { grid-auto-flow: column; grid-auto-columns: 3px; gap: 2px; align-content: end; align-items: end; justify-content: center; padding: 10px 6px 8px; }
+  .bars i { height: calc(var(--h, .1) * 50px); background: #5fd394; } .bars i.err { height: 50px; background: #ff8d84; }
+
+  /* --- the chain --- */
+  .chain-screen { --c: 46px; --d: 10px; padding: 12px 16px 12px; }
+  .chain-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+  .chain-top h2 { font-size: .95rem; }
+  /* One row of whole blocks: those that don't fit go to rows without height. */
+  .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5.8rem, 86px), 1fr)); grid-auto-rows: 0; grid-template-rows: auto; overflow: hidden; margin-top: 8px; }
+  .block { --algo: #46597a; position: relative; display: grid; justify-items: center; padding-top: var(--d); text-align: center; }
+  .block.done { --algo: #16955a; } .block.now, .block.head-only { --algo: #2a78e4; }
+  .cube { position: relative; z-index: 1; width: var(--c); height: var(--c); margin: 2px var(--d) 7px 0; }
+  .cube::before { content: ''; position: absolute; left: 0; bottom: 100%; width: 100%; height: var(--d); background: color-mix(in srgb, var(--algo) 55%, #fff); transform-origin: bottom left; transform: skewX(-45deg); }
+  .cube::after { content: ''; position: absolute; left: 100%; top: 0; width: var(--d); height: 100%; background: color-mix(in srgb, var(--algo) 62%, #000); transform-origin: top left; transform: skewY(-45deg); }
+  .cube span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 2px; background: linear-gradient(150deg, color-mix(in srgb, var(--algo) 78%, #fff), var(--algo) 48%, color-mix(in srgb, var(--algo) 72%, #000)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
+  .cube svg { width: 46px; height: 46px; }
+  .block.wait .cube { opacity: .55; }
+  .block.now .cube span { animation: glow 1.4s ease-in-out infinite; }
+  @keyframes glow { 50% { filter: brightness(1.35); } }
+  .block .links { position: absolute; top: calc(var(--d) + var(--c) / 2 - 4px); left: calc(50% + (var(--c) + var(--d)) / 2 - 4px); width: calc(100% - var(--c) - var(--d) + 8px); height: 13px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .links i { flex: none; width: 21px; height: 12px; border: 3px solid #5c6d88; border-radius: 99px; }
+  .links i:nth-child(even) { width: 19px; height: 5px; margin: 0 -8px; border: 0; z-index: 1; background: linear-gradient(180deg, #b9c5d8, #66778f 45%, #323e50); }
+  .block b { font: 600 .82rem/1.35 var(--mono); letter-spacing: -.03em; }
+  .block small { color: var(--muted); font: 500 .75rem/1.4 var(--mono); letter-spacing: -.03em; }
+  .block.done small { color: var(--ok); } .block.now small { color: var(--busy); }
+  .block.new .cube { animation: land .6s cubic-bezier(.2, 1.3, .4, 1) both; }
+  @keyframes land { from { opacity: 0; transform: translateY(-26px); } }
+
+  /* --- the lower bays --- */
+  .lower { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .lower .bay { display: flex; flex-direction: column; gap: 12px; }
+  .lower .head { margin-bottom: 0; }
+  .counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .counter { padding: 10px 14px 11px; --light: var(--ok); }
+  .counter.err { --light: var(--edge); } .counter.err.some { --light: var(--bad); }
+  .counter dt { color: var(--muted); font-size: .84rem; } .counter .lcd { margin-top: 6px; font-size: 1.75rem; max-width: 100%; }
+  .routes { display: flex; flex-wrap: wrap; gap: 6px; }
+  .routes li { max-width: 100%; padding: 2px 9px; border: 1px solid var(--border); border-radius: 3px; background: var(--slot); font: 500 .78rem/1.6 var(--mono); letter-spacing: -.02em; overflow-wrap: anywhere; }
+  .routes b { margin-left: 5px; }
+  .term { flex: 1 1 15rem; min-height: 15rem; overflow: auto; padding: 8px 0; font: 500 .8rem/1.5 var(--mono); letter-spacing: -.02em; scrollbar-width: thin; scrollbar-color: #3a4d6e transparent; }
+  .term p { padding: 10px 14px; color: var(--muted); }
+  .call { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto 4.6em; gap: 0 12px; padding: 4px 14px; }
+  .call + .call { border-top: 1px solid #14213a; }
+  .call .t, .call .d { color: var(--muted); } .call .d { text-align: right; } .call .m { color: #9cc3ff; } .call .r { overflow-wrap: anywhere; }
+  .call .r i { margin-left: 7px; padding: 0 5px; border: 1px solid currentColor; border-radius: 3px; font-style: normal; font-size: .72rem; color: var(--warn); }
+  .good { color: var(--ok); } .fair { color: var(--warn); } .poor { color: var(--bad); }
+  .call.fresh { animation: arrive 1.4s ease-out; }
+  @keyframes arrive { from { background: rgba(92, 158, 255, .35); } }
+  .resetbar, #resetForm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .field { min-width: 0; min-height: 38px; padding: 6px 10px; border: 1px solid var(--edge); border-radius: 5px; background: var(--bay); color: var(--text); font-size: 1rem; }
+  #resetForm { flex: 1 1 16rem; } #resetForm .field { flex: 1 1 9rem; }
+  .tester { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .tester select { flex: 1 1 9.6rem; padding: 6px; } .tester .key { flex: 2 1 13rem; }
+  .answer + .answer { border-top: 1px solid #22324d; margin-top: 8px; }
+  .answer h3 { display: flex; flex-wrap: wrap; gap: 2px 12px; padding: 5px 14px; font: 600 .8rem/1.5 var(--mono); }
+  .answer h3 span:last-child { color: var(--muted); font-weight: 500; }
+  .answer pre { margin: 0; padding: 0 14px 6px; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .j-key { color: #8dbaff; } .j-str { color: #7fdba7; } .j-num { color: #ffb86b; }
+  .facts > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 9px 0; border-top: 1px solid var(--border); }
+  .facts > div:first-child { border-top: 0; padding-top: 0; }
+  .facts dt { font-weight: 600; font-size: .9rem; } .facts dt small { display: block; color: var(--muted); font-weight: 400; font-size: .82rem; line-height: 1.4; }
+  .facts dd { font: 700 1rem/1.3 var(--mono); letter-spacing: -.03em; text-align: right; }
+
+  /* Old figures are dimmed: nothing may still say "fine" in green when the gateway has stopped answering. */
+  .stale .unit, .stale .chain-screen, .stale .counter { --light: var(--edge); filter: grayscale(1); }
+  .stale .readout .lcd { --on: var(--edge); }
+
+  .foot { margin: 28px 0 26px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; border: 1px solid #000; border-radius: 7px; background: linear-gradient(180deg, #070d18, #111e34); color: #a9b7cd; font-size: .82rem; box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(255, 255, 255, .14); }
+  .foot p { flex: 1 1 22rem; }
+  .foot b { color: #8fd0ff; font: 500 1em var(--mono); }
+  .foot kbd { padding: 3px 7px; border: 1px solid #000; border-radius: 4px; background: linear-gradient(180deg, #223a60, #14243f); color: #e8eef8; font: 600 .74rem var(--mono); }
+  .foot ul { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; }
+  .foot a { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; color: #d5e1f2; font: 600 .82rem var(--mono); }
+  .foot a:hover { color: #fff; } .foot :focus-visible, .topbar :focus-visible { outline-color: #5c9eff; }
+  @media (hover: none) and (pointer: coarse) { .foot .keys { display: none; } }
+
+  /* --- widths, in em so that larger text gets the narrower layout --- */
+  @media (min-width: 38em) {
+    .works { --gap: 26px; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+    .pipe { left: 100%; top: 50%; width: 28px; height: 12px; margin: -6px 0 0 0; background: linear-gradient(180deg, #4b6186, #22324d 45%, #1a2740); box-shadow: 0 0 0 1px #000; }
+    .pipe i { display: block; width: 7px; height: 4px; margin: 4px 0; border-radius: 2px; background: #6d7d95; }
+    .unit[data-flow] .pipe i { background: #8fd0ff; box-shadow: 0 0 6px #5aafff; animation: flow 1.6s linear infinite; }
+    .unit:nth-child(2) .pipe { display: none; }
+    .steps, .means { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @keyframes flow { from { transform: translateX(-8px); } to { transform: translateX(28px); } }
+  @media (min-width: 56em) {
+    .hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+    .hero .readout { text-align: right; }
+    .lower { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+    .lower .facts-bay { grid-column: 1 / -1; }
+    .facts-bay .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
+    .facts-bay .facts > div:nth-child(2) { border-top: 0; padding-top: 0; }
+  }
+  @media (min-width: 76em) {
+    .works { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .unit:nth-child(2) .pipe { display: block; }
+    .lower { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, .95fr); }
+    .lower .facts-bay { grid-column: auto; }
+    .facts-bay .facts { flex: 1; display: flex; flex-direction: column; }
+    .facts-bay .facts > div { flex: 1 0 auto; }
+    .facts-bay .facts > div:nth-child(2) { border-top: 1px solid var(--border); padding-top: 9px; }
+  }
+  @media (max-width: 37.99em) {
+    .wrap { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
+    .gate { --depth: 12px; }
+    .front { padding: 10px 8px 12px; } .hero { padding: 16px 14px; } .bay { padding: 10px 12px 14px; }
+    .watch { gap: 16px; } .baku { width: 84px; height: 84px; }
+    #reqCard .vent { display: none; } #reqCard .head { flex-wrap: wrap; } #hide-health { margin-left: auto; }
+    .plate-name { flex-basis: 100%; } .updated { margin-right: auto; }
+    .bezel .key span { display: none; } .bezel-keys .key { padding: 6px 12px; }
+    .call { grid-template-columns: auto minmax(0, 1fr) auto; } .call .m, .call .d { display: none; }
+  }
+  @media (max-width: 21em) { .watch { flex-direction: column; align-items: flex-start; } }
+
+  /* Very large text on a phone: everything under everything else. */
+  @media (max-width: 17em) {
+    h1, h2, h3, dt, dd, p, small { overflow-wrap: anywhere; }
+    .vent { display: none; } .head h2 { margin-right: auto; }
+    .unit, .counts, .facts > div { grid-template-columns: minmax(0, 1fr); } .facts dd { text-align: left; }
+    .updated { flex-wrap: wrap; } .step .lcd { font-size: 1.5rem; }
+    .call { grid-template-columns: minmax(0, 1fr) auto; } .call .r { grid-area: 2 / 1 / auto / span 2; }
+  }
+
+  /* Nothing moves where nobody can see it, or while the page is paused. */
+  .offscreen *, .paused * { animation-play-state: paused !important; }
+  .stale .pipe i, .stale .drawers i, .stale .cube span { animation: none !important; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* High-contrast modes drop every background, and here backgrounds carry readings: draw those again in the reader's own colours. */
+  @media (forced-colors: active) {
+    .lcd { --on: CanvasText !important; --off-seg: transparent; filter: none !important; }
+    .comma-mark, .point-mark, .colon-mark, .sign-mark, .cube, .cube *, .links i, .logo, .baku { forced-color-adjust: none; }
+    .seg polygon { forced-color-adjust: none; }
+    .led, .rack i, .drawers i, .bars i, .meter, .meter i, .host i, .badge.state::before, .pause i, .theme i { forced-color-adjust: none; }
+    .led, .rack i, .drawers i { background: Canvas !important; border: 1px solid CanvasText; box-shadow: none !important; }
+    [data-light] > .led, [data-light] > * > .led, .rack i.on, .drawers i.full { background: CanvasText !important; }
+    .rack i.on.filter { background: Highlight !important; }
+    .bars i { background: CanvasText; } .bars i.err { background: Highlight; }
+    .meter { mask: none; background: Canvas; outline: 1px solid CanvasText; } .meter i { background: CanvasText !important; }
+    .dial .track { stroke: GrayText; } .dial .arc { stroke: CanvasText; } .dial b { color: CanvasText; }
+    .badge.state::before, .host i { background: CanvasText !important; }
+    .pause i { border-color: ButtonText; } .pause[aria-pressed="true"] i { border-color: transparent transparent transparent HighlightText; }
+    .theme i { border-color: ButtonText; background: Canvas; }
+    .key[aria-pressed="true"]:not(.sound), .ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
+    .step[data-at="now"] { border: 3px solid CanvasText; }
+    .pipe { display: none !important; }
+  }
 </style>
 </head>
 <body>
-<main>
-  <section class="card">
-    <div class="hero">
-      <div class="baku"><img id="baku" src="/baku/greeting.webp" alt="Baku, the wallet mascot"></div>
-      <div class="bubble">
-        <div class="who">BAKU <span class="muted">· gateway watch</span></div>
-        <p id="say" class="caret">Hi! I'm connecting to the DigiByte network…</p>
+<a class="skip" href="#main">Skip to content</a>
+<template id="seg-digit"><svg class="seg" viewBox="0 0 60 100" focusable="false"><polygon points="10,6 15,1 45,1 50,6 45,11 15,11"/><polygon points="54,8 59,13 59,43 54,48 49,43 49,13"/><polygon points="54,52 59,57 59,87 54,92 49,87 49,57"/><polygon points="10,94 15,89 45,89 50,94 45,99 15,99"/><polygon points="6,52 11,57 11,87 6,92 1,87 1,57"/><polygon points="6,8 11,13 11,43 6,48 1,43 1,13"/><polygon points="10,50 15,45 45,45 50,50 45,55 15,55"/></svg></template>
+<template id="block-shape"><li class="block"><span class="links" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><span class="cube" aria-hidden="true"><span><svg viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb"></use></svg></span></span><b></b><small></small></li></template>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><symbol id="dgb" viewBox="0 0 479.8 479.8"><path fill="#fff" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z"/></symbol></svg>
+
+<header class="topbar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"><svg viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb"></use></svg></span>
+      <span class="brand-text"><strong>DigiByte <span>SPV gateway</span></strong><span class="host"><i aria-hidden="true"></i><span id="host">gateway status</span></span></span>
+    </div>
+    <button type="button" id="theme" class="key dark theme"><i aria-hidden="true"></i><span>System</span></button>
+  </div>
+</header>
+
+<main id="main" class="wrap">
+  <div class="gate" id="gate" data-tone="none">
+    <div class="lid" aria-hidden="true"></div>
+    <div class="side" aria-hidden="true"></div>
+    <div class="front">
+      <div class="bezel">
+        <span class="plate-name">SPV gateway <button type="button" class="key ask" aria-expanded="false" aria-controls="about" aria-label="What is an SPV gateway?" title="What is an SPV gateway?">?</button></span>
+        <span class="updated"><span>Updated</span><span class="lcd" id="clock" aria-hidden="true"></span><span class="sr" id="clock-text">not yet</span><span>ago</span></span>
+        <span class="bezel-keys">
+          <button type="button" id="pause" class="key pause" aria-pressed="false" aria-label="Pause" title="Pause updates and motion (P)"><i aria-hidden="true"></i><span>Pause</span></button>
+          <button type="button" id="sound" class="key sound" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+        </span>
+      </div>
+      <p class="explain" id="about" hidden>A wallet on a phone or in a browser can't keep the whole DigiByte blockchain. This gateway does the heavy part for it: it talks to DigiByte computers around the world, checks the proof of work in every block header itself, and keeps an index of the recent blocks, so a wallet can ask which payments are its own. SPV stands for "simplified payment verification". The gateway never holds coins or keys.</p>
+
+      <section class="hero screen" id="hero" aria-labelledby="state-title">
+        <div class="watch">
+          <div class="baku"><img id="baku" src="/baku/greeting.webp" alt="Baku, the wallet's dragon" width="122" height="122"></div>
+          <div class="say">
+            <h1 id="state-title" aria-live="polite">Asking the gateway…</h1>
+            <p class="speech"><b>BAKU</b><span id="say" aria-hidden="true"></span><span id="say-text" class="sr"></span></p>
+            <div class="badges"><span class="badge state" id="state">checking</span><span class="badge" id="net" hidden></span></div>
+          </div>
+        </div>
+        <div class="readout">
+          <div>Verified header height</div>
+          <div class="lcd" id="height-lcd" aria-hidden="true"></div><span class="sr" id="height">not known yet</span>
+          <div id="height-note">waiting for the first reading</div>
+        </div>
+        <div class="steps" id="steps" hidden>
+          <div class="step" id="step1">
+            <div class="step-top"><h2 id="step1-name"><span>Step 1</span>Header chain</h2><div class="lcd" id="step1-lcd" aria-hidden="true"></div></div>
+            <div class="meter" role="progressbar" aria-labelledby="step1-name" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+            <p><span id="step1-have"></span><span id="step1-rate"></span></p>
+          </div>
+          <div class="step" id="step2">
+            <div class="step-top"><h2 id="step2-name"><span>Step 2</span>Block index</h2><div class="lcd" id="step2-lcd" aria-hidden="true"></div></div>
+            <div class="meter" role="progressbar" aria-labelledby="step2-name" aria-valuemin="0" aria-valuemax="100"><i></i></div>
+            <p><span id="step2-have"></span><span id="step2-rate"></span></p>
+          </div>
+        </div>
+        <dl class="means" id="means" hidden><div><dt id="works-title">Still works</dt><dd id="works-text"></dd></div><div><dt id="waits-title">Has to wait</dt><dd id="waits-text"></dd></div></dl>
+      </section>
+
+      <section class="bay" id="works" aria-labelledby="works-name">
+        <div class="head"><h2 id="works-name">From the network to a wallet</h2><span class="vent" aria-hidden="true"></span><button type="button" class="key ask" aria-expanded="false" aria-controls="works-terms" aria-label="What these parts do" title="What these parts do">?</button></div>
+        <dl class="terms" id="works-terms" hidden>
+          <div><dt>Peers</dt><dd>Other DigiByte computers. Headers and blocks come from several of them, so no single one has to be trusted. A square blue lamp is a peer that also offers compact filters.</dd></div>
+          <div><dt>Header chain</dt><dd>Every block starts with a short header. The gateway checks each one, proof of work included, and that it links to the one before.</dd></div>
+          <div><dt>Block index</dt><dd>A list of what moved in the recent blocks. With it the gateway finds a wallet's payments without asking any peer about them.</dd></div>
+          <div><dt>Wallet answers</dt><dd>Wallets ask, the gateway answers with the payment and the proof that it's in a block. The bars are the last calls: the taller, the slower. A full red bar is an error.</dd></div>
+        </dl>
+        <ol class="works">
+          <li class="unit" id="u-peers"><h3><i class="led" aria-hidden="true"></i>Peers</h3><div class="gadget rack" id="peers" aria-hidden="true"></div><div><div class="big" id="peers-big">–</div><div class="sub" id="peers-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
+          <li class="unit" id="u-headers"><h3><i class="led" aria-hidden="true"></i>Header chain</h3><div class="gadget dial" aria-hidden="true"><svg viewBox="0 0 62 62" focusable="false"><circle class="track" cx="31" cy="31" r="27"/><circle class="arc" id="arc" cx="31" cy="31" r="27" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="dial-pct">–</b></div><div><div class="big" id="lag-big">–</div><div class="sub" id="lag-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
+          <li class="unit" id="u-index"><h3><i class="led" aria-hidden="true"></i>Block index</h3><div class="gadget drawers" id="drawers" aria-hidden="true"></div><div><div class="big" id="index-big">–</div><div class="sub" id="index-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
+          <li class="unit" id="u-answers"><h3><i class="led" aria-hidden="true"></i>Wallet answers</h3><div class="gadget bars" id="bars" aria-hidden="true"></div><div><div class="big" id="answers-big">–</div><div class="sub" id="answers-sub"></div></div></li>
+        </ol>
+      </section>
+
+      <section class="screen chain-screen" id="chain" aria-labelledby="chain-name">
+        <div class="chain-top"><h2 id="chain-name">Blocks</h2><span class="hint" id="chain-hint">newest first</span></div>
+        <ol class="blocks" id="blocks"></ol>
+      </section>
+
+      <div class="lower">
+        <section class="bay" id="reqCard" aria-labelledby="req-name">
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="req-name">Live requests</h2><span class="vent" aria-hidden="true"></span><button type="button" class="key" id="hide-health" aria-pressed="false" title="Leave out health checks, which monitors send all day">Hide health checks</button></div>
+          <dl class="counts">
+            <div class="screen counter"><dt>Since start</dt><dd><span class="lcd" id="total-lcd" aria-hidden="true"></span><span class="sr" id="rTotal">0</span></dd></div>
+            <div class="screen counter err" id="err-box"><dt>Errors</dt><dd><span class="lcd" id="err-lcd" aria-hidden="true"></span><span class="sr" id="rErr">0</span></dd></div>
+          </dl>
+          <ul class="routes" id="rRoutes" aria-label="Requests per kind of call"></ul>
+          <div class="screen term" id="reqs" role="region" aria-label="Recent requests, newest first" tabindex="0"></div>
+          <p class="hint">Only the kind of call, how it ended and how long it took are kept, in memory. Nothing that identifies a wallet.</p>
+          <div class="resetbar" id="resetBar" hidden>
+            <button id="resetOpen" class="key" type="button">Reset log…</button>
+            <form id="resetForm" hidden autocomplete="off">
+              <input id="resetToken" class="field" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="off">
+              <button class="key go" type="submit">Reset</button>
+              <button id="resetCancel" class="key" type="button">Cancel</button>
+            </form>
+            <span id="resetMsg" class="hint" role="status"></span>
+          </div>
+        </section>
+
+        <section class="bay" id="test" aria-labelledby="test-name">
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="test-name">Ask it yourself</h2><span class="vent" aria-hidden="true"></span></div>
+          <p class="hint">Asks this gateway the way a wallet would, and shows the full response here.</p>
+          <div class="tester">
+            <select id="testWhat" class="field" aria-label="What to ask"><option value="both">Health and fee</option><option value="/v1/health">Health</option><option value="/v1/fee">Fee</option></select>
+            <button id="testBtn" class="key go" type="button"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m6 4 13 8-13 8z"/></svg><span id="testLbl">Send test request</span></button>
+          </div>
+          <div class="screen term" id="testOut" role="region" aria-label="The gateway's response" tabindex="0"><p>Nothing sent yet.</p></div>
+          <span class="sr" id="testSay" role="status"></span>
+        </section>
+
+        <section class="bay facts-bay" id="network" aria-labelledby="net-name">
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="net-name">Network and build</h2><span class="vent" aria-hidden="true"></span></div>
+          <dl class="facts">
+            <div><dt>Network</dt><dd id="tNet">–</dd></div>
+            <div><dt>Peers <small>connected, and how many keep the full chain</small></dt><dd id="tPeers">–</dd></div>
+            <div><dt>Index starts at <small>older blocks need another source</small></dt><dd id="tFrom">–</dd></div>
+            <div><dt>Bloom filter peers <small>Not used: whole blocks are checked, so no peer learns what a wallet watches.</small></dt><dd id="tBloom">–</dd></div>
+            <div><dt>Matching <small>what the gateway searches for a wallet's payments</small></dt><dd id="tMode">–</dd></div>
+            <div><dt>Version</dt><dd id="tVer">–</dd></div>
+          </dl>
+        </section>
       </div>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-top:14px;gap:10px;flex-wrap:wrap">
-      <h1>DigiByte SPV gateway</h1>
-      <span id="status" class="pill" style="background:var(--amber)"><i></i><span id="statusText">starting</span></span>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="headline"><h2>Step 1 · Header chain</h2><small id="hdrHint">Checking every block header</small></div>
-    <div class="headers">
-      <div class="ring syncing" id="ring">
-        <svg viewBox="0 0 120 120" aria-hidden="true">
-          <defs><linearGradient id="grad" x1="0" x2="1" y1="0" y2="1"><stop offset="0" stop-color="#5aa2ff"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>
-          <circle class="track" cx="60" cy="60" r="52" fill="none" stroke-width="9"/>
-          <circle class="arc" id="arc" cx="60" cy="60" r="52" fill="none" stroke-width="9" stroke-dasharray="326.73" stroke-dashoffset="326.73"/>
-        </svg>
-        <div class="mid"><div class="pct num" id="hdrPct">0%</div><div class="lbl" id="hdrLbl">syncing</div></div>
-      </div>
-      <div>
-        <div class="rail" id="rail"><div class="track" id="railTrack"></div></div>
-        <div class="bigline"><span class="big num" id="hdrHeight">–</span><small>verified header height</small></div>
-        <div class="row2"><small>Behind the peers: <b class="num" id="lag">–</b> blocks</small><small id="hdrRate" class="num"></small></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="card">
-    <div class="headline"><h2>Step 2 · Block index</h2><small id="idxHint">Waiting for headers</small></div>
-    <div class="chain" id="chain"></div>
-    <div class="progress" id="idxBar"><div id="idxFill"></div></div>
-    <div class="row2">
-      <span><b class="num" id="idxHave">0</b> <small>of</small> <b class="num" id="idxTotal">0</b> <small>blocks · </small><b class="num" id="idxPct">0%</b></span>
-      <small class="num" id="idxRate"></small>
-    </div>
-  </section>
-
-  <section class="card" id="reqCard">
-    <div class="headline"><h2>Live requests</h2><small>What wallets and monitors asked for</small></div>
-    <div class="tiles">
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12h4l3-8 4 16 3-8h2"/></svg>Since start</div><div class="v num" id="rTotal">0</div></div>
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Errors</div><div class="v num" id="rErr">0</div></div>
-    </div>
-    <div class="tester">
-      <div class="testrow">
-        <select id="testWhat" class="sel" aria-label="What to ask"><option value="both">Health and fee</option><option value="/v1/health">Health</option><option value="/v1/fee">Fee</option></select>
-        <button id="testBtn" class="btn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 3 14 9-14 9V3z"/></svg><span id="testLbl">Send test request</span></button>
-      </div>
-      <div class="testout" id="testOut" aria-live="polite">Asks this gateway the way a wallet would, and shows the full response here.</div>
-    </div>
-    <div class="resetbar" id="resetBar" hidden>
-      <button id="resetOpen" class="link-btn" type="button">Reset log…</button>
-      <form id="resetForm" hidden autocomplete="off">
-        <input id="resetToken" class="tok" type="password" placeholder="Admin token" aria-label="Admin token" autocomplete="off">
-        <button class="btn small" type="submit">Reset</button>
-        <button id="resetCancel" class="link-btn" type="button">Cancel</button>
-      </form>
-      <span id="resetMsg" class="resetmsg" aria-live="polite"></span>
-    </div>
-    <div class="routes" id="rRoutes"></div>
-    <div class="reqs" id="reqs"></div>
-    <div class="noreq" id="noreq">No request yet. When a wallet asks the gateway something, it shows up here.</div>
-    <small style="display:block;margin-top:10px;color:var(--muted)">Only the kind of call, how it ended and how long it took are kept, in memory. Nothing that identifies a wallet.</small>
-  </section>
-
-  <section class="card">
-    <div class="headline"><h2>Network</h2><small>Peers the gateway is talking to</small></div>
-    <div class="peers" id="peers"></div>
-    <div class="tiles">
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>Network</div><div class="v" id="tNet">–</div></div>
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 20v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Peers</div><div class="v num" id="tPeers">–</div></div>
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Index starts at</div><div class="v num small" id="tFrom">–</div></div>
-      <div class="tile" id="bloomTile" title="Peers that advertise bloom filter support. The gateway does not use bloom filters: it checks whole blocks, so no peer learns what a wallet watches."><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3c3 3 6 5 6 9a6 6 0 0 1-12 0c0-4 3-6 6-9z"/></svg>Bloom filter peers</div><div class="v num" id="tBloom">–</div><div class="sub" id="tBloomSub"></div></div>
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 2 9 5v10l-9 5-9-5V7z"/></svg>Matching</div><div class="v" id="tMode">–</div></div>
-      <div class="tile"><div class="k"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6 9 17l-5-5"/></svg>Version</div><div class="v num small" id="tVer">–</div></div>
-    </div>
-  </section>
-
-  <footer>Updates every 2 seconds · this page shows only what the gateway reports about itself</footer>
+    <div class="feet" aria-hidden="true"><i></i><i></i></div>
+  </div>
 </main>
+
+<footer class="wrap">
+  <div class="foot">
+    <p>Updates every <b>2 s</b> while you look at it. This page shows only what the gateway reports about itself.</p>
+    <ul class="keys" aria-label="Keyboard shortcuts"><li><kbd>P</kbd> pause</li><li><kbd>S</kbd> sound</li></ul>
+    <ul aria-label="Raw data"><li><a href="/v1/health">Health</a></li><li><a href="/status.json">Status</a></li></ul>
+  </div>
+</footer>
 
 <script>
 (() => {
   const $ = id => document.getElementById(id);
   const fmt = n => Math.round(n).toLocaleString('en-US');
-  const CUBE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="m21 7.5-9-5.25L3 7.5m18 0-9 5.25m9-5.25v9l-9 5.25M3 7.5l9 5.25M3 7.5v9l9 5.25m0-9v9"/></svg>';
-  const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>';
+  const plural = (n, word) => fmt(n) + ' ' + word + (n === 1 ? '' : 's');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  // Everything the server sends goes on the page as text, through these two; nothing is ever read as HTML.
+  const put = (id, text) => { const e = $(id); if (e.textContent !== text) e.textContent = text; };
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; }
 
-  // numbers count up instead of jumping
-  const shown = new WeakMap();
-  function count(el, to, suffix = '', decimals = 0) {
-    const from = shown.has(el) ? shown.get(el) : 0;
-    shown.set(el, to);
-    if (from === to) { el.textContent = (decimals ? to.toFixed(decimals) : fmt(to)) + suffix; return; }
-    const start = performance.now(), dur = 700;
-    const step = now => {
-      const t = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - t, 3), v = from + (to - from) * e;
-      el.textContent = (decimals ? v.toFixed(decimals) : fmt(v)) + suffix;
-      if (t < 1) requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+  // --- lit digits: decoration, always with the same figure as plain text beside it ---
+  const SEGMENTS = { 0: '1111110', 1: '0110000', 2: '1101101', 3: '1111001', 4: '0110011', 5: '1011011', 6: '1011111', 7: '1110000', 8: '1111111', 9: '1111011', '-': '0000001' };
+  const MARKS = { ',': 'comma-mark', ':': 'colon-mark', '.': 'point-mark' };
+  function lcd(id, text) {
+    const box = $(id);
+    if (box.dataset.text === text) return;
+    const shape = text.replace(/[^,:.%]/g, '0');
+    if (box.dataset.shape !== shape) {
+      box.dataset.shape = shape;
+      box.replaceChildren(...[...shape].map(ch => ch === '0' ? $('seg-digit').content.firstElementChild.cloneNode(true) : el('i', MARKS[ch] || 'sign-mark', MARKS[ch] ? '' : ch)));
+    }
+    box.dataset.text = text;
+    [...text].forEach((ch, i) => { const lit = SEGMENTS[ch]; if (lit) [...box.children[i].children].forEach((s, k) => s.classList.toggle('on', lit[k] === '1')); });
   }
 
-  // Baku: pose + words change with the state; words are typed out
-  let pose = '', said = '', typing = 0;
-  function baku(newPose, text, halo) {
+  // --- sounds: made here, no audio files. None before the visitor's first click or key press; the sound key turns them off ---
+  let audio = null, master = null, soundOn = true;
+  function note(hz, { at = 0, length = .2, volume = 1, type = 'sine', to = null } = {}) {
+    const start = audio.currentTime + .01 + at, osc = audio.createOscillator(), gain = audio.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(hz, start);
+    if (to) osc.frequency.exponentialRampToValueAtTime(to, start + length);
+    gain.gain.setValueAtTime(.0001, start); gain.gain.exponentialRampToValueAtTime(volume, start + .008); gain.gain.exponentialRampToValueAtTime(.0001, start + length);
+    osc.connect(gain).connect(master); osc.start(start); osc.stop(start + length + .02);
+  }
+  const SOUNDS = {
+    on: () => [523.25, 659.25, 783.99].forEach((hz, i) => note(hz, { at: i * .07, length: .25, volume: .6 })),
+    block: () => { note(587.33, { length: .7, volume: .8 }); note(1174.66, { length: .35, volume: .25 }); },
+    call: () => note(1500, { length: .05, volume: .3, type: 'triangle', to: 1900 }),
+    ok: () => [392, 523.25, 783.99].forEach((hz, i) => note(hz, { at: i * .12, length: .4, volume: .8 })),
+    busy: () => [523.25, 587.33].forEach((hz, i) => note(hz, { at: i * .14, length: .2, volume: .5 })),
+    warn: () => [587.33, 587.33].forEach((hz, i) => note(hz, { at: i * .18, length: .14, volume: .6, type: 'triangle' })),
+    bad: () => [392, 293.66, 196].forEach((hz, i) => note(hz, { at: i * .2, length: .4, volume: .9, type: 'triangle' })),
+  };
+  const play = name => { if (soundOn && audio && audio.state === 'running') SOUNDS[name](); };
+  async function startAudio() {
+    if (!audio) { audio = new AudioContext(); master = audio.createGain(); master.gain.value = .12; master.connect(audio.destination); }
+    await audio.resume();
+  }
+  function firstTouch() {
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return; // Escape, say, doesn't count
+    for (const type of ['click', 'keydown']) document.removeEventListener(type, firstTouch, true);
+    if (soundOn) startAudio();
+  }
+  for (const type of ['click', 'keydown']) document.addEventListener(type, firstTouch, true);
+  async function switchSound() {
+    soundOn = !soundOn;
+    $('sound').setAttribute('aria-pressed', String(soundOn));
+    $('sound').title = soundOn ? 'Turn sounds off (S)' : 'Turn sounds on (S)';
+    if (soundOn) { await startAudio(); play('on'); } else if (audio) await audio.suspend();
+  }
+  $('sound').addEventListener('click', switchSound);
+
+  // --- Baku: pose and words change with the state. A new thing to say is typed out once ---
+  let pose = 'greeting', said = '', typing = 0;
+  function baku(newPose, text) {
     if (newPose !== pose) {
       pose = newPose;
       const img = $('baku'); img.classList.add('swap');
-      setTimeout(() => { img.src = '/baku/' + newPose + '.webp'; img.classList.remove('swap'); }, 220);
+      setTimeout(() => { img.src = '/baku/' + newPose + '.webp'; img.classList.remove('swap'); }, 200);
     }
-    if (halo) document.querySelector('.baku').style.setProperty('--halo', halo);
-    if (text !== said) {
-      said = text; const p = $('say'); clearInterval(typing); let i = 0; p.classList.add('caret');
-      typing = setInterval(() => { p.textContent = text.slice(0, ++i); if (i >= text.length) { clearInterval(typing); p.classList.remove('caret'); } }, 14);
-    }
+    if (text === said) return;
+    said = text; put('say-text', text); clearInterval(typing);
+    const p = $('say');
+    if (still.matches) { p.textContent = text; return; }
+    let i = 0; p.classList.add('typing');
+    typing = setInterval(() => { p.textContent = text.slice(0, i += 2); if (i >= text.length) { clearInterval(typing); p.classList.remove('typing'); } }, 24);
   }
 
-  // rolling rates
-  const hist = { hdr: [], idx: [] };
+  // --- speed, from the last 20 seconds of readings ---
+  let hist = { hdr: [], idx: [] };
   function rate(list, value) {
     const now = Date.now(); list.push([now, value]);
     while (list.length > 2 && now - list[0][0] > 20000) list.shift();
-    const [t0, v0] = list[0]; const dt = (now - t0) / 1000;
-    return dt > 3 ? (value - v0) / dt : 0;
+    const dt = (now - list[0][0]) / 1000;
+    return dt > 3 ? (value - list[0][1]) / dt : 0;
   }
-  const eta = s => !isFinite(s) || s <= 0 ? '' : s < 90 ? Math.ceil(s) + ' s left' : s < 5400 ? Math.ceil(s / 60) + ' min left' : (s / 3600).toFixed(1) + ' h left';
+  const eta = s => s < 90 ? 'about ' + plural(Math.ceil(s), 'second') + ' left' : s < 5400 ? 'about ' + Math.ceil(s / 60) + ' min left' : 'about ' + (s / 3600).toFixed(1) + ' h left';
+  const speed = (perSecond, left) => perSecond > 0 ? (perSecond < 10 ? perSecond.toFixed(1) : fmt(perSecond)) + ' a second · ' + eta(left / perSecond) : 'measuring the speed…';
+  // Rounded down, so 100% is only ever said when nothing is missing.
+  const percent = share => share >= 1 ? '100%' : (Math.floor(share * 1000) / 10).toFixed(1) + '%';
 
-  let startLag = null, lastHeight = null, peerCount = -1;
-  function chips(height, fresh) {
-    const t = $('railTrack'); const list = [];
-    for (let i = 0; i < 16; i++) list.push(height - i);
-    const html = list.map((h, i) => '<span class="chip' + (fresh && i === 0 ? ' new' : '') + ' num">#' + fmt(h) + '</span>').join('');
-    t.innerHTML = html + html; // doubled so the slide loops without a gap
+  // --- one reading, understood ---
+  // A block or two behind is normal (a new one comes every 15 seconds), so only a real gap counts as work to do.
+  const CLOSE = 5;
+  function understand(h, st) {
+    const from = st ? st.indexedFromHeight : h.indexedFromHeight, to = st ? st.indexedToHeight : null;
+    const tip = h.headerHeight, best = tip + h.lagBlocks;
+    const base = st && st.headersFromHeight != null ? Math.min(st.headersFromHeight, tip) : tip;
+    const hdrDone = h.lagBlocks <= 0 && h.peerCount > 0, hdrNear = h.lagBlocks <= CLOSE;
+    const total = from == null ? 0 : Math.max(1, tip - from + 1), have = from == null || to == null ? 0 : Math.min(total, Math.max(0, to - from + 1));
+    const idxKnown = !!st, idxDone = total > 0 && have >= total, idxNear = total > 0 && total - have <= CLOSE;
+    const state = h.status === 'starting' ? 'starting' : h.status === 'unhealthy' ? (h.peerCount ? 'fewpeers' : 'nopeers')
+      : h.status === 'syncing' || !hdrNear ? 'syncing' : h.status !== 'ok' ? 'unknown' : idxKnown && !idxNear ? 'indexing' : 'ok';
+    return { h, from, to, tip, best, base, hdrDone, hdrNear, hdrShare: hdrDone ? 1 : best > base ? Math.min(.999, (tip - base) / (best - base)) : 0,
+      total, have, idxKnown, idxDone, idxNear, idxShare: total ? have / total : 0, state };
   }
 
-  function renderChain(from, to, headerHeight, done) {
-    const chain = $('chain'); const total = Math.max(1, headerHeight - from + 1);
-    const frontier = to == null ? from : to;
-    const count = 9; let nodes = '';
-    const lastShown = Math.min(headerHeight, Math.max(from + count - 1, frontier + 4));
-    const firstShown = Math.max(from, lastShown - count + 1);
-    for (let h = firstShown; h <= lastShown; h++) {
-      const i = h - firstShown;
-      const state = to != null && h <= to ? 'done' : (h === (to == null ? from : to + 1) ? 'now' : '');
-      if (i > 0) nodes += '<div class="link' + (state === 'done' || state === 'now' ? ' full' : '') + '"><i></i></div>';
-      nodes += '<div class="node ' + state + '" style="--i:' + i + '"><div class="cube">' + (state === 'done' ? CHECK : CUBE) + '</div><div class="h num">' + (h % 1000).toString().padStart(3, '0') + '</div></div>';
+  const STATES = {
+    ok: { tone: 'ok', badge: 'ok', title: 'The gateway is ready', pose: 'celebrating', say: () => 'All caught up and indexed. Ready for wallets!' },
+    indexing: { tone: 'busy', badge: 'indexing', title: 'Indexing blocks', pose: 'idea', say: () => 'Headers are level! Now I am collecting blocks so wallets can scan them.' },
+    syncing: { tone: 'busy', badge: 'syncing', title: 'Checking the header chain', pose: 'thinking', say: () => 'Reading the chain headers and checking each one.' },
+    starting: { tone: 'busy', badge: 'starting', title: 'Connecting to the network', pose: 'greeting', say: () => "Hi! I'm connecting to the DigiByte network…" },
+    fewpeers: { tone: 'warn', badge: 'degraded', title: 'Too few peers', pose: 'guard', say: r => 'I only see ' + plural(r.h.peerCount, 'peer') + '. I need a few more before I can vouch for the chain.' },
+    nopeers: { tone: 'bad', badge: 'no peers', title: 'Cut off from the network', pose: 'guard', say: () => "I don't see any peers right now. I keep looking for some." },
+    unknown: { tone: 'warn', badge: '', title: 'Something needs a look', pose: 'guard', say: () => "The gateway reports a state I don't know." },
+  };
+
+  function light(id, tone) { if (tone) $(id).dataset.light = tone; else delete $(id).dataset.light; }
+  function flow(id, on) { $(id).toggleAttribute('data-flow', on); }
+  function meter(step, share, at) {
+    const box = $(step), bar = box.querySelector('.meter');
+    box.dataset.at = at; bar.firstElementChild.style.setProperty('--fill', share); bar.setAttribute('aria-valuenow', String(Math.floor(share * 100)));
+    lcd(step + '-lcd', percent(share));
+  }
+
+  let lastState = null, tipSeen = null;
+  function render(r, requests) {
+    const { h, state } = r, look = STATES[state];
+    $('gate').dataset.tone = look.tone; $('gate').classList.remove('stale');
+    put('state-title', look.title); put('state', look.badge || String(h.status)); put('net', h.network); $('net').hidden = false;
+    baku(look.pose, look.say(r));
+    if (lastState && lastState !== state) play(look.tone);
+    lastState = state;
+    document.title = fmt(r.tip) + ' · ' + look.title + ' · DigiByte SPV gateway';
+
+    lcd('height-lcd', fmt(r.tip)); put('height', fmt(r.tip));
+    put('height-note', h.peerCount === 0 ? 'no peer to compare with' : r.hdrDone ? 'in step with the network' : plural(h.lagBlocks, 'block') + ' behind the peers');
+
+    // The two steps get room only while there is work in them.
+    const hdrRate = rate(hist.hdr, r.tip), idxRate = r.idxKnown ? rate(hist.idx, r.have) : 0;
+    $('steps').hidden = state === 'starting' || (r.hdrNear && (r.idxNear || !r.idxKnown));
+    meter('step1', r.hdrNear ? 1 : r.hdrShare, r.hdrNear ? 'done' : 'now');
+    put('step1-have', r.hdrNear ? 'Every header checked, proof of work included' : fmt(h.lagBlocks) + ' headers to go');
+    put('step1-rate', r.hdrNear ? '' : speed(hdrRate, h.lagBlocks));
+    meter('step2', r.idxNear ? 1 : r.idxShare, r.idxNear ? 'done' : r.hdrNear ? 'now' : 'next');
+    put('step2-have', r.from == null ? (r.hdrNear ? 'Starting…' : 'Starts when the headers are level') : fmt(r.have) + ' of ' + fmt(r.total) + ' blocks');
+    put('step2-rate', r.from == null || r.idxNear ? '' : speed(idxRate, r.total - r.have));
+
+    const trouble = state === 'nopeers' || state === 'fewpeers';
+    $('means').hidden = !trouble;
+    if (trouble) {
+      put('works-title', 'Still works'); put('waits-title', 'Has to wait');
+      put('works-text', r.to == null ? 'Nothing is indexed yet, so there are no answers for wallets.' : 'Answers to wallets about blocks up to ' + fmt(r.to) + '.');
+      put('waits-text', state === 'nopeers' ? 'New blocks, and payments to send on. The gateway keeps looking for peers by itself.' : 'Full confidence in the newest blocks, until more peers agree. The gateway keeps looking for them by itself.');
     }
-    chain.className = 'chain' + (done ? ' complete' : '');
-    chain.innerHTML = nodes;
+
+    // --- the working parts ---
+    const peersTone = h.peerCount === 0 ? (state === 'starting' ? 'busy' : 'bad') : state === 'fewpeers' ? 'warn' : 'ok';
+    light('u-peers', peersTone); light('network', peersTone); flow('u-peers', h.peerCount > 0);
+    const slots = Math.max(12, h.peerCount), rackKey = h.peerCount + '/' + h.filterPeerCount;
+    if ($('peers').dataset.key !== rackKey) {
+      $('peers').dataset.key = rackKey; $('peers').classList.toggle('many', slots > 16);
+      $('peers').replaceChildren(...Array.from({ length: Math.min(slots, 48) }, (_, i) => el('i', i < h.peerCount ? (i < h.filterPeerCount ? 'on filter' : 'on') : '')));
+    }
+    put('peers-big', h.peerCount ? h.peerCount + ' connected' : 'none'); put('peers-sub', h.peerCount ? h.fullHistoryPeerCount + (h.fullHistoryPeerCount === 1 ? ' keeps' : ' keep') + ' the full chain' : 'looking for peers');
+
+    const cut = h.peerCount === 0;
+    light('u-headers', cut ? null : r.hdrNear ? 'ok' : 'busy'); flow('u-headers', !cut && r.hdrNear);
+    $('arc').style.strokeDashoffset = String(cut ? 100 : 100 - 100 * r.hdrShare);
+    put('dial-pct', cut ? '–' : percent(r.hdrShare)); put('lag-big', cut ? 'not known' : fmt(h.lagBlocks) + ' behind');
+    put('lag-sub', cut ? 'needs a peer to compare with' : r.hdrDone ? 'every header checked, proof of work included' : r.hdrNear ? 'checking the newest header' : 'checking every block header');
+
+    light('u-index', !r.idxKnown || r.from == null ? null : r.idxNear ? 'ok' : r.hdrNear ? 'busy' : null); flow('u-index', r.idxNear);
+    const full = r.idxDone ? 20 : Math.min(19, Math.floor(r.idxShare * 20)), drawerKey = full + '/' + r.idxNear + '/' + (r.from == null);
+    if ($('drawers').dataset.key !== drawerKey) {
+      $('drawers').dataset.key = drawerKey;
+      $('drawers').replaceChildren(...Array.from({ length: 20 }, (_, i) => el('i', i < full ? 'full' : i === full && r.from != null ? 'now' : '')));
+    }
+    put('index-big', !r.idxKnown ? 'not known' : r.from == null ? 'not started' : percent(r.idxShare));
+    put('index-sub', !r.idxKnown ? 'the index gave no reading' : r.from == null ? 'starts when the headers are level' : r.idxDone ? 'all ' + fmt(r.total) + ' blocks indexed' : fmt(r.have) + ' of ' + fmt(r.total) + ' blocks');
+
+    drawChain(r);
+    answering = r.from != null; // without an index there is nothing to answer from yet
+
+    // --- the plate with the plain facts ---
+    put('tNet', h.network); put('tMode', h.matchingMode); put('tVer', h.buildVersion);
+    put('tPeers', h.peerCount + ' (' + h.fullHistoryPeerCount + ' full)');
+    put('tBloom', h.bloomPeerCount == null ? '–' : h.bloomPeerCount + ' of ' + h.peerCount);
+    put('tFrom', r.from == null ? 'not started' : fmt(r.from));
+    if (requests !== undefined) renderRequests(requests);
+    if (tipSeen !== null && r.tip > tipSeen && state === 'ok') play('block');
+    tipSeen = r.tip;
   }
 
-
-  // --- live requests: route, status and time only; new rows slide in ---
-  let seenReq = null;
-  function renderRequests(r) {
-    $('reqCard').style.display = r ? '' : 'none';
-    if (!r) return;
-    $('resetBar').hidden = !r.canReset;
-    count($('rTotal'), r.total); count($('rErr'), r.errors);
-    $('rRoutes').innerHTML = Object.entries(r.byRoute).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([k, n]) => '<span>' + esc(k) + ' <b class="num">' + fmt(n) + '</b></span>').join('');
-    $('noreq').style.display = r.recent.length ? 'none' : '';
-    const newest = r.recent.length ? r.recent[0].at : null;
-    const fresh = seenReq === null ? () => false : e => e.at > seenReq;
-    $('reqs').innerHTML = r.recent.slice(0, 25).map(e => {
-      const cls = e.status < 300 ? 'ok' : e.status < 500 ? 'warn' : 'bad';
-      const t = new Date(e.at).toLocaleTimeString('en-GB');
-      return '<div class="req' + (fresh(e) ? ' fresh' : '') + '"><span class="t num">' + t + '</span><span class="m">' + esc(e.method) + '</span><span class="r num">' + esc(e.route) + (e.test ? ' <i class="tt">test</i>' : '') + '</span><span class="s num ' + cls + '">' + e.status + '</span><span class="d num">' + e.ms + ' ms</span></div>';
-    }).join('');
-    if (newest) seenReq = newest;
-    else if (seenReq === null) seenReq = '';
+  // --- the chain: newest first. While the index is being filled it shows the place where that happens ---
+  const SHOWN = 16;
+  let chainKey = '', chainTop = null;
+  function drawChain(r) {
+    const working = r.idxKnown && r.to != null && r.hdrNear && !r.idxNear;
+    const top = working ? Math.min(r.tip, r.to + 4) : r.tip;
+    const key = top + '/' + r.to + '/' + r.tip + '/' + r.idxKnown;
+    put('chain-hint', working ? 'where the index is now; the newest is ' + fmt(r.tip) : r.idxNear ? 'newest first, checked and indexed' : 'newest first');
+    if (key === chainKey) return;
+    chainKey = key;
+    const added = chainTop !== null && top > chainTop && top - chainTop <= 3 ? top - chainTop : 0;
+    chainTop = top;
+    $('blocks').replaceChildren(...Array.from({ length: Math.min(SHOWN, top + 1) }, (_, i) => {
+      const height = top - i, n = $('block-shape').content.firstElementChild.cloneNode(true);
+      const kind = !r.idxKnown ? 'head-only' : r.to != null && height <= r.to ? 'done' : r.to != null && r.hdrNear ? (height === r.to + 1 ? 'now' : 'wait') : 'head-only';
+      n.classList.add(kind); if (i < added) n.classList.add('new');
+      n.querySelector('b').textContent = fmt(height);
+      n.querySelector('small').textContent = { done: 'indexed', now: 'indexing', wait: 'waiting', 'head-only': 'checked' }[kind];
+      return n;
+    }));
   }
-  const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // --- live requests: route, status and time only ---
+  let answering = false, seenReq = null, listKey = '', lastRequests = null, noHealth = false;
+  function when(at) {
+    const d = new Date(at), time = d.toLocaleTimeString('en-GB');
+    return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time;
+  }
+  function renderRequests(q) {
+    lastRequests = q;
+    $('reqCard').hidden = !q;
+    if (!q) { light('u-answers', null); put('answers-big', 'not listed'); put('answers-sub', 'the request list is switched off'); $('bars').replaceChildren(); return; }
+    const failed = q.recent.filter(e => e.status >= 500).length;
+    light('u-answers', failed ? 'warn' : answering ? 'ok' : null); light('reqCard', failed ? 'warn' : 'ok');
+    put('answers-big', plural(q.total, 'request')); put('answers-sub', q.recent.length ? 'last at ' + when(q.recent[0].at) : 'none since the start');
+    lcd('total-lcd', fmt(q.total)); put('rTotal', fmt(q.total)); lcd('err-lcd', fmt(q.errors)); put('rErr', fmt(q.errors)); $('err-box').classList.toggle('some', q.errors > 0);
+    $('resetBar').hidden = !q.canReset;
+
+    const newest = q.recent.length ? q.recent[0].at : '';
+    const key = q.total + '/' + newest + '/' + noHealth;
+    if (key === listKey) return;
+    listKey = key;
+    $('rRoutes').hidden = q.total === 0;
+    $('rRoutes').replaceChildren(...Object.entries(q.byRoute).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([route, n]) => { const li = el('li', '', route + ' '); li.append(el('b', '', fmt(n))); return li; }));
+    $('bars').replaceChildren(...q.recent.slice(0, 14).reverse().map(e => { const b = el('i', e.status >= 400 ? 'err' : ''); b.style.setProperty('--h', String(Math.min(1, .1 + Math.log10(1 + e.ms) / 4))); return b; }));
+    const rows = q.recent.filter(e => !noHealth || e.route !== '/v1/health').slice(0, 25);
+    const isNew = e => seenReq !== null && e.at > seenReq;
+    if (rows.some(e => isNew(e) && !e.test)) play('call');
+    $('reqs').replaceChildren(...(rows.length ? rows.map(e => {
+      const row = el('div', 'call' + (isNew(e) ? ' fresh' : '')), route = el('span', 'r', e.route);
+      if (e.test) route.append(el('i', '', 'test'));
+      row.append(el('span', 't', when(e.at)), el('span', 'm', e.method), route, el('span', e.status < 300 ? 'good' : e.status < 500 ? 'fair' : 'poor', String(e.status)), el('span', 'd', fmt(e.ms) + ' ms'));
+      return row;
+    }) : [el('p', '', q.recent.length ? 'Only health checks among the last ' + q.recent.length + ' requests.' : 'No request yet. When a wallet asks the gateway something, it shows up here.')]));
+    seenReq = newest;
+  }
+  $('hide-health').addEventListener('click', () => { noHealth = !noHealth; $('hide-health').setAttribute('aria-pressed', String(noHealth)); if (lastRequests) renderRequests(lastRequests); });
 
   // --- reset the request list (only when the operator set an admin token) ---
+  function closeReset() { $('resetForm').hidden = true; $('resetOpen').hidden = false; $('resetToken').value = ''; $('resetOpen').focus(); }
   $('resetOpen').addEventListener('click', () => { $('resetForm').hidden = false; $('resetOpen').hidden = true; $('resetToken').focus(); });
-  $('resetCancel').addEventListener('click', () => { $('resetForm').hidden = true; $('resetOpen').hidden = false; $('resetToken').value = ''; });
+  $('resetCancel').addEventListener('click', closeReset);
   $('resetForm').addEventListener('submit', async ev => {
     ev.preventDefault();
-    const msg = $('resetMsg'); msg.className = 'resetmsg'; msg.textContent = 'Resetting…';
+    const say = (text, cls) => { $('resetMsg').className = 'hint ' + (cls || ''); put('resetMsg', text); };
+    say('Resetting…');
     try {
       const r = await fetch('/status/reset', { method: 'POST', headers: { 'X-Admin-Token': $('resetToken').value } });
-      if (r.ok) { msg.className = 'resetmsg ok'; msg.textContent = 'Cleared.'; $('resetToken').value = ''; $('resetForm').hidden = true; $('resetOpen').hidden = false; seenReq = null; tick(); }
-      else { msg.className = 'resetmsg bad'; msg.textContent = r.status === 401 ? 'Wrong token.' : 'Not available.'; }
-    } catch (e) { msg.className = 'resetmsg bad'; msg.textContent = 'No answer from the gateway.'; }
-    setTimeout(() => { if (msg.textContent === 'Cleared.') msg.textContent = ''; }, 3000);
+      if (r.ok) { say('Cleared.', 'good'); closeReset(); seenReq = null; tick(); setTimeout(() => { if ($('resetMsg').textContent === 'Cleared.') say(''); }, 3000); }
+      else say(r.status === 401 ? 'Wrong token.' : 'Not available.', 'poor');
+    } catch (e) { say('No answer from the gateway.', 'poor'); }
   });
 
   // --- test request: ask this gateway the way a wallet does, and show how it went ---
   let testing = false;
-  const colorJson = t => esc(t).replace(/(&quot;[^&]*?&quot;)(\s*:)?|\b(-?\d+(?:\.\d+)?)\b|\b(true|false|null)\b/g,
-    (m, str, colon, num, lit) => str ? (colon ? '<span class="k">' + str + '</span>' + colon : '<span class="s">' + str + '</span>') : '<span class="n">' + (num || lit) + '</span>');
+  function paintJson(text) {
+    const pre = el('pre'); let at = 0;
+    for (const m of text.matchAll(/("(?:[^"\\]|\\.)*")(\s*:)?|-?\b\d+(?:\.\d+)?\b|\b(?:true|false|null)\b/g)) {
+      pre.append(text.slice(at, m.index), el('span', m[1] ? (m[2] ? 'j-key' : 'j-str') : 'j-num', m[1] || m[0]), m[2] || '');
+      at = m.index + m[0].length;
+    }
+    pre.append(text.slice(at));
+    return pre;
+  }
   async function sendTest() {
     if (testing) return;
-    testing = true; $('testBtn').disabled = true; $('testBtn').classList.add('busy'); $('testLbl').textContent = 'Sending…';
-    const what = $('testWhat').value;
-    const paths = what === 'both' ? ['/v1/health', '/v1/fee'] : [what];
-    const blocks = [];
-    for (const path of paths) {
+    testing = true; $('testBtn').setAttribute('aria-disabled', 'true'); put('testLbl', 'Sending…'); put('testSay', '');
+    const what = $('testWhat').value, answers = [], words = [];
+    for (const path of what === 'both' ? ['/v1/health', '/v1/fee'] : [what]) {
       const t0 = performance.now();
       let status = 0, ok = false, body = '', type = '';
       try {
-        const r = await fetch(path, { cache: 'no-store', headers: { 'X-Test-Request': '1' } });
-        status = r.status; ok = r.ok; type = r.headers.get('content-type') || '';
+        const r = await fetch(path, { cache: 'no-store', headers: { 'X-Test-Request': '1' }, signal: AbortSignal.timeout(15000) });
+        status = r.status; ok = r.ok; type = (r.headers.get('content-type') || '').split(';')[0];
         body = await r.text();
-      } catch (e) { body = 'No answer: the request did not reach the gateway.'; }
+      } catch (e) { ok = false; body = 'No answer: the request did not reach the gateway.'; }
       const ms = Math.round(performance.now() - t0);
       let shown = body;
       try { shown = JSON.stringify(JSON.parse(body), null, 2); } catch (e) { /* not JSON: show as is */ }
       if (shown.length > 6000) shown = shown.slice(0, 6000) + '\n… (cut)';
-      blocks.push('<div class="resp"><div class="rh"><b class="' + (ok ? 'ok' : 'bad') + '">' + (ok ? '✓' : '✕') + '</b><span class="num">GET ' + path + '</span><span class="num ' + (ok ? 'ok' : 'bad') + '">' + (status || 'no answer') + '</span><span class="num">' + ms + ' ms</span><span class="num" style="color:var(--muted)">' + esc(type.split(';')[0]) + '</span></div><pre>' + colorJson(shown) + '</pre></div>');
+      const box = el('div', 'answer'), top = el('h3');
+      top.append(el('span', '', 'GET ' + path), el('span', ok ? 'good' : 'poor', status ? (ok ? '✓ ' : '✕ ') + status : '✕ no answer'), el('span', '', fmt(ms) + ' ms' + (type ? ' · ' + type : '')));
+      box.append(top, paintJson(shown)); answers.push(box); words.push(path + ': ' + (status || 'no answer'));
     }
-    $('testOut').innerHTML = blocks.join('');
-    testing = false; $('testBtn').disabled = false; $('testBtn').classList.remove('busy'); $('testLbl').textContent = 'Send test request';
+    $('testOut').replaceChildren(...answers); $('testOut').scrollTop = 0; put('testSay', 'Response: ' + words.join(', '));
+    light('test', answers.some(a => a.querySelector('.poor')) ? 'bad' : 'ok');
+    testing = false; $('testBtn').removeAttribute('aria-disabled'); put('testLbl', 'Send test request');
     tick();
   }
   $('testBtn').addEventListener('click', sendTest);
 
-  async function tick() {
-    let h, st;
-    try {
-      [h, st] = await Promise.all([fetch('/v1/health', { cache: 'no-store', headers: { 'X-Status-Page': '1' } }).then(r => r.json()), fetch('/status.json', { cache: 'no-store', headers: { 'X-Status-Page': '1' } }).then(r => r.json())]);
-    } catch (e) {
-      $('statusText').textContent = 'unreachable'; $('status').style.background = 'var(--red)';
-      baku('error', "I can't reach the gateway right now. I'll keep trying.", '#ef444466'); return;
-    }
-    const colors = { ok: 'var(--green)', syncing: 'var(--amber)', starting: 'var(--amber)', unhealthy: 'var(--red)' };
-    $('statusText').textContent = h.status; $('status').style.background = colors[h.status] || 'var(--red)';
-
-    // --- headers ---
-    if (startLag === null || h.lagBlocks > startLag) startLag = Math.max(h.lagBlocks, 1);
-    const hdrDone = h.lagBlocks <= 0 && h.peerCount > 0;
-    const pct = hdrDone ? 100 : Math.max(0, Math.min(99, (1 - h.lagBlocks / startLag) * 100));
-    $('arc').style.strokeDashoffset = 326.73 * (1 - pct / 100);
-    count($('hdrPct'), pct, '%'); $('hdrLbl').textContent = hdrDone ? 'level' : 'syncing';
-    $('ring').classList.toggle('syncing', !hdrDone); $('rail').classList.toggle('done', hdrDone);
-    count($('hdrHeight'), h.headerHeight); count($('lag'), h.lagBlocks);
-    const hr = rate(hist.hdr, h.headerHeight);
-    $('hdrRate').textContent = !hdrDone && hr > 0 ? fmt(hr) + ' blocks/s · ' + eta(h.lagBlocks / hr) : (hdrDone ? 'in step with the network' : '');
-    $('hdrHint').textContent = hdrDone ? 'Every header checked, proof of work included' : 'Checking every block header';
-    chips(h.headerHeight, lastHeight !== null && h.headerHeight !== lastHeight); lastHeight = h.headerHeight;
-
-    // --- index ---
-    const from = st.indexedFromHeight, to = st.indexedToHeight;
-    const total = from == null ? 0 : Math.max(1, h.headerHeight - from + 1);
-    const have = from == null ? 0 : Math.max(0, to - from + 1);
-    const ipct = total ? Math.min(100, have / total * 100) : 0;
-    const idxDone = total > 0 && have >= total;
-    $('idxFill').style.width = ipct + '%'; $('idxBar').classList.toggle('done', idxDone);
-    count($('idxHave'), have); count($('idxTotal'), total); count($('idxPct'), ipct, '%');
-    const ir = from == null ? 0 : rate(hist.idx, have);
-    $('idxRate').textContent = idxDone ? 'all indexed' : (ir > 0 ? ir.toFixed(1) + ' blocks/s · ' + eta((total - have) / ir) : (from == null ? 'not started' : ''));
-    $('idxHint').textContent = from == null ? (hdrDone ? 'Starting…' : 'Starts when the headers are level') : (idxDone ? 'Ready to answer wallet scans' : 'Fetching and indexing blocks');
-    renderChain(from == null ? h.headerHeight - 8 : from, from == null ? null : to, h.headerHeight, idxDone);
-
-    // --- network ---
-    const full = h.fullHistoryPeerCount, filt = h.filterPeerCount, total12 = Math.max(12, h.peerCount);
-    if (peerCount !== h.peerCount) {
-      peerCount = h.peerCount;
-      $('peers').innerHTML = Array.from({ length: total12 }, (_, i) => '<span class="peer' + (i < h.peerCount ? ' on' : '') + (i < filt ? ' filter' : '') + '" style="--i:' + i + '"></span>').join('');
-    }
-    $('tNet').textContent = h.network; $('tMode').textContent = h.matchingMode; $('tVer').textContent = h.buildVersion;
-    $('tPeers').textContent = h.peerCount + ' (' + full + ' full)';
-    const bloom = h.bloomPeerCount == null ? null : h.bloomPeerCount;
-    $('tBloom').textContent = bloom == null ? '–' : bloom + ' of ' + h.peerCount;
-    $('tBloomSub').textContent = bloom == null ? '' : 'Advertised by peers. Not used: whole blocks are checked.';
-    $('tFrom').textContent = from == null ? 'not started' : fmt(from);
-
-    renderRequests(st.requests);
-
-    // --- Baku ---
-    if (h.status === 'unhealthy') baku('guard', 'I only see ' + h.peerCount + ' peer' + (h.peerCount === 1 ? '' : 's') + '. I need a few more before I can vouch for the chain.', '#f5a62366');
-    else if (h.status === 'starting') baku('greeting', "Hi! I'm connecting to the DigiByte network…", '#2f80ed66');
-    else if (!hdrDone) baku('thinking', 'Reading the chain headers and checking each one. ' + fmt(h.lagBlocks) + ' to go.', '#2f80ed66');
-    else if (!idxDone) baku('idea', 'Headers are level! Now I am collecting blocks so wallets can scan them (' + ipct.toFixed(0) + '%).', '#5aa2ff77');
-    else baku('celebrating', 'All caught up and indexed. Ready for wallets! 🎉', '#22c55e77');
+  // --- when the gateway doesn't answer: say so, and mark what is on the page as old ---
+  function unreachable() {
+    const first = lastAt === null;
+    $('gate').dataset.tone = 'bad'; $('gate').classList.add('stale');
+    put('state-title', 'The gateway is not answering'); put('state', 'unreachable');
+    baku('error', "I can't reach the gateway right now. I'll keep trying.");
+    if (lastState !== 'unreachable') play('bad');
+    lastState = 'unreachable'; hist = { hdr: [], idx: [] };
+    document.title = 'Not answering · DigiByte SPV gateway';
+    for (const id of ['u-peers', 'u-headers', 'u-index', 'u-answers', 'network', 'reqCard']) light(id, null);
+    for (const id of ['u-peers', 'u-headers', 'u-index']) flow(id, false);
+    $('steps').hidden = true; $('means').hidden = false;
+    put('height-note', first ? 'no reading yet' : 'as of the last reading');
+    put('works-title', 'What you see'); put('waits-title', 'What happens now');
+    put('works-text', first ? 'There has been no reading since you opened this page.' : 'The figures below are from ' + when(lastAt) + ' and may be old.');
+    put('waits-text', 'This page asks again every few seconds and carries on by itself.');
   }
-  tick(); setInterval(tick, 2000);
+
+  // --- the clock and the readings: one round at a time, two seconds apart, and none while nobody is looking ---
+  let lastAt = null, timer = 0, busy = false, again = false, paused = false, lastSt = null;
+  function clock() {
+    if (document.hidden) return;
+    const s = lastAt === null ? null : Math.max(0, Math.floor((Date.now() - lastAt) / 1000)), two = n => String(n).padStart(2, '0');
+    const text = s === null ? '--:--' : s >= 3600 ? Math.floor(s / 3600) + ':' + two(Math.floor(s / 60) % 60) + ':' + two(s % 60) : two(Math.floor(s / 60)) + ':' + two(s % 60);
+    lcd('clock', text); put('clock-text', s === null ? 'not yet' : text);
+  }
+  async function read(path) {
+    const r = await fetch(path, { cache: 'no-store', headers: { 'X-Status-Page': '1' }, signal: AbortSignal.timeout(10000) });
+    if (!r.ok) throw new Error(String(r.status));
+    return r.json();
+  }
+  async function tick() {
+    if (busy) { again = true; return; }
+    busy = true; clearTimeout(timer);
+    try {
+      // The index part may be missing for once (it is behind the rate limit); the health report is what says whether the gateway is there.
+      const [h, st] = await Promise.all([read('/v1/health'), read('/status.json').catch(() => null)]);
+      if (!h || typeof h.headerHeight !== 'number' || typeof h.lagBlocks !== 'number') throw new Error('not a health report');
+      lastAt = Date.now(); if (st) lastSt = st;
+      render(understand(h, lastSt), st ? st.requests : undefined);
+    } catch (e) { unreachable(); }
+    clock(); busy = false;
+    if (again) { again = false; tick(); return; }
+    if (!paused && !document.hidden) timer = setTimeout(tick, 2000);
+  }
+  document.addEventListener('visibilitychange', () => {
+    clearTimeout(timer);
+    if (document.hidden || paused) return;
+    hist = { hdr: [], idx: [] }; clock();
+    timer = setTimeout(tick, lastAt === null ? 0 : Math.max(0, 2000 - (Date.now() - lastAt)));
+  });
+  function switchPause() {
+    paused = !paused; $('pause').setAttribute('aria-pressed', String(paused)); $('gate').classList.toggle('paused', paused);
+    clearTimeout(timer); hist = { hdr: [], idx: [] };
+    if (!paused) tick();
+  }
+  $('pause').addEventListener('click', switchPause);
+  document.addEventListener('keydown', ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.repeat || ev.target.closest('input, select')) return;
+    const key = ev.key.toLowerCase();
+    if (key === 'p') switchPause(); else if (key === 's') switchSound();
+  });
+
+  // --- the "?" keys, the theme key and the nameplate ---
+  for (const key of document.querySelectorAll('.ask')) key.addEventListener('click', () => {
+    const open = key.getAttribute('aria-expanded') !== 'true';
+    key.setAttribute('aria-expanded', String(open)); $(key.getAttribute('aria-controls')).hidden = !open;
+  });
+  // The theme holds for this tab only: the page stores nothing in the browser.
+  const MODES = ['system', 'light', 'dark'];
+  let mode = 0;
+  function theme() {
+    const name = MODES[mode], next = MODES[(mode + 1) % 3], label = name[0].toUpperCase() + name.slice(1);
+    if (mode) document.documentElement.dataset.theme = name; else delete document.documentElement.dataset.theme;
+    $('theme').dataset.mode = name; $('theme').lastElementChild.textContent = label;
+    $('theme').setAttribute('aria-label', label + ' theme. Switch to ' + next + '.'); $('theme').title = label + ' theme (this tab only). Click for ' + next + '.';
+  }
+  $('theme').addEventListener('click', () => { mode = (mode + 1) % 3; theme(); });
+  put('host', location.host);
+
+  // Motion rests in any part that is scrolled out of view.
+  const eyes = new IntersectionObserver(list => { for (const e of list) e.target.classList.toggle('offscreen', !e.isIntersecting); });
+  for (const id of ['hero', 'works', 'chain', 'reqCard']) eyes.observe($(id));
+
+  theme(); lcd('height-lcd', '--,---,---'); lcd('total-lcd', '-'); lcd('err-lcd', '-');
+  $('drawers').replaceChildren(...Array.from({ length: 20 }, () => el('i'))); $('peers').replaceChildren(...Array.from({ length: 12 }, () => el('i')));
+  tick(); clock(); setInterval(clock, 1000);
 })();
 </script>
 </body>
