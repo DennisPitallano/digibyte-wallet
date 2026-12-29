@@ -1133,28 +1133,42 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
 
     /// <summary>
     /// Broadcasts a payment and records it. Once the network has it nothing here may fail: an error would make a payment that went
-    /// out look unsent. When it isn't known whether it went out, it is kept as <see cref="UncertainSend"/>.
+    /// out look unsent. It is saved as an <see cref="UncertainSend"/> before it leaves and only cleared once the outcome is certain,
+    /// so neither a lost answer nor closing the app meanwhile can hide a payment that may be out.
     /// </summary>
     private async Task<string> BroadcastSendAsync(Transaction tx, long feeSatoshis, string firstAddress, int recipients, long amountSatoshis, string? memo)
     {
-        var send = new UncertainSend(tx.GetHash().ToString(), tx.ToBytes(), firstAddress, recipients, amountSatoshis, feeSatoshis, memo);
-        var walletId = _activeWalletId;
-        string txId;
+        var send = new UncertainSend(tx.GetHash().ToString(), tx.ToBytes(), firstAddress, recipients, amountSatoshis, feeSatoshis, memo,
+            CurrentNetwork.Name, DateTime.UtcNow);
+        var walletId = _activeWalletId!;
+        _onTheirWay.Add(send.TxId);
         try
         {
-            txId = await BroadcastAsync(send.RawTransaction);
-        }
-        catch (BroadcastException ex) when (ex.Failure == BroadcastFailure.Unknown)
-        {
-            if (walletId is not null)
+            var saved = await Unclear.SaveAsync(walletId, send);
+            string txId;
+            try
             {
-                _uncertainSends[walletId] = send;
-                _historySync?.ForgetSnapshot(walletId);
+                txId = await BroadcastAsync(send.RawTransaction);
             }
-            throw;
+            catch (BroadcastException ex) when (ex.Failure != BroadcastFailure.Unknown)
+            {
+                _settledSends.Add(send.TxId);
+                await Unclear.RemoveAsync(walletId, send.TxId);
+                throw;
+            }
+            catch
+            {
+                UnclearOf(walletId)[send.TxId] = send;
+                _historySync?.ForgetSnapshot(walletId);
+                if (!saved && _sessions.ContainsKey(walletId)) await Unclear.SaveAsync(walletId, send);
+                throw;
+            }
+            _settledSends.Add(send.TxId);
+            await RecordSentAsync(send, txId);
+            await Unclear.RemoveAsync(walletId, send.TxId);
+            return txId;
         }
-        await RecordSentAsync(send, txId);
-        return txId;
+        finally { _onTheirWay.Remove(send.TxId); }
     }
 
     /// <summary>History, the light-client record and the next change address, after a payment went out. Never throws.</summary>
@@ -1174,38 +1188,122 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await AdvanceChangeIndexAsync();
     }
 
-    private readonly Dictionary<string, UncertainSend> _uncertainSends = new();
+    private UncertainSendStore Unclear => _unclearStore ??= new(_walletStore.Storage);
+    private UncertainSendStore? _unclearStore;
 
-    /// <summary>The active wallet's payment that may or may not have gone out, if there is one. Kept until the app is reloaded.</summary>
-    public UncertainSend? UncertainSend => _activeWalletId is { } id ? _uncertainSends.GetValueOrDefault(id) : null;
+    /// <summary>Per wallet, by transaction id.</summary>
+    private readonly Dictionary<string, Dictionary<string, UncertainSend>> _uncertainSends = new();
+
+    /// <summary>Being broadcast right now: their saved entry says nothing yet.</summary>
+    private readonly HashSet<string> _onTheirWay = [];
+
+    /// <summary>Settled since the app started: not shown again, even when their saved entry could not be removed.</summary>
+    private readonly HashSet<string> _settledSends = [];
+
+    /// <summary>What the last check proved about payments that may be let go (<see cref="ForgetUncertainSendAsync"/>).</summary>
+    private readonly HashSet<string> _forgettableSends = [];
+
+    /// <summary>How many confirmations another transaction needs before a coin it spent counts as gone for good.</summary>
+    private const int SpentForGoodConfirmations = 6;
+
+    /// <summary>How old a payment has to be before a refusal is a reason to let it go: before that, a refusal may pass.</summary>
+    private static readonly TimeSpan RefusalCountsAfter = TimeSpan.FromDays(1);
+
+    private Dictionary<string, UncertainSend> UnclearOf(string walletId) =>
+        _uncertainSends.TryGetValue(walletId, out var sends) ? sends : _uncertainSends[walletId] = new();
 
     /// <summary>
-    /// Finds out whether <see cref="UncertainSend"/> went out: looks it up and, with <paramref name="sendAgain"/>, hands the same
-    /// signed bytes to the network once more, which can't pay twice. Returns its id once the network has it, and null while that is
-    /// still unknown. A refusal now is not proof either: an earlier server may have taken it.
+    /// The active wallet's payments on this network that may or may not have gone out, oldest first. Those saved before the app was
+    /// reloaded are in it after <see cref="LoadUncertainSendsAsync"/>.
     /// </summary>
-    public async Task<string?> CheckUncertainSendAsync(bool sendAgain)
+    public IReadOnlyList<UncertainSend> UncertainSends => _activeWalletId is { } id && _uncertainSends.TryGetValue(id, out var sends)
+        ? sends.Values.Where(s => s.Network == CurrentNetwork.Name).OrderBy(s => s.StartedUtc).ToList() : [];
+
+    /// <summary>Reads the active wallet's saved unclear payments into <see cref="UncertainSends"/>. Never throws.</summary>
+    public async Task LoadUncertainSendsAsync()
+    {
+        if (_activeWalletId is not { } walletId || !IsUnlocked) return;
+        foreach (var send in await Unclear.LoadAsync(walletId))
+        {
+            if (_settledSends.Contains(send.TxId)) await Unclear.RemoveAsync(walletId, send.TxId);
+            else if (!_onTheirWay.Contains(send.TxId) && _sessions.ContainsKey(walletId)) UnclearOf(walletId)[send.TxId] = send;
+        }
+    }
+
+    /// <summary>
+    /// Finds out whether an uncertain payment went out: looks it up and, with <paramref name="sendAgain"/>, checks whether it still
+    /// can and hands the same signed bytes to the network once more, which can't pay twice. A refusal now is not proof that it isn't
+    /// out: an earlier server may have taken it.
+    /// </summary>
+    public async Task<UncertainSendCheck> CheckUncertainSendAsync(string txId, bool sendAgain)
     {
         EnsureUnlocked();
-        if (_activeWalletId is not { } walletId || !_uncertainSends.TryGetValue(walletId, out var send)) return null;
+        var walletId = _activeWalletId!;
+        if (UncertainSends.FirstOrDefault(s => s.TxId == txId) is not { } send)
+            return new(_settledSends.Contains(txId) ? UncertainSendState.Sent : UncertainSendState.Unclear);
 
-        var txId = send.TxId;
         if (!await _blockchain.IsTransactionKnownAsync(txId))
         {
-            if (!sendAgain) return null;
-            try { txId = await BroadcastAsync(send.RawTransaction); }
+            if (!sendAgain) return new(UncertainSendState.Unclear);
+            _forgettableSends.Remove(txId);
+            if (await SpentElsewhereAsync(send) is { } other)
+            {
+                _forgettableSends.Add(txId);
+                return new(UncertainSendState.CoinSpent, OtherTxId: other);
+            }
+            if (_activeWalletId != walletId) return new(UncertainSendState.Unclear); // switched or locked meanwhile: send nothing
+            try { await BroadcastAsync(send.RawTransaction); }
             catch (Exception ex)
             {
                 Console.WriteLine($"[Wallet] Still no clear answer for the send: {ex.Message}");
-                return null;
+                if (ex is not BroadcastException { Failure: BroadcastFailure.Rejected } refusal || DateTime.UtcNow - send.StartedUtc < RefusalCountsAfter)
+                    return new(UncertainSendState.Unclear);
+                _forgettableSends.Add(txId);
+                return new(UncertainSendState.Refused, Reason: refusal.Reason);
             }
         }
 
         // Two checks can overlap, and the wallet can be switched or locked while one runs: record it once, on its own wallet.
-        if (_activeWalletId != walletId || !IsUnlocked || !_uncertainSends.Remove(walletId)) return txId;
+        if (_activeWalletId != walletId || !IsUnlocked || !UnclearOf(walletId).Remove(txId)) return new(UncertainSendState.Sent);
+        _settledSends.Add(txId);
         _historySync?.ForgetSnapshot(walletId);
         await RecordSentAsync(send, txId);
-        return txId;
+        await Unclear.RemoveAsync(walletId, txId);
+        return new(UncertainSendState.Sent);
+    }
+
+    /// <summary>
+    /// Lets an uncertain payment go. Only does so when its last check allowed it (<see cref="UncertainSendCheck.CanForget"/>), and
+    /// says whether it did.
+    /// </summary>
+    public async Task<bool> ForgetUncertainSendAsync(string txId)
+    {
+        if (_activeWalletId is not { } walletId || !_forgettableSends.Contains(txId) || !UnclearOf(walletId).Remove(txId)) return false;
+        _forgettableSends.Remove(txId);
+        _settledSends.Add(txId);
+        await Unclear.RemoveAsync(walletId, txId);
+        return true;
+    }
+
+    /// <summary>The other transaction that took one of this payment's coins for good, or null when none is known.</summary>
+    private async Task<string?> SpentElsewhereAsync(UncertainSend send)
+    {
+        try
+        {
+            var coins = Transaction.Load(send.RawTransaction, CurrentNetwork).Inputs.Select(i => i.PrevOut).ToList();
+            var height = await _blockchain.GetBlockHeightAsync();
+            foreach (var parents in coins.GroupBy(c => c.Hash.ToString()).Chunk(5))
+            {
+                var spends = await Task.WhenAll(parents.Select(p => _blockchain.GetConfirmedSpendsAsync(p.Key)));
+                foreach (var (parent, spent) in parents.Zip(spends))
+                    foreach (var coin in parent)
+                        if (spent.TryGetValue(coin.N, out var by) && by.TxId != send.TxId && by.BlockHeight > 0
+                            && height - by.BlockHeight + 1 >= SpentForGoodConfirmations)
+                            return by.TxId;
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"[Wallet] Could not check the payment's coins: {ex.GetType().Name}"); }
+        return null;
     }
 
     /// <summary>Broadcasts, then drops the wallet's in-memory summaries so the next refresh reflects the send (FR-023).</summary>
@@ -2714,6 +2812,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         else
             await new AddressSummaryStore(_walletStore.Storage).DeleteAsync(walletId);
         await _walletStore.Storage.RemoveAsync(TransactionTracker.StorageKey(walletId));
+        // Payments that may not have gone out, by key so that unreadable ones go too.
+        _uncertainSends.Remove(walletId);
+        foreach (var key in await _walletStore.Storage.GetKeysWithPrefixAsync(UncertainSendStore.KeyPrefix(walletId)))
+            await _walletStore.Storage.RemoveAsync(key);
         foreach (var key in WalletSnapshotKeys(walletId))
             await _walletStore.Storage.RemoveAsync(key);
         // Whether the wallet started empty and whether its first payment was celebrated (spec 025, FR-028). The per-device
@@ -2773,6 +2875,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await _walletStore.ClearAllAsync();
         if (_syncStates is not null)
             await _syncStates.DeleteAllAsync();
+        _uncertainSends.Clear();
         _sessions.Clear();
         _activeWalletId = null;
         RaiseSessionsDropped();

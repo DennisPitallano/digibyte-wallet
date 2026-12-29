@@ -73,13 +73,3 @@ public sealed record SendQuote(long FeeSatoshis, bool Covered, bool UsesUnconfir
 {
     public decimal FeeDgb => FeeSatoshis / 100_000_000m;
 }
-
-/// <summary>
-/// A signed payment whose broadcast ended without a clear answer (<see cref="BroadcastFailure.Unknown"/>). Kept in memory so it can be
-/// looked up and handed to the network again: the same bytes are the same payment, so that can never pay twice.
-/// </summary>
-public sealed record UncertainSend(string TxId, byte[] RawTransaction, string Address, int Recipients, long AmountSatoshis,
-    long FeeSatoshis, string? Memo)
-{
-    public decimal AmountDgb => AmountSatoshis / 100_000_000m;
-}

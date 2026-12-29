@@ -677,6 +677,21 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
         }
     }
 
+    /// <summary>The first explorer that knows of any. The node keeps no record of who spent an output.</summary>
+    public async Task<IReadOnlyDictionary<uint, ConfirmedSpend>> GetConfirmedSpendsAsync(string txId)
+    {
+        if (!_isRegtest)
+            foreach (var explorer in _explorers)
+            {
+                try
+                {
+                    if (await explorer.GetConfirmedSpendsAsync(txId).WaitAsync(BroadcastLookupBudget) is { Count: > 0 } spends) return spends;
+                }
+                catch { /* the next one */ }
+            }
+        return new Dictionary<uint, ConfirmedSpend>();
+    }
+
     /// <summary>
     /// The user asked to try again: explorers set aside after a failure are asked at once instead of after their pause, and saved
     /// answers are dropped.

@@ -4,25 +4,42 @@
 @inject IBlockchainService Blockchain
 
 @* A payment whose broadcast ended without a clear answer: what is known, and the one safe thing to do. "Check again" looks it
-   up and hands the same signed bytes to the network once more, which can't pay twice. Never say here that nothing was sent. *@
+   up and hands the same signed bytes to the network once more, which can't pay twice. Never say here that nothing was sent. Only what that check
+   proves offers to remove the notice, and then it says plainly what is known. *@
 <div class="flex flex-col gap-3 min-w-0" data-testid="unsure-send">
     <div role="alert" class="flex flex-col gap-2">
-        <h3 id="@TitleId" class="block-title">@L.T("send.unsure.title")</h3>
+        <h3 id="@TitleId" class="block-title">@L.T(TitleKey)</h3>
         <p class="text-sm font-semibold text-slate-900 dark:text-white break-words">
             @L.T("send.unsure.earlier", Send.AmountDgb.ToString("N8"), Send.Recipients > 1 ? L.T("send.confirm.recipients", Send.Recipients) : AddressText.Chunk(Send.Address))
         </p>
-        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">@L.T("send.unsure.body")</p>
+        <p class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed break-words">@BodyText</p>
     </div>
-    <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">@L.T("send.unsure.check_hint")</p>
+    @if (!found.CanForget)
+    {
+        <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">@L.T("send.unsure.check_hint")</p>
+    }
     <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T("send.unsure.tx")</span>
         <CopyValueButton Value="@Send.TxId" Label="@L.T("send.unsure.tx")" />
         <span class="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all">@Send.TxId</span>
     </div>
+    @if (found.OtherTxId is { } other)
+    {
+        <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+            <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T("send.unsure.other_tx")</span>
+            <CopyValueButton Value="@other" Label="@L.T("send.unsure.other_tx")" />
+            <span class="w-full text-[11px] font-mono text-slate-600 dark:text-slate-300 break-all">@other</span>
+        </div>
+    }
     <p role="status" class="text-xs font-medium text-amber-700 dark:text-amber-300 @(stillUnclear ? "" : "sr-only")">@(stillUnclear ? L.T("send.unsure.still") : "")</p>
     <button type="button" class="btn-primary w-full" data-autofocus="@InDialog" aria-busy="@(checking ? "true" : null)" @onclick="CheckAsync">
         @L.T(checking ? "send.unsure.checking" : "send.unsure.check")
     </button>
+    @if (found.CanForget)
+    {
+        <button type="button" class="btn-secondary w-full" @onclick="ForgetAsync">@L.T("send.unsure.forget")</button>
+        <p class="text-xs text-slate-600 dark:text-slate-300 text-center">@L.T("send.unsure.forget_hint")</p>
+    }
     @if (InDialog)
     {
         <button type="button" class="btn-ghost w-full" @onclick="OnClose">@L.T("more.close")</button>
@@ -36,11 +53,28 @@
 
     /// <summary>The network has it after all; carries the payment.</summary>
     [Parameter] public EventCallback<UncertainSend> OnSettled { get; set; }
+    /// <summary>The notice was removed because the payment won't go through.</summary>
+    [Parameter] public EventCallback OnForgotten { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }
 
     private bool checking;
     private bool stillUnclear;
+    private UncertainSendCheck found = new(UncertainSendState.Unclear);
+
+    private string TitleKey => found.State switch
+    {
+        UncertainSendState.CoinSpent => "send.unsure.dead_title",
+        UncertainSendState.Refused => "send.unsure.refused_title",
+        _ => "send.unsure.title",
+    };
+
+    private string BodyText => found.State switch
+    {
+        UncertainSendState.CoinSpent => L.T("send.unsure.dead_body"),
+        UncertainSendState.Refused => L.T("send.unsure.refused_body", found.Reason ?? "-"),
+        _ => L.T("send.unsure.body"),
+    };
 
     private async Task CheckAsync()
     {
@@ -48,16 +82,24 @@
         checking = true;
         var send = Send;
         stillUnclear = false;
-        string? txId = null;
+        var now = new UncertainSendCheck(UncertainSendState.Unclear);
         try
         {
             (Blockchain as FallbackBlockchainService)?.RetryNow();
-            txId = await WalletService.CheckUncertainSendAsync(sendAgain: true);
+            now = await WalletService.CheckUncertainSendAsync(send.TxId, sendAgain: true);
         }
         catch { /* locked meanwhile, or no answer: still unclear */ }
         finally { checking = false; }
 
-        if (txId is null) stillUnclear = true;
-        else await OnSettled.InvokeAsync(send);
+        if (now.State == UncertainSendState.Sent) { await OnSettled.InvokeAsync(send); return; }
+        // Once proven it stays proven: a later look that can't tell doesn't take it back.
+        if (now.CanForget || found.State != UncertainSendState.CoinSpent) found = now;
+        stillUnclear = !found.CanForget;
+    }
+
+    private async Task ForgetAsync()
+    {
+        if (await WalletService.ForgetUncertainSendAsync(Send.TxId)) await OnForgotten.InvokeAsync();
+        else { found = new(UncertainSendState.Unclear); stillUnclear = true; }
     }
 }

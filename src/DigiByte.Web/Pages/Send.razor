@@ -51,13 +51,16 @@ else
     </PageHeader>
 
     @* A payment nobody could confirm yet: said here until it is settled, so it isn't made a second time by mistake. *@
-    @if (WalletService.UncertainSend is { } waiting && !showUnsure)
+    @if (unsureTxId is null)
     {
-        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/50 rounded-xl p-4">
-            <UnsureSend Send="waiting" TitleId="unsure-notice-title" OnSettled="NoticeSettled" />
+        @foreach (var waiting in WalletService.UncertainSends)
+        {
+        <div @key="waiting.TxId" class="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/50 rounded-xl p-4">
+            <UnsureSend Send="waiting" TitleId="@($"unsure-notice-{waiting.TxId}")" OnSettled="NoticeSettled" OnForgotten="NoticeRemoved" />
         </div>
+        }
     }
-    <p role="status" class="text-sm font-medium text-green-700 dark:text-green-400 @(settledNote is null ? "sr-only" : "")">@settledNote</p>
+    <p @ref="settledLine" tabindex="-1" role="status" class="text-sm font-medium outline-none text-green-700 dark:text-green-400 @(settledNote is null ? "sr-only" : "")">@settledNote</p>
 
     @if (balanceFailed)
     {
@@ -657,10 +660,16 @@ else
                     <p class="text-xs text-slate-600 dark:text-slate-300 text-center">@L.T("send.confirm.check_address")</p>
                 }
 
-                @if (WalletService.UncertainSend is { } earlier)
+                @if (WalletService.UncertainSends is { Count: > 0 } earlier)
                 {
                     <div class="bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/50 text-xs text-amber-800 dark:text-amber-200" data-testid="confirm-unsure">
-                        <p class="font-semibold break-words">@L.T("send.unsure.title"): @earlier.AmountDgb.ToString("N8") DGB</p>
+                        <p class="font-semibold">@L.T("send.unsure.title")</p>
+                        <ul>
+                            @foreach (var payment in earlier)
+                            {
+                                <li class="break-words">@L.T("send.unsure.earlier", payment.AmountDgb.ToString("N8"), payment.Recipients > 1 ? L.T("send.confirm.recipients", payment.Recipients) : AddressText.Chunk(payment.Address))</li>
+                            }
+                        </ul>
                         <p>@L.T("send.unsure.body")</p>
                     </div>
                 }
@@ -704,11 +713,11 @@ else
     }
 
     @* The broadcast ended without a clear answer: it may be out, so nothing here says it isn't or offers a plain retry. *@
-    @if (showUnsure && WalletService.UncertainSend is { } unsure)
+    @if (unsureTxId is not null && WalletService.UncertainSends.FirstOrDefault(s => s.TxId == unsureTxId) is { } unsure)
     {
         <CalmScreen />
-        <ModalDialog Id="send-unsure-dialog" LabelledBy="unsure-title" Role="alertdialog" ReturnFocusTo="@ReviewButtonId" OnClose="() => showUnsure = false">
-            <UnsureSend Send="unsure" InDialog="true" OnSettled="DialogSettled" OnClose="() => showUnsure = false" />
+        <ModalDialog Id="send-unsure-dialog" LabelledBy="unsure-title" Role="alertdialog" ReturnFocusTo="@ReviewButtonId" OnClose="() => unsureTxId = null">
+            <UnsureSend Send="unsure" InDialog="true" OnSettled="DialogSettled" OnForgotten="() => unsureTxId = null" OnClose="() => unsureTxId = null" />
         </ModalDialog>
     }
 
@@ -755,7 +764,9 @@ else
     private bool showScanner;
     private bool showFeeInfo;
     private bool showBatchInfo;
-    private bool showUnsure;
+    /// <summary>The payment the "not sure" dialog is about; null when it is closed.</summary>
+    private string? unsureTxId;
+    private ElementReference settledLine;
     private string? settledNote;
     /// <summary>Why the payment can't be reviewed when no single field is to blame (offline, a spending limit, no server).</summary>
     private string? formError;
@@ -1184,7 +1195,7 @@ else
         }
 
         var balanceTask = LoadBalanceAsync();
-        _ = CheckEarlierSendAsync();
+        _ = CheckEarlierSendsAsync();
 
         contactList = await ContactService.GetAllWithWalletsAsync(WalletService);
         if (claimedName is not null) TakeClaimedName(claimedName);
@@ -1284,24 +1295,49 @@ else
             linkName = claimed;
     }
 
-    /// <summary>On opening: did an earlier payment that ended without an answer go out? Only looks, sends nothing.</summary>
-    private async Task CheckEarlierSendAsync()
+    /// <summary>On opening: did the payments that ended without an answer go out? Only looks, sends nothing.</summary>
+    private async Task CheckEarlierSendsAsync()
     {
-        if (WalletService.UncertainSend is not { } earlier) return;
-        try
+        await WalletService.LoadUncertainSendsAsync(); // those from before a reload too
+        if (disposed) return;
+        StateHasChanged();
+        foreach (var earlier in WalletService.UncertainSends)
         {
-            if (await WalletService.CheckUncertainSendAsync(sendAgain: false) is not null) await SettledAsync(earlier);
+            try
+            {
+                if ((await WalletService.CheckUncertainSendAsync(earlier.TxId, sendAgain: false)).State == UncertainSendState.Sent) await SettledAsync(earlier);
+            }
+            catch { /* the notice stays, with its "Check again" */ }
+            if (disposed) return;
         }
-        catch { /* the notice stays, with its "Check again" */ }
     }
 
-    private Task NoticeSettled(UncertainSend sent) => SettledAsync(sent);
+    private async Task NoticeSettled(UncertainSend sent)
+    {
+        var refresh = SettledAsync(sent);
+        await FocusSettledLineAsync();
+        await refresh;
+    }
+
+    private Task NoticeRemoved()
+    {
+        settledNote = L.T("send.unsure.removed");
+        return FocusSettledLineAsync();
+    }
+
+    /// <summary>The notice left with its buttons: the focus goes to the line that says what became of it.</summary>
+    private async Task FocusSettledLineAsync()
+    {
+        StateHasChanged();
+        await Task.Yield();
+        try { await settledLine.FocusAsync(); } catch { /* the page was left */ }
+    }
 
     private async Task SettledAsync(UncertainSend sent)
     {
         await ForgetSavedBalanceAsync();
         if (disposed) return;
-        settledNote = L.T("send.unsure.settled", sent.AmountDgb.ToString("N8"));
+        settledNote = $"{settledNote} {L.T("send.unsure.settled", sent.AmountDgb.ToString("N8"))}".Trim(); // several can settle at once
         coins = null;
         StateHasChanged();
         await LoadBalanceAsync();
@@ -1310,7 +1346,7 @@ else
     /// <summary>The unclear payment turned out to be sent: the same end as any other payment.</summary>
     private async Task DialogSettled(UncertainSend sent)
     {
-        showUnsure = false;
+        unsureTxId = null;
         await ShowSentAsync(sent.TxId);
     }
 
@@ -1676,7 +1712,7 @@ else
             if (SendMessages.MaybeSent(ex))
             {
                 showConfirm = false;
-                showUnsure = true;
+                unsureTxId = (ex as BroadcastException)?.TxId;
                 await ForgetSavedBalanceAsync();
                 return;
             }

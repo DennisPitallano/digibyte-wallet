@@ -24,6 +24,14 @@ public interface IBlockchainService
         try { return (await GetTransactionAsync(txId))?.TxId is { } found && found.Equals(txId, StringComparison.OrdinalIgnoreCase); }
         catch { return false; }
     }
+
+    /// <summary>
+    /// Which outputs of this transaction were spent in a block, by output number. One that is missing may still be spent: a source
+    /// that can't tell gives none. Never throws.
+    /// </summary>
+    Task<IReadOnlyDictionary<uint, ConfirmedSpend>> GetConfirmedSpendsAsync(string txId) =>
+        Task.FromResult<IReadOnlyDictionary<uint, ConfirmedSpend>>(new Dictionary<uint, ConfirmedSpend>());
+
     Task<List<TransactionInfo>> GetAddressTransactionsAsync(string address, int skip = 0, int take = 50);
 
     /// <summary>
@@ -78,6 +86,9 @@ public interface IBlockchainService
         CancellationToken ct = default) =>
         Task.FromResult(Export.DailyPriceSeries.Empty(fiatCurrency, Export.PriceBasis.Native, from, to, failed: true));
 }
+
+/// <summary>The transaction that spent an output, and the block it is in.</summary>
+public sealed record ConfirmedSpend(string TxId, int BlockHeight);
 
 public class UtxoInfo
 {
