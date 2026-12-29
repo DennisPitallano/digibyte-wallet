@@ -98,6 +98,9 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .SetPreflightMaxAge(TimeSpan.FromHours(1))));
 
 builder.Services.AddResponseCompression(o => o.EnableForHttps = true); // for the status page and its readings only, see UseStatusPageCompression
+// The default level makes the page half again as large as this one does.
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
 
 var app = builder.Build();
 
