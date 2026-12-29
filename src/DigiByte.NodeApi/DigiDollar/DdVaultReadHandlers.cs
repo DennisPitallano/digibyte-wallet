@@ -132,13 +132,15 @@ public static partial class DdVaultReadHandlers
     /// </summary>
     public static IResult List(
         string? state, int? page, int? pageSize, DigiDollarConfig config, [FromServices] DdIndexStore store,
-        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status, string? sort = null, string? q = null)
+        [FromServices] DdMempoolOverlay mempool, DdIndexStatus status, string? sort = null, string? q = null,
+        string? level = null, [FromQuery(Name = "lock")] int? lockTier = null)
     {
         if (!config.Enabled) return Disabled();
         if (!TryParseState(state, out var filter)) return Error(400, "invalid_state", "state is one of open, unlockable, redeemed");
         if (!TryParseSort(sort, out var order)) return Error(400, "invalid_sort", "sort is one of newest, largest, unlocking");
         if (!TryParseQuery(q, out var prefix, out var vout))
             return Error(400, "invalid_query", "q is a mint txid, at least 8 of its first hex digits, or txid:vout");
+        if (ParseGroups(level, lockTier, out var levelIndex) is { } badGroup) return badGroup;
         var p = page ?? 1;
         var size = Math.Min(pageSize ?? DefaultListPageSize, MaxListPageSize);
         if (p < 1 || size < 1) return Error(400, "invalid_request", "page and pageSize start at 1");
@@ -146,10 +148,10 @@ public static partial class DdVaultReadHandlers
 
         var tip = status.TipHeight!.Value;
         var totals = store.GetVaultTotals(tip);
-        var total = prefix is not null ? store.CountVaults(tip, filter, prefix, vout)
+        var total = prefix is not null || levelIndex is not null || lockTier is not null ? store.CountVaults(tip, filter, prefix, vout, levelIndex, lockTier)
             : filter is { } f ? totals.Single(t => t.State == f).Count : totals.Sum(t => t.Count);
         var offset = (long)(p - 1) * size;
-        var rows = offset >= total ? [] : store.GetVaultsPage(tip, filter, (int)offset, size, order, prefix, vout);
+        var rows = offset >= total ? [] : store.GetVaultsPage(tip, filter, (int)offset, size, order, prefix, vout, levelIndex, lockTier);
         var pendingRedeems = mempool.PendingRedeems;
 
         return Results.Json(new
@@ -159,6 +161,8 @@ public static partial class DdVaultReadHandlers
             state = filter is { } sf ? StateWord(sf) : null,
             sort = SortWord(order),
             q = prefix is null ? null : vout is { } n ? $"{prefix}:{n}" : prefix,
+            level = levelIndex is { } li ? LevelNames[li] : null,
+            @lock = lockTier,
             page = p,
             pageSize = size,
             total,
@@ -194,6 +198,28 @@ public static partial class DdVaultReadHandlers
             : Error(404, "vault_not_found");
     }
 
+    /// <summary>
+    /// The vaults before and after one in the list, for the same filters and order as <see cref="List"/>, with its place in it.
+    /// <c>place</c> is null when the vault isn't in that list (it may have been redeemed since).
+    /// </summary>
+    public static IResult Neighbours(
+        string mintTxid, int collateralVout, DigiDollarConfig config, [FromServices] DdIndexStore store, DdIndexStatus status,
+        string? state = null, string? sort = null, string? q = null, string? level = null, [FromQuery(Name = "lock")] int? lockTier = null)
+    {
+        if (!config.Enabled) return Disabled();
+        if (!HexPattern().IsMatch(mintTxid ?? "") || collateralVout < 0) return Error(400, "invalid_outpoint");
+        if (!TryParseState(state, out var filter)) return Error(400, "invalid_state", "state is one of open, unlockable, redeemed");
+        if (!TryParseSort(sort, out var order)) return Error(400, "invalid_sort", "sort is one of newest, largest, unlocking");
+        if (!TryParseQuery(q, out var prefix, out var vout))
+            return Error(400, "invalid_query", "q is a mint txid, at least 8 of its first hex digits, or txid:vout");
+        if (ParseGroups(level, lockTier, out var levelIndex) is { } badGroup) return badGroup;
+        if (NotReady(status) is { } notReady) return notReady;
+
+        static object? Out(DdOutpointRef? o) => o is { } x ? new { mintTxid = x.Txid, collateralVout = x.Vout } : null;
+        var found = store.GetVaultNeighbours(mintTxid!.ToLowerInvariant(), collateralVout, status.TipHeight!.Value, filter, order, prefix, vout, levelIndex, lockTier);
+        return Results.Json(new { place = found?.Place, total = found?.Total, before = Out(found?.Before), after = Out(found?.After) });
+    }
+
     /// <summary>Blocks in a day at DigiByte's 15 s target, for the unlock windows.</summary>
     public const int BlocksPerDay = 5_760;
 
@@ -208,8 +234,21 @@ public static partial class DdVaultReadHandlers
 
     // The levels the wallet and the page give a vault by the DigiDollar it issued (DdVaultText.Tier).
     private static readonly string[] LevelNames = ["bronze", "silver", "gold", "obsidian"];
-    private const string LevelSql =
-        "(CASE WHEN principal_cents >= 250000 THEN 3 WHEN principal_cents >= 100000 THEN 2 WHEN principal_cents >= 50000 THEN 1 ELSE 0 END)";
+
+    /// <summary>The <c>level</c> and <c>lock</c> filters: a level's name, and a lock tier's number (0 is the shortest).</summary>
+    private static IResult? ParseGroups(string? level, int? lockTier, out int? levelIndex)
+    {
+        levelIndex = null;
+        if (!string.IsNullOrWhiteSpace(level))
+        {
+            var i = Array.IndexOf(LevelNames, level.Trim().ToLowerInvariant());
+            if (i < 0) return Error(400, "invalid_level", "level is one of bronze, silver, gold, obsidian");
+            levelIndex = i;
+        }
+        return lockTier is { } t && DigiDollarConsensus.TierByIndex(t) is null
+            ? Error(400, "invalid_lock", $"lock is a lock tier, 0 to {DigiDollarConsensus.AllTiers.Count() - 1}")
+            : null;
+    }
 
     /// <summary>
     /// What the vaults still holding DGB add up to (spec 038 vault page): the DigiDollar they issued and the DGB behind it,
@@ -223,7 +262,7 @@ public static partial class DdVaultReadHandlers
 
         static object Sum(int count, long cents, long sats) => new { count, principalCents = cents, collateralSats = sats };
 
-        var levels = store.GetOutstandingGroups(tip, LevelSql).ToDictionary(g => g.Key);
+        var levels = store.GetOutstandingGroups(tip, DdIndexStore.LevelSql).ToDictionary(g => g.Key);
         var tiers = store.GetOutstandingGroups(tip, "tier").ToDictionary(g => g.Key);
 
         // Ready now (0), then the first window each still-locked vault falls in (its days), or later (-1).

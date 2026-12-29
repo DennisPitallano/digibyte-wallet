@@ -6,7 +6,26 @@
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Live status of the DigiByte node behind the DigiByte Wallet's Node API.">
   <title>DigiByte Node API status</title>
+  <!-- The card shown when this page is linked to. Crawlers need absolute addresses; the page itself loads none of them. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DigiByte Node API">
+  <meta property="og:title" content="A DigiByte node you can look inside">
+  <meta property="og:description" content="Its blocks, miners, peers and DigiDollar, live and straight from the node.">
+  <meta property="og:url" content="https://nodeapi.dgbwallet.app/">
+  <meta property="og:image" content="https://nodeapi.dgbwallet.app/assets/og-status.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="The node status page: the node drawn as a machine, with its block height in lit digits.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="A DigiByte node you can look inside">
+  <meta name="twitter:description" content="Its blocks, miners, peers and DigiDollar, live and straight from the node.">
+  <meta name="twitter:image" content="https://nodeapi.dgbwallet.app/assets/og-status.png">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/node.css">
+  <link rel="stylesheet" href="/assets/contrast.css" media="(forced-colors: active)">
   <script type="module" src="/assets/status.js"></script>
   <script type="module" src="/assets/theme.js"></script>
 </head>
@@ -21,11 +40,14 @@
     </symbol>
   </svg>
 
+  <!-- One digit of a seven-segment display; lcd.js lights its segments (a to g, in this order). -->
+  <template id="seg-digit"><svg class="seg" viewBox="0 0 60 100" focusable="false"><polygon points="10,6 15,1 45,1 50,6 45,11 15,11"/><polygon points="54,8 59,13 59,43 54,48 49,43 49,13"/><polygon points="54,52 59,57 59,87 54,92 49,87 49,57"/><polygon points="10,94 15,89 45,89 50,94 45,99 15,99"/><polygon points="6,52 11,57 11,87 6,92 1,87 1,57"/><polygon points="6,8 11,13 11,43 6,48 1,43 1,13"/><polygon points="10,50 15,45 45,45 50,50 45,55 15,55"/></svg></template>
+
   <header class="topbar">
     <div class="wrap">
-      <a class="brand" href="/" aria-label="DigiByte Node API status">
-        <span class="logo" aria-hidden="true">D</span>
-        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">node status</span></span>
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path transform="translate(-9.5 -9.2) scale(0.168)" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z"/></svg></span>
+        <span class="brand-text"><strong>DigiByte <span>Node API</span></strong><span class="host"><i aria-hidden="true"></i><span id="host">node status</span></span></span>
       </a>
       <div class="top-actions">
         <nav class="tabs" aria-label="Pages">
@@ -39,301 +61,582 @@
   </header>
 
   <main id="main" class="wrap">
-    <section id="hero" class="card hero" aria-labelledby="state-title">
-      <div class="hero-main">
-        <span class="pulse" aria-hidden="true"></span>
-        <div>
-          <h1 id="state-title" aria-live="polite">Checking the node…</h1>
-          <p id="summary" class="summary">Asking the node for its current state.</p>
-          <div class="chips">
-            <span id="state" class="badge neutral">Checking…</span>
-            <span id="network" class="badge info plain hidden"></span>
+    <!-- The node, drawn as one machine: a lit screen on top and a bay for each part of it. Every reading is on its front. -->
+    <div class="node" id="node" data-state="neutral">
+      <div class="node-lid" aria-hidden="true"></div>
+      <div class="node-side" aria-hidden="true"></div>
+      <div class="node-front">
+        <div class="node-bezel">
+          <span class="nameplate">
+            <span class="node-mark" aria-hidden="true"><svg viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb-mark"></use></svg></span>
+            <span>DigiByte node</span>
+            <button type="button" class="help-key" aria-expanded="false" aria-controls="t-about" aria-label="What is a node?" title="What is a node?">?</button>
+          </span>
+          <div class="updated" aria-live="off">
+            <span class="updated-label">Updated<span id="checking" class="hidden"> · checking…</span></span>
+            <time id="checked" class="sr-only">never</time>
+            <span class="lcd" id="checked-lcd" aria-hidden="true"></span>
+            <span aria-hidden="true">ago</span>
+          </div>
+          <div class="controls">
+            <button type="button" id="pause" class="key" aria-pressed="false" title="Pause automatic checks (P)"><i class="ico-pause" aria-hidden="true"></i><span id="pause-label">Pause</span></button>
+            <button type="button" id="refresh" class="key" title="Check now (R)"><svg class="ico-refresh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Refresh now</span></button>
+            <button type="button" id="sound" class="key sound-key" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg class="ico-sound" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
           </div>
         </div>
-      </div>
-      <div class="hero-side">
-        <div class="updated" aria-live="off">
-          Updated <time id="checked">never</time><span id="checking" class="hidden"> · checking…</span>
-        </div>
-        <div class="controls">
-          <button type="button" id="pause" aria-pressed="false" title="Pause automatic checks (P)">Pause</button>
-          <button type="button" id="refresh" title="Check now (R)">Refresh now</button>
-        </div>
-      </div>
-      <div id="startup-panel" class="startup-panel hidden">
-        <progress id="startup-bar" class="meter big hidden" max="1" value="0" aria-label="Progress of the node's current startup step"></progress>
-        <p id="startup-meta" class="startup-meta"></p>
-      </div>
-      <div id="sync-panel" class="sync-panel hidden" aria-labelledby="sync-label">
-        <div class="sync-top">
-          <div class="sync-pct" aria-live="off"><span id="sync-pct">–</span><span class="unit">%</span></div>
-          <div class="sync-words">
-            <span id="sync-label" class="sync-label">synced</span>
-            <span id="sync-blocks" class="sync-blocks"></span>
+
+        <p class="intro hidden" id="t-about">A node is a computer that keeps its own copy of the DigiByte blockchain and checks every block itself. This one answers apps such as the DigiByte wallet, and this page shows how it's doing.</p>
+
+        <section id="hero" class="hero screen" aria-labelledby="state-title">
+          <div class="hero-main">
+            <!-- The node's heartbeat: it beats while the node answers and goes flat when it doesn't. -->
+            <svg class="scope" viewBox="0 0 132 72" aria-hidden="true" focusable="false">
+              <path class="flat" d="M0 40H132"/>
+              <path class="beat" pathLength="100" d="M0 40H26l5-7 5 7h8l4 7 7-37 8 50 6-20h8l6-10 7 10h42"/>
+            </svg>
+            <div>
+              <h1 id="state-title" aria-live="polite">Checking the node…</h1>
+              <p id="summary" class="summary">Asking the node for its current state.</p>
+              <div class="chips">
+                <span id="state" class="badge neutral">Checking…</span>
+                <span id="network" class="badge info plain hidden"></span>
+              </div>
+            </div>
           </div>
-          <div class="sync-eta">
-            <span id="sync-eta" class="eta-main">Measuring speed…</span>
-            <span id="sync-rate" class="eta-sub"></span>
-          </div>
-        </div>
-        <progress class="meter big" id="hero-bar" max="1" value="0" aria-label="Sync progress"></progress>
-        <div class="sync-scale" aria-hidden="true"><span>Block 0</span><span id="sync-target"></span></div>
-      </div>
-      <div class="countdown" id="countdown" aria-hidden="true"><span></span></div>
-    </section>
-
-    <p id="before-note" class="before-note hidden" role="note"></p>
-
-    <p id="cause" class="notice error cause hidden" role="status"></p>
-
-    <div id="figures">
-      <section class="group" aria-labelledby="g-chain">
-        <div class="group-head"><h2 id="g-chain">Chain</h2><span class="line"></span></div>
-        <div class="grid">
-          <div class="card figure" id="f-blocks">
+          <div class="figure readout" id="f-blocks">
             <div class="label">Block height</div>
-            <div class="value" id="blocks">–</div>
+            <div class="value sr-only" id="blocks">–</div>
+            <div class="lcd" id="blocks-lcd" aria-hidden="true"></div>
             <div class="note" id="headers"></div>
           </div>
-          <div class="card figure" id="f-lag">
-            <div class="label">Sync</div>
-            <div class="value" id="lag">–</div>
-            <div class="note" id="progress"></div>
-            <progress class="meter" id="sync-bar" max="1" value="0" aria-label="Sync progress"></progress>
+          <div id="startup-panel" class="startup-panel hidden">
+            <progress id="startup-bar" class="meter big hidden" max="1" value="0" aria-label="Progress of the node's current startup step"></progress>
+            <p id="startup-meta" class="startup-meta"></p>
           </div>
-          <div class="card figure" id="f-lastblock">
-            <div class="label">Last block</div>
-            <div class="value" id="lastblock">–</div>
-            <div class="note" id="lastblock-note">age of the newest block</div>
-          </div>
-          <div class="card figure" id="f-txcount">
-            <div class="label">Transactions</div>
-            <div class="value" id="txcount">–</div>
-            <div class="note" id="txrate">on the chain so far</div>
-          </div>
-        </div>
-        <section class="card panel blocks-panel" id="recent" aria-labelledby="recent-title">
-          <div class="panel-head">
-            <div class="panel-title">
-              <h3 id="recent-title">Recent blocks</h3>
-              <span class="small muted" id="recent-note">newest first</span>
-            </div>
-            <div class="carousel-nav">
-              <button type="button" class="nav-btn ghost small" id="blocks-latest" disabled>Latest</button>
-              <button type="button" class="nav-btn" id="blocks-prev" aria-label="Newer blocks" aria-controls="block-strip" disabled><span aria-hidden="true">‹</span></button>
-              <button type="button" class="nav-btn" id="blocks-next" aria-label="Older blocks" aria-controls="block-strip"><span aria-hidden="true">›</span></button>
-            </div>
-          </div>
-          <div class="carousel" id="blocks-carousel">
-            <ol class="block-strip" id="block-strip" tabindex="0" aria-label="Recent blocks, newest first"></ol>
-          </div>
-          <template id="block-template">
-            <li class="block">
-              <div class="cube" aria-hidden="true">
-                <span class="face front"><svg class="dgb-mark" viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb-mark"></use></svg></span>
+          <div id="sync-panel" class="sync-panel hidden" aria-labelledby="sync-label">
+            <div class="sync-top">
+              <div class="sync-pct" aria-live="off"><span id="sync-pct">–</span><span class="unit">%</span></div>
+              <div class="sync-words">
+                <span id="sync-label" class="sync-label">synced</span>
+                <span id="sync-blocks" class="sync-blocks"></span>
               </div>
-              <span class="chain" aria-hidden="true"><i class="link ring"></i><i class="link bar"></i><i class="link ring"></i><i class="link bar"></i><i class="link ring"></i></span>
-              <span class="b-height"></span>
-              <span class="b-algo"></span>
-              <span class="b-meta"></span>
-            </li>
-          </template>
+              <div class="sync-eta">
+                <span id="sync-eta" class="eta-main">Measuring speed…</span>
+                <span id="sync-rate" class="eta-sub"></span>
+              </div>
+            </div>
+            <progress class="meter big" id="hero-bar" max="1" value="0" aria-label="Sync progress"></progress>
+            <div class="sync-scale" aria-hidden="true"><span>Block 0</span><span id="sync-target"></span></div>
+          </div>
+          <div class="countdown" id="countdown" aria-hidden="true"><span></span></div>
         </section>
-      </section>
 
-      <section class="group" aria-labelledby="g-mempool">
-        <div class="group-head"><h2 id="g-mempool">Mempool</h2><span class="line"></span></div>
-        <div class="grid">
-          <div class="card figure" id="f-mempool">
-            <div class="label">Waiting</div>
-            <div class="value" id="mempool">–</div>
-            <div class="note">transactions not yet in a block</div>
-          </div>
-          <div class="card figure" id="f-mempool-size">
-            <div class="label">Size</div>
-            <div class="value" id="mempool-size">–</div>
-            <div class="note" id="mempool-usage">memory used</div>
-            <div class="bar" id="mempool-bar" role="presentation"><span></span></div>
-          </div>
-          <div class="card figure" id="f-mempool-fees">
-            <div class="label">Fees waiting</div>
-            <div class="value" id="mempool-fees">–</div>
-            <div class="note">paid by those transactions</div>
-          </div>
-          <div class="card figure" id="f-mempool-minfee">
-            <div class="label">Minimum fee</div>
-            <div class="value" id="mempool-minfee">–</div>
-            <div class="note">DGB per kB to get in</div>
-          </div>
-        </div>
-      </section>
+        <nav class="lights" aria-label="Parts of the node">
+          <ul>
+            <li><a href="#bay-chain" data-bay="bay-chain"><i class="led" aria-hidden="true"></i><span class="name">Chain</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+            <li><a href="#bay-mining" data-bay="bay-mining"><i class="led" aria-hidden="true"></i><span class="name">Mining</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+            <li><a href="#bay-mempool" data-bay="bay-mempool"><i class="led" aria-hidden="true"></i><span class="name">Mempool</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+            <li><a href="#bay-network" data-bay="bay-network"><i class="led" aria-hidden="true"></i><span class="name">Network</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+            <li><a href="#bay-storage" data-bay="bay-storage"><i class="led" aria-hidden="true"></i><span class="name">Storage</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+            <li><a href="#bay-digidollar" data-bay="bay-digidollar"><i class="led" aria-hidden="true"></i><span class="name">DigiDollar</span> <span class="reading">–</span><span class="sr-only"></span></a></li>
+          </ul>
+        </nav>
 
-      <section class="group" aria-labelledby="g-mining">
-        <div class="group-head"><h2 id="g-mining">Mining</h2><span class="small muted">five algorithms take turns</span><span class="line"></span></div>
-        <div class="grid algo-grid" id="algos"></div>
-      </section>
+        <p id="before-note" class="before-note hidden" role="note"></p>
+        <p id="cause" class="notice error cause hidden" role="status"></p>
 
-      <section class="group" aria-labelledby="g-network">
-        <div class="group-head"><h2 id="g-network">Network</h2><span class="line"></span></div>
-        <div class="grid">
-          <div class="card figure" id="f-peers">
-            <div class="label">Peers</div>
-            <div class="value" id="peers">–</div>
-            <div class="note" id="peers-note">connected nodes</div>
+        <div id="figures" class="bays">
+        <section class="bay wide" id="bay-chain" aria-labelledby="g-chain">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <h2 id="g-chain">Chain</h2>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-chain" aria-label="What the terms in Chain mean" title="What do these mean?">?</button>
           </div>
-          <div class="card figure" id="f-traffic">
-            <div class="label">Traffic</div>
-            <div class="value traffic"><span class="down" id="traffic-in">–</span><span class="up" id="traffic-out">–</span></div>
-            <div class="note">received · sent since start</div>
-          </div>
-          <div class="card figure" id="f-uptime">
-            <div class="label">Uptime</div>
-            <div class="value" id="uptime">–</div>
-            <div class="note" id="uptime-note">since the node last started</div>
-          </div>
-          <div class="card figure" id="f-reach">
-            <div class="label">Reachable over</div>
-            <div class="value small-value" id="reach">–</div>
-            <div class="note" id="protocol"></div>
-          </div>
-        </div>
-      </section>
-
-      <section class="group" aria-labelledby="g-node">
-        <div class="group-head"><h2 id="g-node">Node</h2><span class="line"></span></div>
-        <div class="grid">
-          <div class="card figure" id="f-txindex">
-            <div class="label">Transaction index</div>
-            <div class="value" id="txindex">–</div>
-            <div class="note" id="txindex-note">needed for wallet history</div>
-          </div>
-          <div class="card figure" id="f-disk">
-            <div class="label">Disk used</div>
-            <div class="value" id="disk">–</div>
-            <div class="note" id="disk-note">blockchain on disk</div>
-          </div>
-          <div class="card figure" id="f-version">
-            <div class="label">Node version</div>
-            <div class="value" id="version">–</div>
-            <div class="note" id="version-note"></div>
-          </div>
-        </div>
-        <p id="node-warning" class="notice locked hidden" role="status"></p>
-      </section>
-
-      <section class="group" aria-labelledby="dd-title">
-        <div class="group-head"><h2 id="dd-title">DigiDollar</h2><span id="dd-state" class="badge neutral">–</span><span class="line"></span></div>
-        <div class="grid" id="dd-figures">
-          <div class="card figure" id="f-dd-price">
-            <div class="label">Oracle price</div>
-            <div class="value" id="dd-price">–</div>
-            <div class="note" id="dd-age"></div>
-          </div>
-          <div class="card figure" id="f-dd-index">
-            <div class="label">Index</div>
-            <div class="value" id="dd-index">–</div>
-            <div class="note">DigiDollar outputs</div>
-          </div>
-          <div class="card figure" id="f-dd-deployment">
-            <div class="label">Deployment</div>
-            <div class="value" id="dd-deployment">–</div>
-          </div>
-        </div>
-
-        <div id="dd-more">
-          <div class="grid dd-system" id="dd-system">
-            <div class="card figure" id="f-dd-health">
-              <div class="label">Collateral health</div>
-              <div class="value" id="dd-health">–</div>
-              <div class="note" id="dd-health-note">locked DGB against DigiDollar issued</div>
-            </div>
-            <div class="card figure" id="f-dd-supply">
-              <div class="label">DigiDollar issued</div>
-              <div class="value" id="dd-supply">–</div>
-              <div class="note">in circulation</div>
-            </div>
-            <div class="card figure" id="f-dd-collateral">
-              <div class="label">DGB locked</div>
-              <div class="value" id="dd-collateral">–</div>
-              <div class="note" id="dd-collateral-note">as collateral</div>
-            </div>
-            <div class="card figure" id="f-dd-positions">
-              <div class="label">Open positions</div>
-              <div class="value" id="dd-positions">–</div>
-              <div class="note"><a href="/vaults">See every vault</a></div>
-            </div>
-          </div>
-
-          <div class="dd-panels">
-            <section class="card panel" id="dd-protection" aria-labelledby="dd-protection-title">
-              <div class="panel-head">
-                <h3 id="dd-protection-title">Protections</h3>
-                <span id="dd-protection-state" class="badge neutral">–</span>
+          <dl class="terms hidden" id="t-chain">
+            <div><dt>Block</dt><dd>A batch of transactions added to the chain. DigiByte aims for a new one every 15 seconds.</dd></div>
+            <div><dt>Block height</dt><dd>How many blocks came before the newest one. Two nodes at the same height are usually looking at the same chain.</dd></div>
+            <div><dt>Sync</dt><dd>How much of the chain this node has fetched and checked for itself.</dd></div>
+            <div><dt>Confirmations</dt><dd>How many blocks deep a transaction is. The deeper it is, the harder it is to undo.</dd></div>
+          </dl>
+          <div class="dash chain-dash">
+            <div class="plate instrument">
+              <div class="figure" id="f-lag">
+                <div class="label">Sync</div>
+                <div class="value" id="lag">–</div>
+                <div class="note" id="progress"></div>
               </div>
-              <dl class="facts">
-                <div><dt>Minting</dt><dd id="dd-minting">–</dd></div>
-                <div>
-                  <dt>Price swing</dt>
-                  <dd><span id="dd-volatility">–</span><progress class="meter thin" id="dd-volatility-bar" max="1" value="0" aria-label="Price swing against its limit"></progress></dd>
+              <progress class="meter segments" id="sync-bar" max="1" value="0" aria-label="Sync progress"></progress>
+            </div>
+            <div class="screen tip-screen">
+              <div class="tip-row">
+                <div class="figure" id="f-lastblock">
+                  <div class="label">Last block</div>
+                  <div class="value" id="lastblock">–</div>
+                  <div class="note" id="lastblock-note">age of the newest block</div>
                 </div>
-                <div><dt title="Dynamic collateral adjustment">Extra collateral</dt><dd id="dd-dca">–</dd></div>
-                <div><dt title="Emergency redemption ratio">Emergency redemption</dt><dd id="dd-err">–</dd></div>
+                <div class="cube" id="tip-cube" aria-hidden="true">
+                  <span class="face front"><svg class="dgb-mark" viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb-mark"></use></svg></span>
+                </div>
+              </div>
+              <div class="age hidden" id="tip-age" aria-hidden="true">
+                <div class="age-track"><span></span><i></i></div>
+                <span class="age-mark">15 s target</span>
+              </div>
+            </div>
+            <div class="plate instrument">
+              <div class="figure" id="f-txcount">
+                <div class="label">Transactions</div>
+                <div class="value" id="txcount">–</div>
+                <div class="odometer hidden" id="tx-odometer" aria-hidden="true"></div>
+                <div class="note" id="txrate">on the chain so far</div>
+              </div>
+            </div>
+          </div>
+          <section class="screen panel blocks-panel" id="recent" aria-labelledby="recent-title">
+            <div class="panel-head">
+              <div class="panel-title">
+                <h3 id="recent-title">Recent blocks</h3>
+                <span class="small muted" id="recent-note">newest first</span>
+                <span class="small muted open-hint">Pick a block to open it</span>
+              </div>
+              <form class="block-find" id="block-find" role="search" novalidate>
+                <label class="sr-only" for="block-q">Find a block by its height or hash, or a transaction by its ID</label>
+                <input type="search" id="block-q" placeholder="Height, hash or tx ID" autocomplete="off" spellcheck="false" aria-describedby="block-q-note">
+                <button type="submit">Find</button>
+              </form>
+              <div class="carousel-nav">
+                <button type="button" class="nav-btn ghost small" id="blocks-latest" disabled>Latest</button>
+                <button type="button" class="nav-btn" id="blocks-prev" aria-label="Newer blocks" aria-controls="block-strip" disabled><span aria-hidden="true">‹</span></button>
+                <button type="button" class="nav-btn" id="blocks-next" aria-label="Older blocks" aria-controls="block-strip"><span aria-hidden="true">›</span></button>
+              </div>
+            </div>
+            <p class="find-note" id="block-q-note" role="status"></p>
+            <div class="carousel" id="blocks-carousel">
+              <ol class="block-strip" id="block-strip" aria-label="Recent blocks, newest first. Use the arrow keys to move between them and Enter to open one."></ol>
+            </div>
+            <!-- One block, taken out of the chain and opened (block.js). -->
+            <div class="block-box hidden" id="block-box" role="region" aria-labelledby="bb-title">
+              <div class="bb-head">
+                <div class="cube" aria-hidden="true"><span class="face front"><svg class="dgb-mark" viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb-mark"></use></svg></span></div>
+                <div class="bb-name">
+                  <h4 class="sr-only" id="bb-title">Block</h4>
+                  <div class="lcd" id="bb-height" aria-hidden="true"></div>
+                  <div><span class="b-algo" id="bb-algo"></span> <span class="small muted" id="bb-age"></span></div>
+                </div>
+                <div class="bb-keys">
+                  <button type="button" id="bb-newer">‹ Newer</button>
+                  <button type="button" id="bb-older">Older ›</button>
+                  <button type="button" id="bb-close">Close</button>
+                </div>
+              </div>
+              <div class="bb-say"><p id="bb-status" role="status"></p><button type="button" id="bb-retry" class="hidden">Try again</button></div>
+              <div class="bb-inside">
+                <dl class="bb-facts">
+                  <div><dt>Miner's reward</dt><dd id="bb-reward">–</dd><dd class="note" id="bb-reward-note"></dd></div>
+                  <div><dt>Transactions</dt><dd id="bb-txs">–</dd><dd class="note" id="bb-txs-note"></dd></div>
+                  <div><dt>Size</dt><dd id="bb-size">–</dd><dd class="note" id="bb-size-note"></dd><dd class="weigh" id="bb-full" aria-hidden="true"><i></i></dd></div>
+                  <div><dt>Confirmations</dt><dd id="bb-conf">–</dd><dd class="note" id="bb-conf-note"></dd></div>
+                  <div><dt>Difficulty</dt><dd id="bb-diff">–</dd><dd class="note">for its algorithm</dd></div>
+                  <div class="bb-wide"><dt>Miner's tag</dt><dd id="bb-tag">–</dd><dd class="note">text the miner left in it</dd></div>
+                  <div><dt>Oracle price</dt><dd id="bb-oracle">–</dd><dd class="note">DigiDollar's DGB price</dd></div>
+                </dl>
+                <div class="bb-hash"><span class="muted small">Hash</span><code id="bb-hash"></code><button type="button" id="bb-copy">Copy</button><button type="button" id="bb-link">Copy link</button></div>
+                <ol class="bb-list" id="bb-list" aria-label="Transactions in this block"></ol>
+                <div class="bb-foot"><button type="button" id="bb-all" class="hidden">Show all</button><span class="small muted" id="bb-list-note"></span></div>
+              </div>
+            </div>
+            <!-- One transaction that was looked up (tx.js). -->
+            <div class="block-box tx-box hidden" id="tx-box" role="region" aria-labelledby="tx-title">
+              <div class="bb-head">
+                <i class="led" aria-hidden="true"></i>
+                <div class="bb-name"><h4 id="tx-title" tabindex="-1">Transaction</h4><span class="small muted" id="tx-kind"></span></div>
+                <div class="bb-keys">
+                  <a class="button hidden" id="tx-vault">Open its vault</a>
+                  <button type="button" id="tx-open-block">Open its block</button>
+                  <button type="button" id="tx-close">Close</button>
+                </div>
+              </div>
+              <dl class="bb-facts">
+                <div><dt>Confirmations</dt><dd id="tx-conf">–</dd><dd class="note" id="tx-conf-note"></dd></div>
+                <div><dt>In block</dt><dd id="tx-block">–</dd><dd class="note" id="tx-block-note"></dd></div>
+                <div><dt>Amount moved</dt><dd id="tx-amount">–</dd><dd class="note" id="tx-amount-note"></dd></div>
+                <div><dt>Size</dt><dd id="tx-size">–</dd><dd class="note" id="tx-parts"></dd></div>
               </dl>
-            </section>
+              <div class="bb-hash"><span class="muted small">ID</span><code id="tx-id"></code><a id="tx-explorer" target="_blank" rel="noopener noreferrer">View on explorer</a><button type="button" id="tx-link">Copy link</button></div>
+            </div>
+            <template id="block-template">
+              <li class="block">
+                <div class="cube" aria-hidden="true">
+                  <span class="face front"><svg class="dgb-mark" viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb-mark"></use></svg></span>
+                </div>
+                <span class="chain" aria-hidden="true"><i class="link ring"></i><i class="link bar"></i><i class="link ring"></i><i class="link bar"></i><i class="link ring"></i></span>
+                <button type="button" class="b-open" tabindex="-1" aria-controls="block-box" aria-expanded="false"></button>
+                <span class="b-height"></span>
+                <span class="b-algo"></span>
+                <span class="b-meta"></span>
+              </li>
+            </template>
+          </section>
+        </section>
 
-            <section class="card panel" id="dd-oracles" aria-labelledby="dd-oracles-title">
+        <section class="bay wide folded" id="bay-mining" aria-labelledby="g-mining">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <h2 id="g-mining">Mining</h2>
+            <span class="small muted" id="mining-note">five algorithms take turns</span>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-mining" aria-label="What the terms in Mining mean" title="What do these mean?">?</button><button type="button" class="fold-key" aria-expanded="false" aria-controls="bay-mining" data-name="mining details" aria-label="Show mining details">Show</button>
+          </div>
+          <dl class="terms hidden" id="t-mining">
+            <div><dt>Algorithm</dt><dd>A way of mining. DigiByte uses five, so different kinds of machines can take part.</dd></div>
+            <div><dt>Hashrate</dt><dd>How many guesses miners make each second, in all. 1 TH/s is a trillion a second. Hashrates of different algorithms can't be compared.</dd></div>
+            <div><dt>Difficulty</dt><dd>How hard it is to find the next block with an algorithm. It adjusts itself to keep blocks coming at a steady pace.</dd></div>
+          </dl>
+          <div class="fans" id="algos"></div>
+        </section>
+
+        <section class="bay folded" id="bay-mempool" aria-labelledby="g-mempool">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <h2 id="g-mempool">Mempool</h2>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-mempool" aria-label="What the terms in Mempool mean" title="What do these mean?">?</button><button type="button" class="fold-key" aria-expanded="false" aria-controls="bay-mempool" data-name="mempool details" aria-label="Show mempool details">Show</button>
+          </div>
+          <dl class="terms hidden" id="t-mempool">
+            <div><dt>Mempool</dt><dd>The waiting room: transactions this node has seen that aren't in a block yet.</dd></div>
+            <div><dt>Fee</dt><dd>What a sender pays the miner to include a transaction.</dd></div>
+            <div><dt>Minimum fee</dt><dd>The lowest fee this node accepts now. It can rise when the waiting room fills up.</dd></div>
+          </dl>
+          <div class="cells memory" id="mempool-cells" aria-hidden="true"></div>
+          <div class="readings rows">
+            <div class="figure" id="f-mempool">
+              <div class="label">Waiting</div>
+              <div class="value" id="mempool">–</div>
+              <div class="note">transactions not yet in a block</div>
+              <div class="trend-line hidden" id="trend-mempool"></div>
+            </div>
+            <div class="figure" id="f-mempool-size">
+              <div class="label">Size</div>
+              <div class="value" id="mempool-size">–</div>
+              <div class="note" id="mempool-usage">memory used</div>
+              <div class="bar" id="mempool-bar" role="presentation"><span></span></div>
+            </div>
+            <div class="figure" id="f-mempool-fees">
+              <div class="label">Fees waiting</div>
+              <div class="value" id="mempool-fees">–</div>
+              <div class="note">paid by those transactions</div>
+            </div>
+            <div class="figure" id="f-mempool-minfee">
+              <div class="label">Minimum fee</div>
+              <div class="value" id="mempool-minfee">–</div>
+              <div class="note">DGB per kB to get in</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bay folded" id="bay-network" aria-labelledby="g-network">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <h2 id="g-network">Network</h2>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-network" aria-label="What the terms in Network mean" title="What do these mean?">?</button><button type="button" class="fold-key" aria-expanded="false" aria-controls="bay-network" data-name="network details" aria-label="Show network details">Show</button>
+          </div>
+          <dl class="terms hidden" id="t-network">
+            <div><dt>Peer</dt><dd>Another DigiByte node this one is connected to. They pass blocks and transactions on to each other.</dd></div>
+            <div><dt>Out and in</dt><dd>Out: this node made the connection. In: the other node did.</dd></div>
+            <div><dt>IPv4, IPv6, Tor</dt><dd>The kinds of address other nodes can use to reach this one.</dd></div>
+          </dl>
+          <div class="cells ports" id="peer-ports" aria-hidden="true"></div>
+          <div class="readings rows">
+            <div class="figure" id="f-peers">
+              <div class="label">Peers</div>
+              <div class="value" id="peers">–</div>
+              <div class="note" id="peers-note">connected nodes</div>
+              <div class="trend-line hidden" id="trend-peers"></div>
+            </div>
+            <div class="figure" id="f-traffic">
+              <div class="label">Traffic</div>
+              <div class="value traffic"><span class="down" id="traffic-in">–</span><span class="up" id="traffic-out">–</span></div>
+              <div class="note">received · sent since start</div>
+            </div>
+            <div class="figure" id="f-uptime">
+              <div class="label">Uptime</div>
+              <div class="value" id="uptime">–</div>
+              <div class="note" id="uptime-note">since the node last started</div>
+            </div>
+            <div class="figure" id="f-reach">
+              <div class="label">Reachable over</div>
+              <div class="value" id="reach">–</div>
+              <div class="note" id="protocol"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="bay folded" id="bay-storage" aria-labelledby="g-node">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <h2 id="g-node">Storage and software</h2>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-storage" aria-label="What the terms in Storage and software mean" title="What do these mean?">?</button><button type="button" class="fold-key" aria-expanded="false" aria-controls="bay-storage" data-name="storage and software details" aria-label="Show storage and software details">Show</button>
+          </div>
+          <dl class="terms hidden" id="t-storage">
+            <div><dt>Full node</dt><dd>Keeps the whole chain and checks every rule itself, so it doesn't have to trust anyone.</dd></div>
+            <div><dt>Transaction index</dt><dd>A lookup list that finds any transaction by its ID. Wallet history needs it.</dd></div>
+          </dl>
+          <div class="drives" aria-hidden="true"><i></i><i></i></div>
+          <div class="readings rows">
+            <div class="figure" id="f-disk">
+              <div class="label">Disk used</div>
+              <div class="value" id="disk">–</div>
+              <div class="note" id="disk-note">blockchain on disk</div>
+            </div>
+            <div class="figure" id="f-txindex">
+              <div class="label">Transaction index</div>
+              <div class="value" id="txindex">–</div>
+              <div class="note" id="txindex-note">needed for wallet history</div>
+            </div>
+            <div class="figure" id="f-version">
+              <div class="label">Node version</div>
+              <div class="value" id="version">–</div>
+              <div class="note" id="version-note"></div>
+            </div>
+          </div>
+          <p id="node-warning" class="notice locked hidden" role="status"></p>
+        </section>
+
+        <section class="bay wide" id="bay-digidollar" aria-labelledby="dd-title">
+          <div class="bay-head">
+            <i class="led" aria-hidden="true"></i>
+            <img class="dd-logo" src="/assets/digidollar-logo-64.png" alt="" width="30" height="30">
+            <h2 id="dd-title">DigiDollar</h2>
+            <span id="dd-state" class="badge neutral">–</span>
+            <span class="vent" aria-hidden="true"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-digidollar" aria-label="What the terms in DigiDollar mean" title="What do these mean?">?</button>
+          </div>
+          <dl class="terms hidden" id="t-digidollar">
+            <div><dt>DigiDollar</dt><dd>A coin meant to be worth one US dollar, issued on DigiByte by locking DGB in a vault.</dd></div>
+            <div><dt>Oracle</dt><dd>An independent operator that reports the price of DGB. Several must agree before a price counts.</dd></div>
+            <div><dt>Collateral health</dt><dd>What the locked DGB is worth against all DigiDollar issued. At 100% every dollar is just covered.</dd></div>
+            <div><dt>Index</dt><dd>This node's own list of DigiDollar coins, read from the chain block by block.</dd></div>
+          </dl>
+          <div class="dash dd-dash" id="dd-figures">
+            <div class="screen price-screen">
+              <div class="figure" id="f-dd-price">
+                <div class="label">Oracle price of 1 DGB</div>
+                <div class="value" id="dd-price">–</div>
+                <div class="note" id="dd-age"></div>
+                <div class="trend-line hidden" id="trend-price"></div>
+              </div>
+              <div class="per-dollar" id="dd-per-dollar">
+                <span class="coin" aria-hidden="true"><img src="/assets/digidollar-logo-64.png" alt="" width="56" height="56"></span>
+                <div>
+                  <div class="label">1 DigiDollar ($1) is worth</div>
+                  <strong id="dd-dgb-per-dollar">–</strong>
+                </div>
+              </div>
+            </div>
+            <div class="plate instrument">
+              <div class="figure" id="f-dd-index">
+                <div class="label">Index</div>
+                <div class="value" id="dd-index">–</div>
+                <div class="note" id="dd-index-note">DigiDollar outputs</div>
+              </div>
+              <div class="index-cells" id="dd-index-cells" aria-hidden="true"></div>
+            </div>
+            <div class="plate instrument">
+              <div class="figure" id="f-dd-deployment">
+                <div class="label">Deployment</div>
+                <div class="value" id="dd-deployment">–</div>
+                <div class="note">DigiDollar on this network</div>
+              </div>
+              <div class="switch" id="dd-switch" aria-hidden="true"><i></i></div>
+            </div>
+          </div>
+
+          <div id="dd-more">
+            <section class="screen panel oracle-screen folded" id="dd-oracles" aria-labelledby="dd-oracles-title">
               <div class="panel-head">
                 <h3 id="dd-oracles-title">Price oracles</h3>
                 <span id="dd-oracles-state" class="badge neutral">–</span>
               </div>
-              <dl class="facts">
-                <div><dt>Reporting a price</dt><dd id="dd-reporting">–</dd></div>
-                <div><dt>Online</dt><dd id="dd-online">–</dd></div>
-                <div><dt>Needed to agree</dt><dd id="dd-required">–</dd></div>
-                <div><dt>Price from block</dt><dd id="dd-price-height">–</dd></div>
-              </dl>
-              <div class="oracle-strip" id="dd-oracle-strip" role="img" aria-label="Oracle states"></div>
-              <div class="strip-key small muted" aria-hidden="true">
-                <span><i class="dot reporting"></i>reporting</span>
-                <span><i class="dot online"></i>online, no price</span>
-                <span><i class="dot offline"></i>offline</span>
+              <div class="oracle-cols">
+                <div>
+                  <p class="or-count"><span class="lcd" id="dd-reporting-lcd" aria-hidden="true"></span><span class="sr-only" id="dd-reporting">–</span> <span id="dd-reporting-of">reporting a price</span></p>
+                  <!-- One cell per oracle, and a mark at how many must agree. -->
+                  <div class="or-roll" id="dd-quorum" aria-hidden="true"></div>
+                  <p class="quorum-note" id="dd-required"></p>
+                  <ul class="or-key">
+                    <li class="reporting"><b id="dd-n-reporting">–</b> sent a price</li>
+                    <li class="online"><b id="dd-n-online">–</b> online, no price</li>
+                    <li class="offline"><b id="dd-n-offline">–</b> offline</li>
+                  </ul>
+                  <div class="or-read" id="dd-prices">
+                    <div class="or-head"><h4>Prices sent</h4><b id="dd-spread">–</b></div>
+                    <!-- Every price sent, one ball each, by how far it is from the agreed price. -->
+                    <div class="or-plot" id="dd-plot" aria-hidden="true"></div>
+                    <div class="or-axis" aria-hidden="true"><span id="dd-axis-low"></span><span id="dd-axis-mid"></span><span id="dd-axis-high"></span></div>
+                  </div>
+                  <div class="or-read">
+                    <div class="or-head"><h4>Price from block</h4><b id="dd-price-height">–</b></div>
+                    <div class="or-life" id="dd-life" aria-hidden="true"></div>
+                    <p class="quorum-note" id="dd-life-note"></p>
+                  </div>
+                  <button type="button" class="fold-key wide" aria-expanded="false" aria-controls="dd-oracles" data-name="every oracle">Show every oracle</button>
+                </div>
+                <div>
+                  <!-- The oracle being looked at, as a machine of its own. The chips' labels say the same to screen readers. -->
+                  <div class="oracle-box" id="dd-oracle-box" aria-hidden="true">
+                    <div class="box-lid"></div>
+                    <div class="box-side"></div>
+                    <div class="antenna"><i></i><i></i></div>
+                    <div class="box-front">
+                      <div class="box-screen">
+                        <strong id="dd-oracle-price">–</strong>
+                        <span id="dd-oracle-off"></span>
+                      </div>
+                      <div class="box-plate">
+                        <div class="box-name"><strong id="dd-oracle-name">–</strong><span class="tag" id="dd-oracle-tag"></span></div>
+                        <dl>
+                          <div><dt>Price sent</dt><dd id="dd-oracle-sent">–</dd></div>
+                          <div><dt>Last heard</dt><dd id="dd-oracle-heard">–</dd></div>
+                          <div><dt>Version</dt><dd id="dd-oracle-version">–</dd></div>
+                        </dl>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="oracle-shelf" id="dd-oracle-chips" role="group" aria-label="Oracles. Use the arrow keys to move between them."></div>
+                  <div class="strip-key small muted" aria-hidden="true">
+                    <span class="hint">Pick a machine to look at it</span>
+                  </div>
+                </div>
               </div>
+            </section>
+
+          <div class="dd-panels">
+            <section class="screen panel backing folded" id="dd-system" aria-labelledby="dd-backing-title">
+              <div class="panel-head">
+                <h3 id="dd-backing-title">Backing</h3>
+                <button type="button" class="fold-key" aria-expanded="false" aria-controls="dd-system" data-name="backing details" aria-label="Show backing details">Show</button>
+              </div>
+              <!-- The needle stands at the backing; the arc turns amber below 150% and red below 100%. -->
+              <div class="health-dial" id="dd-gauge" aria-hidden="true">
+                <svg viewBox="0 0 200 104" focusable="false">
+                  <path class="zone short" pathLength="100" d="M14 100A86 86 0 0 1 186 100"/>
+                  <path class="zone low" pathLength="100" d="M14 100A86 86 0 0 1 186 100"/>
+                  <path class="zone full" pathLength="100" d="M14 100A86 86 0 0 1 186 100"/>
+                  <path class="needle" d="M100 97L34 100L100 103Z"/>
+                  <circle class="hub" cx="100" cy="100" r="8"/>
+                </svg>
+                <span class="tick at-100">100%</span>
+                <span class="tick at-150">150%</span>
+              </div>
+              <div class="figure" id="f-dd-health">
+                <div class="label">Collateral health</div>
+                <div class="value sr-only" id="dd-health">–</div>
+                <div class="lcd" id="dd-health-lcd" aria-hidden="true"></div>
+                <div class="note" id="dd-health-note">locked DGB against DigiDollar issued</div>
+              </div>
+              <div class="readings rows">
+                <div class="figure" id="f-dd-supply">
+                  <div class="label">DigiDollar issued</div>
+                  <div class="value" id="dd-supply">–</div>
+                  <div class="note">in circulation</div>
+                  <div class="weigh issued" id="dd-supply-bar" aria-hidden="true"><i></i></div>
+                </div>
+                <div class="figure" id="f-dd-collateral">
+                  <div class="label">DGB locked</div>
+                  <div class="value" id="dd-collateral">–</div>
+                  <div class="note" id="dd-collateral-note">as collateral</div>
+                  <div class="weigh" id="dd-collateral-bar" aria-hidden="true"><i></i></div>
+                </div>
+                <div class="figure" id="f-dd-positions">
+                  <div class="label">Open positions</div>
+                  <div class="value" id="dd-positions">–</div>
+                  <div class="note"><a href="/vaults">See every vault</a></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="screen panel protections folded" id="dd-protection" aria-labelledby="dd-protection-title">
+              <div class="panel-head">
+                <h3 id="dd-protection-title">Protections</h3>
+                <span id="dd-protection-state" class="badge neutral">–</span>
+                <button type="button" class="fold-key" aria-expanded="false" aria-controls="dd-protection" data-name="protection details" aria-label="Show protection details">Show</button>
+              </div>
+              <dl class="devices">
+                <div>
+                  <dt>Minting<small>new DigiDollar can be issued</small></dt>
+                  <dd class="gadget" aria-hidden="true"><span class="switch" id="dd-minting-switch"><i></i></span></dd>
+                  <dd id="dd-minting">–</dd>
+                </div>
+                <div>
+                  <dt>Price swing<small>recent movement against the limit</small></dt>
+                  <dd class="gadget"><progress class="meter segments" id="dd-volatility-bar" max="1" value="0" aria-label="Price swing against its limit"></progress></dd>
+                  <dd id="dd-volatility">–</dd>
+                </div>
+                <div>
+                  <dt>Extra collateral<small>asked for when backing runs low</small></dt>
+                  <dd class="gadget steps" id="dd-dca-steps" aria-hidden="true"><i>1×</i><i>1.25×</i><i>1.5×</i><i>2×</i></dd>
+                  <dd id="dd-dca">–</dd>
+                </div>
+                <div>
+                  <dt>Emergency redemption<small>only when backing falls too far</small></dt>
+                  <dd class="gadget" aria-hidden="true"><span class="stop-button" id="dd-err-button"></span></dd>
+                  <dd id="dd-err">–</dd>
+                </div>
+              </dl>
             </section>
           </div>
 
-          <details class="card oracle-list" id="dd-oracle-list">
+          <details class="screen oracle-list" id="dd-oracle-list">
             <summary><span id="dd-oracle-summary">All oracles</span></summary>
+            <div class="segmented" id="dd-oracle-filter" role="group" aria-label="Show oracles">
+              <button type="button" data-kind="all" aria-pressed="true">All</button>
+              <button type="button" data-kind="reporting" aria-pressed="false">Reporting</button>
+              <button type="button" data-kind="online" aria-pressed="false">No price</button>
+              <button type="button" data-kind="offline" aria-pressed="false">Offline</button>
+            </div>
             <div class="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th scope="col" class="num">#</th>
-                    <th scope="col">Name</th>
-                    <th scope="col">State</th>
-                    <th scope="col" class="num">Price</th>
-                    <th scope="col" class="num">Price sent</th>
-                    <th scope="col" class="num">Heartbeat</th>
-                    <th scope="col">Version</th>
+                    <th scope="col" class="num" aria-sort="ascending"><button type="button" data-sort="id">#</button></th>
+                    <th scope="col"><button type="button" data-sort="name">Name</button></th>
+                    <th scope="col"><button type="button" data-sort="state">State</button></th>
+                    <th scope="col" class="num"><button type="button" data-sort="price">Price</button></th>
+                    <th scope="col" class="num"><button type="button" data-sort="off">Off agreed price</button></th>
+                    <th scope="col" class="num"><button type="button" data-sort="sent">Price sent</button></th>
+                    <th scope="col" class="num"><button type="button" data-sort="heard">Last heard</button></th>
+                    <th scope="col"><button type="button" data-sort="version">Version</button></th>
                   </tr>
                 </thead>
                 <tbody id="dd-oracle-rows"></tbody>
               </table>
             </div>
+            <p class="small muted table-note" id="dd-oracle-none" hidden>No oracle is in this state right now.</p>
             <p class="small muted table-note">As this node sees them. "Reporting" means the node has a recent signed price from that oracle.</p>
           </details>
-
+          </div>
+        </section>
         </div>
-      </section>
+      </div>
+      <div class="node-feet" aria-hidden="true"><i></i><i></i></div>
     </div>
   </main>
 
+  <!-- The plate on the machine's base: what it runs, its keys, and the sockets to plug into. -->
   <footer class="wrap">
-    <div class="foot muted small">
-      <span>Build <span id="build" class="mono">–</span> · checks every 15 s · every visitor sees the same reading · <kbd>R</kbd> refresh <kbd>P</kbd> pause</span>
-      <nav aria-label="More">
-        <a href="/console">Test console</a>
+    <div class="foot">
+      <dl class="foot-facts">
+        <div><dt>Build</dt><dd><span id="build">–</span></dd></div>
+        <div><dt>Checks</dt><dd>every 15 s</dd></div>
+      </dl>
+      <p class="foot-note">Every visitor sees the same reading.</p>
+      <ul class="foot-keys" aria-label="Keyboard shortcuts">
+        <li><kbd>R</kbd> refresh</li>
+        <li><kbd>P</kbd> pause</li>
+        <li><kbd>S</kbd> sound</li>
+      </ul>
+      <nav class="foot-ports" aria-labelledby="ports-title">
+        <span id="ports-title">Raw data</span>
+        <a href="/api/status">Status</a>
+        <a href="/api/status/history">Last 24 hours</a>
         <a href="/openapi/v1.json">API description</a>
-        <a href="/api/status">Raw status</a>
       </nav>
     </div>
   </footer>

@@ -14,7 +14,17 @@ public static class StatusEndpoints
             .WithName("GetNodeStatus")
             .WithTags("System")
             .WithSummary("Shared node status reading for the status page");
+        group.MapGet("/status/history", GetHistory)
+            .WithName("GetNodeStatusHistory")
+            .WithTags("System")
+            .WithSummary("Peers, waiting transactions and the DGB price over the last day, one reading every 5 minutes");
         return group;
+    }
+
+    private static IResult GetHistory(StatusHistory history, TimeProvider clock, HttpContext http)
+    {
+        http.Response.Headers.CacheControl = "no-store";
+        return Results.Json(new { everySeconds = (int)StatusHistory.Every.TotalSeconds, points = history.Points(clock.GetUtcNow()) });
     }
 
     private static async Task<IResult> GetStatus(NodeStatusService status, HttpContext http)

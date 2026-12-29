@@ -9,7 +9,7 @@
   --surface-2: #f0f4fa;
   --surface-3: #e6ecf5;
   --text: #0e1a2b;
-  --muted: #5a6a80;
+  --muted: #4a5970;
   --faint: #8794a8;
   --border: #e1e7f0;
   --border-strong: #c9d3e1;
@@ -19,7 +19,7 @@
   --accent-text: #ffffff;
   --brand-1: #1a7cff;
   --brand-2: #002a6e;
-  --ok: #12804a;
+  --ok: #0f7040;
   --ok-bg: #e2f5ea;
   --warn: #9a5b00;
   --warn-bg: #fdf0d6;
@@ -42,7 +42,8 @@
 }
 
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] {
+/* The node's screens (node.css) are dark glass in either theme, so they take the same colours. */
+:root[data-theme="dark"], .screen {
   color-scheme: dark;
     --bg: #0a111e;
     --bg-glow: rgba(40, 120, 255, 0.12);
@@ -156,33 +157,66 @@ kbd {
 
 .topbar {
   position: sticky; top: 0; z-index: 20;
-  background: color-mix(in srgb, var(--bg) 78%, transparent);
-  backdrop-filter: saturate(160%) blur(12px);
-  -webkit-backdrop-filter: saturate(160%) blur(12px);
-  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--surface-2), var(--surface));
+  border-bottom: 1px solid var(--border-strong);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 .topbar .wrap { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; flex-wrap: wrap; padding-top: 8px; padding-bottom: 8px; }
 
-.brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; }
-.brand:hover { color: inherit; }
+/* The nameplate: set into the bar, dark in both themes like the keys beside it, with the logo as a lit badge. */
+.brand {
+  display: flex; align-items: center; gap: 11px; padding: 5px 14px 5px 5px; border: 1px solid #000; border-radius: 7px;
+  background: linear-gradient(180deg, #070d18, #111e34); color: #e8eef8; text-decoration: none;
+  box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+.brand:hover { color: #fff; }
 .logo {
-  width: 34px; height: 34px; border-radius: 10px; flex: none;
-  display: grid; place-items: center;
-  background: linear-gradient(135deg, var(--brand-1), var(--brand-2));
-  color: #fff; font: 800 1.05rem/1 var(--sans); letter-spacing: -0.02em;
-  box-shadow: 0 4px 12px rgba(0, 80, 200, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  position: relative; width: 38px; height: 38px; border-radius: 5px; flex: none; overflow: hidden;
+  display: grid; place-items: center; border: 1px solid #5aafff;
+  background: radial-gradient(circle at 50% 35%, #3d95ff, #0a5fd6 55%, #002a6e);
+  box-shadow: 0 0 12px rgba(40, 130, 255, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: box-shadow 0.15s;
 }
-.brand-text { display: grid; line-height: 1.15; }
-.brand-text strong { font-size: 1rem; letter-spacing: -0.01em; }
-.brand-text span { font-size: 0.78rem; color: var(--muted); font-family: var(--mono); }
+.logo::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, rgba(255, 255, 255, 0.28) 0 32%, transparent 32.5%); }
+.logo svg { width: 34px; height: 34px; fill: #fff; filter: drop-shadow(0 1px 1px rgba(0, 20, 60, 0.6)); }
+.brand:hover .logo { box-shadow: 0 0 18px rgba(80, 160, 255, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+.brand-text { display: grid; gap: 5px; justify-items: start; line-height: 1; }
+.brand-text strong { display: flex; align-items: baseline; gap: 7px; font-size: 1.02rem; letter-spacing: -0.01em; white-space: nowrap; }
+.brand-text strong span { color: #8fd0ff; font-family: var(--mono); font-size: 0.74rem; letter-spacing: 0.06em; text-transform: uppercase; }
+.host { display: flex; align-items: center; gap: 6px; color: #a9b7cd; font-family: var(--mono); font-size: 0.72rem; letter-spacing: -0.02em; }
+/* The lamp is plain blue, except on the status page, where it shows the node's health. */
+.host i { --lamp: #5aafff; width: 7px; height: 7px; border-radius: 50%; background: var(--lamp); box-shadow: 0 0 7px var(--lamp); }
+:root:has(#node[data-state="ok"]) .host i { --lamp: #5fd394; }
+:root:has(#node[data-state="warn"]) .host i { --lamp: #f3c159; }
+:root:has(#node[data-state="bad"]) .host i { --lamp: #ff8d84; }
 
-.tabs { display: flex; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; }
-.tabs a {
-  padding: 6px 14px; border-radius: 8px; text-decoration: none; color: var(--muted); font-weight: 600; font-size: 0.9rem;
-  transition: background 0.15s, color 0.15s;
+/* The menu: keys with a lamp along the top. The page you're on is pressed in and lit. The same dark keys in both themes. */
+.tabs { display: flex; gap: 6px; }
+.tabs a, .theme-switch {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 8px 14px 5px; overflow: hidden;
+  border: 1px solid #000; border-radius: 5px; background: linear-gradient(180deg, #1a2c49, #0d1829);
+  color: #a9b7cd; text-decoration: none; font-family: var(--mono); font-weight: 600; font-size: 0.82rem; letter-spacing: -0.02em; white-space: nowrap;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 3px 0 rgba(0, 0, 0, 0.35);
+  transition: background 0.15s, color 0.15s, transform 0.05s;
 }
-.tabs a:hover { color: var(--text); background: var(--surface-3); }
-.tabs a[aria-current="page"] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.tabs a::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 4px; background: #6d7d95; opacity: 0.35;
+  mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px);
+}
+.tabs a:hover, .theme-switch:hover { color: #e8eef8; background: linear-gradient(180deg, #223a60, #13223a); }
+.tabs a:active, .theme-switch:active, .tabs a[aria-current="page"] {
+  transform: translateY(2px); box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+.tabs a[aria-current="page"] { background: #0a1322; color: #8fd0ff; text-shadow: 0 0 12px rgba(90, 175, 255, 0.55); }
+.tabs a[aria-current="page"]::before { background: #5aafff; opacity: 1; }
+@media (max-width: 480px) {
+  .top-actions { width: 100%; }
+  .topbar { top: -59px; } /* the name scrolls away, the menu stays */
+  .topbar .brand { min-height: 36px; }
+  .tabs { flex: 1; flex-wrap: wrap; } /* wraps when the reader has large text */
+  .top-actions { flex-wrap: wrap; }
+  .tabs a { flex: 1 1 auto; justify-content: center; padding-left: 8px; padding-right: 8px; }
+}
 
 main { padding: 22px 0 8px; }
 
@@ -261,11 +295,35 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 .notice.readonly, .notice.error { background: var(--bad-bg); color: var(--bad); border-color: color-mix(in srgb, var(--bad) 25%, transparent); }
 .notice.locked { background: var(--warn-bg); color: var(--warn); border-color: color-mix(in srgb, var(--warn) 25%, transparent); }
 
+/* The plate on the machine's base, set in like the nameplate and dark in both themes. */
 .foot {
-  margin: 28px 0 24px; padding-top: 16px; border-top: 1px solid var(--border);
-  display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: space-between;
+  margin: 30px 0 26px; padding: 14px 18px; border: 1px solid #000; border-radius: 7px;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 24px; align-items: center;
+  background: linear-gradient(180deg, #070d18, #111e34); color: #a9b7cd; font-size: 0.82rem;
+  box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(255, 255, 255, 0.14);
 }
-.foot nav { display: flex; gap: 16px; flex-wrap: wrap; }
+.foot-facts { display: flex; flex-wrap: wrap; gap: 6px 24px; margin: 0; }
+.foot-facts div { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.foot-facts dd { margin: 0; color: #8fd0ff; font-family: var(--mono); overflow-wrap: anywhere; }
+.foot-note { margin: 0; grid-area: 2 / 1; }
+.foot-keys { grid-area: 1 / 2; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; margin: 0; padding: 0; list-style: none; }
+.foot-keys kbd { display: inline-block; padding: 4px 7px; color: #e8eef8; background: linear-gradient(180deg, #223a60, #14243f); border-color: #000; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16); }
+.foot-ports { grid-area: 2 / 2; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 18px; }
+/* Each link is a socket: the hole lights up when it's pointed at. */
+.foot-ports a { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; color: #d5e1f2; font-family: var(--mono); font-weight: 600; text-decoration: none; }
+.foot-ports a::before {
+  content: ""; flex: none; width: 9px; height: 9px; border: 3px solid #44597c; border-radius: 50%; background: #02060d;
+  box-shadow: inset 0 1px 2px #000; transition: background 0.15s, box-shadow 0.15s, border-color 0.15s;
+}
+.foot-ports a:hover { color: #fff; text-decoration: underline; }
+.foot-ports a:is(:hover, :focus-visible)::before { border-color: #6d8bb8; background: #5fd394; box-shadow: 0 0 9px #5fd394; }
+@media (max-width: 760px) {
+  .foot { grid-template-columns: minmax(0, 1fr); padding: 13px 14px; }
+  .foot > * { grid-area: auto; justify-content: flex-start; }
+  .foot-ports > span { flex-basis: 100%; }
+}
+/* Nothing to press on a touch screen. */
+@media (hover: none) and (pointer: coarse) { .foot-keys { display: none; } }
 
 /* ---------- status page: hero ---------- */
 
@@ -285,20 +343,6 @@ h1, h2, h3 { letter-spacing: -0.015em; }
 .hero.bad::after { background: linear-gradient(90deg, var(--bad), color-mix(in srgb, var(--bad) 40%, transparent)); opacity: 1; }
 
 .hero-main { display: flex; gap: 16px; align-items: center; min-width: 0; }
-.pulse {
-  position: relative; flex: none; width: 52px; height: 52px; border-radius: 50%;
-  display: grid; place-items: center; background: var(--surface-2); color: var(--faint);
-}
-.pulse::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: currentColor; }
-.pulse::after {
-  content: ""; position: absolute; inset: 0; border-radius: 50%; border: 2px solid currentColor; opacity: 0;
-}
-.hero.ok .pulse { color: var(--ok); background: var(--ok-bg); }
-.hero.ok .pulse::after { animation: ring 2.4s ease-out infinite; }
-.hero.warn .pulse { color: var(--warn); background: var(--warn-bg); }
-.hero.warn .pulse::after { animation: ring 1.6s ease-out infinite; }
-.hero.bad .pulse { color: var(--bad); background: var(--bad-bg); }
-
 .hero h1 { margin: 0; font-size: clamp(1.35rem, 3.2vw, 1.75rem); line-height: 1.2; }
 .hero .summary { margin: 4px 0 0; color: var(--muted); }
 .hero .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
@@ -432,9 +476,7 @@ progress.meter.thin { height: 4px; }
 progress.meter.over::-webkit-progress-value { background: var(--warn); }
 progress.meter.over::-moz-progress-bar { background: var(--warn); }
 
-.oracle-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 10px; }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--surface-3); flex: none; }
-.oracle-strip .dot { width: 16px; height: 16px; }
 .dot.reporting { background: var(--ok); }
 .dot.online { background: color-mix(in srgb, var(--info) 55%, var(--surface-3)); }
 .dot.offline { background: transparent; border: 1.5px dashed var(--bad); }
@@ -474,11 +516,6 @@ progress.meter.over::-moz-progress-bar { background: var(--warn); }
 
 /* ---------- console ---------- */
 
-.page-head { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
-.page-head h1 { margin: 0; font-size: 1.6rem; }
-.page-head p { margin: 4px 0 0; max-width: 62ch; }
-.page-head .meters { display: flex; gap: 8px; flex-wrap: wrap; }
-
 .console { display: grid; grid-template-columns: 1fr; gap: 16px; align-items: start; }
 @media (min-width: 920px) { .console { grid-template-columns: 340px minmax(0, 1fr); } }
 
@@ -503,7 +540,7 @@ progress.meter.over::-moz-progress-bar { background: var(--warn); }
   font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
   margin: 14px 4px 6px;
 }
-.endpoints h3 .count { font-weight: 600; color: var(--faint); letter-spacing: 0; }
+.endpoints h3 .count { font-weight: 600; color: var(--muted); letter-spacing: 0; }
 .endpoints ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; }
 .endpoints li button {
   width: 100%; text-align: left; justify-content: flex-start;
@@ -761,7 +798,7 @@ details summary:hover { color: var(--text); }
 }
 .block:first-child .b-height::before { visibility: visible; }
 .b-height { font-weight: 700; font-size: 0.86rem; }
-.b-algo { font-size: 0.74rem; font-weight: 650; color: var(--algo); }
+.b-algo { font-size: 0.74rem; font-weight: 650; color: color-mix(in srgb, var(--algo) 82%, #fff); }
 .b-meta { font-size: 0.72rem; color: var(--muted); white-space: nowrap; }
 
 /* A new block: its slot opens, the cube drops in and settles, the text fades up. */
@@ -782,47 +819,12 @@ details summary:hover { color: var(--text); }
 @media (max-width: 480px) { .blocks-panel { --c: 48px; --d: 10px; --w: 100px; --g: 12px; } .dgb-mark { width: 28px; height: 28px; } }
 #algo-key, .strip-key:empty { display: none; }
 
-/* Mining: one card per algorithm. The one that mined the newest block glows. */
-/* Five algorithms, so wide screens get exactly five columns and no empty slot; narrower ones fill what fits. */
-.algo-grid { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
-@media (min-width: 880px) { .algo-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
-.figure.algo::before { background: var(--algo); }
-.figure.algo .label { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 7px; }
-.figure.algo .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--algo); }
-.figure.algo .value { font-size: 1.25rem; }
-.figure.algo .share { margin-top: 8px; font-size: 0.74rem; color: var(--muted); }
-.figure.algo .share::after {
-  content: ""; display: block; height: 4px; margin-top: 4px; border-radius: 99px;
-  width: calc(var(--share, 0) * 100%); min-width: 3px; background: var(--algo);
-  transition: width 0.9s cubic-bezier(0.2, 0.7, 0.2, 1);
-}
-.figure.algo.tip { border-color: color-mix(in srgb, var(--algo) 60%, var(--border)); }
-.figure.algo.tip .dot { animation: algo-pulse 1.8s ease-out infinite; }
-.figure.algo.tip .label::after {
-  content: "last block"; margin-left: auto; white-space: nowrap; font-size: 0.62rem; letter-spacing: 0.04em; padding: 1px 6px;
-  border-radius: 99px; color: var(--algo); background: color-mix(in srgb, var(--algo) 14%, transparent);
-}
-@keyframes algo-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--algo) 70%, transparent); }
-  100% { box-shadow: 0 0 0 9px transparent; }
-}
-
-/* A value that just changed flashes the accent colour; a card that just changed glows. */
+/* A value that just changed flashes the accent colour. */
 .bump { animation: bump 1.1s ease-out; }
 @keyframes bump {
   0% { color: var(--accent); text-shadow: 0 0 14px color-mix(in srgb, var(--accent) 45%, transparent); }
   100% { text-shadow: none; }
 }
-@keyframes card-bump {
-  0% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--algo, var(--accent)) 45%, transparent), var(--shadow-lg); }
-  100% { box-shadow: var(--shadow); }
-}
-
-/* First real figures: cards rise in one after another. */
-.entered #figures .card { animation: card-in 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; animation-delay: calc(var(--i, 0) * 30ms); }
-@keyframes card-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-/* Once in, a card's own glow takes over (the rise has finished by then). */
-.entered #figures .card.bump, .card.bump { animation: card-bump 1.1s ease-out; animation-delay: 0s; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -831,11 +833,6 @@ details summary:hover { color: var(--text); }
 /* ---------- theme switch ---------- */
 
 .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.theme-switch {
-  min-height: 34px; padding: 4px 10px; font-size: 0.82rem; border-radius: 10px;
-  background: var(--surface-2); border-color: var(--border); color: var(--muted);
-}
-.theme-switch:hover { color: var(--text); }
 .theme-switch .icon {
   width: 14px; height: 14px; border-radius: 50%; flex: none;
   border: 2px solid currentColor;
@@ -843,3 +840,18 @@ details summary:hover { color: var(--text); }
 }
 .theme-switch[data-mode="light"] .icon { background: transparent; }
 .theme-switch[data-mode="dark"] .icon { background: currentColor; }
+
+/* ---------- type ----------
+   One rule on every page: what the machine reports or lets you press is in the machine's type (figures,
+   states, keys), and what explains it is in the reading type (titles, labels, sentences).
+   The lead figure of a screen is in lit digits (.lcd). */
+.figure .value, .facts dd, .devices dd:not(.gadget), .box-plate dd, .box-screen strong, .quorum-count strong, .or-head b, .or-key b, .odometer,
+.b-height, .b-algo, .chip b, .badge, .tag, .count, .lights .reading, .oracle-list td.num, .oracle-list td.c-price, .oracle-list td.c-version,
+.v-amount, .v-facts dd, .v-worth, .unlock-dgb, .fact-value, .price-value, .eq-value, .wbar-value, .change-pill, .bar-value,
+.wi-label output, .wi-out dd, .activity-sum dd, .flow-amount, .lc-text, .dd-safe-amount, .dd-safe-dgb,
+.pager-status, .pager-pages, .dd-status-text, #d-progress-text, .chip,
+button:not(th button), .button {
+  font-family: var(--mono); letter-spacing: -0.04em;
+}
+/* Explanations that sit inside a figure or a key. */
+.activity-note, .lights .note { font-family: var(--sans); letter-spacing: normal; }

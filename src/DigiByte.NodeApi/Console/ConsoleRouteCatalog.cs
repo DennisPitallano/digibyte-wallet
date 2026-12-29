@@ -35,6 +35,7 @@ public static partial class ConsoleRouteCatalog
         // System
         new("GET", "/api/health", RouteEffect.Read),
         new("GET", "/api/status", RouteEffect.Read),
+        new("GET", "/api/status/history", RouteEffect.Read),
 
         // Blockchain
         new("GET", "/api/blockchain/info", RouteEffect.Read),
@@ -151,6 +152,7 @@ public static partial class ConsoleRouteCatalog
         new("GET", "/api/digidollar/tx/{txid}/status", RouteEffect.Read),
         new("GET", "/api/digidollar/vaults", RouteEffect.Read),
         new("GET", "/api/digidollar/vaults/summary", RouteEffect.Read),
+        new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}/neighbours", RouteEffect.Read),
         new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}", RouteEffect.Read),
         new("POST", "/api/digidollar/vaults/by-owner", RouteEffect.Read, "{\"ownerKeys\":[\"" + SampleOwnerKey + "\"]}"),
         new("GET", "/api/digidollar/vaults/{mintTxid}/{collateralVout}/redeem-needs", RouteEffect.Read),

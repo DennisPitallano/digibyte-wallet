@@ -1,0 +1,141 @@
+/* The test console's terminal: the node's case (node.css) with a rack of endpoints, a lock for the key,
+   a screen to compose the request on and one for the answer. Loaded after app.css and node.css. */
+
+.node h1 { margin: 0; font-size: 1rem; }
+.terminal .node-front { gap: 12px; }
+.terminal .intro { margin: 0; color: var(--muted); font-size: 0.92rem; max-width: 78ch; }
+.terminal .notice { margin: 14px 0 0; }
+.node-mark path { fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+
+/* What's left of this minute's requests: a counter over thirty cells. */
+.node-bezel .allowance { flex: none; }
+.allowance { display: grid; grid-template-columns: auto auto; gap: 5px 10px; align-items: center; color: var(--muted); font-size: 0.86rem; }
+.allowance .lcd {
+  --on: #5fd38d; font-size: 1.15rem; padding: 7px 10px; border-radius: 4px; background: #060c17;
+  box-shadow: inset 0 1px 5px #000, 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.allowance[data-tone="warn"] .lcd { --on: #f7bd55; }
+.allowance[data-tone="bad"] .lcd { --on: #ff8a80; }
+.allowance .allow-bar { grid-column: 1 / -1; height: 5px; background: var(--groove); mask: repeating-linear-gradient(90deg, #000 0 calc(100% / 30 - 2px), transparent 0 calc(100% / 30)); }
+.allowance .allow-bar i { display: block; height: 100%; width: calc(var(--left, 1) * 100%); background: var(--ok); transition: width 0.3s; }
+.allowance[data-tone="warn"] .allow-bar i { background: var(--warn); }
+.allowance[data-tone="bad"] .allow-bar i { background: var(--bad); }
+
+.console { gap: 12px; }
+.console-work { display: grid; gap: 12px; min-width: 0; }
+.console-work > .hidden { display: none; }
+
+/* The rack: a slot for each endpoint, with its method on a plate. */
+.endpoints { padding: 12px 14px 14px; }
+@media (min-width: 920px) { .endpoints { max-height: calc(100vh - 96px); top: 80px; } }
+.endpoints .path { word-break: normal; overflow-wrap: anywhere; }
+.terminal .segmented { padding: 4px; border-radius: 6px; background: var(--slot); border-color: transparent; box-shadow: inset 0 1px 3px var(--groove); }
+.terminal .segmented button { min-height: 34px; border-radius: 4px; }
+.terminal .segmented button[aria-pressed="true"] { color: #8fd0ff; background: #0a1322; box-shadow: inset 0 2px 0 #5aa8f0, inset 0 2px 8px #000; }
+.endpoints h3 { font-size: 0.86rem; text-transform: none; letter-spacing: 0; }
+.endpoints ul { gap: 3px; }
+.endpoints li button {
+  border-radius: 4px; padding: 6px 9px 6px 7px; background: var(--slot);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -1px 0 var(--groove);
+}
+.endpoints li button:hover { background: color-mix(in srgb, var(--slot) 85%, var(--accent)); }
+.endpoints li button.is-change { background: transparent; box-shadow: inset 0 0 0 1px var(--shell-edge); }
+.endpoints li button[aria-current="true"] { color: #d9ecff; background: #0a1322; border-color: #000; box-shadow: inset 3px 0 0 #5aa8f0, inset 0 2px 8px #000; }
+.endpoints li button[aria-current="true"] .path { color: #d9ecff; }
+.terminal .method { border-radius: 3px; background: #0d2745; color: #8fd0ff; box-shadow: inset 0 1px 2px #000; }
+.terminal .method.post { background: #38270a; color: #f7bd55; }
+.terminal .tag { border-radius: 3px; }
+
+/* The lock: the barrel turns and its lamp comes on when a key is in. */
+.keybox { grid-template-columns: auto minmax(0, 1fr); gap: 4px 18px; align-items: center; }
+.keybox > :not(.lock) { grid-column: 2; }
+.lock {
+  grid-row: 1 / span 3; width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(from 40deg, #f2f5f9, #8593a8, #dfe6ef, #76859b, #f2f5f9);
+  box-shadow: 0 3px 7px rgba(0, 0, 0, 0.4), 0 0 0 4px var(--slot), 0 0 0 5px var(--shell-edge);
+}
+.lock i { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(#05080e, #05080e) center / 6px 22px no-repeat, radial-gradient(circle at 40% 30%, #c9d3e0, #6e7d94); transition: transform 0.4s; }
+.lock.has-key { box-shadow: 0 3px 7px rgba(0, 0, 0, 0.4), 0 0 0 4px var(--ok), 0 0 16px 3px color-mix(in srgb, var(--ok) 60%, transparent); }
+.lock.has-key i { transform: rotate(90deg); }
+.keybox .row { margin: 4px 0; }
+.keybox .head { justify-content: flex-start; }
+.keybox .head .badge { margin-left: auto; }
+
+/* Composing: a screen with a command line at its foot. */
+.terminal .screen { padding: 18px 20px 20px; min-width: 0; }
+.terminal .screen button {
+  color: #d5e1f2; background: linear-gradient(180deg, #223a60, #14243f); border: 1px solid #000; border-radius: 5px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 3px 0 #050a13;
+}
+.terminal .screen button:hover { filter: brightness(1.15); }
+.terminal .screen button:active { transform: translateY(2px); box-shadow: inset 0 1px 5px #000, 0 1px 0 #050a13; }
+.terminal .screen .primary {
+  min-height: 46px; padding: 8px 24px; font-size: 1rem; color: #04210f; background: linear-gradient(180deg, #7ff0ac, #37b56d);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 4px 0 #0f5a31, 0 0 22px rgba(95, 211, 141, 0.3);
+}
+.terminal .screen .primary:active { box-shadow: inset 0 1px 5px rgba(0, 0, 0, 0.5), 0 1px 0 #0f5a31; }
+.terminal .screen .primary:disabled { color: #9aa9c0; background: #1a2740; box-shadow: none; opacity: 1; }
+.terminal .screen input, .terminal .screen textarea { font-family: var(--mono); background: #060c17; border-color: #2b3c5b; border-radius: 4px; box-shadow: inset 0 2px 6px #000; }
+.terminal .screen .notice { border-radius: 4px; }
+.terminal .detail h2 .mono { font-size: 1.1rem; color: #d9ecff; }
+.urlbar { border: 1px solid #000; border-radius: 4px; background: #060c17; box-shadow: inset 0 2px 8px #000; padding: 12px 14px; font-size: 0.88rem; color: #8ff0b4; }
+.urlbar::before { content: ">"; color: #5fd38d; font-weight: 700; }
+@media (prefers-reduced-motion: no-preference) {
+  .urlbar #url-preview::after { content: ""; display: inline-block; width: 0.55em; height: 1.05em; margin-left: 3px; vertical-align: -0.18em; background: #5fd38d; animation: caret 1.1s steps(1) infinite; }
+  .sending .wire { animation: wire 0.5s linear infinite; }
+}
+@keyframes caret { 50% { opacity: 0; } }
+@keyframes wire { to { background-position: 36px 0; } }
+/* The wire to the node: it runs while a request is on its way. */
+.wire { height: 4px; margin-top: 18px; border-radius: 2px; background: repeating-linear-gradient(90deg, #1c2d4a 0 12px, transparent 12px 18px); background-size: 36px 100%; }
+.sending .wire { background-image: linear-gradient(90deg, #5fd38d 0 12px, #1c2d4a 12px 30px, transparent 30px); box-shadow: 0 0 10px rgba(95, 211, 141, 0.45); }
+
+/* The answer: its status in lit digits, the way the node shows its height. */
+.terminal .response { margin-top: 0; }
+.sending .response { opacity: 0.4; }
+.response .code { --light: var(--ok); display: flex; align-items: center; gap: 14px; }
+.response .code[data-tone="warn"] { --light: var(--warn); }
+.response .code[data-tone="bad"] { --light: var(--bad); }
+.response .code .lcd { font-size: 2.3rem; filter: drop-shadow(0 0 9px color-mix(in srgb, var(--light) 45%, transparent)); }
+.response .code .word { font: 700 1rem/1.2 var(--mono); letter-spacing: -0.03em; color: color-mix(in srgb, var(--light) 75%, #fff); }
+.response .meta { gap: 10px 14px; margin-bottom: 14px; }
+.response .meta .stat { font-family: var(--mono); letter-spacing: -0.04em; }
+.response #res-kind { margin: 0; }
+.terminal pre.body { background: #060c17; border-color: #000; border-radius: 4px; box-shadow: inset 0 2px 8px #000; }
+
+/* The log: one strip per request, with a lamp for how it went. */
+.history ol { gap: 5px; }
+.history li { border: 0; border-radius: 4px; padding: 9px 12px; background: var(--slot); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), inset 0 -1px 0 var(--groove); }
+.history li .badge { border-radius: 3px; }
+
+@media (max-width: 560px) {
+  .keybox { grid-template-columns: minmax(0, 1fr); }
+  .keybox > :not(.lock) { grid-column: 1; }
+  .lock { display: none; }
+  .terminal .screen { padding: 14px; }
+  .actions .kbd-hint { display: none; }
+  .history li { grid-template-columns: auto auto 1fr; }
+  .history li .path, .history li .when { grid-column: 1 / -1; }
+  .response .meta .stat + .stat::before { display: none; }
+}
+
+/* ---------- one column ---------- */
+.picked-bar { display: none; }
+@media (max-width: 919px) {
+  .endpoints, .detail { scroll-margin-top: 76px; }
+  .endpoints.picked > :not(.bay-head, .picked-bar) { display: none; }
+  .endpoints.picked .picked-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+  .picked-bar span { flex: 1 1 180px; min-width: 0; overflow-wrap: anywhere; font-size: 0.86rem; }
+  .endpoints h3 { margin: 6px 0; }
+  .endpoints .area-key { width: 100%; display: flex; justify-content: space-between; min-height: 42px; font-size: 0.86rem; color: var(--text); }
+  .area-key .count::after { content: "+"; display: inline-block; width: 1em; margin-left: 8px; text-align: center; font-family: var(--mono); }
+  .area-key[aria-expanded="true"] .count::after { content: "−"; }
+}
+
+/* A saved request and answer, so the screen shows what to expect before anything is sent. */
+.sample { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.sample-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.sample h3 { margin: 0; font-size: 0.95rem; }
+.sample .urlbar { margin: 0 0 8px; }
+.sample p:last-child { margin: 10px 0 0; }
+.sample code { overflow-wrap: anywhere; }

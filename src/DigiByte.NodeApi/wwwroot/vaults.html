@@ -20,19 +20,27 @@
   <meta name="twitter:title" content="A stablecoin you can check for yourself">
   <meta name="twitter:description" content="Every DigiDollar is backed by DGB locked on DigiByte. Browse every vault, live.">
   <meta name="twitter:image" content="https://nodeapi.dgbwallet.app/assets/og-vaults.png">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/node.css">
   <link rel="stylesheet" href="/assets/vaults.css">
+  <link rel="stylesheet" href="/assets/contrast.css" media="(forced-colors: active)">
   <script type="module" src="/assets/vaults.js"></script>
   <script type="module" src="/assets/theme.js"></script>
 </head>
 <body>
   <a class="skip" href="#vault-list">Skip to the vaults</a>
 
+  <!-- One digit of a seven-segment display; lcd.js lights its segments (a to g, in this order). -->
+  <template id="seg-digit"><svg class="seg" viewBox="0 0 60 100" focusable="false"><polygon points="10,6 15,1 45,1 50,6 45,11 15,11"/><polygon points="54,8 59,13 59,43 54,48 49,43 49,13"/><polygon points="54,52 59,57 59,87 54,92 49,87 49,57"/><polygon points="10,94 15,89 45,89 50,94 45,99 15,99"/><polygon points="6,52 11,57 11,87 6,92 1,87 1,57"/><polygon points="6,8 11,13 11,43 6,48 1,43 1,13"/><polygon points="10,50 15,45 45,45 50,50 45,55 15,55"/></svg></template>
+
   <header class="topbar">
     <div class="wrap">
-      <a class="brand" href="/" aria-label="DigiByte Node API status">
-        <span class="logo" aria-hidden="true">D</span>
-        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">vaults</span></span>
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path transform="translate(-9.5 -9.2) scale(0.168)" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z"/></svg></span>
+        <span class="brand-text"><strong>DigiByte <span>Node API</span></strong><span class="host"><i aria-hidden="true"></i><span id="host">vaults</span></span></span>
       </a>
       <div class="top-actions">
         <nav class="tabs" aria-label="Pages">
@@ -48,111 +56,125 @@
   <main id="main" class="wrap">
     <!-- ── The whole picture (/vaults) ──────────────────────────────────────────────────────────────────────────── -->
     <div id="overview">
-      <div class="page-head">
-        <div>
-          <h1>DigiDollar vaults</h1>
-          <p class="muted">
-            Every vault on chain: the DigiDollar each one issued, the DGB locked behind it and when it opens.
-            Owners aren't shown.
-          </p>
-        </div>
-        <div class="controls">
-          <span class="small muted" id="vaults-height" aria-live="off"></span>
-          <button type="button" id="vaults-refresh" title="Check now (R)">Refresh</button>
-        </div>
-      </div>
+      <!-- The strongroom, in the same case as the node on the status page. -->
+      <div class="node" id="room" data-state="neutral">
+        <div class="node-lid" aria-hidden="true"></div>
+        <div class="node-side" aria-hidden="true"></div>
+        <div class="node-front">
+          <div class="node-bezel">
+            <div class="nameplate"><span class="node-mark is-coin" aria-hidden="true"><img src="/assets/digidollar-logo-64.png" alt="" width="32" height="32"></span><h1>DigiDollar vaults</h1><button type="button" class="help-key" aria-expanded="false" aria-controls="t-about" aria-label="What is a DigiDollar vault?" title="What is a DigiDollar vault?">?</button></div>
+            <div class="updated" aria-live="off">
+              <span>Updated</span>
+              <span class="lcd" id="vaults-age" aria-hidden="true"></span>
+              <span>ago</span>
+              <span class="at-block" id="vaults-height"></span>
+            </div>
+            <div class="controls">
+              <button type="button" id="vaults-refresh" class="key" title="Check now (R)"><svg class="ico-refresh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 12a8 8 0 1 1-2.6-5.9M20 3v5h-5"/></svg><span>Refresh</span></button>
+              <button type="button" id="vaults-sound" class="key sound-key" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg class="ico-sound" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+            </div>
+          </div>
 
-      <!-- Every DigiDollar in circulation against the vaults that issued it. -->
-      <section class="card backing hidden" id="backing" aria-labelledby="backing-title">
-        <div class="backing-main">
-          <p class="backing-label" id="backing-title">DigiDollar in circulation</p>
-          <p class="backing-value" id="b-supply">–</p>
-          <p class="backing-text" id="b-text"></p>
-          <p class="backing-cushion hidden" id="b-cushion"></p>
-          <div class="trend hidden" id="b-trend">
-            <div class="trend-head">
-              <span class="trend-title">Last 30 days</span>
-              <div class="segmented trend-pick" id="trend-pick" role="group" aria-label="Show over the last 30 days">
-                <button type="button" data-series="backing" aria-pressed="true">Backing</button>
-                <button type="button" data-series="supply" aria-pressed="false">DigiDollar</button>
-                <button type="button" data-series="dgb" aria-pressed="false">DGB locked</button>
+          <p class="intro hidden" id="t-about">DigiDollar is a coin meant to be worth one US dollar. It's issued by locking DGB in a vault, and repaying it after the lock ends releases that DGB. These are all the vaults on the chain.</p>
+
+          <p class="notice hidden" id="room-error" role="status"></p>
+
+          <!-- A narrow screen only: the page is long there, and the vaults are at its end. -->
+          <nav class="jump" aria-label="Parts of this page">
+            <a class="button" href="#vault-panel">Vaults</a>
+            <a class="button" href="#p-unlocking">Unlocking</a>
+            <a class="button" href="#p-activity">Mints</a>
+            <a class="button" href="#p-levels">Levels</a>
+          </nav>
+
+          <!-- Every DigiDollar in circulation against the vaults that issued it. -->
+          <section class="hero screen vault-hero hidden" id="backing" aria-labelledby="backing-title">
+            <div class="supply">
+              <h2 class="label" id="backing-title">DigiDollar in circulation</h2>
+              <p class="sr-only" id="b-supply">–</p>
+              <div class="lcd big-lcd" id="b-supply-lcd" aria-hidden="true"></div>
+              <p class="summary" id="b-text"></p>
+              <p class="backing-check hidden" id="b-check"></p>
+            </div>
+            <div class="ratio" id="b-ratio-box">
+              <p class="label">Backed by DGB today</p>
+              <p class="sr-only" id="b-ratio">–</p>
+              <div class="lcd big-lcd" id="b-ratio-lcd" aria-hidden="true"></div>
+              <div class="quorum" id="b-meter" aria-hidden="true"><div class="fill"></div><i class="mark"></i></div>
+              <p class="meter-note" aria-hidden="true">100% is fully backed</p>
+              <p class="backing-cushion hidden" id="b-cushion"></p>
+            </div>
+            <div class="trend hidden" id="b-trend">
+              <div class="trend-head">
+                <span class="trend-title">Last 30 days</span>
+                <div class="segmented trend-pick" id="trend-pick" role="group" aria-label="Show over the last 30 days">
+                  <button type="button" data-series="backing" aria-pressed="true">Backing</button>
+                  <button type="button" data-series="supply" aria-pressed="false">DigiDollar</button>
+                  <button type="button" data-series="dgb" aria-pressed="false">DGB locked</button>
+                </div>
               </div>
+              <div id="b-trend-chart"></div>
             </div>
-            <div id="b-trend-chart"></div>
-          </div>
-        </div>
-        <div class="backing-side">
-          <div class="backing-ratio" id="b-ratio-box">
-            <span class="backing-ratio-value" id="b-ratio">–</span>
-            <span class="backing-ratio-label">backed by DGB today</span>
-          </div>
-          <p class="backing-check hidden" id="b-check"></p>
-        </div>
-      </section>
+          </section>
 
-      <div class="grid vault-totals">
-        <div class="card figure" id="f-open">
-          <div class="label">Locked</div>
-          <div class="value" id="t-open">–</div>
-          <div class="note" id="t-open-note">vaults still counting down</div>
-        </div>
-        <div class="card figure" id="f-unlockable">
-          <div class="label">Ready</div>
-          <div class="value" id="t-unlockable">–</div>
-          <div class="note" id="t-unlockable-note">unlocked, not redeemed yet</div>
-        </div>
-        <div class="card figure" id="f-redeemed">
-          <div class="label">Redeemed</div>
-          <div class="value" id="t-redeemed">–</div>
-          <div class="note" id="t-redeemed-note">closed, DGB released</div>
-        </div>
-      </div>
+          <!-- One key per state: its totals, and a way to those vaults in the list. -->
+          <nav class="lights totals" aria-label="Vaults by state">
+            <ul>
+              <li><a href="/vaults?state=open" data-state="open"><i class="led" aria-hidden="true"></i><span class="name">Locked</span> <span class="reading" id="t-open">–</span> <span class="note" id="t-open-note">vaults still counting down</span></a></li>
+              <li><a href="/vaults?state=unlockable" data-state="unlockable"><i class="led" aria-hidden="true"></i><span class="name">Ready</span> <span class="reading" id="t-unlockable">–</span> <span class="note" id="t-unlockable-note">unlocked, not redeemed yet</span></a></li>
+              <li><a href="/vaults?state=redeemed" data-state="redeemed"><i class="led" aria-hidden="true"></i><span class="name">Redeemed</span> <span class="reading" id="t-redeemed">–</span> <span class="note" id="t-redeemed-note">closed, DGB released</span></a></li>
+            </ul>
+          </nav>
 
-      <!-- How the open vaults split, and what opens next. Aggregates from GET /api/digidollar/vaults/summary. -->
-      <div class="insights hidden" id="insights">
-        <section class="card panel span-2" aria-labelledby="unlock-title">
-          <h2 id="unlock-title" class="panel-h">Unlocking soon</h2>
-          <p class="small muted insight-sub">DGB that can be redeemed now, and what unlocks in each of the next 13 weeks.</p>
-          <ol class="unlock-tiles" id="unlock-tiles"></ol>
-          <div id="unlock-chart"></div>
-        </section>
-        <section class="card panel" aria-labelledby="activity-title">
-          <h2 id="activity-title" class="panel-h">Mints and redeems</h2>
-          <p class="small muted insight-sub">DigiDollar issued and repaid each day, the last 30 days.</p>
-          <dl class="activity-sum" id="activity-sum"></dl>
-          <div id="activity-chart"></div>
-        </section>
-        <section class="card panel" aria-labelledby="levels-title">
-          <div class="insight-head">
-            <h2 id="levels-title" class="panel-h">By level</h2>
-            <div class="segmented metric-pick" role="group" aria-label="Measure by">
+          <!-- How the open vaults split, and what opens next. Aggregates from GET /api/digidollar/vaults/summary. -->
+          <div class="insights hidden" id="insights">
+            <section class="bay span-2" id="p-unlocking" aria-labelledby="unlock-title">
+              <div class="bay-head"><h2 id="unlock-title">Unlocking soon</h2><span class="vent" aria-hidden="true"></span></div>
+              <p class="insight-sub">DGB that can be redeemed now, and what unlocks in each of the next 13 weeks.</p>
+              <ol class="unlock-tiles" id="unlock-tiles"></ol>
+              <div class="screen chart-screen"><div id="unlock-chart"></div></div>
+            </section>
+            <section class="bay folded" id="p-activity" aria-labelledby="activity-title">
+              <div class="bay-head"><h2 id="activity-title">Mints and redeems</h2><span class="vent" aria-hidden="true"></span><button type="button" class="fold-key" aria-expanded="false" aria-controls="p-activity" data-name="mints and redeems" aria-label="Show mints and redeems">Show</button></div>
+              <p class="insight-sub">DigiDollar issued and repaid each day, the last 30 days.</p>
+              <dl class="activity-sum" id="activity-sum"></dl>
+              <div class="screen chart-screen"><div id="activity-chart"></div></div>
+            </section>
+            <section class="bay folded" id="p-levels" aria-labelledby="levels-title">
+              <div class="bay-head"><h2 id="levels-title">By level</h2><span class="vent" aria-hidden="true"></span><button type="button" class="fold-key" aria-expanded="false" aria-controls="p-levels" data-name="vaults by level" aria-label="Show vaults by level">Show</button></div>
+              <p class="insight-sub">Vaults still holding DGB, by the DigiDollar each issued. Pick one to list only those.</p>
+              <div class="segmented metric-pick" role="group" aria-label="Measure by">
               <button type="button" data-metric="count" aria-pressed="true">Vaults</button>
               <button type="button" data-metric="principalCents" aria-pressed="false">DigiDollar</button>
               <button type="button" data-metric="collateralSats" aria-pressed="false">DGB</button>
             </div>
-          </div>
-          <p class="small muted insight-sub">Vaults still holding DGB, by the DigiDollar each issued.</p>
-          <ul class="bars" id="bars-level"></ul>
-        </section>
-        <section class="card panel span-2" aria-labelledby="locks-title">
-          <div class="insight-head">
-            <h2 id="locks-title" class="panel-h">By lock period</h2>
-            <div class="segmented metric-pick" role="group" aria-label="Measure by">
+              <ul class="bars" id="bars-level"></ul>
+            </section>
+            <section class="bay span-2 folded" id="p-locks" aria-labelledby="locks-title">
+              <div class="bay-head"><h2 id="locks-title">By lock period</h2><span class="vent" aria-hidden="true"></span><button type="button" class="fold-key" aria-expanded="false" aria-controls="p-locks" data-name="vaults by lock period" aria-label="Show vaults by lock period">Show</button></div>
+              <p class="insight-sub">How long people chose to lock, and the collateral ratio each lock asks for. Pick one to list only those.</p>
+              <div class="segmented metric-pick" role="group" aria-label="Measure by">
               <button type="button" data-metric="count" aria-pressed="true">Vaults</button>
               <button type="button" data-metric="principalCents" aria-pressed="false">DigiDollar</button>
               <button type="button" data-metric="collateralSats" aria-pressed="false">DGB</button>
             </div>
+              <ul class="bars bars-compact bars-two" id="bars-lock"></ul>
+            </section>
           </div>
-          <p class="small muted insight-sub">How long people chose to lock, and the collateral ratio each lock asks for.</p>
-          <ul class="bars bars-compact bars-two" id="bars-lock"></ul>
-        </section>
-      </div>
 
-      <section class="card panel vault-panel" aria-labelledby="vault-list-title">
-        <div class="panel-head">
-          <h2 id="vault-list-title" class="panel-h">Vaults</h2>
-          <span class="small muted" id="vaults-count" aria-live="polite"></span>
-        </div>
+          <section class="bay vault-panel" id="vault-panel" aria-labelledby="vault-list-title">
+            <div class="bay-head">
+              <h2 id="vault-list-title">Vaults</h2>
+              <span class="vent" aria-hidden="true"></span>
+              <span class="small muted" id="vaults-count" aria-live="polite"></span><button type="button" class="help-key" aria-expanded="false" aria-controls="t-vaults" aria-label="What the terms in Vaults mean" title="What do these mean?">?</button>
+          </div>
+          <dl class="terms hidden" id="t-vaults">
+            <div><dt>Vault</dt><dd>DGB locked on the chain to issue DigiDollar. Whoever made it can open it when the lock ends, by paying the DigiDollar back.</dd></div>
+            <div><dt>Mint</dt><dd>Making a vault: DGB is locked and new DigiDollar is issued.</dd></div>
+            <div><dt>Redeem</dt><dd>Paying the DigiDollar back to get the DGB out. That DigiDollar is destroyed.</dd></div>
+            <div><dt>Collateral</dt><dd>The DGB locked behind a vault. It's worth more than the DigiDollar it issued when made, in case the DGB price falls.</dd></div>
+          </dl>
+            <p class="insight-sub">Every vault on chain: the DigiDollar each one issued, the DGB locked behind it and when it opens. Owners aren't shown.</p>
         <div class="vault-toolbar">
           <div class="segmented vault-filter" role="group" aria-label="Show vaults in this state">
             <button type="button" data-state="" aria-pressed="true">All <span class="count" id="c-all"></span></button>
@@ -186,6 +208,8 @@
           </div>
         </div>
 
+        <div class="vault-picks hidden" id="vault-picks" role="group" aria-label="The list is narrowed to"></div>
+
         <details class="vault-levels" id="vault-levels">
           <summary><span class="info-dot" aria-hidden="true">i</span>What do Bronze, Silver, Gold and Obsidian mean?</summary>
           <p>They're labels this page and the DigiByte Wallet give a vault by the DigiDollar it issued: under $500, from $500,
@@ -209,24 +233,43 @@
           </button>
         </nav>
         <p class="small muted table-note">Dates are estimates at one block every 15 s. Values today use the node's oracle price.</p>
-      </section>
+          </section>
+        </div>
+        <div class="node-feet" aria-hidden="true"><i></i><i></i></div>
+      </div>
     </div>
 
     <!-- ── One vault (/vaults/{mintTxid}/{vout}) ────────────────────────────────────────────────────────────────── -->
     <section class="hidden" id="detail" aria-labelledby="d-title">
-      <p class="detail-back"><a href="/vaults" id="d-back">‹ All vaults</a></p>
-      <div class="card detail-card">
-        <div class="detail-hero">
+      <div class="node" id="d-room" data-state="neutral">
+        <div class="node-lid" aria-hidden="true"></div>
+        <div class="node-side" aria-hidden="true"></div>
+        <div class="node-front">
+          <div class="node-bezel">
+            <div class="nameplate"><span class="node-mark is-coin" aria-hidden="true"><img src="/assets/digidollar-logo-64.png" alt="" width="32" height="32"></span><span>DigiDollar vault</span></div>
+            <div class="controls">
+              <a href="/vaults" id="d-back" class="button key"><span aria-hidden="true">‹</span> All vaults</a>
+              <span class="steps hidden" id="d-steps">
+                <a class="button key" id="d-before" rel="prev"><span aria-hidden="true">‹</span> Previous</a>
+                <span class="small muted" id="d-place"></span>
+                <a class="button key" id="d-after" rel="next">Next <span aria-hidden="true">›</span></a>
+              </span>
+              <button type="button" id="d-share" class="key">Copy link to this vault</button>
+              <button type="button" id="d-sound" class="key sound-key" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg class="ico-sound" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+            </div>
+          </div>
+        <div class="hero screen detail-hero">
           <div id="d-door-slot"></div>
           <div class="detail-head">
             <span class="dd-tier-chip dd-metal" id="d-chip"></span>
-            <h1 id="d-title" class="detail-amount">–</h1>
+            <h1 id="d-title" class="sr-only">Vault</h1>
+            <div class="lcd big-lcd" id="d-title-lcd" aria-hidden="true"></div>
             <p class="muted detail-issued">DigiDollar issued</p>
             <span class="dd-status" id="d-status">
               <span class="dd-status-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path></path></svg></span>
               <span class="dd-status-text"></span>
             </span>
-            <p class="small muted" id="d-when"></p>
+            <p class="note" id="d-when"></p>
           </div>
           <div class="hero-chart hidden" id="d-chart">
             <div class="hero-chart-head">
@@ -237,35 +280,54 @@
           </div>
         </div>
         <p class="notice locked hidden" id="d-error" role="status"></p>
-        <div class="progress hidden" id="d-progress">
-          <div class="progress-head"><span class="small muted">Time lock</span><span class="small" id="d-progress-text"></span></div>
-          <div class="progress-track"><div class="progress-fill" id="d-progress-fill"></div></div>
-        </div>
+        <!-- The time lock: blocks left on the counter, and the vault's life from mint to unlock (and redeem) under the bar. -->
+        <section class="screen timelock hidden" id="d-progress" aria-labelledby="d-lock-title">
+          <div class="timelock-head">
+            <h2 id="d-lock-title">Time lock</h2>
+            <span id="d-progress-text"></span>
+          </div>
+          <div class="timelock-count" id="d-lock-count">
+            <span class="lcd" id="d-lock-lcd" aria-hidden="true"></span><span class="sr-only" id="d-lock-blocks"></span>
+            <span class="muted">blocks to go, one about every 15 s</span>
+          </div>
+          <div class="alert-row hidden" id="d-alert-row">
+            <button type="button" id="d-alert" aria-pressed="false">Tell me when it unlocks</button>
+            <span class="small muted" id="d-alert-note" role="status"></span>
+          </div>
+          <div class="timelock-bar" aria-hidden="true">
+            <div class="progress-track"><div class="progress-fill" id="d-progress-fill"></div></div>
+            <svg class="padlock" viewBox="0 0 24 26" focusable="false"><path class="shackle" d="M7 12V8a5 5 0 0 1 10 0v4"/><rect x="3.5" y="11.5" width="17" height="13" rx="2.5"/><circle cx="12" cy="17" r="1.7"/><path class="slot" d="M12 17.5v3.2"/></svg>
+          </div>
+          <dl class="timelock-dates">
+            <div><dt>Minted</dt><dd><span class="fact-value" id="d-minted">–</span><span class="fact-sub" id="d-minted-sub"></span></dd></div>
+            <div><dt id="d-unlock-label">Unlocks</dt><dd><span class="fact-value" id="d-unlock">–</span><span class="fact-sub" id="d-unlock-sub"></span></dd></div>
+            <div class="hidden" id="d-redeem-height-row"><dt>Redeemed</dt><dd><span class="fact-value" id="d-redeem-height">–</span><span class="fact-sub" id="d-redeem-height-sub"></span></dd></div>
+          </dl>
+        </section>
         <dl class="detail-facts">
-          <div class="fact"><dt>DGB locked</dt><dd><span class="fact-value" id="d-dgb">–</span><span class="fact-sub" id="d-dgb-sub"></span></dd></div>
-          <div class="fact" id="d-worth-tile" data-k="p-end"><dt>Worth today</dt><dd><span class="fact-value" id="d-worth">–</span><span class="fact-sub" id="d-worth-sub"></span></dd></div>
-          <div class="fact hidden" id="d-change-row"><dt id="d-change-label">Since mint</dt><dd><span class="fact-value" id="d-change">–</span><span class="fact-sub" id="d-change-sub"></span></dd></div>
-          <div class="fact" data-k="p-then"><dt>Worth at mint</dt><dd><span class="fact-value" id="d-at-mint">–</span><span class="fact-sub" id="d-at-mint-sub"></span></dd></div>
-          <div class="fact"><dt>Minted</dt><dd><span class="fact-value" id="d-minted">–</span><span class="fact-sub" id="d-minted-sub"></span></dd></div>
-          <div class="fact"><dt id="d-unlock-label">Unlocks</dt><dd><span class="fact-value" id="d-unlock">–</span><span class="fact-sub" id="d-unlock-sub"></span></dd></div>
-          <div class="fact hidden" id="d-redeem-height-row"><dt>Redeemed</dt><dd><span class="fact-value" id="d-redeem-height">–</span><span class="fact-sub" id="d-redeem-height-sub"></span></dd></div>
+          <div class="fact screen"><dt>DGB locked</dt><dd><span class="lcd" id="d-dgb-lcd" aria-hidden="true"></span><span class="sr-only" id="d-dgb">–</span><span class="fact-sub" id="d-dgb-sub"></span></dd></div>
+          <div class="fact screen" id="d-worth-tile" data-k="p-end"><dt>Worth today</dt><dd><span class="lcd" id="d-worth-lcd" aria-hidden="true"></span><span class="sr-only" id="d-worth">–</span>
+            <!-- What the DGB is worth against the DigiDollar it issued: the white mark is what it issued. -->
+            <span class="quorum" id="d-worth-bar" aria-hidden="true"><span class="fill"></span><i class="mark"></i></span><span class="fact-sub" id="d-worth-sub"></span></dd></div>
+          <div class="fact screen hidden" id="d-at-mint-tile" data-k="p-then"><dt>Worth at mint</dt><dd><span class="lcd" id="d-at-mint-lcd" aria-hidden="true"></span><span class="sr-only" id="d-at-mint">–</span><span class="fact-sub" id="d-at-mint-sub"></span></dd></div>
+          <div class="fact screen hidden" id="d-change-row"><dt id="d-change-label">Since mint</dt><dd><span class="fact-value" id="d-change">–</span><span class="fact-sub" id="d-change-sub"></span></dd></div>
         </dl>
-        <section class="detail-math hidden" id="d-math" aria-labelledby="d-math-title">
+        <section class="bay detail-math hidden" id="d-math" aria-labelledby="d-math-title">
           <div class="math-head">
             <h2 id="d-math-title">How the numbers are worked out</h2>
-            <p class="small muted">Prices are the oracle price DigiByte's miners write into each block's coinbase, in <abbr title="micro-dollars: millionths of a US dollar">µUSD</abbr>: millionths of a dollar, so 2,438 µUSD is $0.002438. Hover a figure to see where else it is used.</p>
+            <p class="small muted">Prices are the oracle price DigiByte's miners write into each block's coinbase, in <abbr title="micro-dollars: millionths of a US dollar">µUSD</abbr>: millionths of a dollar, so 2,438 µUSD is $0.002438. Point at a figure to see where else it is used.</p>
           </div>
           <div class="math-panel">
             <h3><span class="math-step" aria-hidden="true">1</span>The DGB price</h3>
             <div class="price-pair">
-              <div class="price-tile" data-k="p-then"><span class="price-label">At mint</span><span class="price-value" id="m-p-then">–</span><span class="price-sub" id="m-p-then-sub"></span></div>
+              <div class="price-tile screen" data-k="p-then"><span class="price-label">At mint</span><span class="lcd" id="m-p-then-lcd" aria-hidden="true"></span><span class="sr-only" id="m-p-then">–</span><span class="price-sub" id="m-p-then-sub"></span></div>
               <div class="price-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg></div>
-              <div class="price-tile" data-k="p-end"><span class="price-label"><span id="m-p-end-label">Today</span> <span class="change-pill" id="m-p-change"></span></span><span class="price-value" id="m-p-end">–</span><span class="price-sub" id="m-p-end-sub"></span></div>
+              <div class="price-tile screen" data-k="p-end"><span class="price-label"><span id="m-p-end-label">Today</span> <span class="change-pill" id="m-p-change"></span></span><span class="lcd" id="m-p-end-lcd" aria-hidden="true"></span><span class="sr-only" id="m-p-end">–</span><span class="price-sub" id="m-p-end-sub"></span></div>
             </div>
           </div>
           <div class="math-panel" id="m-lock-panel">
             <h3><span class="math-step" aria-hidden="true">2</span>The DGB the mint had to lock</h3>
-            <ol class="eq" id="m-eq"></ol>
+            <ol class="tape screen" id="m-eq"></ol>
             <p class="eq-check" id="m-check" role="status"></p>
           </div>
           <div class="math-panel">
@@ -274,7 +336,7 @@
           </div>
           <div class="math-panel hidden" id="m-whatif">
             <h3><span class="math-step" aria-hidden="true">4</span>What if the price moves?</h3>
-            <label class="wi-label" for="m-slider">If DGB were <output id="m-wi-price" for="m-slider">–</output></label>
+            <label class="wi-label" for="m-slider">If DGB were <span class="lcd" id="m-wi-lcd" aria-hidden="true"></span><output class="sr-only" id="m-wi-price" for="m-slider">–</output> <span aria-hidden="true">a DGB</span></label>
             <div class="wi-slider">
               <div class="wi-rail" aria-hidden="true"><div class="wi-rail-fill" id="m-slider-fill"></div><div id="m-ticks"></div></div>
               <input type="range" id="m-slider" min="0" max="1000" step="1" value="500">
@@ -289,13 +351,13 @@
           </div>
           <p class="small muted math-note" id="d-math-note"></p>
         </section>
-        <section class="detail-math detail-repaid hidden" id="d-repaid" aria-labelledby="d-repaid-title">
+        <section class="bay detail-math detail-repaid hidden" id="d-repaid" aria-labelledby="d-repaid-title">
           <div class="math-head">
             <h2 id="d-repaid-title">The DigiDollar burned to redeem it</h2>
             <p class="small muted">A redeem spends DigiDollar outputs into the transaction and destroys them, less any change it sends back.</p>
           </div>
           <div class="math-panel">
-            <ol class="eq" id="m-burn-eq"></ol>
+            <ol class="eq screen" id="m-burn-eq"></ol>
             <p class="eq-check" id="m-burn-check" role="status"></p>
           </div>
           <div class="flow">
@@ -310,7 +372,7 @@
           </div>
           <p class="small muted math-note">DigiDollar is interchangeable: these are the outputs this redeem spent, which aren't necessarily the ones this vault minted.</p>
         </section>
-        <div class="detail-txs">
+        <div class="bay detail-txs">
           <div class="tx-line">
             <span class="tx-label">Mint</span>
             <span class="mono tx-id" id="d-mint-tx"></span>
@@ -322,9 +384,8 @@
             <span class="tx-actions" id="d-redeem-actions"></span>
           </div>
         </div>
-        <div class="detail-share">
-          <button type="button" id="d-share">Copy link to this vault</button>
         </div>
+        <div class="node-feet" aria-hidden="true"><i></i><i></i></div>
       </div>
     </section>
 
@@ -410,20 +471,31 @@
           <div><dt class="v-change-label">Since mint</dt><dd class="v-change"></dd></div>
           <div><dt>Lock</dt><dd class="v-lock"></dd></div>
           <div><dt>Unlock block</dt><dd class="v-unlock"></dd></div>
-          <div class="v-tx-row"><dt>Mint</dt><dd><span class="v-tx-wrap"><a class="mono v-tx" target="_blank" rel="noopener noreferrer"></a><button type="button" class="copy-btn v-copy" aria-label="Copy the mint transaction ID">Copy</button></span></dd></div>
+          <div class="v-tx-row"><dt>Mint</dt><dd><span class="v-tx-wrap"><a class="mono v-tx"></a><button type="button" class="copy-btn v-copy" aria-label="Copy the mint transaction ID">Copy</button></span></dd></div>
         </dl>
       </li>
     </template>
   </main>
 
+  <!-- The plate on the machine's base: what it runs, its keys, and the sockets to plug into. -->
   <footer class="wrap">
-    <div class="foot muted small">
-      <span>From the Node API's DigiDollar index · checks every 30 s · <kbd>R</kbd> refresh · <kbd>/</kbd> search</span>
-      <nav aria-label="More">
-        <a href="/">Status</a>
-        <a href="/console">Test console</a>
-        <a href="/api/digidollar/vaults">Raw list</a>
-        <a href="/api/digidollar/vaults/summary">Raw summary</a>
+    <div class="foot">
+      <dl class="foot-facts">
+        <div><dt>Source</dt><dd>this node's own index</dd></div>
+        <div><dt>Checks</dt><dd>every 30 s</dd></div>
+      </dl>
+      <p class="foot-note">Read from the chain. Owners aren't shown.</p>
+      <ul class="foot-keys" aria-label="Keyboard shortcuts">
+        <li><kbd>R</kbd> refresh</li>
+        <li id="k-search"><kbd>/</kbd> search</li>
+        <li id="k-step" class="hidden"><kbd>←</kbd> <kbd>→</kbd> other vaults</li>
+        <li><kbd>S</kbd> sound</li>
+      </ul>
+      <nav class="foot-ports" aria-labelledby="ports-title">
+        <span id="ports-title">Raw data</span>
+        <a href="/api/digidollar/vaults">Vault list</a>
+        <a href="/api/digidollar/vaults/summary">Summary</a>
+        <a href="/openapi/v1.json">API description</a>
       </nav>
     </div>
   </footer>

@@ -126,6 +126,21 @@ public static class NodeApiApp
                     sp.GetRequiredService<ILogger<LastStatusStore>>()));
         });
 
+        // The last day of that reading for the status page's small lines, one point every 5 minutes, next to the metrics database.
+        builder.Services.AddSingleton(sp => new StatusHistory(
+            Path.Combine(Path.GetDirectoryName(Path.GetFullPath(sp.GetRequiredService<DigiDollarConfig>().MetricsDbPath)) ?? ".", "status-history.json"),
+            sp.GetRequiredService<ILogger<StatusHistory>>()));
+        builder.Services.AddHostedService<StatusHistoryRecorder>();
+
+        // Smaller pages and public readings on the wire (see CompressedPaths).
+        builder.Services.AddResponseCompression(o =>
+        {
+            o.EnableForHttps = true;
+            o.MimeTypes = CompressedPaths.MimeTypes;
+        });
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
+        builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
+
         // Console traffic limit (specs/038, FR-022): its own window, separate from the usage counters'.
         builder.Services.AddSingleton(new ConsoleRateLimiter(new MetricsRateLimiter(ConsoleGuard.RequestsPerMinute)));
 
@@ -156,6 +171,9 @@ public static class NodeApiApp
         // The visitor's address, as the node-proxy saw it, when the request came over the tailnet (specs/038, R6).
         app.UseMiddleware<VisitorAddress>();
 
+        // Before anything that writes an answer, and only for the paths it lists.
+        app.UseWhen(http => HttpMethods.IsGet(http.Request.Method) && CompressedPaths.Match(http.Request.Path), branch => branch.UseResponseCompression());
+
         app.MapOpenApi();
         if (app.Environment.IsDevelopment())
         {
@@ -169,6 +187,7 @@ public static class NodeApiApp
         }
 
         // Status page (/), vaults (/vaults) and test console (/console): self-hosted static files with a strict CSP (specs/038, R1, R8).
+        app.UseMiddleware<NotFoundPage>();
         app.UseMiddleware<PageSecurityHeaders>();
         app.UseRewriter(new RewriteOptions()
             .AddRewrite("^console/?$", "console.html", skipRemainingRules: true)

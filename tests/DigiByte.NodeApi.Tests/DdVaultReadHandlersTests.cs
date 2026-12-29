@@ -458,6 +458,79 @@ public class DdVaultReadHandlersTests : IDisposable
             Assert.Equal("invalid_query", (await ListBy(q: bad)).Body.GetProperty("error").GetString());
     }
 
+    private Task<(int Status, JsonElement Body)> ListOf(string? level = null, int? lockTier = null, string? state = null) =>
+        Exec(DdVaultReadHandlers.List(state, null, null, _config, _store, _mempool, _status, null, null, level, lockTier));
+
+    [Fact]
+    public async Task List_FiltersByLevel_AndByLock_WithTheirOwnTotal()
+    {
+        Mined(901, Vault(1, 1100, 1, cents: 49_999));
+        Mined(902, Vault(1, 1100, 2, cents: 50_000));
+        Mined(903, Vault(1, 990, 3, cents: 99_999, tier: 1));
+        Mined(904, Vault(1, 1100, 4, cents: 100_000));
+        Mined(905, Vault(1, 1100, 5, cents: 250_000, tier: 1));
+
+        async Task<long[]> Cents(string? level, int? tier = null, string? state = null)
+        {
+            var (status, body) = await ListOf(level, tier, state);
+            Assert.Equal(200, status);
+            var cents = body.GetProperty("vaults").EnumerateArray().Select(v => v.GetProperty("principalCents").GetInt64()).ToArray();
+            Assert.Equal(cents.Length, body.GetProperty("total").GetInt32());
+            return cents;
+        }
+        Assert.Equal(new long[] { 49_999 }, await Cents("bronze"));
+        Assert.Equal(new long[] { 99_999, 50_000 }, await Cents("Silver"));
+        Assert.Equal(new long[] { 100_000 }, await Cents("gold"));
+        Assert.Equal(new long[] { 250_000 }, await Cents("obsidian"));
+        Assert.Equal(new long[] { 250_000, 99_999 }, await Cents(null, 1));
+        Assert.Equal(new long[] { 99_999 }, await Cents("silver", 1));
+        Assert.Equal(new long[] { 99_999 }, await Cents("silver", null, "ready"));
+        Assert.Empty(await Cents("gold", 1));
+
+        var (_, said) = await ListOf("silver", 1);
+        Assert.Equal("silver", said.GetProperty("level").GetString());
+        Assert.Equal(1, said.GetProperty("lock").GetInt32());
+        Assert.Equal("invalid_level", (await ListOf("platinum")).Body.GetProperty("error").GetString());
+        Assert.Equal("invalid_lock", (await ListOf(lockTier: 10)).Body.GetProperty("error").GetString());
+        Assert.Equal(400, (await ListOf(lockTier: -1)).Status);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(null, "largest")]
+    [InlineData("open", "unlocking")]
+    public async Task Neighbours_WalkTheListInItsOwnOrder(string? state, string? sort)
+    {
+        SixVaults();
+        var listed = Txids((await ListBy(sort, state: state)).Body);
+
+        for (var i = 0; i < listed.Length; i++)
+        {
+            var (status, n) = await Exec(DdVaultReadHandlers.Neighbours(listed[i], 0, _config, _store, _status, state, sort));
+            Assert.Equal(200, status);
+            Assert.Equal(i + 1, n.GetProperty("place").GetInt32());
+            Assert.Equal(listed.Length, n.GetProperty("total").GetInt32());
+            static string? Txid(JsonElement e) => e.ValueKind == JsonValueKind.Null ? null : e.GetProperty("mintTxid").GetString();
+            Assert.Equal(i == 0 ? null : listed[i - 1], Txid(n.GetProperty("before")));
+            Assert.Equal(i == listed.Length - 1 ? null : listed[i + 1], Txid(n.GetProperty("after")));
+        }
+    }
+
+    [Fact]
+    public async Task Neighbours_OfAVaultOutsideTheList_HaveNoPlace_AndBadAsksAreRefused()
+    {
+        var v = SixVaults();
+        var redeemed = v[5].MintTxid.ToString();
+        var (status, body) = await Exec(DdVaultReadHandlers.Neighbours(redeemed, 0, _config, _store, _status, "open"));
+        Assert.Equal(200, status);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("place").ValueKind);
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("before").ValueKind);
+
+        Assert.Equal(400, (await Exec(DdVaultReadHandlers.Neighbours("xyz", 0, _config, _store, _status))).Status);
+        Assert.Equal(400, (await Exec(DdVaultReadHandlers.Neighbours(redeemed, 0, _config, _store, _status, level: "tin"))).Status);
+        Assert.Equal(503, (await Exec(DdVaultReadHandlers.Neighbours(redeemed, 0, _config, _store, new DdIndexStatus()))).Status);
+    }
+
     [Fact]
     public async Task One_GivesAVaultAsTheListDoes_Or404()
     {

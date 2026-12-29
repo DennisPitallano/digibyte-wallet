@@ -5,6 +5,8 @@
 // - The operator key lives in one variable in this module only: never stored, never in history or copied commands (FR-014).
 // Writes with textContent only.
 
+import { drawLcd, fmtClock } from "./lcd.js";
+
 const HISTORY_MAX = 20;
 const DISPLAY_MAX_CHARS = 200_000;
 const HIGHLIGHT_MAX_CHARS = 120_000;
@@ -31,6 +33,10 @@ const el = (tag, props = {}, ...children) => {
   for (const c of children) if (c) node.append(c);
   return node;
 };
+// One column: the groups start folded, and the whole list folds away once an endpoint is picked.
+const narrow = matchMedia("(max-width: 919px)");
+const openAreas = new Set();
+const showList = (shown) => document.querySelector(".endpoints").classList.toggle("picked", !shown);
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 let operatorKey = null; // this tab only
@@ -87,6 +93,8 @@ async function loadEndpoints() {
     endpoints.sort((a, b) => a.area.localeCompare(b.area) || a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
     renderList();
     renderQuickStart();
+    renderSample();
+    openLinked();
   } catch (e) {
     status.textContent = `Couldn't load the endpoint list (${e.message}). Reload to try again.`;
   }
@@ -98,6 +106,13 @@ function matches(e, q) {
   if (!q) return true;
   return e.path.toLowerCase().includes(q) || e.summary.toLowerCase().includes(q) || e.area.toLowerCase().includes(q)
     || e.method.toLowerCase() === q;
+}
+
+/** The path without /api, free to break before a slash only. */
+function pathLabel(path) {
+  const label = el("span", { class: "path" });
+  for (const part of path.replace(/^\/api/, "").split(/(?=\/)/)) label.append(document.createElement("wbr"), part);
+  return label;
 }
 
 function renderList() {
@@ -112,7 +127,17 @@ function renderList() {
     byArea.get(e.area).push(e);
   }
   for (const [area, items] of byArea) {
-    list.append(el("h3", {}, el("span", { text: area }), el("span", { class: "count", text: String(items.length) })));
+    const count = el("span", { class: "count", text: String(items.length) });
+    if (narrow.matches) {
+      const open = !!q || openAreas.has(area);
+      const key = el("button", { type: "button", class: "area-key", "aria-expanded": String(open), "data-area": area, onclick: () => {
+        if (open) openAreas.delete(area); else openAreas.add(area);
+        renderList();
+        [...list.querySelectorAll(".area-key")].find((k) => k.dataset.area === area).focus({ preventScroll: true });
+      } }, el("span", { text: area }), count);
+      list.append(el("h3", {}, key));
+      if (!open) continue;
+    } else list.append(el("h3", {}, el("span", { text: area }), count));
     const ul = el("ul");
     for (const e of items) {
       const tags = el("span", { class: "tags" });
@@ -122,7 +147,7 @@ function renderList() {
         "button",
         { type: "button", title: e.summary || e.path, class: e.effect === "change" ? "is-change" : "", onclick: () => select(e, null, true) },
         el("span", { class: `method ${e.method.toLowerCase()}`, text: e.method }),
-        el("span", { class: "path", text: e.path.replace(/^\/api/, "") }),
+        pathLabel(e.path),
         tags,
       );
       if (current === e) btn.setAttribute("aria-current", "true");
@@ -149,6 +174,17 @@ function renderQuickStart() {
   }
 }
 
+/** The saved answer beside the quick start, coloured like a real one, and a key to its endpoint. */
+function renderSample() {
+  const box = $("sample-body");
+  if (!box) return; // an endpoint is open already
+  box.replaceChildren(highlightJson(box.textContent));
+  $("sample-curl").textContent = `curl ${location.origin}/api/blockchain/info`;
+  const e = endpoints.find((x) => x.method === "GET" && x.path === "/api/blockchain/info");
+  $("sample-open").classList.toggle("hidden", !e);
+  $("sample-open").addEventListener("click", () => select(e, null, true));
+}
+
 for (const b of document.querySelectorAll(".segmented button")) {
   b.addEventListener("click", () => {
     view = b.dataset.view;
@@ -159,8 +195,31 @@ for (const b of document.querySelectorAll(".segmented button")) {
 
 // ---------------------------------------------------------------- detail
 
+/** The address that opens the console at this endpoint. It never holds what was typed, nor the key. */
+const linkTo = (e) => `#${e.method}${encodeURI(e.path)}`;
+
+/** Opens the endpoint the address names. It only opens it: sending stays with the person. */
+function openLinked() {
+  let name = location.hash.slice(1);
+  if (!name) return;
+  try { name = decodeURIComponent(name); } catch { /* not one of ours: it won't match below */ }
+  const e = endpoints.find((x) => x.method + x.path === name);
+  if (!e) { showList(true); $("list-status").textContent = "The endpoint in this link isn't in the list."; return; }
+  if (e === current) return;
+  $("filter").value = "";
+  if (!matches(e, "")) document.querySelector('.segmented [data-view="all"]').click();
+  select(e, null, false);
+  if (narrow.matches) $("detail").scrollIntoView({ block: "start" });
+  else $("list").querySelector('[aria-current="true"]').scrollIntoView({ block: "nearest" });
+}
+window.addEventListener("hashchange", openLinked);
+
 function select(e, values, fromList) {
   current = e;
+  window.history.replaceState(null, "", linkTo(e));
+  $("picked-name").textContent = `${e.method} ${e.path}`;
+  showList(false);
+  $("terminal").dataset.state = "neutral";
   $("response").classList.add("hidden"); // an answer belongs to the endpoint that was sent, not the one now open
   renderList();
   const d = $("detail");
@@ -222,9 +281,11 @@ function select(e, values, fromList) {
     actions.append(el("span", { class: "kbd-hint" }, el("kbd", { text: "Ctrl" }), el("kbd", { text: "Enter" })));
   }
   actions.append(el("button", { type: "button", text: "Copy as curl", onclick: copyCommand }));
+  actions.append(el("button", { type: "button", text: "Copy link", onclick: () => copyText(location.origin + location.pathname + linkTo(e), $("copy-status"), "Link copied.") }));
   actions.append(el("span", { id: "copy-status", class: "muted small", role: "status" }));
   form.append(actions);
   d.append(form);
+  if (e.effect !== "change") d.append(el("div", { class: "wire", "aria-hidden": "true" }));
   updateUrlPreview();
   updateSendButton();
 
@@ -233,7 +294,7 @@ function select(e, values, fromList) {
     if (first) first.focus({ preventScroll: true });
     else if (form.querySelector("#send-btn")) form.querySelector("#send-btn").focus({ preventScroll: true });
     // On narrow screens the request form sits below the list: bring it into view.
-    if (matchMedia("(max-width: 919px)").matches) d.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    if (narrow.matches) d.scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
   }
 }
 
@@ -325,16 +386,16 @@ function waitSeconds() {
 }
 
 function updateBudget() {
-  const badge = $("budget");
   const wait = waitSeconds();
-  if (wait > 0) {
-    badge.textContent = `Limit reached · wait ${wait} s`;
-    badge.className = "badge bad";
-  } else {
-    const left = budgetLeft();
-    badge.textContent = `${left} of ${BUDGET} requests left`;
-    badge.className = `badge ${left === 0 ? "bad" : left <= 5 ? "warn" : "ok"}`;
-  }
+  const left = budgetLeft();
+  const box = $("allowance");
+  box.dataset.tone = wait > 0 || left === 0 ? "bad" : left <= 5 ? "warn" : "ok";
+  box.style.setProperty("--left", String(wait > 0 ? 0 : left / BUDGET));
+  drawLcd("budget-lcd", wait > 0 ? fmtClock(wait) : String(left).padStart(2, "0"));
+  setText("budget-text", wait > 0 ? "until you can send again" : "requests left this minute");
+  // Said once when it changes, not every second of a wait.
+  const said = wait > 0 ? "Request limit reached" : `${left} of ${BUDGET} requests left`;
+  if ($("budget").textContent !== said) setText("budget", said);
   updateSendButton();
 }
 
@@ -343,6 +404,7 @@ function updateSendButton() {
   if (!btn) return;
   const wait = waitSeconds();
   btn.disabled = sending || wait > 0;
+  $("terminal").classList.toggle("sending", sending);
   const label = btn.querySelector("span:last-child");
   btn.replaceChildren();
   if (sending) btn.append(el("span", { class: "spinner", "aria-hidden": "true" }));
@@ -424,6 +486,14 @@ function fmtBytes(n) {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+// HTTP/2 answers carry no words, so the common ones are named here.
+const STATUS_WORDS = {
+  200: "OK", 400: "Bad request", 401: "Unauthorized", 403: "Forbidden", 404: "Not found", 429: "Too many requests",
+  500: "Server error", 502: "Bad gateway", 503: "Unavailable", 504: "Timed out",
+};
+
+const statusTone = (status) => (status === "network-error" || status >= 500 ? "bad" : status >= 400 ? "warn" : "ok");
+
 function showResponse(r, scroll) {
   lastResponse = r;
   const box = $("response");
@@ -431,8 +501,13 @@ function showResponse(r, scroll) {
   const isError = r.status === "network-error" || r.status >= 400;
   box.classList.toggle("is-error", isError);
 
-  setText("res-status", r.status === "network-error" ? "No response" : `${r.status} ${r.statusText || ""}`.trim());
-  $("res-status").className = `badge ${r.status === "network-error" || r.status >= 500 ? "bad" : r.status >= 400 ? "warn" : "ok"}`;
+  const none = r.status === "network-error";
+  const tone = statusTone(r.status);
+  $("res-code").dataset.tone = tone;
+  $("terminal").dataset.state = tone;
+  drawLcd("res-lcd", none ? "---" : String(r.status));
+  setText("res-status", none ? "" : `${r.status} `);
+  setText("res-word", none ? "No response" : r.statusText || STATUS_WORDS[r.status] || "");
   setText("res-time", `${r.durationMs} ms`);
   setText("res-size", fmtBytes(new Blob([r.response]).size));
 
@@ -496,7 +571,7 @@ function renderHistory() {
   ol.replaceChildren();
   $("history-empty").classList.toggle("hidden", history.length > 0);
   for (const h of history) {
-    const cls = h.status === "network-error" || h.status >= 500 ? "bad" : h.status >= 400 ? "warn" : "ok";
+    const cls = statusTone(h.status);
     ol.append(
       el("li", {},
         el("span", { class: `badge ${cls}`, text: h.status === "network-error" ? "failed" : String(h.status) }),
@@ -568,6 +643,7 @@ function showKeyState(message) {
   const badge = $("key-badge");
   badge.textContent = operatorKey ? "Operator key set" : "No operator key";
   badge.className = `badge ${operatorKey ? "ok" : "neutral"}`;
+  $("lock").classList.toggle("has-key", !!operatorKey);
   $("key-status").textContent = message;
 }
 
@@ -598,6 +674,12 @@ $("key-forget").addEventListener("click", () => {
 
 // ---------------------------------------------------------------- keyboard
 
+narrow.addEventListener("change", renderList);
+$("change-endpoint").addEventListener("click", () => {
+  showList(true);
+  $("filter").focus({ preventScroll: true });
+  document.querySelector(".endpoints").scrollIntoView({ block: "start" });
+});
 $("filter").addEventListener("input", renderList);
 $("filter").addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") { $("filter").value = ""; renderList(); }
@@ -612,6 +694,7 @@ document.addEventListener("keydown", (ev) => {
   const typing = ev.target.closest("input, textarea, select");
   if (ev.key === "/" && !typing && !ev.ctrlKey && !ev.metaKey) {
     ev.preventDefault();
+    showList(true);
     $("filter").focus();
     $("filter").select();
   } else if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey) && current && ev.target.closest("#detail")) {
@@ -620,6 +703,5 @@ document.addEventListener("keydown", (ev) => {
   }
 });
 
-$("host").textContent = location.host;
 updateBudget();
 loadEndpoints();

@@ -33,9 +33,10 @@ public static class DigiDollarEndpoints
         group.MapGet("/tx/{txid}/status", DigiDollarReadHandlers.TxStatus).WithName("GetDdTxStatus").WithSummary("Status of a DigiDollar transaction");
 
         // Spec 015 vault reads: owner keys only in the POST body; the redeem-needs path holds only a public outpoint.
-        group.MapGet("/vaults", DdVaultReadHandlers.List).WithName("ListDdVaults").WithSummary("Every DigiDollar vault on chain (state=open|unlockable|redeemed, sort=newest|largest|unlocking, q=txid prefix or txid:vout, page, pageSize up to 100); no owner keys");
+        group.MapGet("/vaults", DdVaultReadHandlers.List).WithName("ListDdVaults").WithSummary("Every DigiDollar vault on chain (state=open|unlockable|redeemed, sort=newest|largest|unlocking, level=bronze|silver|gold|obsidian, lock=lock tier 0-9, q=txid prefix or txid:vout, page, pageSize up to 100); no owner keys");
         group.MapGet("/vaults/summary", DdVaultReadHandlers.Summary).WithName("GetDdVaultsSummary").WithSummary("What the vaults still holding DGB add up to: by level, by lock period, and unlocking within 7, 30 and 90 days");
         group.MapGet("/vaults/{mintTxid}/{collateralVout:int}", DdVaultReadHandlers.One).WithName("GetDdVault").WithSummary("One mined DigiDollar vault, as the vault list gives it");
+        group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/neighbours", DdVaultReadHandlers.Neighbours).WithName("GetDdVaultNeighbours").WithSummary("The vaults before and after one in the vault list, for the same state, sort, level, lock and q");
         group.MapPost("/vaults/by-owner", DdVaultReadHandlers.ByOwner).WithName("GetDdVaultsByOwner").WithSummary("DigiDollar vaults for a list of owner keys");
         group.MapGet("/vaults/{mintTxid}/{collateralVout:int}/redeem-needs", DdVaultReadHandlers.RedeemNeeds).WithName("GetDdVaultRedeemNeeds").WithSummary("What a redeem of one vault needs now: unlock, health and the required burn");
 
