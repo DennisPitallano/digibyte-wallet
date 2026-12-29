@@ -4,6 +4,13 @@ namespace DigiByte.SpvGateway.Endpoints;
 /// <param name="Test">True for a request the operator sent from the status page (it carries <c>X-Test-Request</c>), so it is not mistaken for a wallet.</param>
 public sealed record RequestEntry(DateTimeOffset At, string Method, string Route, int Status, int Ms, bool Test = false);
 
+/// <summary>What the gateway answered since it started or the list was cleared. A request sent from the status page counts in the totals only.</summary>
+/// <param name="WalletCalls">Everything asked for except health checks.</param>
+/// <param name="HealthChecks">Requests for the health report: monitors all day, and wallets that look whether the gateway is there.</param>
+/// <param name="LastWalletCallAt">When the last of the wallet calls came in, or null.</param>
+public sealed record RequestSummary(long Total, long Errors, long WalletCalls, long HealthChecks, DateTimeOffset? LastWalletCallAt,
+    IReadOnlyDictionary<string, long> ByRoute, IReadOnlyList<RequestEntry> Recent);
+
 /// <summary>
 /// The last few requests the gateway answered, kept in memory only, so an operator can see that wallets are reaching it. It records the
 /// route pattern (such as <c>/v1/tx/{txid}</c>, never the value in it), the status and the time taken: no query string, no body, no
@@ -16,6 +23,9 @@ public sealed class RequestLog(int capacity = 40)
     private readonly Dictionary<string, long> _byRoute = [];
     private long _total;
     private long _errors;
+    private long _walletCalls;
+    private long _healthChecks;
+    private DateTimeOffset? _lastWalletCallAt;
 
     public void Record(RequestEntry entry)
     {
@@ -24,6 +34,13 @@ public sealed class RequestLog(int capacity = 40)
             _total++;
             if (entry.Status >= 400)
                 _errors++;
+            if (entry.Route == "/v1/health")
+                _healthChecks += entry.Test ? 0 : 1;
+            else if (!entry.Test)
+            {
+                _walletCalls++;
+                _lastWalletCallAt = entry.At;
+            }
             var key = $"{entry.Method} {entry.Route}";
             _byRoute[key] = _byRoute.GetValueOrDefault(key) + 1;
             _recent.Enqueue(entry);
@@ -41,14 +58,17 @@ public sealed class RequestLog(int capacity = 40)
             _byRoute.Clear();
             _total = 0;
             _errors = 0;
+            _walletCalls = 0;
+            _healthChecks = 0;
+            _lastWalletCallAt = null;
         }
     }
 
     /// <summary>The totals and the recent requests, newest first.</summary>
-    public (long Total, long Errors, IReadOnlyDictionary<string, long> ByRoute, IReadOnlyList<RequestEntry> Recent) Snapshot()
+    public RequestSummary Snapshot()
     {
         lock (_gate)
-            return (_total, _errors, new Dictionary<string, long>(_byRoute), _recent.Reverse().ToList());
+            return new(_total, _errors, _walletCalls, _healthChecks, _lastWalletCallAt, new Dictionary<string, long>(_byRoute), _recent.Reverse().ToList());
     }
 }
 

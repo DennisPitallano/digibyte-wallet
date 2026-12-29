@@ -38,12 +38,62 @@ public class StatusPageTests
         Assert.NotEmpty(urls);
         Assert.All(urls, u => Assert.Matches("^/(fonts|baku)/", u));
     }
+
+    [Fact]
+    public async Task Text_from_the_server_is_never_put_on_the_page_as_html()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        foreach (var sink in new[] { "innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "DOMParser", "eval(" })
+            Assert.DoesNotContain(sink, html);
+    }
+
+    [Fact]
+    public async Task The_page_asks_no_more_than_every_two_seconds_and_not_while_it_is_hidden()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        Assert.Contains("if (!paused && !document.hidden) timer = setTimeout(tick, 2000);", html);
+        Assert.DoesNotContain("setInterval(tick", html);
+    }
+
+    [Fact]
+    public async Task The_page_respects_reduced_motion_high_contrast_and_has_a_sound_switch()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        var html = await client.GetStringAsync("/");
+
+        Assert.Contains("prefers-reduced-motion: reduce", html);
+        Assert.Contains("forced-colors: active", html);
+        Assert.Contains("id=\"sound\"", html);
+    }
+
+    [Fact]
+    public async Task The_icon_is_served_by_the_gateway_itself()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        Assert.Contains("href=\"/favicon.svg\"", await client.GetStringAsync("/"));
+        var response = await client.GetAsync("/favicon.svg");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("image/svg+xml", response.Content.Headers.ContentType!.MediaType);
+    }
 }
 
 public class StatusJsonTests
 {
     [Fact]
-    public async Task The_status_json_reports_only_index_heights_and_the_request_summary_and_is_empty_before_indexing()
+    public async Task The_status_json_reports_only_heights_and_the_request_summary_and_is_empty_before_indexing()
     {
         using var factory = new GatewayFactory();
         using var client = factory.CreateClient();
@@ -51,8 +101,43 @@ public class StatusJsonTests
         var text = await client.GetStringAsync("/status.json");
         using var doc = System.Text.Json.JsonDocument.Parse(text);
 
-        Assert.Equal(["indexedFromHeight", "indexedToHeight", "requests"], doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToList());
+        Assert.Equal(["headersFromHeight", "indexedFromHeight", "indexedToHeight", "newestBlockAgeSeconds", "requests"], doc.RootElement.EnumerateObject().Select(p => p.Name).Order().ToList());
         Assert.Equal(System.Text.Json.JsonValueKind.Null, doc.RootElement.GetProperty("indexedFromHeight").ValueKind);
+        Assert.Equal(DigiByte.Crypto.Headers.Checkpoints.Mainnet.Height, doc.RootElement.GetProperty("headersFromHeight").GetInt32());
+    }
+
+    [Fact]
+    public async Task The_age_of_the_newest_block_comes_from_the_time_in_its_header()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+        var time = DigiByte.Crypto.Headers.Checkpoints.Mainnet.Headers[^1].Time;
+
+        using var doc = System.Text.Json.JsonDocument.Parse(await client.GetStringAsync("/status.json"));
+
+        var expected = DateTimeOffset.UtcNow.ToUnixTimeSeconds() - time;
+        Assert.InRange(doc.RootElement.GetProperty("newestBlockAgeSeconds").GetInt64(), expected - 30, expected);
+    }
+
+    [Theory]
+    [InlineData("/", true)]
+    [InlineData("/status.json", true)]
+    [InlineData("/v1/health", false)]
+    [InlineData("/v1/fee", false)]
+    public async Task Only_the_page_and_its_readings_are_compressed_never_what_wallets_ask_for(string path, bool compressed)
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+
+        foreach (var encoding in new[] { "br", "gzip" })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, path);
+            request.Headers.Add("Accept-Encoding", encoding);
+            var response = await client.SendAsync(request);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal(compressed ? [encoding] : [], response.Content.Headers.ContentEncoding);
+        }
     }
 
     [Fact]
@@ -240,6 +325,32 @@ public class RequestLogTests
     }
 
     [Fact]
+    public async Task Wallet_calls_and_health_checks_are_counted_apart_and_tests_as_neither()
+    {
+        using var factory = new GatewayFactory();
+        using var client = factory.CreateClient();
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, (await RequestsAsync(client)).GetProperty("lastWalletCallAt").ValueKind);
+
+        await client.GetAsync("/v1/fee");
+        for (var i = 0; i < 3; i++)
+            await client.GetAsync("/v1/health");
+        foreach (var path in new[] { "/v1/fee", "/v1/health" })
+        {
+            using var test = new HttpRequestMessage(HttpMethod.Get, path);
+            test.Headers.Add("X-Test-Request", "1");
+            await client.SendAsync(test);
+        }
+
+        var requests = await RequestsAsync(client);
+        Assert.Equal(6, requests.GetProperty("total").GetInt64());
+        Assert.Equal(1, requests.GetProperty("walletCalls").GetInt64());
+        Assert.Equal(3, requests.GetProperty("healthChecks").GetInt64());
+        // The newest entry is a test, the oldest the wallet's own call.
+        var recent = requests.GetProperty("recent");
+        Assert.Equal(recent[recent.GetArrayLength() - 1].GetProperty("at").GetDateTimeOffset(), requests.GetProperty("lastWalletCallAt").GetDateTimeOffset());
+    }
+
+    [Fact]
     public async Task Failed_requests_count_as_errors()
     {
         using var factory = new GatewayFactory();
@@ -369,6 +480,9 @@ public class RequestLogTests
 
         Assert.Equal(0, snapshot.Total);
         Assert.Equal(0, snapshot.Errors);
+        Assert.Equal(0, snapshot.WalletCalls);
+        Assert.Equal(0, snapshot.HealthChecks);
+        Assert.Null(snapshot.LastWalletCallAt);
         Assert.Empty(snapshot.Recent);
         Assert.Empty(snapshot.ByRoute);
     }
