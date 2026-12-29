@@ -260,7 +260,7 @@
             var known = KnownAddressProvider.Build(contacts, KnownAddressProvider.SentDigiDollarAddresses(history));
             var availableCents = Dd.Dashboard?.AvailableCents ?? check?.AvailableCents ?? 0;
             var risk = SendRiskEvaluator.Evaluate(cents / 100m, availableCents / 100m, recipientText.Trim(), known);
-            return await Baku.ConfirmSendRiskAsync(risk);
+            return await Baku.ConfirmSendRiskAsync(risk, [recipientText.Trim()]);
         }
         catch
         {

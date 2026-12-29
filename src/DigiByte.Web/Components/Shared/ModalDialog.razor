@@ -1,0 +1,45 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+@* A centred card over the page that behaves as a dialog: it has a name, takes the keyboard focus and keeps it, closes on
+   Escape or a tap outside, and gives the focus back to what opened it. While Locked (a payment on its way) it can't be closed.
+   Mark the control that should have the focus first with data-autofocus; without one the card itself takes it. *@
+<div id="@Id" class="modal-overlay modal-scroll" role="@Role" aria-modal="true" aria-labelledby="@LabelledBy" aria-describedby="@DescribedBy"
+     tabindex="-1" @onkeydown="OnKeyDown" @onclick="CloseAsync">
+    <div class="modal-card @CardClass" @onclick:stopPropagation="true">
+        @ChildContent
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+
+    /// <summary>The id of the heading that names the dialog.</summary>
+    [Parameter, EditorRequired] public string LabelledBy { get; set; } = "";
+
+    [Parameter] public string? DescribedBy { get; set; }
+    [Parameter] public string Role { get; set; } = "dialog";
+    [Parameter] public string? CardClass { get; set; }
+    [Parameter] public bool Locked { get; set; }
+
+    /// <summary>Where the focus goes on closing when what opened the dialog is gone.</summary>
+    [Parameter] public string? ReturnFocusTo { get; set; }
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try { await JS.InvokeVoidAsync("domHelpers.openDialog", Id, ReturnFocusTo); } catch { }
+    }
+
+    private Task OnKeyDown(KeyboardEventArgs e) => e.Key == "Escape" ? CloseAsync() : Task.CompletedTask;
+
+    private Task CloseAsync() => Locked ? Task.CompletedTask : OnClose.InvokeAsync();
+
+    public async ValueTask DisposeAsync()
+    {
+        try { await JS.InvokeVoidAsync("domHelpers.closeDialog", Id); } catch { }
+    }
+}

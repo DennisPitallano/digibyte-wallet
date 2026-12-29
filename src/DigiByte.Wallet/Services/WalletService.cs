@@ -2,6 +2,7 @@ using System.Text.Json;
 using DigiByte.Crypto.DigiId;
 using DigiByte.Crypto.KeyGeneration;
 using DigiByte.Crypto.Networks;
+using DigiByte.Crypto.Transactions;
 using DigiByte.Wallet.Models;
 using DigiByte.Wallet.Storage;
 using NBitcoin;
@@ -979,15 +980,330 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
     private async Task<List<(string Address, ExtKey Key, List<UtxoInfo> Utxos)>> ReadCoinsOfAsync(
         IReadOnlyList<string> addresses, Dictionary<string, ExtKey> keyMap)
     {
-        // In parallel, 10 at a time: each coin must keep its address, because Esplora doesn't return its script.
-        using var semaphore = new SemaphoreSlim(10);
-        var reads = addresses.Select(async address =>
+        var byAddress = await ReadVerifiedCoinsAsync(addresses);
+        return addresses.Select(address => (address, keyMap[address], byAddress[address])).ToList();
+    }
+
+    /// <summary>
+    /// The coins of each address (kept per address, because Esplora doesn't return a coin's script). Throws
+    /// <see cref="CoinReadException"/> when no source answers: a failed read must never look like an empty wallet.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, List<UtxoInfo>>> ReadVerifiedCoinsAsync(IReadOnlyList<string> addresses)
+    {
+        if (addresses.Count == 0) return new Dictionary<string, List<UtxoInfo>>();
+        try
         {
-            await semaphore.WaitAsync();
-            try { return (Address: address, Key: keyMap[address], Utxos: await _blockchain.GetUtxosAsync(address)); }
-            finally { semaphore.Release(); }
-        });
-        return (await Task.WhenAll(reads)).ToList();
+            var byAddress = await _blockchain.GetVerifiedUtxosBatchAsync(addresses);
+            if (addresses.All(byAddress.ContainsKey)) return byAddress;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Wallet] Could not read coins: {ex.Message}");
+            throw new CoinReadException(ex);
+        }
+        throw new CoinReadException();
+    }
+
+    /// <summary>
+    /// The active wallet's coins with their keys, and where change goes. An HD wallet's empty addresses are skipped unless
+    /// <paramref name="needsRest"/> says the coins found aren't enough (see <see cref="ReadCoinsAsync"/>).
+    /// </summary>
+    private async Task<(List<DigiByte.Crypto.Transactions.Utxo> Coins, BitcoinAddress Change)> ReadSpendableAsync(
+        Func<SendCoinPlan, long, long, bool> needsRest)
+    {
+        var network = CurrentNetwork;
+        var coins = new List<DigiByte.Crypto.Transactions.Utxo>();
+
+        void Add(IEnumerable<UtxoInfo> found, Script script, Key key, bool trustReportedScript)
+        {
+            foreach (var u in found)
+                coins.Add(new DigiByte.Crypto.Transactions.Utxo
+                {
+                    TransactionId = uint256.Parse(u.TxId),
+                    OutputIndex = u.OutputIndex,
+                    Amount = Money.Satoshis(u.AmountSatoshis),
+                    ScriptPubKey = trustReportedScript && !string.IsNullOrEmpty(u.ScriptPubKey) ? Script.FromHex(u.ScriptPubKey) : script,
+                    PrivateKey = key,
+                    Confirmations = u.Confirmations,
+                });
+        }
+
+        if (_singleKey is { } single)
+        {
+            // WIF wallet: one key with a Legacy and a SegWit address. Change goes to the SegWit one.
+            var legacy = single.PubKey.GetAddress(ScriptPubKeyType.Legacy, network);
+            var segwit = single.PubKey.GetAddress(ScriptPubKeyType.Segwit, network);
+            var found = await ReadVerifiedCoinsAsync([legacy.ToString(), segwit.ToString()]);
+            Add(found[legacy.ToString()], legacy.ScriptPubKey, single, trustReportedScript: false);
+            Add(found[segwit.ToString()], segwit.ScriptPubKey, single, trustReportedScript: false);
+            return (coins, segwit);
+        }
+
+        foreach (var (address, key, found) in await ReadCoinsAsync(GetAddressKeyMap(), needsRest))
+            Add(found, BitcoinAddress.Create(address, network).ScriptPubKey, key.PrivateKey, trustReportedScript: true);
+
+        // The coin read awaited the chain: the app may have locked meanwhile, and the keys are gone. Nothing was sent yet.
+        EnsureUnlocked();
+        return (coins, _hd!.GetAddress(_hd.DeriveChangeKey(ActiveWallet!.NextChangeIndex)));
+    }
+
+    private static SpendableCoins Describe(IEnumerable<DigiByte.Crypto.Transactions.Utxo> coins) =>
+        new(coins.Select(c => new SpendableCoin(c.Amount.Satoshi, c.Confirmations > 0,
+            TransactionSize.IsWitness(c.ScriptPubKey) ? null : c.PrivateKey.PubKey.ToBytes().Length)).ToList());
+
+    /// <summary>
+    /// Every coin the wallet can spend, read fresh, to work out the most it can send. Throws <see cref="CoinReadException"/> when
+    /// no source answers.
+    /// </summary>
+    public async Task<SpendableCoins> GetSpendableCoinsAsync()
+    {
+        EnsureUnlocked();
+        await WaitForAddressDiscoveryAsync(AddressDiscoverySendWait);
+        var (coins, _) = await ReadSpendableAsync(SendCoinPlanner.NeedsRestForConsolidate);
+        return Describe(coins);
+    }
+
+    /// <summary>
+    /// What a payment to these recipients would cost, found by building it as <see cref="SendAsync"/> and
+    /// <see cref="SendBatchAsync"/> do, without sending. Throws <see cref="CoinReadException"/> when no source answers.
+    /// </summary>
+    public async Task<SendQuote> QuoteSendAsync(IReadOnlyList<(string Address, decimal AmountDgb)> recipients, string? memo, int feeRateSatPerByte)
+    {
+        EnsureUnlocked();
+        await WaitForAddressDiscoveryAsync(AddressDiscoverySendWait);
+        var outputs = recipients
+            .Select(r => (BitcoinAddress.Create(r.Address.Trim(), CurrentNetwork), Money.Satoshis((long)(r.AmountDgb * 100_000_000m)))).ToList();
+        var total = outputs.Sum(o => o.Item2.Satoshi);
+        var (coins, change) = await ReadSpendableAsync((plan, found, _) => SendCoinPlanner.NeedsRest(plan, found, total));
+        var described = Describe(coins);
+        try
+        {
+            var (_, fee, used) = BuildSend(coins, outputs, change, memo, feeRateSatPerByte);
+            return new(fee, Covered: true, used.Any(c => c.Confirmations == 0), described);
+        }
+        catch (InvalidOperationException) // the coins don't cover it; say what the fee would be
+        {
+            var fee = TransactionSize.FeeWithoutChange(coins, outputs.Select(o => o.Item1.ScriptPubKey), memo, FeeRateOf(feeRateSatPerByte));
+            return new(fee.Satoshi, Covered: false, false, described);
+        }
+    }
+
+    /// <summary>DigiByte's minimum relay fee is 100 sat/vB; a lower rate is raised to it.</summary>
+    private static FeeRate FeeRateOf(int satPerVByte) =>
+        new(Money.Satoshis(Math.Max(satPerVByte, TransactionSize.MinFeeRateSatPerVByte) * 1000L));
+
+    /// <summary>
+    /// Builds and signs a payment from these coins. Confirmed coins only, to avoid a chain of waiting transactions that nodes refuse
+    /// (25 at most), unless they can't cover the amounts and the fee.
+    /// </summary>
+    private (Transaction Tx, long FeeSatoshis, List<DigiByte.Crypto.Transactions.Utxo> Used) BuildSend(
+        List<DigiByte.Crypto.Transactions.Utxo> coins, List<(BitcoinAddress Address, Money Amount)> outputs, BitcoinAddress change,
+        string? memo, int feeRateSatPerByte)
+    {
+        if (coins.Count == 0)
+            throw new InvalidOperationException("No UTXOs available. Your wallet has no spendable funds.");
+
+        var amount = outputs.Sum(o => o.Amount.Satoshi);
+        var total = coins.Sum(c => c.Amount.Satoshi);
+        if (total < amount)
+            throw new InvalidOperationException(
+                $"Insufficient funds. Need {amount / 100_000_000m:N8} DGB but only have {total / 100_000_000m:N8} DGB.");
+
+        var feeRate = FeeRateOf(feeRateSatPerByte);
+        var scripts = outputs.Select(o => o.Address.ScriptPubKey).ToList();
+        var confirmed = coins.Where(c => c.Confirmations > 0).ToList();
+        var confirmedCover = confirmed.Sum(c => c.Amount.Satoshi) >=
+            amount + TransactionSize.FeeWithoutChange(confirmed, scripts, memo, feeRate).Satoshi;
+
+        var builder = new DigiByte.Crypto.Transactions.DigiByteTransactionBuilder(CurrentNetwork);
+        Transaction tx;
+        try
+        {
+            tx = builder.BuildMultiOutputTransaction(confirmedCover ? confirmed : coins, outputs, change, feeRate, memo);
+        }
+        catch (NotEnoughFundsException)
+        {
+            throw new InvalidOperationException("Insufficient funds. Your coins don't cover the amount and the network fee.");
+        }
+
+        var spent = tx.Inputs.Select(i => i.PrevOut).ToHashSet();
+        var used = coins.Where(c => spent.Contains(new OutPoint(c.TransactionId, c.OutputIndex))).ToList();
+        return (tx, used.Sum(c => c.Amount.Satoshi) - tx.TotalOut.Satoshi, used);
+    }
+
+    /// <summary>
+    /// Broadcasts a payment and records it. Once the network has it nothing here may fail: an error would make a payment that went
+    /// out look unsent. It is saved as an <see cref="UncertainSend"/> before it leaves and only cleared once the outcome is certain,
+    /// so neither a lost answer nor closing the app meanwhile can hide a payment that may be out.
+    /// </summary>
+    private async Task<string> BroadcastSendAsync(Transaction tx, long feeSatoshis, string firstAddress, int recipients, long amountSatoshis, string? memo)
+    {
+        var send = new UncertainSend(tx.GetHash().ToString(), tx.ToBytes(), firstAddress, recipients, amountSatoshis, feeSatoshis, memo,
+            CurrentNetwork.Name, DateTime.UtcNow);
+        var walletId = _activeWalletId!;
+        _onTheirWay.Add(send.TxId);
+        try
+        {
+            var saved = await Unclear.SaveAsync(walletId, send);
+            string txId;
+            try
+            {
+                txId = await BroadcastAsync(send.RawTransaction);
+            }
+            catch (BroadcastException ex) when (ex.Failure != BroadcastFailure.Unknown)
+            {
+                _settledSends.Add(send.TxId);
+                await Unclear.RemoveAsync(walletId, send.TxId);
+                throw;
+            }
+            catch
+            {
+                UnclearOf(walletId)[send.TxId] = send;
+                _historySync?.ForgetSnapshot(walletId);
+                if (!saved && _sessions.ContainsKey(walletId)) await Unclear.SaveAsync(walletId, send);
+                throw;
+            }
+            _settledSends.Add(send.TxId);
+            await RecordSentAsync(send, txId);
+            await Unclear.RemoveAsync(walletId, send.TxId);
+            return txId;
+        }
+        finally { _onTheirWay.Remove(send.TxId); }
+    }
+
+    /// <summary>History, the light-client record and the next change address, after a payment went out. Never throws.</summary>
+    private async Task RecordSentAsync(UncertainSend send, string txId)
+    {
+        await RecordOwnSendAsync(send.RawTransaction);
+        try
+        {
+            // History is keyed by TxId, so a batch is one record: the full amount, and the
+            // first recipient as counterparty (the same one an explorer-built record would show).
+            await _txTracker.RecordSendAsync(txId, send.Address, send.AmountSatoshis, send.FeeSatoshis, send.Memo);
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Wallet] Could not record the send: {ex.GetType().Name}"); // the chain read brings it into history
+        }
+        await AdvanceChangeIndexAsync();
+    }
+
+    private UncertainSendStore Unclear => _unclearStore ??= new(_walletStore.Storage);
+    private UncertainSendStore? _unclearStore;
+
+    /// <summary>Per wallet, by transaction id.</summary>
+    private readonly Dictionary<string, Dictionary<string, UncertainSend>> _uncertainSends = new();
+
+    /// <summary>Being broadcast right now: their saved entry says nothing yet.</summary>
+    private readonly HashSet<string> _onTheirWay = [];
+
+    /// <summary>Settled since the app started: not shown again, even when their saved entry could not be removed.</summary>
+    private readonly HashSet<string> _settledSends = [];
+
+    /// <summary>What the last check proved about payments that may be let go (<see cref="ForgetUncertainSendAsync"/>).</summary>
+    private readonly HashSet<string> _forgettableSends = [];
+
+    /// <summary>How many confirmations another transaction needs before a coin it spent counts as gone for good.</summary>
+    private const int SpentForGoodConfirmations = 6;
+
+    /// <summary>How old a payment has to be before a refusal is a reason to let it go: before that, a refusal may pass.</summary>
+    private static readonly TimeSpan RefusalCountsAfter = TimeSpan.FromDays(1);
+
+    private Dictionary<string, UncertainSend> UnclearOf(string walletId) =>
+        _uncertainSends.TryGetValue(walletId, out var sends) ? sends : _uncertainSends[walletId] = new();
+
+    /// <summary>
+    /// The active wallet's payments on this network that may or may not have gone out, oldest first. Those saved before the app was
+    /// reloaded are in it after <see cref="LoadUncertainSendsAsync"/>.
+    /// </summary>
+    public IReadOnlyList<UncertainSend> UncertainSends => _activeWalletId is { } id && _uncertainSends.TryGetValue(id, out var sends)
+        ? sends.Values.Where(s => s.Network == CurrentNetwork.Name).OrderBy(s => s.StartedUtc).ToList() : [];
+
+    /// <summary>Reads the active wallet's saved unclear payments into <see cref="UncertainSends"/>. Never throws.</summary>
+    public async Task LoadUncertainSendsAsync()
+    {
+        if (_activeWalletId is not { } walletId || !IsUnlocked) return;
+        foreach (var send in await Unclear.LoadAsync(walletId))
+        {
+            if (_settledSends.Contains(send.TxId)) await Unclear.RemoveAsync(walletId, send.TxId);
+            else if (!_onTheirWay.Contains(send.TxId) && _sessions.ContainsKey(walletId)) UnclearOf(walletId)[send.TxId] = send;
+        }
+    }
+
+    /// <summary>
+    /// Finds out whether an uncertain payment went out: looks it up and, with <paramref name="sendAgain"/>, checks whether it still
+    /// can and hands the same signed bytes to the network once more, which can't pay twice. A refusal now is not proof that it isn't
+    /// out: an earlier server may have taken it.
+    /// </summary>
+    public async Task<UncertainSendCheck> CheckUncertainSendAsync(string txId, bool sendAgain)
+    {
+        EnsureUnlocked();
+        var walletId = _activeWalletId!;
+        if (UncertainSends.FirstOrDefault(s => s.TxId == txId) is not { } send)
+            return new(_settledSends.Contains(txId) ? UncertainSendState.Sent : UncertainSendState.Unclear);
+
+        if (!await _blockchain.IsTransactionKnownAsync(txId))
+        {
+            if (!sendAgain) return new(UncertainSendState.Unclear);
+            _forgettableSends.Remove(txId);
+            if (await SpentElsewhereAsync(send) is { } other)
+            {
+                _forgettableSends.Add(txId);
+                return new(UncertainSendState.CoinSpent, OtherTxId: other);
+            }
+            if (_activeWalletId != walletId) return new(UncertainSendState.Unclear); // switched or locked meanwhile: send nothing
+            try { await BroadcastAsync(send.RawTransaction); }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Wallet] Still no clear answer for the send: {ex.Message}");
+                if (ex is not BroadcastException { Failure: BroadcastFailure.Rejected } refusal || DateTime.UtcNow - send.StartedUtc < RefusalCountsAfter)
+                    return new(UncertainSendState.Unclear);
+                _forgettableSends.Add(txId);
+                return new(UncertainSendState.Refused, Reason: refusal.Reason);
+            }
+        }
+
+        // Two checks can overlap, and the wallet can be switched or locked while one runs: record it once, on its own wallet.
+        if (_activeWalletId != walletId || !IsUnlocked || !UnclearOf(walletId).Remove(txId)) return new(UncertainSendState.Sent);
+        _settledSends.Add(txId);
+        _historySync?.ForgetSnapshot(walletId);
+        await RecordSentAsync(send, txId);
+        await Unclear.RemoveAsync(walletId, txId);
+        return new(UncertainSendState.Sent);
+    }
+
+    /// <summary>
+    /// Lets an uncertain payment go. Only does so when its last check allowed it (<see cref="UncertainSendCheck.CanForget"/>), and
+    /// says whether it did.
+    /// </summary>
+    public async Task<bool> ForgetUncertainSendAsync(string txId)
+    {
+        if (_activeWalletId is not { } walletId || !_forgettableSends.Contains(txId) || !UnclearOf(walletId).Remove(txId)) return false;
+        _forgettableSends.Remove(txId);
+        _settledSends.Add(txId);
+        await Unclear.RemoveAsync(walletId, txId);
+        return true;
+    }
+
+    /// <summary>The other transaction that took one of this payment's coins for good, or null when none is known.</summary>
+    private async Task<string?> SpentElsewhereAsync(UncertainSend send)
+    {
+        try
+        {
+            var coins = Transaction.Load(send.RawTransaction, CurrentNetwork).Inputs.Select(i => i.PrevOut).ToList();
+            var height = await _blockchain.GetBlockHeightAsync();
+            foreach (var parents in coins.GroupBy(c => c.Hash.ToString()).Chunk(5))
+            {
+                var spends = await Task.WhenAll(parents.Select(p => _blockchain.GetConfirmedSpendsAsync(p.Key)));
+                foreach (var (parent, spent) in parents.Zip(spends))
+                    foreach (var coin in parent)
+                        if (spent.TryGetValue(coin.N, out var by) && by.TxId != send.TxId && by.BlockHeight > 0
+                            && height - by.BlockHeight + 1 >= SpentForGoodConfirmations)
+                            return by.TxId;
+            }
+        }
+        catch (Exception ex) { Console.WriteLine($"[Wallet] Could not check the payment's coins: {ex.GetType().Name}"); }
+        return null;
     }
 
     /// <summary>Broadcasts, then drops the wallet's in-memory summaries so the next refresh reflects the send (FR-023).</summary>
@@ -2027,127 +2343,11 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
 
         await WaitForAddressDiscoveryAsync(AddressDiscoverySendWait);
 
-        var network = CurrentNetwork;
         var amountSatoshis = (long)(amountDgb * 100_000_000m);
-        var amount = Money.Satoshis(amountSatoshis);
-
-        List<DigiByte.Crypto.Transactions.Utxo> availableUtxos;
-        BitcoinAddress changeAddress;
-
-        if (_singleKey != null)
-        {
-            // WIF wallet — single key, both Legacy and SegWit addresses
-            var legacyAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Legacy, network);
-            var segwitAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Segwit, network);
-
-            // Query each address separately so we know the correct scriptPubKey per UTXO
-            var legacyUtxos = await _blockchain.GetUtxosAsync(legacyAddr.ToString());
-            var segwitUtxos = await _blockchain.GetUtxosAsync(segwitAddr.ToString());
-
-            if (legacyUtxos.Count == 0 && segwitUtxos.Count == 0)
-                throw new InvalidOperationException("No UTXOs available. Your wallet has no spendable funds.");
-
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-
-            foreach (var u in legacyUtxos)
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = legacyAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-
-            foreach (var u in segwitUtxos)
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = segwitAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-
-            // Change goes back to the SegWit address of the same key
-            changeAddress = segwitAddr;
-        }
-        else
-        {
-            // HD wallet — use cached address-to-key mapping
-            var addressKeyMap = GetAddressKeyMap();
-
-            // Query addresses in parallel — we need to know which address each UTXO
-            // belongs to for correct scriptPubKey assignment (Esplora doesn't return it).
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-            var utxoResults = await ReadCoinsAsync(addressKeyMap, (plan, found, _) => SendCoinPlanner.NeedsRest(plan, found, amountSatoshis));
-            foreach (var (addr, key, utxos) in utxoResults)
-            {
-                var addrScript = BitcoinAddress.Create(addr, network).ScriptPubKey;
-                foreach (var utxoInfo in utxos)
-                {
-                    availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                    {
-                        TransactionId = uint256.Parse(utxoInfo.TxId),
-                        OutputIndex = utxoInfo.OutputIndex,
-                        Amount = Money.Satoshis(utxoInfo.AmountSatoshis),
-                        ScriptPubKey = !string.IsNullOrEmpty(utxoInfo.ScriptPubKey)
-                            ? Script.FromHex(utxoInfo.ScriptPubKey)
-                            : addrScript,
-                        PrivateKey = key.PrivateKey,
-                        Confirmations = utxoInfo.Confirmations,
-                    });
-                }
-            }
-
-            if (availableUtxos.Count == 0)
-                throw new InvalidOperationException("No UTXOs available. Your wallet has no spendable funds.");
-
-            // The coin read awaited the chain: the app may have locked meanwhile, and the keys are gone. Nothing was sent yet.
-            EnsureUnlocked();
-            var changeKey = _hd!.DeriveChangeKey(ActiveWallet!.NextChangeIndex);
-            changeAddress = _hd.GetAddress(changeKey);
-        }
-
-        // Use only confirmed UTXOs to avoid too-long-mempool-chain (node limit: 25 ancestors).
-        // Fall back to all UTXOs only if confirmed ones can't cover the amount + estimated fee.
-        var totalAvailable = availableUtxos.Sum(u => u.Amount.Satoshi);
-        if (totalAvailable < amountSatoshis)
-            throw new InvalidOperationException(
-                $"Insufficient funds. Need {amountDgb:N8} DGB but only have {totalAvailable / 100_000_000m:N8} DGB.");
-
-        var confirmedUtxos = availableUtxos.Where(u => u.Confirmations > 0).ToList();
-        var confirmedTotal = confirmedUtxos.Sum(u => u.Amount.Satoshi);
-        var utxosToUse = confirmedTotal >= amountSatoshis ? confirmedUtxos : availableUtxos;
-
-        // Build and sign the transaction
-        var destination = BitcoinAddress.Create(destinationAddress, network);
-        // DigiByte min relay fee is 100000 sat/kB (100 sat/vB) — enforce floor
-        var effectiveFeeRate = Math.Max(feeRateSatPerByte, 100);
-        var feeRate = new FeeRate(Money.Satoshis(effectiveFeeRate * 1000));
-
-        var txBuilder = new DigiByte.Crypto.Transactions.DigiByteTransactionBuilder(network);
-        var tx = txBuilder.BuildSendTransaction(utxosToUse, destination, amount, changeAddress, feeRate, memo);
-
-        // Broadcast
-        var rawTx = tx.ToBytes();
-        var txId = await BroadcastAsync(rawTx);
-        await RecordOwnSendAsync(rawTx);
-
-        // Track the transaction locally
-        var feePaid = tx.GetFee(utxosToUse.Select(u => u.ToCoin()).ToArray());
-        await _txTracker.RecordSendAsync(txId, destinationAddress, amountSatoshis,
-            feePaid?.Satoshi ?? 0, memo);
-
-        await AdvanceChangeIndexAsync();
-
-        return txId;
+        var (coins, change) = await ReadSpendableAsync((plan, found, _) => SendCoinPlanner.NeedsRest(plan, found, amountSatoshis));
+        var destination = BitcoinAddress.Create(destinationAddress.Trim(), CurrentNetwork);
+        var (tx, fee, _) = BuildSend(coins, [(destination, Money.Satoshis(amountSatoshis))], change, memo, feeRateSatPerByte);
+        return await BroadcastSendAsync(tx, fee, destinationAddress, 1, amountSatoshis, memo);
     }
 
     /// <summary>
@@ -2196,117 +2396,9 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
             outputs.Add((dest, Money.Satoshis(satoshis)));
         }
 
-        // Fetch UTXOs (same logic as SendAsync)
-        List<DigiByte.Crypto.Transactions.Utxo> availableUtxos;
-        BitcoinAddress changeAddress;
-
-        if (_singleKey != null)
-        {
-            var legacyAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Legacy, network);
-            var segwitAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Segwit, network);
-
-            var legacyUtxos = await _blockchain.GetUtxosAsync(legacyAddr.ToString());
-            var segwitUtxos = await _blockchain.GetUtxosAsync(segwitAddr.ToString());
-
-            if (legacyUtxos.Count == 0 && segwitUtxos.Count == 0)
-                throw new InvalidOperationException("No UTXOs available. Your wallet has no spendable funds.");
-
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-
-            foreach (var u in legacyUtxos)
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = legacyAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-
-            foreach (var u in segwitUtxos)
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = segwitAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-
-            changeAddress = segwitAddr;
-        }
-        else
-        {
-            var addressKeyMap = GetAddressKeyMap();
-
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-            var batchUtxoResults = await ReadCoinsAsync(addressKeyMap, (plan, found, _) => SendCoinPlanner.NeedsRest(plan, found, totalSatoshis));
-            foreach (var (addr, key, utxos) in batchUtxoResults)
-            {
-                var addrScript = BitcoinAddress.Create(addr, network).ScriptPubKey;
-                foreach (var utxoInfo in utxos)
-                {
-                    availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                    {
-                        TransactionId = uint256.Parse(utxoInfo.TxId),
-                        OutputIndex = utxoInfo.OutputIndex,
-                        Amount = Money.Satoshis(utxoInfo.AmountSatoshis),
-                        ScriptPubKey = !string.IsNullOrEmpty(utxoInfo.ScriptPubKey)
-                            ? Script.FromHex(utxoInfo.ScriptPubKey)
-                            : addrScript,
-                        PrivateKey = key.PrivateKey,
-                        Confirmations = utxoInfo.Confirmations,
-                    });
-                }
-            }
-
-            if (availableUtxos.Count == 0)
-                throw new InvalidOperationException("No UTXOs available. Your wallet has no spendable funds.");
-
-            // The coin read awaited the chain: the app may have locked meanwhile, and the keys are gone. Nothing was sent yet.
-            EnsureUnlocked();
-            var changeKey = _hd!.DeriveChangeKey(ActiveWallet!.NextChangeIndex);
-            changeAddress = _hd.GetAddress(changeKey);
-        }
-
-        // Check sufficient funds
-        var totalAvailable = availableUtxos.Sum(u => u.Amount.Satoshi);
-        var totalDgb = totalSatoshis / 100_000_000m;
-        if (totalAvailable < totalSatoshis)
-            throw new InvalidOperationException(
-                $"Insufficient funds. Need {totalDgb:N8} DGB but only have {totalAvailable / 100_000_000m:N8} DGB.");
-
-        // Prefer confirmed UTXOs
-        var confirmedUtxos = availableUtxos.Where(u => u.Confirmations > 0).ToList();
-        var confirmedTotal = confirmedUtxos.Sum(u => u.Amount.Satoshi);
-        var utxosToUse = confirmedTotal >= totalSatoshis ? confirmedUtxos : availableUtxos;
-
-        // Build and sign
-        var effectiveFeeRate = Math.Max(feeRateSatPerByte, 100);
-        var feeRate = new FeeRate(Money.Satoshis(effectiveFeeRate * 1000));
-
-        var txBuilder = new DigiByte.Crypto.Transactions.DigiByteTransactionBuilder(network);
-        var tx = txBuilder.BuildMultiOutputTransaction(utxosToUse, outputs, changeAddress, feeRate, memo);
-
-        // Broadcast
-        var rawTx = tx.ToBytes();
-        var txId = await BroadcastAsync(rawTx);
-        await RecordOwnSendAsync(rawTx);
-
-        // History is keyed by TxId, so the whole batch is one record: the full amount, and the
-        // first recipient as counterparty (the same one an explorer-built record would show).
-        var feePaid = tx.GetFee(utxosToUse.Select(u => u.ToCoin()).ToArray());
-        await _txTracker.RecordSendAsync(txId, recipients[0].Address, totalSatoshis, feePaid?.Satoshi ?? 0, memo);
-
-        await AdvanceChangeIndexAsync();
-
-        return txId;
+        var (coins, change) = await ReadSpendableAsync((plan, found, _) => SendCoinPlanner.NeedsRest(plan, found, totalSatoshis));
+        var (tx, fee, _) = BuildSend(coins, outputs, change, memo, feeRateSatPerByte);
+        return await BroadcastSendAsync(tx, fee, recipients[0].Address, recipients.Count, totalSatoshis, memo);
     }
 
     /// <summary>
@@ -2720,6 +2812,10 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         else
             await new AddressSummaryStore(_walletStore.Storage).DeleteAsync(walletId);
         await _walletStore.Storage.RemoveAsync(TransactionTracker.StorageKey(walletId));
+        // Payments that may not have gone out, by key so that unreadable ones go too.
+        _uncertainSends.Remove(walletId);
+        foreach (var key in await _walletStore.Storage.GetKeysWithPrefixAsync(UncertainSendStore.KeyPrefix(walletId)))
+            await _walletStore.Storage.RemoveAsync(key);
         foreach (var key in WalletSnapshotKeys(walletId))
             await _walletStore.Storage.RemoveAsync(key);
         // Whether the wallet started empty and whether its first payment was celebrated (spec 025, FR-028). The per-device
@@ -2779,6 +2875,7 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await _walletStore.ClearAllAsync();
         if (_syncStates is not null)
             await _syncStates.DeleteAllAsync();
+        _uncertainSends.Clear();
         _sessions.Clear();
         _activeWalletId = null;
         RaiseSessionsDropped();
@@ -2848,70 +2945,8 @@ public class WalletService : IWalletService, IDdSessionProvider, IDdFeeSource, I
         await WaitForAddressDiscoveryAsync(AddressDiscoverySendWait);
 
         var network = CurrentNetwork;
-        List<DigiByte.Crypto.Transactions.Utxo> availableUtxos;
-        BitcoinAddress destination;
-
-        if (_singleKey != null)
-        {
-            var legacyAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Legacy, network);
-            var segwitAddr = _singleKey.PubKey.GetAddress(ScriptPubKeyType.Segwit, network);
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-
-            foreach (var u in await _blockchain.GetUtxosAsync(legacyAddr.ToString()))
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = legacyAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-            foreach (var u in await _blockchain.GetUtxosAsync(segwitAddr.ToString()))
-            {
-                availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                {
-                    TransactionId = uint256.Parse(u.TxId),
-                    OutputIndex = u.OutputIndex,
-                    Amount = Money.Satoshis(u.AmountSatoshis),
-                    ScriptPubKey = segwitAddr.ScriptPubKey,
-                    PrivateKey = _singleKey,
-                    Confirmations = u.Confirmations,
-                });
-            }
-
-            destination = segwitAddr;
-        }
-        else
-        {
-            var addressKeyMap = GetAddressKeyMap();
-            availableUtxos = new List<DigiByte.Crypto.Transactions.Utxo>();
-            var utxoResults = await ReadCoinsAsync(addressKeyMap, (plan, found, summariesConfirmed) => SendCoinPlanner.NeedsRestForConsolidate(plan, found, summariesConfirmed));
-            foreach (var (addr, key, utxos) in utxoResults)
-            {
-                var addrScript = BitcoinAddress.Create(addr, network).ScriptPubKey;
-                foreach (var utxoInfo in utxos)
-                {
-                    availableUtxos.Add(new DigiByte.Crypto.Transactions.Utxo
-                    {
-                        TransactionId = uint256.Parse(utxoInfo.TxId),
-                        OutputIndex = utxoInfo.OutputIndex,
-                        Amount = Money.Satoshis(utxoInfo.AmountSatoshis),
-                        ScriptPubKey = !string.IsNullOrEmpty(utxoInfo.ScriptPubKey)
-                            ? Script.FromHex(utxoInfo.ScriptPubKey)
-                            : addrScript,
-                        PrivateKey = key.PrivateKey,
-                        Confirmations = utxoInfo.Confirmations,
-                    });
-                }
-            }
-
-            // The coin read awaited the chain: the app may have locked meanwhile, and the keys are gone. Nothing was sent yet.
-            EnsureUnlocked();
-            destination = _hd!.DeriveReceivingAddress(0);
-        }
+        var (availableUtxos, change) = await ReadSpendableAsync(SendCoinPlanner.NeedsRestForConsolidate);
+        var destination = _singleKey is null ? _hd!.DeriveReceivingAddress(0) : change;
 
         if (availableUtxos.Count <= 1)
             throw new InvalidOperationException("Only one or zero UTXOs — no consolidation needed.");

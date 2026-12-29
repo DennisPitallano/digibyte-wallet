@@ -24,39 +24,13 @@ public class DigiByteTransactionBuilder
         Money amount,
         BitcoinAddress changeAddress,
         FeeRate feeRate,
-        string? memo = null)
-    {
-        var builder = _network.CreateTransactionBuilder();
-        // Disable NBitcoin's dust prevention — it uses Bitcoin's dust relay fee
-        // which incorrectly rejects OP_RETURN outputs and doesn't match DigiByte's policy.
-        builder.DustPrevention = false;
-
-        foreach (var utxo in utxos)
-        {
-            builder.AddCoins(utxo.ToCoin());
-            builder.AddKeys(utxo.PrivateKey);
-        }
-
-        builder.Send(destination, amount);
-
-        // Embed memo as an OP_RETURN output (max 80 bytes, unspendable)
-        if (!string.IsNullOrWhiteSpace(memo))
-        {
-            var memoBytes = System.Text.Encoding.UTF8.GetBytes(memo);
-            if (memoBytes.Length > 80)
-                memoBytes = memoBytes[..80];
-            var opReturnScript = TxNullDataTemplate.Instance.GenerateScriptPubKey(memoBytes);
-            builder.Send(opReturnScript, Money.Zero);
-        }
-
-        builder.SetChange(changeAddress);
-        builder.SendEstimatedFees(feeRate);
-
-        return builder.BuildTransaction(sign: true);
-    }
+        string? memo = null) =>
+        BuildMultiOutputTransaction(utxos, [(destination, amount)], changeAddress, feeRate, memo);
 
     /// <summary>
-    /// Builds a transaction with multiple outputs and an optional OP_RETURN memo.
+    /// Builds a transaction with one or more outputs and an optional OP_RETURN memo. Every recipient gets exactly the amount given.
+    /// Change too small to be an output of its own is left to the fee, and when the coins cover the amounts and the fee but not a
+    /// change output as well (sending everything), there is none. Throws <see cref="NotEnoughFundsException"/> when they don't.
     /// </summary>
     public Transaction BuildMultiOutputTransaction(
         IEnumerable<Utxo> utxos,
@@ -65,10 +39,42 @@ public class DigiByteTransactionBuilder
         FeeRate feeRate,
         string? memo = null)
     {
+        var coins = utxos.ToList();
+        var recipients = outputs.ToList();
+        var paid = recipients.Aggregate(Money.Zero, (sum, o) => sum + o.Amount);
+
+        Transaction tx;
+        try
+        {
+            tx = Build(coins, recipients, changeAddress, memo, b => b.SendEstimatedFees(feeRate));
+        }
+        catch (NotEnoughFundsException)
+        {
+            var left = coins.Aggregate(Money.Zero, (sum, c) => sum + c.Amount) - paid;
+            if (left < TransactionSize.FeeWithoutChange(coins, recipients.Select(r => r.Address.ScriptPubKey), memo, feeRate))
+                throw;
+            return Build(coins, recipients, changeAddress, memo, b => b.SendFees(left));
+        }
+
+        var used = tx.Inputs.Select(i => i.PrevOut).ToHashSet();
+        var spent = coins.Where(c => used.Contains(new OutPoint(c.TransactionId, c.OutputIndex))).ToList();
+        var fee = spent.Aggregate(Money.Zero, (sum, c) => sum + c.Amount) - tx.TotalOut;
+        var change = tx.TotalOut - paid;
+        return change > Money.Zero && change.Satoshi < TransactionSize.SmallestChangeSatoshis
+            ? Build(spent, recipients, changeAddress, memo, b => b.SendFees(fee + change))
+            : tx;
+    }
+
+    private Transaction Build(
+        List<Utxo> coins, List<(BitcoinAddress Address, Money Amount)> outputs, BitcoinAddress changeAddress, string? memo,
+        Action<TransactionBuilder> setFee)
+    {
         var builder = _network.CreateTransactionBuilder();
+        // Disable NBitcoin's dust prevention — it uses Bitcoin's dust relay fee
+        // which incorrectly rejects OP_RETURN outputs and doesn't match DigiByte's policy.
         builder.DustPrevention = false;
 
-        foreach (var utxo in utxos)
+        foreach (var utxo in coins)
         {
             builder.AddCoins(utxo.ToCoin());
             builder.AddKeys(utxo.PrivateKey);
@@ -80,17 +86,11 @@ public class DigiByteTransactionBuilder
         }
 
         // Embed memo as an OP_RETURN output (max 80 bytes, unspendable)
-        if (!string.IsNullOrWhiteSpace(memo))
-        {
-            var memoBytes = System.Text.Encoding.UTF8.GetBytes(memo);
-            if (memoBytes.Length > 80)
-                memoBytes = memoBytes[..80];
-            var opReturnScript = TxNullDataTemplate.Instance.GenerateScriptPubKey(memoBytes);
-            builder.Send(opReturnScript, Money.Zero);
-        }
+        if (TransactionSize.MemoScript(memo) is { } memoScript)
+            builder.Send(memoScript, Money.Zero);
 
         builder.SetChange(changeAddress);
-        builder.SendEstimatedFees(feeRate);
+        setFee(builder);
 
         return builder.BuildTransaction(sign: true);
     }

@@ -171,7 +171,8 @@ public class NodeApiStrictModeTests
             new HttpClient(new Handler(_ => throw new HttpRequestException("down"))), "http://fake-node:5260");
 
         Assert.Equal(0, await node.GetBalanceAsync("DAbc"));
-        Assert.Equal(0, await node.GetBalanceAsync(new[] { "DAbc" }));
+        // A wallet's balance is the exception: a failed read shown as zero looks like the funds are gone.
+        await Assert.ThrowsAsync<HttpRequestException>(() => node.GetBalanceAsync(new[] { "DAbc" }));
         Assert.Empty(await node.GetUtxosAsync("DAbc"));
         Assert.Empty(await node.GetUtxosAsync(new[] { "DAbc" }));
         Assert.Null(await node.GetTransactionAsync("abc"));

@@ -49,6 +49,9 @@ All notable changes to the DigiByte Wallet project.
 - **Clearer pages for payments and stores DigiPay doesn't have** — A sign, payment link or receipt of a store that left DigiPay now says so and warns against sending money to a saved code, instead of asking you to check your connection.
 
 ### Fixed
+- **The Send screen tells the truth about a payment** — When the network gives no clear answer, the wallet no longer says "Nothing was sent": it looks the payment up, tells you when it isn't sure, and can check again without ever paying twice. Every such payment is saved, so its notice is still there after the app is closed, until the network has it or it can't go through any more. A lost connection is no longer shown as an empty wallet, and refusals and spending limits say why.
+- **Max leaves room for the network fee** — It now sends everything that is left after the exact fee, with any number of coins.
+- **Send and Receive are clearer and easier to use** — The new-address warning shows the address, a name from a link is no longer shown as a contact, large text fits on small phones, dialogs work with the keyboard and screen readers, faint text is easier to read, and the holiday lights leave the Back button free.
 - **Quick clicks work on DigiPay** — A link clicked before the page had finished connecting could open a page without its styles, or jump back to the page you came from. Both are fixed.
 - **DigiPay's CSV exports no longer stop at 25 lines** — The dashboard's export of payments and of webhook messages stopped at the newest 25. It now holds up to 10,000.
 - **DigiPay no longer starts again at a wallet's first address** — Deleting a store, or entering its public key again, made new payments reuse addresses that earlier shoppers already had. DigiPay now goes on where the key stopped.

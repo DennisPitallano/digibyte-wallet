@@ -258,7 +258,7 @@ public class FallbackGatewayOrderTests
         rig.Explorer1.BroadcastFails = true;
         rig.Explorer2.BroadcastFails = true;
 
-        await Assert.ThrowsAsync<Exception>(() => rig.Sut.BroadcastTransactionAsync(Tx));
+        await Assert.ThrowsAsync<BroadcastException>(() => rig.Sut.BroadcastTransactionAsync(Tx));
 
         Assert.Empty(rig.Gateway.Calls);
     }
@@ -271,7 +271,7 @@ public class FallbackGatewayOrderTests
         rig.Explorer2.BroadcastFails = true;
         rig.Gateway.BroadcastFails = true;
 
-        await Assert.ThrowsAsync<Exception>(() => rig.Sut.BroadcastTransactionAsync(Tx));
+        await Assert.ThrowsAsync<BroadcastException>(() => rig.Sut.BroadcastTransactionAsync(Tx));
     }
 
     // ================= verified coins =================
