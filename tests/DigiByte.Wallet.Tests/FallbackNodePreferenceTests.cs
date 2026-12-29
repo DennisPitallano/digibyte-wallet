@@ -90,9 +90,9 @@ public class FallbackNodePreferenceTests
         rig.Explorer1.BroadcastFails = true;
         rig.Explorer2.BroadcastFails = true;
 
-        var ex = await Assert.ThrowsAsync<Exception>(() => rig.Sut.BroadcastTransactionAsync(Tx));
+        var ex = await Assert.ThrowsAsync<BroadcastException>(() => rig.Sut.BroadcastTransactionAsync(Tx));
 
-        Assert.Contains("Broadcast failed on all backends", ex.Message);
+        Assert.Equal(BroadcastFailure.Unknown, ex.Failure); // nobody gave a clear answer
         Assert.Equal(0, rig.Node.RequestCount);
     }
 

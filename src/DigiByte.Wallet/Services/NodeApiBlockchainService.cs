@@ -66,15 +66,16 @@ public class NodeApiBlockchainService : IBlockchainService
             if (response.IsSuccessStatusCode)
             {
                 var result = await response.Content.ReadFromJsonAsync<JsonElement>();
-                return result.TryGetProperty("balanceSatoshis", out var sat) ? sat.GetInt64() : 0;
+                return StrictInt64(result, "balanceSatoshis");
             }
         }
         catch { }
 
-        // Fallback to sequential
+        // Fallback to sequential. Strict, like the explorers: an address the node could not answer for must fail the whole read.
+        // Counted as empty, it showed a wallet with funds as 0 DGB whenever no server answered.
         long total = 0;
         foreach (var addr in addrList)
-            total += await GetBalanceAsync(addr);
+            total += StrictInt64(await StrictGetAsync($"/api/address/{addr}/balance"), "balanceSatoshis");
         return total;
     }
 
@@ -204,7 +205,7 @@ public class NodeApiBlockchainService : IBlockchainService
         Console.WriteLine($"[NodeApi] Response: {(int)response.StatusCode} {response.StatusCode} — {body[..Math.Min(200, body.Length)]}");
 
         if (!response.IsSuccessStatusCode)
-            throw new Exception($"Broadcast rejected: {body}");
+            throw new BroadcastReplyException($"Broadcast rejected: {body}", response.StatusCode);
 
         var result = JsonSerializer.Deserialize<JsonElement>(body);
         if (result.TryGetProperty("txid", out var txid))

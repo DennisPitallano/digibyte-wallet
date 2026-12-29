@@ -168,7 +168,21 @@ public class BlockchainApiService : IBlockchainService, IAddressSummarySource
             return body;
         }
 
-        throw new Exception($"Broadcast failed: {body}");
+        throw new BroadcastReplyException($"Broadcast failed: {body}", response.StatusCode);
+    }
+
+    public async Task<IReadOnlyDictionary<uint, ConfirmedSpend>> GetConfirmedSpendsAsync(string txId)
+    {
+        var spends = new Dictionary<uint, ConfirmedSpend>();
+        try
+        {
+            var outputs = await _http.GetFromJsonAsync<List<EsploraOutspend>>($"{_baseUrl}/tx/{txId}/outspends") ?? [];
+            for (var n = 0; n < outputs.Count; n++)
+                if (outputs[n] is { Spent: true, TxId: { } by, Status: { Confirmed: true } status })
+                    spends[(uint)n] = new(by, status.BlockHeight);
+        }
+        catch (Exception ex) { Console.WriteLine($"[Esplora] Could not read spends: {ex.GetType().Name}"); }
+        return spends;
     }
 
     public async Task<TransactionInfo?> GetTransactionAsync(string txId)
@@ -480,6 +494,18 @@ public class BlockchainApiService : IBlockchainService, IAddressSummarySource
 
         [JsonPropertyName("vout")]
         public List<EsploraVout>? Vout { get; set; }
+    }
+
+    private class EsploraOutspend
+    {
+        [JsonPropertyName("spent")]
+        public bool Spent { get; set; }
+
+        [JsonPropertyName("txid")]
+        public string? TxId { get; set; }
+
+        [JsonPropertyName("status")]
+        public EsploraStatus? Status { get; set; }
     }
 
     private class EsploraStatus

@@ -89,13 +89,16 @@ public class BlockbookApiService : IBlockchainService
     public async Task<string> BroadcastTransactionAsync(byte[] rawTransaction)
     {
         var hex = Convert.ToHexString(rawTransaction).ToLower();
-        var response = await _http.GetFromJsonAsync<BlockbookSendResult>(
-            $"{_baseUrl}/api/v2/sendtx/{hex}");
+        using var response = await _http.GetAsync($"{_baseUrl}/api/v2/sendtx/{hex}");
+        // Blockbook refuses with 400 and the node's reason in the body, so the body is read whatever the status is.
+        var body = await response.Content.ReadAsStringAsync();
+        if (!response.IsSuccessStatusCode)
+            throw new BroadcastReplyException($"Broadcast failed: {body}", response.StatusCode);
 
-        if (response?.Result != null)
-            return response.Result;
+        if (JsonSerializer.Deserialize<BlockbookSendResult>(body)?.Result is { } txId)
+            return txId;
 
-        throw new Exception($"Blockbook broadcast failed: {response?.Error ?? "unknown error"}");
+        throw new BroadcastReplyException($"Broadcast failed: {body}", response.StatusCode);
     }
 
     public async Task<TransactionInfo?> GetTransactionAsync(string txId)

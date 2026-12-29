@@ -3,12 +3,13 @@
 @implements IDisposable
 @inject BakuService Baku
 @inject LocalizationService L
+@inject IJSRuntime JS
 
 @if (Baku.PendingConfirmation is { } m)
 {
     var critical = m.Severity == BakuSeverity.Critical;
-    <div class="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4"
-         role="alertdialog" aria-modal="true" aria-labelledby="baku-dialog-title" aria-describedby="baku-dialog-body"
+    <div id="@DialogId" class="modal-scroll fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-sm px-4 py-4"
+         role="alertdialog" aria-modal="true" aria-labelledby="baku-dialog-title" aria-describedby="baku-dialog-body baku-dialog-addresses"
          tabindex="-1" @onkeydown="OnKeyDown" @onkeydown:stopPropagation="true" @onclick="GoBack">
         <div class="baku-enter bg-white dark:bg-dgb-900 rounded-2xl shadow-2xl p-5 max-w-sm w-full flex flex-col gap-4"
              @onclick:stopPropagation="true">
@@ -19,11 +20,23 @@
                                OnImageError="OnImageError" />
                 }
                 <div class="min-w-0">
-                    <h3 id="baku-dialog-title" class="text-base font-bold @(critical ? "text-red-600 dark:text-red-400" : "text-amber-600 dark:text-amber-400")">@L.TitleOf(m)</h3>
+                    <h3 id="baku-dialog-title" class="text-base font-bold @(critical ? "text-red-600 dark:text-red-400" : "text-amber-700 dark:text-amber-400")">@L.TitleOf(m)</h3>
                     <p id="baku-dialog-body" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mt-1">@L.BodyOf(m)</p>
                 </div>
             </div>
-            <div class="flex gap-3">
+            @if (Baku.PendingAddresses is { Count: > 0 } addresses)
+            {
+                @* The page behind is blurred: the address the warning asks to check has to be readable here. *@
+                <div id="baku-dialog-addresses" class="bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-xl px-3 py-2.5 flex flex-col gap-1.5"
+                     data-testid="baku-addresses">
+                    <p class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T(addresses.Count == 1 ? "send.warning.address" : "send.warning.addresses")</p>
+                    @foreach (var a in addresses)
+                    {
+                        <p class="text-sm font-mono font-medium text-slate-900 dark:text-white break-words leading-relaxed">@AddressText.Chunk(a)</p>
+                    }
+                </div>
+            }
+            <div class="flex flex-wrap gap-3">
                 <button type="button" @ref="goBackButton"
                         class="btn-primary flex-1"
                         @onclick="GoBack">@L.T("baku.dialog.go_back")</button>
@@ -36,6 +49,7 @@
 }
 
 @code {
+    private const string DialogId = "baku-dialog";
     private ElementReference goBackButton;
     private bool imageFailed;
     private string? shownId;
@@ -53,6 +67,8 @@
         {
             shownId = id;
             imageFailed = false;
+            // Keeps Tab inside, and gives the focus back to what asked for the confirmation.
+            try { await JS.InvokeVoidAsync(id is null ? "domHelpers.closeDialog" : "domHelpers.openDialog", DialogId); } catch { }
             if (id is not null)
             {
                 // Safe default focus: "Go back", so a stray Enter never confirms a risky action.

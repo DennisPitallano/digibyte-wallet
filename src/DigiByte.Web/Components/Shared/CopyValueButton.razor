@@ -3,12 +3,12 @@
 @inject ClipboardService Clipboard
 
 <button type="button"
-        class="flex-shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold press-effect @(failed ? "text-red-500" : "text-dgb-500 hover:text-dgb-600")"
+        class="flex-shrink-0 inline-flex items-center gap-1 text-[11px] font-semibold press-effect @(failed ? "text-red-600 dark:text-red-400" : "text-dgb-600 dark:text-dgb-300 hover:underline")"
         aria-label="@L.T("common.copy_label", Label ?? L.T("common.copy_value"))"
         @onclick="CopyAsync" @onclick:stopPropagation="true">
     @if (copied)
     {
-        <span class="fade-in text-green-500">@L.T("common.copied")</span>
+        <span class="fade-in text-green-700 dark:text-green-400">@L.T("common.copied")</span>
     }
     else if (failed)
     {
@@ -22,6 +22,7 @@
         <span>@L.T("common.copy")</span>
     }
 </button>
+<span class="sr-only" role="status">@(copied ? L.T("common.copied") : failed ? L.T("common.copy_failed") : "")</span>
 
 @code {
     /// <summary>The exact, full text placed on the clipboard.</summary>
