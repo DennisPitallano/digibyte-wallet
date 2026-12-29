@@ -97,11 +97,14 @@ builder.Services.AddCors(cors => cors.AddDefaultPolicy(policy => policy
     .WithExposedHeaders("X-Network", "X-Tip-Height", "X-Tip-Hash", "Retry-After")
     .SetPreflightMaxAge(TimeSpan.FromHours(1))));
 
+builder.Services.AddResponseCompression(o => o.EnableForHttps = true); // for the status page and its readings only, see UseStatusPageCompression
+
 var app = builder.Build();
 
 // Create the sync (which seeds the checkpoint into the store) before the first request.
 app.Services.GetRequiredService<HeaderSync>();
 
+app.UseStatusPageCompression();
 app.UseCors();
 app.UseStaticFiles(); // the status page fonts and mascot images (wwwroot)
 app.UseMiddleware<RequestLogMiddleware>();
