@@ -21,6 +21,10 @@ function apply() {
   btn.title = `${LABELS[mode]} (this tab only). Click for ${LABELS[next].toLowerCase()}.`;
 }
 
+// The nameplate says which node this is, on every page.
+const host = document.getElementById("host");
+if (host) host.textContent = location.host;
+
 const btn = document.getElementById("theme");
 if (btn) {
   btn.addEventListener("click", () => {

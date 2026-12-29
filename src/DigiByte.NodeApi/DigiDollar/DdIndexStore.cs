@@ -395,23 +395,24 @@ public sealed class DdIndexStore : IDisposable
     /// with <paramref name="txidPrefix"/> (lower-case hex). Newest mint first unless <paramref name="sort"/> says otherwise.
     /// </summary>
     public IReadOnlyList<DdVaultRow> GetVaultsPage(
-        int tip, DdVaultState? state, int offset, int limit, DdVaultSort sort = DdVaultSort.Newest, string? txidPrefix = null, int? vout = null) =>
+        int tip, DdVaultState? state, int offset, int limit, DdVaultSort sort = DdVaultSort.Newest, string? txidPrefix = null, int? vout = null,
+        int? level = null, int? tier = null) =>
         QueryVaults($"""
             SELECT {VaultSelectColumns} FROM dd_vault
             WHERE {VaultFilterSql}
             ORDER BY {OrderSql(sort)}
             LIMIT $limit OFFSET $offset
             """,
-            [.. FilterParams(tip, state, txidPrefix, vout), ("$limit", limit), ("$offset", offset)]);
+            [.. FilterParams(tip, state, txidPrefix, vout, level, tier), ("$limit", limit), ("$offset", offset)]);
 
     /// <summary>How many vaults <see cref="GetVaultsPage"/> pages through for the same filters.</summary>
-    public int CountVaults(int tip, DdVaultState? state, string? txidPrefix = null, int? vout = null)
+    public int CountVaults(int tip, DdVaultState? state, string? txidPrefix = null, int? vout = null, int? level = null, int? tier = null)
     {
         lock (_gate)
         {
             using var cmd = _db.CreateCommand();
             cmd.CommandText = $"SELECT COUNT(*) FROM dd_vault WHERE {VaultFilterSql}";
-            foreach (var (n, v) in FilterParams(tip, state, txidPrefix, vout)) cmd.Parameters.AddWithValue(n, v);
+            foreach (var (n, v) in FilterParams(tip, state, txidPrefix, vout, level, tier)) cmd.Parameters.AddWithValue(n, v);
             return Convert.ToInt32(cmd.ExecuteScalar());
         }
     }
@@ -419,13 +420,46 @@ public sealed class DdIndexStore : IDisposable
     // A txid prefix is a range on the primary key: every lower-case hex txid starting with "ab" sorts from "ab" to before "abg".
     private static readonly string VaultFilterSql =
         $"($state IS NULL OR {VaultStateSql} = $state) " +
-        "AND ($lo IS NULL OR (mint_txid >= $lo AND mint_txid < $hi)) AND ($vout IS NULL OR collateral_vout = $vout)";
+        "AND ($lo IS NULL OR (mint_txid >= $lo AND mint_txid < $hi)) AND ($vout IS NULL OR collateral_vout = $vout) " +
+        $"AND ($level IS NULL OR {LevelSql} = $level) AND ($tier IS NULL OR tier = $tier)";
 
-    private static (string, object)[] FilterParams(int tip, DdVaultState? state, string? txidPrefix, int? vout) =>
+    /// <summary>The level the wallet and the vaults page give a vault by the DigiDollar it issued (DdVaultText.Tier): 0 bronze to 3 obsidian.</summary>
+    internal const string LevelSql =
+        "(CASE WHEN principal_cents >= 250000 THEN 3 WHEN principal_cents >= 100000 THEN 2 WHEN principal_cents >= 50000 THEN 1 ELSE 0 END)";
+
+    /// <summary>
+    /// Where a vault stands among the vaults <see cref="GetVaultsPage"/> gives for the same filters and order: its place (1 is
+    /// the first), how many there are, and the outpoints before and after it. Null when the vault isn't among them.
+    /// </summary>
+    public (int Place, int Total, DdOutpointRef? Before, DdOutpointRef? After)? GetVaultNeighbours(
+        string mintTxid, int collateralVout, int tip, DdVaultState? state, DdVaultSort sort, string? txidPrefix, int? vout, int? level, int? tier)
+    {
+        lock (_gate)
+        {
+            using var cmd = _db.CreateCommand();
+            cmd.CommandText = $"""
+                WITH l AS (
+                    SELECT mint_txid, collateral_vout, ROW_NUMBER() OVER w AS place, COUNT(*) OVER () AS total,
+                           LAG(mint_txid) OVER w AS b_txid, LAG(collateral_vout) OVER w AS b_vout,
+                           LEAD(mint_txid) OVER w AS a_txid, LEAD(collateral_vout) OVER w AS a_vout
+                    FROM dd_vault WHERE {VaultFilterSql} WINDOW w AS (ORDER BY {OrderSql(sort)}))
+                SELECT place, total, b_txid, b_vout, a_txid, a_vout FROM l WHERE mint_txid = $of AND collateral_vout = $ofVout
+                """;
+            foreach (var (n, v) in FilterParams(tip, state, txidPrefix, vout, level, tier)) cmd.Parameters.AddWithValue(n, v);
+            cmd.Parameters.AddWithValue("$of", mintTxid);
+            cmd.Parameters.AddWithValue("$ofVout", collateralVout);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return null;
+            DdOutpointRef? At(int i) => r.IsDBNull(i) ? null : new DdOutpointRef(r.GetString(i), r.GetInt32(i + 1));
+            return (r.GetInt32(0), r.GetInt32(1), At(2), At(4));
+        }
+    }
+
+    private static (string, object)[] FilterParams(int tip, DdVaultState? state, string? txidPrefix, int? vout, int? level, int? tier) =>
     [
         ("$tip", tip), ("$state", state is { } st ? (int)st : DBNull.Value),
         ("$lo", (object?)txidPrefix ?? DBNull.Value), ("$hi", txidPrefix is null ? DBNull.Value : txidPrefix + "g"),
-        ("$vout", (object?)vout ?? DBNull.Value),
+        ("$vout", (object?)vout ?? DBNull.Value), ("$level", (object?)level ?? DBNull.Value), ("$tier", (object?)tier ?? DBNull.Value),
     ];
 
     private static string OrderSql(DdVaultSort sort) => sort switch

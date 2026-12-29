@@ -1,0 +1,51 @@
+/* For the high-contrast modes of Windows and browsers (forced colours), and only those. They drop every background,
+   and here backgrounds carry readings: the lit digits' commas, bars, slots, lamps and pressed keys. This draws them
+   again in the reader's own colours. Loaded last on every page. */
+
+/* Lit digits: whole, with their commas and points, and no unlit ghosts. */
+.lcd.lcd { --on: CanvasText !important; --off-seg: transparent; filter: none !important; }
+:is(.comma-mark, .point-mark, .colon-mark, .sign-mark) { forced-color-adjust: none; }
+
+/* Pictures keep their own colours. */
+:is(.fan, .cube, .link, .drives, .logo, .led) { forced-color-adjust: none; }
+.led { border: 1px solid CanvasText; }
+
+/* Bars: an outline, filled as far as the reading goes. */
+:is(.weigh, .bar, .bar-track, .progress-track, .allow-bar, .age-track, .quorum, .index-cells i, .cells i, .or-roll i, .or-life i) {
+  forced-color-adjust: none; background: Canvas !important; box-shadow: none !important; mask: none !important; clip-path: none !important; outline: 1px solid CanvasText; outline-offset: -1px;
+}
+:is(.weigh, .bar, .bar-track, .progress-track, .allow-bar, .age-track, .quorum) > * { background: CanvasText !important; }
+:is(.cells i[class], .index-cells .read, .or-roll .reporting, .or-life .lit, .steps .lit) { background: CanvasText !important; }
+:is(.or-roll .offline, .index-cells .waiting) { outline-style: dashed; }
+.or-key li::before { forced-color-adjust: none; background: Canvas; border: 1px solid CanvasText; }
+.or-key .reporting::before { background: CanvasText; }
+.or-key .offline::before { border-style: dashed; }
+.quorum .mark { background: Highlight !important; }
+.steps .lit { forced-color-adjust: none; color: Canvas !important; }
+.chip { border: 1px solid CanvasText !important; }
+.chip.reporting { border-width: 3px !important; }
+.chip.offline { border-style: dashed !important; outline: none; }
+.or-roll .need::after { background: Highlight !important; box-shadow: none; }
+progress.progress, progress.meter { forced-color-adjust: none; border: 1px solid CanvasText !important; background: Canvas !important; }
+progress.meter.meter.meter::-webkit-progress-bar { background: Canvas !important; }
+progress.meter.meter.meter::-webkit-progress-value { background: CanvasText !important; }
+progress.meter.meter.meter::-moz-progress-bar { background: CanvasText !important; }
+
+.foot-ports a { text-decoration: underline; }
+
+/* Charts. */
+:is(.cc-up, .cc-down, .or-plot i, .trend-plot i, .lc-dot, .switch, .switch i) { forced-color-adjust: none; }
+:is(.cc-up, .cc-down, .or-plot i, .trend-plot i, .lc-dot, .switch i) { background: CanvasText !important; box-shadow: none !important; }
+:is(.cc-col.is-picked > *, .cc-col.is-picked > * > *, .or-plot i.shown) { background: Highlight !important; }
+.cc-half { background: none !important; }
+.switch { background: Canvas !important; border: 1px solid CanvasText; }
+.trend-line path { stroke: CanvasText !important; }
+
+/* The key that's pressed, and the page or row you're on. */
+:is(.segmented button, .chip, .bar-key, .wi-mark, .key)[aria-pressed="true"]:not(.sound-key),
+:is(.tabs a, .pager-num, .totals a, .endpoints li button)[aria-current] {
+  forced-color-adjust: none; background: Highlight !important; border-color: Highlight !important; color: HighlightText !important; text-shadow: none;
+}
+:is(.segmented button, .chip, .bar-key)[aria-pressed="true"] *, :is(.totals a, .endpoints li button)[aria-current] * { color: HighlightText !important; background-color: Highlight !important; }
+.bar-key[aria-pressed="true"] .bar-track { outline-color: HighlightText; }
+.bar-key[aria-pressed="true"] .bar-track > * { background: HighlightText !important; }

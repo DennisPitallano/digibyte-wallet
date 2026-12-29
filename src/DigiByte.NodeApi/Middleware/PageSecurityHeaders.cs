@@ -4,7 +4,7 @@ namespace DigiByte.NodeApi.Middleware;
 /// Security headers for the status page, the vaults page and the test console (specs/038, research R8): everything from this address
 /// only, no framing, no referrer. API responses keep their own headers (FR-020), so this only touches the page
 /// paths: <c>/</c>, <c>/index.html</c>, <c>/console</c>, <c>/console.html</c>, <c>/vaults</c>,
-/// <c>/vaults.html</c>, one vault's page <c>/vaults/{mintTxid}/{vout}</c> and <c>/assets/*</c>.
+/// <c>/vaults.html</c>, <c>/404.html</c>, <c>/favicon.ico</c>, one vault's page <c>/vaults/{mintTxid}/{vout}</c> and <c>/assets/*</c>.
 /// </summary>
 public class PageSecurityHeaders
 {
@@ -25,9 +25,18 @@ public class PageSecurityHeaders
     {
         var p = path.Value ?? "";
         return p is "/" or "/index.html" or "/console" or "/console/" or "/console.html"
-            or "/vaults" or "/vaults/" or "/vaults.html"
+            or "/vaults" or "/vaults/" or "/vaults.html" or "/404.html" or "/favicon.ico"
             || p.StartsWith("/assets/", StringComparison.OrdinalIgnoreCase)
             || (p.Length > 1 && VaultPage.IsMatch(p[1..]));
+    }
+
+    public static void Apply(IHeaderDictionary headers)
+    {
+        headers.ContentSecurityPolicy = ContentSecurityPolicy;
+        headers.XContentTypeOptions = "nosniff";
+        headers["Referrer-Policy"] = "no-referrer";
+        // Revalidate every load (cheap with the ETag) so a deploy never leaves visitors on old scripts.
+        if (string.IsNullOrEmpty(headers.CacheControl)) headers.CacheControl = "no-cache";
     }
 
     public Task InvokeAsync(HttpContext context)
@@ -36,12 +45,7 @@ public class PageSecurityHeaders
         {
             context.Response.OnStarting(() =>
             {
-                var headers = context.Response.Headers;
-                headers.ContentSecurityPolicy = ContentSecurityPolicy;
-                headers.XContentTypeOptions = "nosniff";
-                headers["Referrer-Policy"] = "no-referrer";
-                // Revalidate every load (cheap with the ETag) so a deploy never leaves visitors on old scripts.
-                if (string.IsNullOrEmpty(headers.CacheControl)) headers.CacheControl = "no-cache";
+                Apply(context.Response.Headers);
                 return Task.CompletedTask;
             });
         }

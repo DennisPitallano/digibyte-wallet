@@ -1,6 +1,13 @@
 // Status page (specs/038, User Story 1). Polls the shared reading at /api/status every 15 s.
 // Writes with textContent only. Same-origin requests only (CSP connect-src 'self'). Stores nothing.
 
+import { createBlockBox } from "./block.js";
+import { createTxBox } from "./tx.js";
+import { drawTrend } from "./trend.js";
+import { drawLcd, fmtClock } from "./lcd.js";
+import { openFold } from "./panels.js";
+import { play, switchSound } from "./sounds.js";
+
 const POLL_MS = 15000;
 const BASE_TITLE = "DigiByte Node API status";
 
@@ -113,12 +120,12 @@ function setText(el, text) {
   el.textContent = text;
 }
 
-/** Cards rise in one after another the first time real figures arrive. */
+/** The bays switch on one after another the first time real figures arrive. */
 let entered = false;
 function enterOnce() {
   if (entered) return;
   entered = true;
-  document.querySelectorAll("#figures .card").forEach((card, i) => card.style.setProperty("--i", String(Math.min(i, 24))));
+  document.querySelectorAll("#figures .bay").forEach((bay, i) => bay.style.setProperty("--i", String(i)));
   document.body.classList.add("entered");
 }
 
@@ -137,7 +144,8 @@ function setFigure(id, figure, format, animate) {
 }
 
 function setHero(cls, title, summary) {
-  $("hero").className = `card hero ${cls}`;
+  $("hero").className = `hero screen ${cls}`;
+  $("node").dataset.state = cls;
   $("state-title").textContent = title;
   $("summary").textContent = summary;
 }
@@ -145,6 +153,7 @@ function setHero(cls, title, summary) {
 function tickUpdated() {
   const t = $("checked");
   if (!lastTakenAt) return;
+  drawLcd("checked-lcd", fmtClock((Date.now() - lastTakenAt.getTime()) / 1000));
   const seconds = (Date.now() - lastTakenAt.getTime()) / 1000;
   t.textContent = seconds < 5 ? "just now" : `${fmtDuration(seconds)} ago`;
   t.dateTime = lastTakenAt.toISOString();
@@ -175,7 +184,7 @@ function summaryOf(s) {
     return "It has the whole chain and is building its transaction index. Wallet history from this node may be incomplete until it's done.";
   switch (s.state) {
     case "ok":
-      return `In sync at block ${fmtInt(s.blocks)} with ${fmtInt(s.peers)} peer${s.peers === 1 ? "" : "s"}.`;
+      return `In sync with the network through ${fmtInt(s.peers)} peer${s.peers === 1 ? "" : "s"}.`;
     case "syncing":
       return "It's working through the chain to reach the network. Wallet data from this node may be out of date until it's done.";
     case "starting":
@@ -269,7 +278,8 @@ function render(s) {
   const state = STATES[s.state] || { text: s.state, title: s.state, cls: "neutral" };
   setBadge($("state"), state.text, state.cls);
   setHero(state.cls, indexing(s) ? "The node is building its transaction index" : state.title, summaryOf(s));
-  document.title = `${state.text} · ${BASE_TITLE}`;
+  // The height first, so a tab in the background still tells it.
+  document.title = `${state.cls === "ok" && isNum(s.blocks) ? `${fmtInt(s.blocks)} · ` : ""}${state.text} · ${BASE_TITLE}`;
 
   const net = $("network");
   net.textContent = s.network === "testnet" ? "Testnet" : "Mainnet";
@@ -284,7 +294,10 @@ function render(s) {
   const f = s.state === "starting" && s.lastGood ? s.lastGood : s;
 
   // Chain
-  countTo($("blocks"), f.blocks, fmtInt);
+  countTo($("blocks"), f.blocks, (v) => {
+    drawLcd("blocks-lcd", isNum(v) ? fmtInt(v) : "--,---,---");
+    return fmtInt(v);
+  });
   $("headers").textContent = typeof f.headers === "number" ? `best known header ${fmtInt(f.headers)}` : "";
   tone("f-blocks", down ? null : "ok");
 
@@ -310,7 +323,13 @@ function render(s) {
     const age = f.lastBlockAgeSeconds.value;
     // While catching up, the newest block it has is old by design: that's progress, not a fault.
     tone("f-lastblock", f.state === "syncing" ? "warn" : age > 1800 ? "bad" : age > 600 ? "warn" : "ok");
-  } else tone("f-lastblock", null);
+    tipSince = s.state === "ok" ? Date.now() - age * 1000 : null; // the clock only runs on a live reading
+    drawTipAge(f.state === "ok" ? age : null); // while catching up its newest block is old by design
+  } else {
+    tone("f-lastblock", null);
+    tipSince = null;
+    drawTipAge(null);
+  }
 
   // Network
   countTo($("peers"), f.peers, fmtInt);
@@ -341,12 +360,90 @@ function render(s) {
     tone("f-version", f.nodeVersion ? "ok" : null);
   }
 
+  drawPeers(f);
+  drawMempool(f);
   renderDisk(f);
   renderDetails(f.details, f);
-  renderDigiDollar(f.digiDollar || { enabled: false });
+  renderDigiDollar(f.digiDollar || { enabled: false }, f.blocks);
   renderSync(s);
+  drawKeys(f);
   $("build").textContent = s.build || "–";
+  lightBays(down || s.state === "starting"); // before a restart's figures say nothing about now
   if (!down) enterOnce();
+}
+
+// ---------------------------------------------------------------- the machine
+
+const LIGHTS = { ok: "all good", warn: "needs attention", bad: "problem", off: "no reading" };
+
+/** Each bay's light shows the worst of what's in it; the row under the screen repeats them. */
+function lightBays(off) {
+  document.querySelectorAll("#figures .bay").forEach((bay) => {
+    const has = (selector) => [...bay.querySelectorAll(selector)].some((el) => !el.closest(".hidden"));
+    const light = off ? "off"
+      : has(".tone-bad, .badge.bad") ? "bad"
+      : has(".tone-warn, .badge.warn, .notice") ? "warn"
+      : has(".tone-ok") ? "ok" : "off";
+    bay.dataset.light = light;
+    const link = document.querySelector(`.lights [data-bay="${bay.id}"]`);
+    link.dataset.light = light;
+    link.title = LIGHTS[light];
+    link.querySelector(".sr-only").textContent = `: ${LIGHTS[light]}`;
+    if (light === "warn" || light === "bad") openFold(bay.id); // folded on a phone: show what's wrong
+  });
+}
+
+/** The one figure on each key in the row under the screen. */
+function drawKeys(f) {
+  const chain = (f.details && f.details.chain) || {};
+  const dd = f.digiDollar || {};
+  const value = (figure, format) => (figure && figure.available ? format(figure.value) : "–");
+  const readings = {
+    "bay-chain": isNum(f.syncProgress) ? `${fmtPct(f.syncProgress)}%` : "–",
+    "bay-mining": chain.tipAlgo ? algoName(chain.tipAlgo) : "–",
+    "bay-mempool": value(f.mempoolTxCount, (n) => `${fmtInt(n)} tx`),
+    "bay-network": isNum(f.peers) ? `${fmtInt(f.peers)} ${f.peers === 1 ? "peer" : "peers"}` : "–",
+    "bay-storage": value(f.sizeOnDiskBytes, fmtBytes),
+    "bay-digidollar": dd.enabled ? value(dd.oraclePriceUsd, fmtPrice) : "Off",
+  };
+  document.querySelectorAll(".lights [data-bay]").forEach((key) => {
+    key.querySelector(".reading").textContent = readings[key.dataset.bay];
+  });
+}
+
+const MAX_CELLS = 48;
+
+/**
+ * Draws a bank of slots, one lit per thing counted: peers in the network ports, waiting transactions in the memory.
+ * `groups` is [{ count, cls }]. Past the last slot it says how many more there are.
+ */
+function drawCells(id, groups, least) {
+  const lit = groups.flatMap((g) => Array(Math.min(MAX_CELLS, g.count)).fill(g.cls)).slice(0, MAX_CELLS);
+  const total = groups.reduce((sum, g) => sum + g.count, 0);
+  const slots = Math.min(MAX_CELLS, Math.max(least, Math.ceil(total / 12) * 12));
+  const cells = Array.from({ length: slots }, (_, i) => {
+    const cell = document.createElement("i");
+    if (lit[i]) cell.className = lit[i];
+    return cell;
+  });
+  if (total > slots) {
+    const more = document.createElement("span");
+    more.textContent = `+${fmtInt(total - slots)}`;
+    cells.push(more);
+  }
+  $(id).replaceChildren(...cells);
+}
+
+function drawPeers(s) {
+  const n = (s.details && s.details.network) || {};
+  drawCells("peer-ports", isNum(n.peersIn) && isNum(n.peersOut)
+    ? [{ count: n.peersOut, cls: "out" }, { count: n.peersIn, cls: "in" }]
+    : [{ count: isNum(s.peers) ? s.peers : 0, cls: "out" }], 24);
+}
+
+function drawMempool(s) {
+  const waiting = s.mempoolTxCount && s.mempoolTxCount.available ? s.mempoolTxCount.value : 0;
+  drawCells("mempool-cells", [{ count: waiting, cls: "tx" }], 24);
 }
 
 // ---------------------------------------------------------------- starting up
@@ -463,8 +560,56 @@ function renderNetwork(n) {
   warn.classList.toggle("hidden", !n.warnings);
 }
 
+let tipSince = null; // when the newest block was found, by this device's clock
+
+const AGE_TOP = 60; // seconds at the end of the bar; the 15 s mark in the CSS sits at a quarter of it
+
+function drawTipAge(age) {
+  const bar = $("tip-age");
+  bar.classList.toggle("hidden", age === null);
+  if (age !== null) bar.style.setProperty("--age", String(Math.min(1, age / AGE_TOP)));
+}
+
+/** Lets the newest block's age run on between readings. */
+function tickTip() {
+  if (tipSince === null || paused || $("node").classList.contains("stale")) return;
+  const age = Math.max(0, (Date.now() - tipSince) / 1000);
+  $("lastblock").textContent = fmtDuration(age);
+  drawTipAge(age);
+}
+
+/** A counter with a wheel per digit, each rolling to its number. The plain number stays for screen readers. */
+function drawOdometer(n) {
+  const box = $("tx-odometer");
+  const has = isNum(n);
+  box.classList.toggle("hidden", !has);
+  $("txcount").classList.toggle("sr-only", has);
+  if (!has) return;
+  const text = fmtInt(Math.round(n));
+  if (box.children.length !== text.length) {
+    box.replaceChildren(...[...text].map((ch) => {
+      const slot = document.createElement("span");
+      if (ch === ",") { slot.className = "comma"; slot.textContent = ","; return slot; }
+      slot.className = "wheel";
+      const strip = document.createElement("i");
+      for (let d = 0; d < 10; d++) {
+        const digit = document.createElement("b");
+        digit.textContent = String(d);
+        strip.append(digit);
+      }
+      slot.append(strip);
+      return slot;
+    }));
+    void box.offsetWidth; // so the first number rolls in too
+  }
+  [...text].forEach((ch, i) => { if (ch !== ",") box.children[i].style.setProperty("--n", ch); });
+}
+
 function renderChain(c) {
   c = c || {};
+  drawOdometer(c.txCount);
+  $("tip-cube").className = `cube ${algoClass(c.tipAlgo)}`;
+  $("tip-cube").classList.toggle("hidden", !c.tipAlgo);
   countTo($("txcount"), c.txCount, (v) => (isNum(v) ? fmtInt(Math.round(v)) : "–"));
   $("txrate").textContent = isNum(c.txPerSecond)
     ? `about ${fmtInt(Math.round(c.txPerSecond * 86400))} a day lately`
@@ -542,7 +687,9 @@ function pageBlocks(direction) {
 
   // Mouse drag to scroll (touch and trackpads already scroll natively).
   let drag = null;
+  let dragged = false;
   strip.addEventListener("pointerdown", (e) => {
+    dragged = false;
     if (e.pointerType !== "mouse" || e.button !== 0) return;
     drag = { x: e.clientX, left: strip.scrollLeft, moved: false };
   });
@@ -553,12 +700,152 @@ function pageBlocks(direction) {
     if (!drag.moved) { drag.moved = true; strip.classList.add("dragging"); }
     strip.scrollLeft = drag.left - dx;
   });
+  strip.addEventListener("dragstart", (e) => e.preventDefault());
   window.addEventListener("pointerup", () => {
     if (!drag) return;
+    dragged = drag.moved; // the click that ends a drag doesn't open the block under it
     if (drag.moved) strip.classList.remove("dragging"); // snapping resumes and settles on a block
     drag = null;
   });
+
+  strip.addEventListener("click", (e) => {
+    const button = e.target.closest(".b-open");
+    if (!button || dragged) { dragged = false; return; }
+    const brief = drawnBlocks.find((b) => b.hash === button.dataset.hash);
+    if (brief) blockBox.toggle(brief);
+  });
+  strip.addEventListener("keydown", (e) => {
+    const buttons = [...strip.querySelectorAll(".b-open")];
+    const at = buttons.indexOf(e.target);
+    if (at < 0) return;
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: buttons.length - 1 }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    if (!buttons[to]) return;
+    buttons.forEach((b, i) => { b.tabIndex = i === to ? 0 : -1; });
+    buttons[to].focus({ preventScroll: true });
+    const li = buttons[to].parentElement;
+    const left = li.offsetLeft - strip.offsetLeft;
+    if (left < strip.scrollLeft || left + li.offsetWidth > strip.scrollLeft + strip.clientWidth) glideTo(to < at ? left - 6 : left + li.offsetWidth - strip.clientWidth + 6);
+  });
+  $("recent").addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !blockBox.openHash()) return;
+    blockBox.close();
+  });
 })();
+
+let drawnBlocks = []; // the blocks on the chain now
+
+/** Runs a block's links on the page's own clock, so the pulse goes on down the chain however often it's redrawn. */
+function keepPulse(li) {
+  if ($("node").classList.contains("paused") || li.classList.contains("new")) return;
+  for (const a of li.getAnimations({ subtree: true })) {
+    if (a.animationName === "link-glow" || a.animationName === "chain-sway") a.startTime = 0;
+  }
+}
+
+// Only what's on screen moves: the sections, and the blocks within the chain's window.
+const sectionWatch = new IntersectionObserver((entries) => {
+  for (const e of entries) e.target.classList.toggle("offscreen", !e.isIntersecting);
+});
+document.querySelectorAll("#hero, #figures > .bay").forEach((section) => sectionWatch.observe(section));
+
+const blockWatch = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    const back = e.isIntersecting && e.target.classList.contains("away");
+    e.target.classList.toggle("away", !e.isIntersecting);
+    if (back) keepPulse(e.target);
+  }
+});
+
+function watchBlocks(items) {
+  blockWatch.disconnect();
+  for (const li of items) { keepPulse(li); blockWatch.observe(li); }
+}
+
+/** Marks the open block on the chain. Closing gives the keyboard back to it. */
+const blockBox = createBlockBox({
+  algoName, algoClass, fmtAge, fmtSize,
+  onChange(hash) {
+    const inBox = $("block-box").contains(document.activeElement);
+    if (hash) txBox.close();
+    markOpenBlock(hash);
+    keepLink(hash);
+    if (!hash && inBox) $("block-strip").querySelector('.b-open[tabindex="0"]')?.focus();
+  },
+});
+
+const txBox = createTxBox({
+  fmtAge, fmtSize,
+  tipHeight: () => (last && isNum(last.blocks) ? last.blocks : null),
+  openBlock: (hash) => blockBox.show(hash),
+  onChange(txid) {
+    if (txid) history.replaceState(null, "", `#tx/${txid}`);
+    else if (location.hash.startsWith("#tx/")) history.replaceState(null, "", location.pathname + location.search);
+  },
+});
+
+/** A 64-character hash can be a block's or a transaction's, and nothing in it says which: asks for the transaction first. */
+async function findHash(hash, focus = false) {
+  const note = $("block-q-note");
+  note.textContent = "Looking it up…";
+  try {
+    if (await txBox.show(hash)) {
+      note.textContent = "";
+      blockBox.close();
+      if (focus) $("tx-title").focus({ preventScroll: true });
+      return;
+    }
+  } catch { /* the block answer will say if the node is out of reach */ }
+  if (note.textContent !== "Looking it up…") return; // typing went on
+  note.textContent = "";
+  txBox.close();
+  blockBox.show(hash);
+}
+
+/** The address names the open block, so it can be shared: /#block/{hash}. */
+function keepLink(hash) {
+  if (hash && /^[0-9a-f]{64}$/.test(hash)) history.replaceState(null, "", `#block/${hash}`);
+  else if (!hash && location.hash.startsWith("#block/")) history.replaceState(null, "", location.pathname + location.search);
+}
+
+/** Opens the block the address names, if it names one. */
+function openLinkedBlock(ev) {
+  const t = /^#tx\/([0-9a-f]{64})$/i.exec(location.hash);
+  if (t && t[1].toLowerCase() !== txBox.openId()) { $("recent").scrollIntoView(); findHash(t[1].toLowerCase(), !!ev); return; }
+  const m = /^#block\/([0-9a-f]{64}|\d{1,9})$/i.exec(location.hash);
+  if (!m || m[1].toLowerCase() === blockBox.openHash()) return;
+  blockBox.show(m[1].toLowerCase());
+  $("recent").scrollIntoView();
+}
+window.addEventListener("hashchange", openLinkedBlock);
+
+$("block-find").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const q = $("block-q").value.trim().toLowerCase();
+  const height = q.replace(/[,.\s]/g, ""); // 24,819,853 as the page writes it
+  const ref = /^\d{1,9}$/.test(height) ? String(Number(height)) : /^[0-9a-f]{64}$/.test(q) ? q : null;
+  $("block-q").setAttribute("aria-invalid", String(!ref));
+  $("block-q-note").textContent = ref ? "" : "Type a block height, such as 24819853, or the whole 64 characters of a block hash or transaction ID.";
+  if (!ref) return;
+  if (ref.length === 64) findHash(ref);
+  else { txBox.close(); blockBox.show(ref); }
+});
+$("block-q").addEventListener("input", () => {
+  $("block-q").removeAttribute("aria-invalid");
+  $("block-q-note").textContent = "";
+});
+
+function markOpenBlock(hash) {
+  const buttons = [...$("block-strip").querySelectorAll(".b-open")];
+  const known = buttons.some((b) => b.dataset.hash === hash);
+  buttons.forEach((b) => {
+    const isOpen = b.dataset.hash === hash;
+    b.setAttribute("aria-expanded", String(isOpen));
+    b.parentElement.classList.toggle("open", isOpen);
+    if (known) b.tabIndex = isOpen ? 0 : -1;
+  });
+}
 
 function renderRecentBlocks(blocks, s) {
   const panel = $("recent");
@@ -575,7 +862,10 @@ function renderRecentBlocks(blocks, s) {
     li.style.setProperty("--n", String(i)); // its place in the chain: the pulse runs newest to oldest
     if (!firstDraw && !seenBlocks.has(b.height) && !reduceMotion.matches) li.classList.add("new");
     const age = isNum(b.time) ? Math.max(0, now - b.time) : null;
-    li.title = `Block ${fmtInt(b.height)} · ${algoName(b.algo)} · ${fmtInt(b.txs)} tx${age !== null ? ` · ${fmtAge(age)}` : ""}`;
+    const open = li.querySelector(".b-open");
+    open.dataset.hash = b.hash;
+    open.title = `Block ${fmtInt(b.height)} · ${algoName(b.algo)} · ${fmtInt(b.txs)} tx${age !== null ? ` · ${fmtAge(age)}` : ""}`;
+    open.setAttribute("aria-label", open.title);
     li.querySelector(".b-height").textContent = fmtInt(b.height);
     li.querySelector(".b-algo").textContent = algoName(b.algo);
     li.querySelector(".b-meta").textContent =
@@ -588,7 +878,18 @@ function renderRecentBlocks(blocks, s) {
   const strip = $("block-strip");
   const atStart = strip.scrollLeft < 8;
   const before = strip.scrollLeft;
+  const hadFocus = strip.contains(document.activeElement);
+  const at = strip.querySelector('.b-open[tabindex="0"]')?.dataset.hash; // where the keyboard is on the chain
   strip.replaceChildren(...items);
+  watchBlocks(items);
+  drawnBlocks = blocks;
+  const buttons = [...strip.querySelectorAll(".b-open")];
+  const resume = buttons.find((b) => b.dataset.hash === at) || buttons[0];
+  resume.tabIndex = 0;
+  if (hadFocus) resume.focus({ preventScroll: true });
+  markOpenBlock(blockBox.openHash());
+  blockBox.update(blocks, now);
+  if (firstDraw) openLinkedBlock();
   if (!firstDraw && !atStart && added > 0 && items[0]) {
     strip.scrollLeft = before + added * (items[0].getBoundingClientRect().width + blockGap(strip));
   }
@@ -604,8 +905,9 @@ function renderRecentBlocks(blocks, s) {
 
 function renderAlgorithms(algos, blocks, chain) {
   const grid = $("algos");
-  const group = grid.closest(".group");
+  const group = grid.closest(".bay");
   group.classList.toggle("hidden", !algos || algos.length === 0);
+  document.querySelector('.lights [data-bay="bay-mining"]').parentElement.classList.toggle("hidden", !algos || algos.length === 0);
   if (!algos || !algos.length) return;
 
   const counts = {};
@@ -616,38 +918,44 @@ function renderAlgorithms(algos, blocks, chain) {
     let card = grid.querySelector(`[data-algo="${CSS.escape(a.name)}"]`);
     if (!card) {
       card = document.createElement("div");
-      card.className = `card figure algo ${algoClass(a.name)}`;
+      card.className = `figure algo ${algoClass(a.name)}`;
       card.dataset.algo = a.name;
+      // A fan per algorithm; the ring around it is its share of the recent blocks.
+      const fan = document.createElement("div");
+      fan.className = "fan";
+      fan.setAttribute("aria-hidden", "true");
+      fan.append(document.createElement("i"));
       const label = document.createElement("div");
       label.className = "label";
-      const dot = document.createElement("i");
-      dot.className = "dot";
-      label.append(dot, document.createTextNode(algoName(a.name)));
+      label.textContent = algoName(a.name);
       const value = document.createElement("div");
       value.className = "value";
       const note = document.createElement("div");
       note.className = "note";
       const share = document.createElement("div");
       share.className = "share";
-      card.append(label, value, note, share);
+      card.append(fan, label, value, note, share);
       grid.append(card);
     }
-    const [, value, note, share] = card.children;
+    const [, , value, note, share] = card.children;
     countTo(value, a.hashesPerSecond, (v) => (isNum(v) ? fmtHashrate(v) : "–"));
     note.textContent = isNum(a.difficulty)
       ? `difficulty ${a.difficulty.toLocaleString("en-US", { notation: "compact", maximumFractionDigits: 2 })}`
       : "";
     const n = counts[a.name] || 0;
     share.textContent = blocks.length ? `${n} of the last ${blocks.length} blocks` : "";
-    share.style.setProperty("--share", String(blocks.length ? n / blocks.length : 0));
+    card.style.setProperty("--share", String(blocks.length ? n / blocks.length : 0));
+    card.classList.toggle("tone-ok", isNum(a.hashesPerSecond));
 
     const wasTip = card.classList.contains("tip");
     card.classList.toggle("tip", a.name === tipAlgo);
-    if (a.name === tipAlgo && !wasTip) bump(card);
+    if (a.name === tipAlgo && !wasTip) bump(value);
   });
 }
 
-function renderDigiDollar(dd) {
+const INDEX_CELLS = 10;
+
+function renderDigiDollar(dd, blocks) {
   const figures = $("dd-figures");
   const more = $("dd-more");
   if (!dd.enabled) {
@@ -658,15 +966,20 @@ function renderDigiDollar(dd) {
   }
   figures.classList.remove("hidden");
   more.classList.toggle("hidden", !dd.system && !dd.protection && !dd.oracles);
-  renderDdSystem(dd.system);
+  renderDdSystem(dd.system, dd.oraclePriceUsd && dd.oraclePriceUsd.available ? dd.oraclePriceUsd.value : null);
   renderDdProtection(dd.protection);
-  renderDdOracles(dd.oracles);
+  renderDdOracles(dd.oracles, dd.oraclePriceUsd && dd.oraclePriceUsd.available ? dd.oraclePriceUsd.value : null, blocks);
 
   // Healthy = active, index caught up, oracle price not stale (data-model.md).
   const healthy = dd.deploymentActive === true && dd.indexBehind === 0 && dd.oracleStale === false;
   setBadge($("dd-state"), healthy ? "Healthy" : "Needs attention", healthy ? "ok" : "warn");
 
   const hasPrice = setFigure("dd-price", dd.oraclePriceUsd, (v) => `$${Number(v).toLocaleString("en-US", { maximumFractionDigits: 6 })}`);
+  const perDollar = hasPrice && dd.oraclePriceUsd.value > 0 ? 1 / dd.oraclePriceUsd.value : null;
+  $("dd-per-dollar").classList.toggle("hidden", perDollar === null);
+  if (perDollar !== null) {
+    $("dd-dgb-per-dollar").textContent = `${perDollar.toLocaleString("en-US", { maximumFractionDigits: perDollar < 100 ? 2 : 0 })} DGB`;
+  }
   const age = $("dd-age");
   if (typeof dd.oracleAgeSeconds === "number") {
     age.textContent = `updated ${fmtAge(dd.oracleAgeSeconds)}${dd.oracleStale ? " · stale" : ""}`;
@@ -680,6 +993,18 @@ function renderDigiDollar(dd) {
     typeof dd.indexBehind === "number" ? (dd.indexBehind === 0 ? "Caught up" : `${fmtInt(dd.indexBehind)} behind`) : "–";
   tone("f-dd-index", typeof dd.indexBehind !== "number" ? null : dd.indexBehind === 0 ? "ok" : "warn");
 
+  // The newest blocks, oldest first: lit once the index has read them.
+  const behind = dd.indexBehind;
+  $("dd-index-note").textContent = isNum(behind) && isNum(blocks)
+    ? `outputs read up to block ${fmtInt(Math.max(0, blocks - behind))}`
+    : "DigiDollar outputs";
+  $("dd-index-cells").replaceChildren(...Array.from({ length: INDEX_CELLS }, (_, i) => {
+    const c = document.createElement("i");
+    if (isNum(behind)) c.className = i < INDEX_CELLS - behind ? "read" : "waiting";
+    return c;
+  }));
+
+  $("dd-switch").dataset.on = String(dd.deploymentActive === true);
   $("dd-deployment").textContent =
     dd.deploymentActive === true ? "Active" : dd.deploymentActive === false ? "Not active" : "–";
   tone("f-dd-deployment", dd.deploymentActive === true ? "ok" : dd.deploymentActive === false ? "warn" : null);
@@ -710,7 +1035,7 @@ function setValue(id, text) {
   return text != null;
 }
 
-function renderDdSystem(sys) {
+function renderDdSystem(sys, price) {
   $("dd-system").classList.toggle("hidden", !sys);
   if (!sys) return;
 
@@ -720,6 +1045,18 @@ function renderDdSystem(sys) {
   // 150% is where the node starts asking for extra collateral, below 100% DigiDollar isn't fully backed.
   tone("f-dd-health", !isNum(h) ? null : h >= 150 ? "ok" : h >= 100 ? "warn" : "bad");
 
+  drawLcd("dd-health-lcd", isNum(h) ? `${fmtInt(h)}%` : "---%");
+
+  // The gauge runs to 300%, or further when the backing does.
+  const gauge = $("dd-gauge");
+  gauge.classList.toggle("hidden", !isNum(h));
+  if (isNum(h)) {
+    const top = Math.max(300, Math.ceil(h / 100) * 100);
+    gauge.style.setProperty("--at", String(Math.max(0, h) / top));
+    gauge.style.setProperty("--full", String(100 / top));
+    gauge.style.setProperty("--extra", String(150 / top));
+  }
+
   const supply = $("dd-supply");
   if (setValue("dd-supply", isNum(sys.supplyCents) ? fmtUsd(sys.supplyCents / 100, sys.supplyCents >= 100000 ? 0 : 2) : null)) {
     supply.title = `${fmtUsd(sys.supplyCents / 100, 2)} DigiDollar`;
@@ -728,6 +1065,17 @@ function renderDdSystem(sys) {
   const col = $("dd-collateral");
   if (setValue("dd-collateral", isNum(sys.collateralDgb) ? `${fmtCompact(sys.collateralDgb)} DGB` : null)) {
     col.title = `${sys.collateralDgb.toLocaleString("en-US", { maximumFractionDigits: 2 })} DGB`;
+  }
+  $("dd-collateral-note").textContent = isNum(sys.collateralDgb) && isNum(price)
+    ? `worth about ${fmtUsd(sys.collateralDgb * price, 0)} at the oracle price`
+    : "as collateral";
+  // What was issued and what's locked behind it, in dollars on one scale; no bars without a price.
+  const issued = isNum(sys.supplyCents) ? sys.supplyCents / 100 : null;
+  const locked = isNum(sys.collateralDgb) && isNum(price) ? sys.collateralDgb * price : null;
+  const most = Math.max(issued || 0, locked || 0);
+  for (const [id, usd] of [["dd-supply-bar", issued], ["dd-collateral-bar", locked]]) {
+    $(id).classList.toggle("hidden", issued === null || locked === null || most <= 0);
+    $(id).style.setProperty("--w", String(most > 0 ? (usd || 0) / most : 0));
   }
   setValue("dd-positions", isNum(sys.positions) ? fmtInt(sys.positions) : null);
 }
@@ -745,17 +1093,21 @@ function renderDdProtection(p) {
   const overall = p.overall;
   setBadge($("dd-protection-state"), words(overall), overall === "secure" ? "ok" : overall ? "warn" : "neutral");
 
+  if (overall && overall !== "secure") openFold("dd-protection"); // something is off: show which
+
   if (p.mintingRestricted === true) {
     setFact("dd-minting", p.restrictedReason ? `Restricted · ${words(p.restrictedReason)}` : "Restricted", "warn");
   } else {
     setFact("dd-minting", p.mintingRestricted === false ? "Open" : "–", p.mintingRestricted === false ? "ok" : null);
   }
 
+  $("dd-minting-switch").dataset.on = String(p.mintingRestricted === false);
+
   const bar = $("dd-volatility-bar");
   if (isNum(p.volatilityPercent)) {
     const limit = isNum(p.volatilityLimitPercent) && p.volatilityLimitPercent > 0 ? p.volatilityLimitPercent : null;
     const over = limit !== null && p.volatilityPercent >= limit;
-    setFact("dd-volatility", limit !== null ? `${p.volatilityPercent}% of ${limit}% limit` : `${p.volatilityPercent}%`, over ? "warn" : null);
+    setFact("dd-volatility", limit !== null ? `${p.volatilityPercent}% of ${limit}% limit` : `${p.volatilityPercent}%`, over ? "warn" : limit !== null ? "ok" : null);
     bar.classList.toggle("hidden", limit === null);
     bar.classList.toggle("over", over);
     bar.value = limit !== null ? Math.min(1, p.volatilityPercent / limit) : 0;
@@ -766,11 +1118,18 @@ function renderDdProtection(p) {
 
   if (isNum(p.dcaMultiplier)) {
     const extra = p.dcaMultiplier > 1;
-    setFact("dd-dca", `${p.dcaMultiplier}×${p.dcaTier ? ` · ${words(p.dcaTier)}` : ""}`, extra ? "warn" : null);
+    setFact("dd-dca", `${p.dcaMultiplier}×${p.dcaTier ? ` · ${words(p.dcaTier)}` : ""}`, extra ? "warn" : "ok");
   } else {
     setFact("dd-dca", "–");
   }
 
+  // The steps Core can raise the collateral by: lit up to the one it asks for now.
+  [1, 1.25, 1.5, 2].forEach((step, i) => {
+    const el = $("dd-dca-steps").children[i];
+    el.className = isNum(p.dcaMultiplier) && p.dcaMultiplier >= step ? (p.dcaMultiplier > 1 ? "lit raised" : "lit") : "";
+  });
+
+  $("dd-err-button").classList.toggle("lit", p.errActive === true);
   setFact("dd-err", p.errActive === true ? "Active" : p.errActive === false ? "Off" : "–", p.errActive === true ? "bad" : p.errActive === false ? "ok" : null);
 }
 
@@ -789,7 +1148,272 @@ function cell(text, cls) {
   return td;
 }
 
-function renderDdOracles(o) {
+const fmtPrice = (v) => `$${v.toLocaleString("en-US", { maximumFractionDigits: 6 })}`;
+
+let oracleList = [];
+let pickedOracle = null; // id of the oracle someone clicked or moved to; pointing at another only previews it
+
+function oracleFacts(x) {
+  return [
+    KIND_TEXT[oracleKind(x)],
+    isNum(x.priceUsd) ? `sent ${fmtPrice(x.priceUsd)}${isNum(x.updatedAgeSeconds) ? ` ${fmtAge(x.updatedAgeSeconds)}` : ""}` : null,
+    isNum(x.heartbeatAgeSeconds) ? `last heard ${fmtAge(x.heartbeatAgeSeconds)}` : null,
+    x.version || null,
+  ].filter(Boolean).join(" · ");
+}
+
+/** Puts one oracle in the big machine. With none picked it shows the first that reports, so it's never empty. */
+function showOracle(id) {
+  const x = oracleList.find((y) => y.id === id) || oracleList.find((y) => oracleKind(y) === "reporting") || oracleList[0];
+  $("dd-oracle-box").classList.toggle("hidden", !x);
+  if (!x) return;
+  const kind = oracleKind(x);
+  const off = offAgreed(x);
+  $("dd-oracle-box").dataset.kind = kind;
+  $("dd-plot").querySelectorAll("i").forEach((ball) => ball.classList.toggle("shown", Number(ball.dataset.id) === x.id));
+  $("dd-oracle-price").textContent = isNum(x.priceUsd) ? fmtPrice(x.priceUsd) : kind === "offline" ? "Offline" : "No price";
+  $("dd-oracle-off").textContent = off === null ? "" : fmtOff(off) === "same" ? "same as agreed" : `${fmtOff(off)} off agreed`;
+  $("dd-oracle-name").textContent = `#${x.id} ${x.name}`;
+  $("dd-oracle-tag").textContent = KIND_TEXT[kind];
+  $("dd-oracle-tag").className = `tag ${kind}`;
+  $("dd-oracle-sent").textContent = isNum(x.updatedAgeSeconds) ? fmtAge(x.updatedAgeSeconds) : "–";
+  $("dd-oracle-heard").textContent = isNum(x.heartbeatAgeSeconds) ? fmtAge(x.heartbeatAgeSeconds) : "–";
+  $("dd-oracle-version").textContent = x.version || "–";
+}
+
+function pickOracle(id) {
+  pickedOracle = id;
+  const chips = [...$("dd-oracle-chips").children];
+  const known = chips.some((c) => Number(c.dataset.id) === id);
+  chips.forEach((c, i) => {
+    const on = Number(c.dataset.id) === id;
+    c.setAttribute("aria-pressed", String(on));
+    c.tabIndex = on || (!known && i === 0) ? 0 : -1; // one stop for Tab; the arrow keys move within
+  });
+  showOracle(id);
+  $("dd-oracle-rows").querySelectorAll("tr").forEach((tr) => tr.classList.toggle("picked", Number(tr.dataset.id) === id));
+}
+
+/** A small machine per oracle, on a shelf. They stay in place between readings, so focus and the pointer aren't lost. */
+function drawOracles(oracles) {
+  oracleList = oracles;
+  const box = $("dd-oracle-chips");
+  const old = new Map([...box.children].map((c) => [Number(c.dataset.id), c]));
+  oracles.forEach((x, i) => {
+    let chip = old.get(x.id);
+    old.delete(x.id);
+    if (!chip) {
+      chip = document.createElement("button");
+      chip.type = "button";
+      chip.dataset.id = String(x.id);
+      const number = document.createElement("b");
+      number.textContent = String(x.id);
+      chip.append(number, document.createElement("i")); // its number and its lamp
+    }
+    chip.className = `chip ${oracleKind(x)}`;
+    chip.setAttribute("aria-label", `#${x.id} ${x.name}: ${oracleFacts(x)}`);
+    if (box.children[i] !== chip) box.insertBefore(chip, box.children[i] || null);
+  });
+  old.forEach((chip) => chip.remove());
+  pickOracle(pickedOracle);
+}
+
+(function wireOracles() {
+  const box = $("dd-oracle-chips");
+  const idOf = (ev) => { const c = ev.target.closest(".chip"); return c ? Number(c.dataset.id) : null; };
+  box.addEventListener("click", (ev) => { const id = idOf(ev); if (id !== null) pickOracle(id); });
+  box.addEventListener("pointerover", (ev) => { const id = idOf(ev); if (id !== null) showOracle(id); });
+  box.addEventListener("pointerleave", () => showOracle(pickedOracle));
+  // A ball is the same oracle as its machine: point at one to see it, click to keep it.
+  const plot = $("dd-plot");
+  const ballId = (ev) => { const ball = ev.target.closest("i"); return ball ? Number(ball.dataset.id) : null; };
+  plot.addEventListener("click", (ev) => { const id = ballId(ev); if (id !== null) { pickOracle(id); openFold("dd-oracles"); } });
+  plot.addEventListener("pointerover", (ev) => { const id = ballId(ev); if (id !== null) showOracle(id); });
+  plot.addEventListener("pointerleave", () => showOracle(pickedOracle));
+  box.addEventListener("keydown", (ev) => {
+    const chips = [...box.children];
+    const at = chips.indexOf(ev.target);
+    if (at < 0) return;
+    const perRow = chips.filter((c) => c.offsetTop === chips[0].offsetTop).length;
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, ArrowDown: at + perRow, ArrowUp: at - perRow, Home: 0, End: chips.length - 1 }[ev.key];
+    if (to === undefined) return;
+    ev.preventDefault();
+    if (!chips[to]) return;
+    pickOracle(Number(chips[to].dataset.id));
+    chips[to].focus();
+  });
+})();
+
+// ---- the full list
+
+let agreedPrice = null;
+let oracleFilter = "all";
+let oracleSort = { key: "id", down: false };
+
+/** How far an oracle's price is from the agreed one, in percent. */
+const offAgreed = (x) => (isNum(x.priceUsd) && isNum(agreedPrice) && agreedPrice > 0 ? (x.priceUsd / agreedPrice - 1) * 100 : null);
+const fmtOff = (v) => (Math.abs(v) < 0.005 ? "same" : `${v > 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`);
+
+const SORTS = {
+  id: (x) => x.id,
+  name: (x) => String(x.name || "").toLowerCase(),
+  state: (x) => ["reporting", "online", "offline"].indexOf(oracleKind(x)),
+  price: (x) => x.priceUsd,
+  off: offAgreed,
+  sent: (x) => x.updatedAgeSeconds,
+  heard: (x) => x.heartbeatAgeSeconds,
+  version: (x) => x.version,
+};
+
+/** Oracles without the value being sorted on stay at the end either way; equal ones keep their number's order. */
+function compareOracles(a, b) {
+  const [x, y] = [SORTS[oracleSort.key](a), SORTS[oracleSort.key](b)];
+  if (x == null || y == null) return x == null && y == null ? a.id - b.id : x == null ? 1 : -1;
+  const order = typeof x === "string" ? x.localeCompare(y, "en", { numeric: true }) : x - y;
+  return (oracleSort.down ? -order : order) || a.id - b.id;
+}
+
+function oracleRow(x, widest) {
+  const kind = oracleKind(x);
+  const off = offAgreed(x);
+  const tr = document.createElement("tr");
+  tr.dataset.id = String(x.id);
+  tr.dataset.kind = kind;
+  const state = cell("");
+  const tag = document.createElement("span");
+  tag.className = `tag ${kind}`;
+  tag.textContent = KIND_TEXT[kind];
+  state.append(tag);
+  const add = (td, column, label) => {
+    td.classList.add(`c-${column}`);
+    if (label) td.dataset.label = label; // shown beside the value on a phone, where the headings are gone
+    tr.append(td);
+  };
+  add(cell(String(x.id), "num muted"), "id");
+  add(cell(x.name), "name");
+  add(state, "state");
+  add(cell(isNum(x.priceUsd) ? fmtPrice(x.priceUsd) : "–", "num"), "price", "Price");
+  const offCell = cell(off === null ? "–" : fmtOff(off), "num");
+  if (off !== null) {
+    // A needle around the middle (the agreed price); the widest difference in the list reaches the end.
+    const dial = document.createElement("i");
+    dial.className = "dial";
+    dial.style.setProperty("--off", String(off / widest));
+    offCell.append(dial);
+  }
+  add(offCell, "off", "Off agreed price");
+  add(cell(isNum(x.updatedAgeSeconds) ? fmtAge(x.updatedAgeSeconds) : "–", "num"), "sent", "Price sent");
+  add(cell(isNum(x.heartbeatAgeSeconds) ? fmtAge(x.heartbeatAgeSeconds) : "–", x.heartbeat === "fresh" ? "num" : "num is-warn"), "heard", "Last heard");
+  add(cell(x.version || "–"), "version", "Version");
+  tr.classList.toggle("no-price", !isNum(x.priceUsd));
+  tr.classList.toggle("picked", x.id === pickedOracle);
+  return tr;
+}
+
+function drawOracleList() {
+  const counts = { all: oracleList.length, reporting: 0, online: 0, offline: 0 };
+  oracleList.forEach((x) => { counts[oracleKind(x)]++; });
+  $("dd-oracle-filter").querySelectorAll("button").forEach((b) => {
+    const label = { all: "All", reporting: "Reporting", online: "No price", offline: "Offline" }[b.dataset.kind];
+    b.textContent = `${label} ${counts[b.dataset.kind]}`;
+    b.setAttribute("aria-pressed", String(b.dataset.kind === oracleFilter));
+  });
+  $("dd-oracle-list").querySelectorAll("th").forEach((th) => {
+    if (th.firstElementChild.dataset.sort === oracleSort.key) th.setAttribute("aria-sort", oracleSort.down ? "descending" : "ascending");
+    else th.removeAttribute("aria-sort");
+  });
+  const shownOracles = oracleList.filter((x) => oracleFilter === "all" || oracleKind(x) === oracleFilter).sort(compareOracles);
+  const widest = Math.max(0.5, ...oracleList.map(offAgreed).filter(isNum).map(Math.abs)); // at least 0.5%, so tiny differences look tiny
+  $("dd-oracle-rows").replaceChildren(...shownOracles.map((x) => oracleRow(x, widest)));
+  $("dd-oracle-none").hidden = shownOracles.length > 0;
+}
+
+$("dd-oracle-filter").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  oracleFilter = b.dataset.kind;
+  drawOracleList();
+});
+// A click on a machine in the rack puts it in the big one above (the shelf does the same for the keyboard).
+$("dd-oracle-rows").addEventListener("click", (ev) => {
+  const tr = ev.target.closest("tr");
+  if (tr) pickOracle(Number(tr.dataset.id));
+});
+$("dd-oracle-list").querySelector("thead").addEventListener("click", (ev) => {
+  const b = ev.target.closest("button");
+  if (!b) return;
+  oracleSort = { key: b.dataset.sort, down: oracleSort.key === b.dataset.sort && !oracleSort.down };
+  drawOracleList();
+});
+
+const PLOT_COLUMNS = 9; // odd, so the agreed price has a column of its own
+const LEAST_SPAN = 0.25; // percent either side of the agreed price, so tiny differences look tiny
+
+function fillCells(box, count, classOf) {
+  while (box.children.length > count) box.lastChild.remove();
+  while (box.children.length < count) box.append(document.createElement("i"));
+  [...box.children].forEach((cell, i) => { cell.className = classOf(i); });
+}
+
+/** A cell per oracle: those that sent a price first, then the ones only online, then the ones offline. */
+function drawRoll(o, oracles, short) {
+  const n = { reporting: 0, online: 0, offline: 0 };
+  if (oracles.length) oracles.forEach((x) => { n[oracleKind(x)]++; });
+  else { n.reporting = o.reporting; n.online = Math.max(0, o.online - o.reporting); }
+  n.offline = Math.max(0, o.total - n.reporting - n.online);
+  for (const kind of Object.keys(n)) $(`dd-n-${kind}`).textContent = fmtInt(n[kind]);
+  const roll = $("dd-quorum");
+  fillCells(roll, o.total, (i) => `${i < n.reporting ? "reporting" : i < n.reporting + n.online ? "online" : "offline"}${i + 1 === o.required ? " need" : ""}`);
+  roll.classList.toggle("short", short);
+  $("dd-reporting-lcd").classList.toggle("short", short);
+}
+
+/** Each price sent as a ball, stacked by how far it is from the agreed price (or from the middle one without it). */
+function drawPrices(oracles) {
+  const sent = oracles.filter((x) => oracleKind(x) === "reporting" && isNum(x.priceUsd)).sort((a, b) => a.priceUsd - b.priceUsd);
+  $("dd-prices").classList.toggle("hidden", !sent.length);
+  if (!sent.length) return;
+  const low = sent[0].priceUsd, high = sent[sent.length - 1].priceUsd;
+  $("dd-spread").textContent = low === high ? fmtPrice(low) : `${fmtPrice(low)} to ${fmtPrice(high)}`;
+
+  const agreed = isNum(agreedPrice) && agreedPrice > 0;
+  const center = agreed ? agreedPrice : sent[Math.floor(sent.length / 2)].priceUsd;
+  const off = (x) => (x.priceUsd / center - 1) * 100;
+  const span = Math.max(LEAST_SPAN, ...sent.map((x) => Math.abs(off(x))));
+  const half = (PLOT_COLUMNS - 1) / 2;
+  const columns = Array.from({ length: PLOT_COLUMNS }, () => document.createElement("div"));
+  columns[half].className = "mid";
+  for (const x of sent) {
+    const ball = document.createElement("i");
+    ball.dataset.id = String(x.id);
+    ball.title = `#${x.id} ${x.name}: ${fmtPrice(x.priceUsd)}`;
+    columns[half + Math.round((off(x) / span) * half)].append(ball);
+  }
+  $("dd-plot").replaceChildren(...columns);
+  const edge = `${span.toFixed(2)}%`;
+  $("dd-axis-low").textContent = `−${edge}`;
+  $("dd-axis-mid").textContent = `${fmtPrice(center)} ${agreed ? "agreed" : "middle"}`;
+  $("dd-axis-high").textContent = `+${edge}`;
+}
+
+/** How long the price in the last block that carried one still counts: Core allows it `validityBlocks` more blocks. */
+function drawLife(o, blocks) {
+  const known = isNum(o.priceHeight) && o.priceHeight > 0;
+  $("dd-price-height").textContent = known ? fmtInt(o.priceHeight) : "–";
+  const counted = known && isNum(o.validityBlocks) && o.validityBlocks > 0 && isNum(blocks);
+  $("dd-life").classList.toggle("hidden", !counted);
+  $("dd-life-note").textContent = "";
+  if (!counted) return;
+  const age = Math.max(0, blocks - o.priceHeight);
+  const left = Math.max(0, o.validityBlocks - age);
+  fillCells($("dd-life"), Math.min(60, o.validityBlocks), (i) => (i < left ? "lit" : ""));
+  $("dd-life").dataset.level = left === 0 ? "bad" : left <= o.validityBlocks / 4 ? "warn" : "ok";
+  const when = age === 0 ? "In the newest block" : `${fmtInt(age)} block${age === 1 ? "" : "s"} ago`;
+  $("dd-life-note").textContent = age > o.validityBlocks ? `${when}, past the ${o.validityBlocks} it counts for` : `${when} · counts for ${fmtInt(left)} more`;
+}
+
+function renderDdOracles(o, price, blocks) {
+  agreedPrice = price;
   const panel = $("dd-oracles");
   const list = $("dd-oracle-list");
   panel.classList.toggle("hidden", !o);
@@ -801,51 +1425,20 @@ function renderDdOracles(o) {
     enough === null ? `${o.reporting} reporting` : enough ? "Enough to agree" : "Too few reporting",
     enough === null ? "neutral" : enough ? "ok" : "bad");
 
-  setFact("dd-reporting", `${fmtInt(o.reporting)} of ${fmtInt(o.total)}`, enough === false ? "bad" : null);
-  setFact("dd-online", `${fmtInt(o.online)} of ${fmtInt(o.total)}`);
-  setFact("dd-required", isNum(o.required) ? fmtInt(o.required) : "–");
-  setFact("dd-price-height", isNum(o.priceHeight)
-    ? `${fmtInt(o.priceHeight)}${isNum(o.validityBlocks) ? ` · valid ${o.validityBlocks} blocks` : ""}`
-    : "–");
-
   const oracles = Array.isArray(o.list) ? o.list : [];
-  const strip = $("dd-oracle-strip");
-  const counts = { reporting: 0, online: 0, offline: 0 };
-  const dots = oracles.map((x) => {
-    const kind = oracleKind(x);
-    counts[kind]++;
-    const dot = document.createElement("i");
-    dot.className = `dot ${kind}`;
-    dot.title = `#${x.id} ${x.name}: ${KIND_TEXT[kind]}`;
-    return dot;
-  });
-  strip.replaceChildren(...dots);
-  strip.setAttribute("aria-label",
-    `${counts.reporting} reporting, ${counts.online} online without a price, ${counts.offline} offline`);
+  $("dd-reporting").textContent = fmtInt(o.reporting);
+  drawLcd("dd-reporting-lcd", String(o.reporting));
+  $("dd-reporting-of").textContent = `of ${fmtInt(o.total)} reporting a price`;
+  drawRoll(o, oracles, enough === false);
+  $("dd-required").textContent = !isNum(o.required) ? ""
+    : enough ? `${fmtInt(o.required)} needed to agree on a price`
+    : `${fmtInt(o.required)} needed to agree on a price, ${fmtInt(o.required - o.reporting)} more to go`;
+  drawPrices(oracles);
+  drawLife(o, blocks);
+  drawOracles(oracles);
 
   $("dd-oracle-summary").textContent = `All ${oracles.length} oracles`;
-  const rows = oracles.map((x) => {
-    const kind = oracleKind(x);
-    const tr = document.createElement("tr");
-    tr.append(
-      cell(String(x.id), "num muted"),
-      cell(x.name),
-      (() => {
-        const td = document.createElement("td");
-        const tag = document.createElement("span");
-        tag.className = `tag ${kind}`;
-        tag.textContent = KIND_TEXT[kind];
-        td.append(tag);
-        return td;
-      })(),
-      cell(isNum(x.priceUsd) ? `$${x.priceUsd.toLocaleString("en-US", { maximumFractionDigits: 6 })}` : "–", "num"),
-      cell(isNum(x.updatedAgeSeconds) ? fmtAge(x.updatedAgeSeconds) : "–", "num"),
-      cell(isNum(x.heartbeatAgeSeconds) ? fmtAge(x.heartbeatAgeSeconds) : "–", x.heartbeat === "fresh" ? "num" : "num is-warn"),
-      cell(x.version || "–", "mono small"),
-    );
-    return tr;
-  });
-  $("dd-oracle-rows").replaceChildren(...rows);
+  drawOracleList();
 }
 
 // Keeps the last values on screen, greyed out with their time, and says which part is down (FR-004, research R6a).
@@ -867,12 +1460,28 @@ function showUnreachable(cause) {
       ? `The DigiByte node is not answering. The Node API is up.${since}`
       : `The Node API is not reachable (the home node may be offline).${since}`;
   c.classList.toggle("hidden", !last);
-  $("figures").classList.add("stale");
+  $("node").classList.add("stale");
+  lightBays(true);
+  sound("bad");
+}
+
+let heard = null; // the state and newest block last seen, so only a change makes a sound
+
+/** Sounds a change of state, or else a bell for each new block while the node is healthy. */
+function sound(state, s) {
+  const blocks = (s && s.details && s.details.recentBlocks) || [];
+  const newest = s && isNum(s.blocks) ? s.blocks : heard && heard.newest;
+  if (heard && state !== heard.state) play(state);
+  else if (heard && state === "ok" && isNum(heard.newest) && newest > heard.newest) {
+    const added = blocks.filter((b) => b.height > heard.newest).map((b) => b.algo).reverse();
+    play("blocks", added.length ? added : [null]);
+  }
+  heard = { state, newest };
 }
 
 function clearUnreachable() {
   $("cause").classList.add("hidden");
-  $("figures").classList.remove("stale");
+  $("node").classList.remove("stale");
 }
 
 // ---------------------------------------------------------------- polling
@@ -897,9 +1506,13 @@ async function poll() {
     }
 
     if (res.ok && body) {
+      const grew = last && body.blocks !== last.blocks;
       last = body;
       clearUnreachable();
       render(body);
+      if (grew) txBox.refresh();
+      loadTrends();
+      sound((STATES[body.state] || {}).cls === "ok" ? "ok" : "warn", body);
     } else if (res.status === 503 && body && body.state === "unreachable") {
       // NodeApi answered: it's the node behind it that isn't.
       if (!last) render(body);
@@ -923,6 +1536,22 @@ function schedule() {
   restartCountdown();
 }
 
+let trendsAt = 0;
+
+/** The last day's lines. The server adds a reading every 5 minutes, so that's as often as this asks. */
+async function loadTrends() {
+  if (Date.now() - trendsAt < 300000) return;
+  trendsAt = Date.now();
+  try {
+    const res = await fetch("/api/status/history", { cache: "no-store" });
+    if (!res.ok) return;
+    const { points, everySeconds } = await res.json();
+    drawTrend($("trend-mempool"), "Waiting transactions", points, "mempool", fmtInt, everySeconds);
+    drawTrend($("trend-peers"), "Peers", points, "peers", fmtInt, everySeconds);
+    drawTrend($("trend-price"), "DGB price", points, "priceUsd", fmtPrice, everySeconds);
+  } catch { trendsAt = 0; /* the page is whole without them; the next reading tries again */ }
+}
+
 async function refreshNow() {
   await poll();
   schedule();
@@ -931,8 +1560,9 @@ async function refreshNow() {
 function togglePause() {
   paused = !paused;
   const btn = $("pause");
-  btn.textContent = paused ? "Resume" : "Pause";
+  $("pause-label").textContent = paused ? "Resume" : "Pause";
   btn.setAttribute("aria-pressed", String(paused));
+  $("node").classList.toggle("paused", paused); // the fans stop too
   if (paused) {
     clearTimeout(timer);
     restartCountdown();
@@ -940,6 +1570,11 @@ function togglePause() {
 }
 
 $("pause").addEventListener("click", togglePause);
+$("sound").addEventListener("click", () => switchSound($("sound")));
+$("node").addEventListener("click", (ev) => {
+  const key = ev.target.closest("button, .lights a, summary");
+  if (key && key.id !== "sound") play("key");
+});
 $("refresh").addEventListener("click", refreshNow);
 
 // Don't poll a tab nobody is looking at; catch up as soon as it's visible again.
@@ -952,8 +1587,10 @@ document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest("input, textarea")) return;
   if (ev.key === "r" || ev.key === "R") { ev.preventDefault(); refreshNow(); }
   else if (ev.key === "p" || ev.key === "P") { ev.preventDefault(); togglePause(); }
+  else if (ev.key === "s" || ev.key === "S") { ev.preventDefault(); switchSound($("sound")); }
 });
 
-$("host").textContent = location.host;
-setInterval(tickUpdated, 1000);
+drawLcd("blocks-lcd", "--,---,---");
+drawLcd("checked-lcd", "--:--");
+setInterval(() => { tickUpdated(); tickTip(); }, 1000);
 refreshNow();

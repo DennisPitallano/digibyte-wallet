@@ -50,6 +50,7 @@ public static class WalletScopedRoutes
         "/vaults",
         "/vaults/summary",
         "/vaults/{mintTxid}/{collateralVout:int}",
+        "/vaults/{mintTxid}/{collateralVout:int}/neighbours",
         "/vaults/by-owner",
         "/vaults/{mintTxid}/{collateralVout:int}/redeem-needs",
     ];

@@ -6,18 +6,40 @@
   <meta name="color-scheme" content="light dark">
   <meta name="description" content="Try the DigiByte Node API's read endpoints from your browser.">
   <title>DigiByte Node API test console</title>
+  <!-- The card shown when this page is linked to. Crawlers need absolute addresses; the page itself loads none of them. -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="DigiByte Node API">
+  <meta property="og:title" content="Ask a DigiByte node yourself">
+  <meta property="og:description" content="Pick an endpoint, send a read request and see what the node answers. No sign-up.">
+  <meta property="og:url" content="https://nodeapi.dgbwallet.app/console">
+  <meta property="og:image" content="https://nodeapi.dgbwallet.app/assets/og-console.png">
+  <meta property="og:image:width" content="1600">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="The test console: a rack of endpoints next to a screen for the request.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Ask a DigiByte node yourself">
+  <meta name="twitter:description" content="Pick an endpoint, send a read request and see what the node answers. No sign-up.">
+  <meta name="twitter:image" content="https://nodeapi.dgbwallet.app/assets/og-console.png">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="/favicon.ico" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <link rel="stylesheet" href="/assets/app.css">
+  <link rel="stylesheet" href="/assets/node.css">
+  <link rel="stylesheet" href="/assets/console.css">
+  <link rel="stylesheet" href="/assets/contrast.css" media="(forced-colors: active)">
   <script type="module" src="/assets/console.js"></script>
   <script type="module" src="/assets/theme.js"></script>
 </head>
 <body>
   <a class="skip" href="#detail">Skip to the request</a>
 
+  <template id="seg-digit"><svg class="seg" viewBox="0 0 60 100" focusable="false"><polygon points="10,6 15,1 45,1 50,6 45,11 15,11"/><polygon points="54,8 59,13 59,43 54,48 49,43 49,13"/><polygon points="54,52 59,57 59,87 54,92 49,87 49,57"/><polygon points="10,94 15,89 45,89 50,94 45,99 15,99"/><polygon points="6,52 11,57 11,87 6,92 1,87 1,57"/><polygon points="6,8 11,13 11,43 6,48 1,43 1,13"/><polygon points="10,50 15,45 45,45 50,50 45,55 15,55"/></svg></template>
+
   <header class="topbar">
     <div class="wrap">
-      <a class="brand" href="/" aria-label="DigiByte Node API status">
-        <span class="logo" aria-hidden="true">D</span>
-        <span class="brand-text"><strong>DigiByte Node API</strong><span id="host">test console</span></span>
+      <a class="brand" href="/">
+        <span class="logo" aria-hidden="true"><svg viewBox="0 0 64 64" focusable="false"><path transform="translate(-9.5 -9.2) scale(0.168)" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z"/></svg></span>
+        <span class="brand-text"><strong>DigiByte <span>Node API</span></strong><span class="host"><i aria-hidden="true"></i><span id="host">test console</span></span></span>
       </a>
       <div class="top-actions">
         <nav class="tabs" aria-label="Pages">
@@ -31,100 +53,148 @@
   </header>
 
   <main class="wrap">
-    <div class="page-head">
-      <div>
-        <h1>Test console</h1>
-        <p class="muted">
+    <!-- The terminal: the same case as the node, with a screen for the request and one for its answer. -->
+    <div class="node terminal" id="terminal" data-state="neutral">
+      <div class="node-lid" aria-hidden="true"></div>
+      <div class="node-side" aria-hidden="true"></div>
+      <div class="node-front">
+        <div class="node-bezel">
+          <div class="nameplate">
+            <span class="node-mark" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M5 6l6 6-6 6M13 18h7"/></svg></span>
+            <h1>Test console</h1>
+          </div>
+          <div class="allowance" id="allowance" data-tone="ok" title="The console allows 30 requests a minute per visitor">
+            <span class="lcd" id="budget-lcd" aria-hidden="true"></span>
+            <span id="budget-text" aria-hidden="true">requests left this minute</span>
+            <span id="budget" class="sr-only" role="status">30 of 30 requests left</span>
+            <span class="allow-bar" aria-hidden="true"><i></i></span>
+          </div>
+        </div>
+        <p class="intro">
           Send read requests to the node and see the answer. Requests that change the node or its wallet are listed for
           reference but can't be sent from here.
         </p>
-      </div>
-      <div class="meters">
-        <span id="budget" class="badge ok" role="status" title="The console allows 30 requests a minute per visitor">30 of 30 requests left</span>
-        <span id="key-badge" class="badge neutral">No operator key</span>
-      </div>
-    </div>
 
-    <div class="console">
-      <aside class="card endpoints" aria-label="Endpoints">
-        <label for="filter" class="sr-only">Filter endpoints</label>
-        <div class="search">
-          <input id="filter" type="search" placeholder="Search endpoints…" autocomplete="off" spellcheck="false">
-          <kbd aria-hidden="true">/</kbd>
+        <div class="console">
+          <aside class="bay endpoints" aria-labelledby="endpoints-title">
+            <div class="bay-head"><h2 id="endpoints-title">Endpoints</h2><span class="vent" aria-hidden="true"></span></div>
+            <!-- A narrow screen only: the list folds away once an endpoint is picked. -->
+            <div class="picked-bar"><span id="picked-name" class="mono"></span><button type="button" id="change-endpoint">Change endpoint</button></div>
+            <label for="filter" class="sr-only">Filter endpoints</label>
+            <div class="search">
+              <input id="filter" type="search" placeholder="Search endpoints…" autocomplete="off" spellcheck="false">
+              <kbd aria-hidden="true">/</kbd>
+            </div>
+            <div class="segmented" role="group" aria-label="Show">
+              <button type="button" data-view="all" aria-pressed="true">All</button>
+              <button type="button" data-view="sendable" aria-pressed="false">Can send</button>
+              <button type="button" data-view="public" aria-pressed="false">No key</button>
+            </div>
+            <p id="list-status" class="muted small" role="status">Loading endpoints…</p>
+            <div id="list"></div>
+          </aside>
+
+          <div class="console-work">
+            <section class="bay keybox" aria-labelledby="key-title">
+              <span class="lock" id="lock" aria-hidden="true"><i></i></span>
+              <div class="head">
+                <h2 id="key-title">Operator key</h2>
+                <span class="muted small">only for operator and wallet-scoped endpoints</span>
+                <span id="key-badge" class="badge neutral">No operator key</span>
+              </div>
+              <div class="row">
+                <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Operator key" aria-describedby="key-status" placeholder="Paste the operator key">
+                <button type="button" id="key-set">Use key</button>
+                <button type="button" id="key-forget" class="ghost">Forget key</button>
+              </div>
+              <p id="key-status" class="flush muted small" role="status">Kept for this tab only: never saved, and gone when you reload or close it.</p>
+            </section>
+
+            <section class="screen detail" id="detail" tabindex="-1" aria-live="polite">
+              <div class="welcome">
+                <h2>Pick an endpoint to try</h2>
+                <p class="muted">Choose one from the list, or start with one of these.</p>
+                <div class="quick" id="quick"></div>
+                <ul class="tips">
+                  <li><kbd>/</kbd> search endpoints</li>
+                  <li><kbd>Ctrl</kbd> + <kbd>Enter</kbd> send the request</li>
+                  <li><kbd>Esc</kbd> clear the search</li>
+                </ul>
+                <section class="sample" aria-labelledby="sample-title">
+                  <div class="sample-head"><h3 id="sample-title">What an answer looks like</h3><button type="button" id="sample-open">Try this one</button></div>
+                  <p class="urlbar mono" id="sample-line">GET /api/blockchain/info</p>
+                  <pre class="body" id="sample-body">{
+  "chain": "main",
+  "blocks": 24820159,
+  "headers": 24820159,
+  "bestblockhash": "fa29b9e5f04b814f91d7c495c6e320518a949976c95cfabd9ab5017b00f9bf91",
+  "difficulties": {
+    "sha256d": 1095762409.851444,
+    "scrypt": 191481.1726818218,
+    "skein": 12830775.92494048,
+    "qubit": 777884.1103320048,
+    "odo": 217498.0095842
+  },
+  "initialblockdownload": false,
+  "size_on_disk": 36411603405,
+  "pruned": false
+}</pre>
+                  <p class="muted small">Saved from December 29, 2026, with some fields left out. From a terminal: <code id="sample-curl">curl https://nodeapi.dgbwallet.app/api/blockchain/info</code></p>
+                </section>
+              </div>
+            </section>
+
+            <section class="screen response hidden" id="response" aria-live="polite">
+              <div class="meta">
+                <span class="code" id="res-code">
+                  <span class="lcd" id="res-lcd" aria-hidden="true"></span>
+                  <span class="word"><span class="sr-only" id="res-status"></span><span id="res-word"></span></span>
+                </span>
+                <span id="res-time" class="stat"></span>
+                <span id="res-size" class="stat"></span>
+                <span id="res-type" class="stat"></span>
+                <span class="ml-auto actions">
+                  <button type="button" class="small" id="res-copy">Copy</button>
+                  <button type="button" class="small" id="res-collapse" aria-pressed="false">Collapse</button>
+                  <button type="button" class="small" id="res-download">Download</button>
+                </span>
+                <span id="res-kind"></span>
+              </div>
+              <details id="res-headers-box">
+                <summary>Response headers</summary>
+                <pre class="body" id="res-headers"></pre>
+              </details>
+              <pre class="body" id="res-body" tabindex="0" aria-label="Response body"></pre>
+            </section>
+
+            <section class="bay history" aria-labelledby="history-title">
+              <div class="bay-head">
+                <h2 id="history-title">History</h2><span class="vent" aria-hidden="true"></span>
+                <span class="muted small">this tab, last 20</span>
+              </div>
+              <ol id="history"></ol>
+              <p id="history-empty" class="flush muted small">Nothing sent yet.</p>
+            </section>
+          </div>
         </div>
-        <div class="segmented" role="group" aria-label="Show">
-          <button type="button" data-view="all" aria-pressed="true">All</button>
-          <button type="button" data-view="sendable" aria-pressed="false">Can send</button>
-          <button type="button" data-view="public" aria-pressed="false">No key</button>
-        </div>
-        <p id="list-status" class="muted small" role="status">Loading endpoints…</p>
-        <div id="list"></div>
-      </aside>
-
-      <div>
-        <section class="card keybox" aria-labelledby="key-title">
-          <div class="head">
-            <h2 id="key-title">Operator key</h2>
-            <span class="muted small">only for operator and wallet-scoped endpoints</span>
-          </div>
-          <div class="row">
-            <input id="key" type="password" autocomplete="off" spellcheck="false" aria-label="Operator key" aria-describedby="key-status" placeholder="Paste the operator key">
-            <button type="button" id="key-set">Use key</button>
-            <button type="button" id="key-forget" class="ghost">Forget key</button>
-          </div>
-          <p id="key-status" class="flush muted small" role="status">Kept for this tab only: never saved, and gone when you reload or close it.</p>
-        </section>
-
-        <section class="mt card detail" id="detail" tabindex="-1" aria-live="polite">
-          <div class="welcome">
-            <h2>Pick an endpoint to try</h2>
-            <p class="muted">Choose one from the list, or start with one of these.</p>
-            <div class="quick" id="quick"></div>
-            <ul class="tips">
-              <li><kbd>/</kbd> search endpoints</li>
-              <li><kbd>Ctrl</kbd> + <kbd>Enter</kbd> send the request</li>
-              <li><kbd>Esc</kbd> clear the search</li>
-            </ul>
-          </div>
-        </section>
-
-        <section class="card response hidden" id="response" aria-live="polite">
-          <div class="meta">
-            <span id="res-status" class="badge neutral"></span>
-            <span id="res-time" class="stat"></span>
-            <span id="res-size" class="stat"></span>
-            <span id="res-type" class="stat"></span>
-            <span class="ml-auto actions">
-              <button type="button" class="small" id="res-copy">Copy</button>
-              <button type="button" class="small" id="res-collapse" aria-pressed="false">Collapse</button>
-              <button type="button" class="small" id="res-download">Download</button>
-            </span>
-            <span id="res-kind"></span>
-          </div>
-          <details id="res-headers-box">
-            <summary>Response headers</summary>
-            <pre class="body" id="res-headers"></pre>
-          </details>
-          <pre class="body" id="res-body" tabindex="0" aria-label="Response body"></pre>
-        </section>
-
-        <section class="mt card history" aria-labelledby="history-title">
-          <div class="head">
-            <h2 id="history-title">History</h2>
-            <span class="muted small">this tab, last 20</span>
-          </div>
-          <ol id="history"></ol>
-          <p id="history-empty" class="flush muted small">Nothing sent yet.</p>
-        </section>
       </div>
+      <div class="node-feet" aria-hidden="true"><i></i><i></i></div>
     </div>
   </main>
 
+  <!-- The plate on the machine's base: what it runs, its keys, and the sockets to plug into. -->
   <footer class="wrap">
-    <div class="foot muted small">
-      <span>Up to 30 console requests a minute. The wallet's own traffic isn't affected.</span>
-      <nav aria-label="More">
-        <a href="/">Node status</a>
+    <div class="foot">
+      <dl class="foot-facts">
+        <div><dt>Limit</dt><dd>30 requests a minute</dd></div>
+      </dl>
+      <p class="foot-note">The wallet's own traffic isn't affected.</p>
+      <ul class="foot-keys" aria-label="Keyboard shortcuts">
+        <li><kbd>/</kbd> search</li>
+        <li><kbd>Ctrl</kbd> <kbd>Enter</kbd> send</li>
+      </ul>
+      <nav class="foot-ports" aria-labelledby="ports-title">
+        <span id="ports-title">Raw data</span>
         <a href="/openapi/v1.json">API description</a>
       </nav>
     </div>

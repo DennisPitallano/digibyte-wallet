@@ -2,23 +2,31 @@
 // what they add up to from /vaults/summary, and one vault from /vaults/{mintTxid}/{vout}, drawn the way the DigiByte
 // Wallet draws its own vaults (src/DigiByte.Web: DdVaultRow, DdVaultDoor, DdVaultStatus, DdVaultText). Values today use
 // the node's oracle price from /api/digidollar/stats.
-// Writes with textContent only. Same-origin requests only (CSP connect-src 'self'); explorer links are plain links.
+// Writes with textContent only. Same-origin requests only (CSP connect-src 'self'); links are plain links.
 // Stores nothing. Owner keys never reach this page: the endpoints don't give them.
+
+import { drawLcd, fmtClock } from "./lcd.js";
+import { play, switchSound } from "./sounds.js";
+import "./panels.js";
+import { pickable } from "./trend.js";
+import { startUnlockAlert, checkUnlockAlert } from "./unlock-alert.js";
 
 const REFRESH_MS = 30000;
 const BLOCK_SECONDS = 15;
 const PAGE_SIZE = 20;
-const EXPLORER_TX = { mainnet: "https://digiexplorer.info/tx/" };
 
 const $ = (id) => document.getElementById(id);
 const isNum = (v) => typeof v === "number" && isFinite(v);
 
 const DETAIL = /^\/vaults\/([0-9a-fA-F]{64})\/(\d+)\/?$/.exec(location.pathname);
-const view = { state: "", page: 1, sort: "newest", q: "", look: "grid" }; // look: a grid of safes (the default) or list rows
+// A phone starts with the short list; elsewhere it's the grid of safes. The address says so only when it's the other one.
+const firstLook = matchMedia("(max-width: 600px)").matches ? "list" : "grid";
+const view = { state: "", page: 1, sort: "newest", q: "", level: "", lock: null, look: firstLook };
 const ctx = { price: null, supplyCents: null, network: null }; // USD per DGB, from the node
 let inFlight = false;
 let timer = null;
 let doorCount = 0;
+let updatedAt = null; // when the list on screen was read
 
 // ---------------------------------------------------------------- words (the wallet's DdVaultText, in English)
 
@@ -147,8 +155,13 @@ function changeTitle(c) {
 
 const changeClass = (c) => (c && c.end !== null && Math.abs(c.percent) >= 0.5 ? (c.usd >= 0 ? "is-gain" : "is-loss") : "");
 
-const vaultPath = (v) => `/vaults/${v.mintTxid}/${v.collateralVout}`;
-const explorerTx = (txid) => (EXPLORER_TX[ctx.network] ? EXPLORER_TX[ctx.network] + encodeURIComponent(txid) : null);
+/** A vault's page. It carries the list's filters, so its Previous and Next keys walk the same list. */
+const vaultPath = (v) => {
+  const p = filterParams().toString();
+  return `/vaults/${v.mintTxid}/${v.collateralVout}${p ? `?${p}` : ""}`;
+};
+/** A transaction on this node's status page, which links to the explorer. */
+const txPath = (txid) => `/#tx/${encodeURIComponent(txid)}`;
 
 // The wallet's DdIcon outlines for the pill.
 const ICONS = {
@@ -235,23 +248,17 @@ function setPill(pill, v) {
   pill.title = v.pendingRedeemTxid ? `Redeem ${v.pendingRedeemTxid} is waiting in the mempool` : "";
 }
 
-/** A transaction: an explorer link where this network has one, and a copy button. */
+/** A transaction: a link to its details on the status page, and a copy button. */
 function txActions(slot, txid, what) {
-  const parts = [];
-  const url = explorerTx(txid);
-  if (url) {
-    const a = document.createElement("a");
-    a.href = url; a.target = "_blank"; a.rel = "noopener noreferrer"; a.className = "button small";
-    a.textContent = "View on explorer";
-    a.setAttribute("aria-label", `View the ${what} transaction on the DigiByte explorer`);
-    parts.push(a);
-  }
+  const a = document.createElement("a");
+  a.href = txPath(txid); a.className = "button small";
+  a.textContent = "View details";
+  a.setAttribute("aria-label", `View details of the ${what} transaction`);
   const b = document.createElement("button");
   b.type = "button"; b.className = "small"; b.textContent = "Copy";
   b.setAttribute("aria-label", `Copy the ${what} transaction ID`);
   b.addEventListener("click", () => copy(b, txid));
-  parts.push(b);
-  slot.replaceChildren(...parts);
+  slot.replaceChildren(a, b);
 }
 
 // ---------------------------------------------------------------- one row
@@ -302,13 +309,8 @@ function vaultRow(v, height) {
   const tx = li.querySelector(".v-tx");
   tx.textContent = `${v.mintTxid}:${v.collateralVout}`;
   tx.title = `Mint ${v.mintTxid}, output ${v.collateralVout}${v.redeemTxid ? `\nRedeem ${v.redeemTxid}` : ""}`;
-  const url = explorerTx(v.mintTxid);
-  if (url) {
-    tx.href = url;
-    tx.setAttribute("aria-label", "View the mint transaction on the DigiByte explorer");
-  } else {
-    tx.removeAttribute("href");
-  }
+  tx.href = txPath(v.mintTxid);
+  tx.setAttribute("aria-label", `${v.mintTxid}:${v.collateralVout}, the mint: view this transaction`);
   const copyBtn = li.querySelector(".v-copy");
   copyBtn.addEventListener("click", () => copy(copyBtn, v.mintTxid));
   return li;
@@ -327,7 +329,6 @@ function vaultSafe(v, height) {
   const safe = document.createElement("a");
   safe.className = `dd-safe dd-metal tier-${tier}${st.kind === "ready" ? " is-ready" : ""}`;
   safe.href = vaultPath(v);
-  safe.setAttribute("aria-label", `${amount} ${TIER_NAMES[tier].toLowerCase()}, ${fmtDgb(v.collateralSats)} DGB, ${st.text}: open this vault`);
   const c = changeOf(v);
   safe.title = [mintedText(v), c ? changeTitle(c) : null, whenOf(v, height)].filter(Boolean).join("\n");
 
@@ -397,6 +398,8 @@ function renderList(body) {
   const all = ["open", "unlockable", "redeemed"].reduce((sum, k) => sum + setTotal(k, t[k]), 0);
   $("c-all").textContent = fmtInt(all);
   $("vaults-height").textContent = `at block ${fmtInt(body.height)}`;
+  updatedAt = Date.now();
+  tickAge();
 
   const vaults = Array.isArray(body.vaults) ? body.vaults : [];
   const grid = view.look === "grid";
@@ -456,18 +459,57 @@ function renderPages(page, pages) {
   }));
 }
 
+function tickAge() {
+  if (updatedAt !== null) drawLcd("vaults-age", fmtClock((Date.now() - updatedAt) / 1000));
+}
+
+let backed = true;
+const METER_TOP = 300; // percent at the end of the backing meter
+
+/** The room's light: green while the vaults cover what they issued, amber or red when they don't or the list can't be read. */
+function lightRoom(state) {
+  $("room").dataset.state = state;
+  $("backing").classList.remove("ok", "warn", "bad");
+  if (state !== "neutral") $("backing").classList.add(state);
+}
+
+let heard = null; // the room's state and counts last seen (on one vault's page, that vault's state), so only a change makes a sound
+
+/** Sounds a change of the room's state, or else what happened to the vaults since the last look. */
+function soundRoom(state, totals) {
+  const count = (k) => (totals && totals[k] && totals[k].count) || 0;
+  const now = totals
+    ? { state, minted: count("open") + count("unlockable") + count("redeemed"), ready: count("unlockable"), redeemed: count("redeemed") }
+    : { ...heard, state };
+  if (heard && state !== heard.state) play(state);
+  else if (heard && totals && isNum(heard.minted)) {
+    const events = ["redeemed", "minted", "ready"].filter((k) => now[k] > heard[k]);
+    if (events.length) play("vaults", events);
+  }
+  heard = now;
+}
+
 /** Every DigiDollar in circulation against the vaults that issued it. */
 function renderBacking(summary) {
   const o = summary && summary.outstanding;
   if (!o || !o.count) { $("backing").classList.add("hidden"); return; }
   $("backing").classList.remove("hidden");
   $("b-supply").textContent = fmtUsd(o.principalCents);
+  drawLcd("b-supply-lcd", fmtUsd(o.principalCents));
   const worth = worthOf(o.collateralSats, o.principalCents);
   $("b-text").textContent =
     `Every dollar is issued by one of the ${fmtInt(o.count)} vaults below, which hold ${fmtCompact(o.collateralSats / 1e8)} DGB` +
     (worth ? `, worth about ${fmtUsdWhole(worth.usd)} today.` : ".");
   $("b-ratio").textContent = worth && isNum(worth.percent) ? `${worth.percent.toLocaleString("en-US")}%` : "–";
   $("b-ratio-box").classList.toggle("hidden", !worth);
+  if (worth && isNum(worth.percent)) {
+    drawLcd("b-ratio-lcd", `${worth.percent.toLocaleString("en-US")}%`);
+    const meter = $("b-meter");
+    meter.style.setProperty("--fill", String(Math.min(1, worth.percent / METER_TOP)));
+    meter.style.setProperty("--need", String(100 / METER_TOP));
+    meter.classList.toggle("short", worth.percent < 100);
+  }
+  backed = !worth || worth.percent >= 100;
   renderCushion(o);
   lastSummary = summary;
   renderTrend(summary);
@@ -514,10 +556,9 @@ async function loadOverview() {
   $("vaults-refresh").disabled = true;
   const err = $("vaults-error");
   try {
-    const q = new URLSearchParams({ page: String(view.page), pageSize: String(PAGE_SIZE) });
-    if (view.state) q.set("state", view.state);
-    if (view.sort !== "newest") q.set("sort", view.sort);
-    if (view.q) q.set("q", view.q);
+    const q = filterParams();
+    q.set("page", String(view.page));
+    q.set("pageSize", String(PAGE_SIZE));
     const [list, summary] = await Promise.all([getJson(`/api/digidollar/vaults?${q}`), getJson("/api/digidollar/vaults/summary"), loadContext()]);
     if (list.ok) {
       // A page past the end (vaults go away in a reorg): show the last one.
@@ -527,12 +568,25 @@ async function loadOverview() {
       $("vault-list").classList.remove("stale");
       renderList(list.body);
     } else {
-      err.textContent = errorText(list.body, list.status);
-      err.classList.remove("hidden");
+      // A refused search is said next to the search box; anything else at the top, where the greyed figures are.
+      const search = list.body && list.body.error === "invalid_query";
+      err.classList.toggle("hidden", !search);
+      if (search) err.textContent = errorText(list.body, list.status);
       $("vault-list").classList.add("stale");
       $("vault-q").setAttribute("aria-invalid", String(list.body && list.body.error === "invalid_query"));
     }
     if (summary.ok) { renderBacking(summary.body); renderInsights(summary.body); }
+    // A search the endpoint refuses says nothing about the room.
+    const refused = !list.ok && list.body && list.body.error === "invalid_query";
+    const waiting = !list.ok && list.body && ["indexer_behind", "node_not_synced"].includes(list.body.error);
+    const state = list.ok || refused ? (backed ? "ok" : "bad") : waiting ? "warn" : "bad";
+    lightRoom(state);
+    soundRoom(state, list.ok ? list.body.totals : null);
+    const down = !list.ok && !refused;
+    $("room").classList.toggle("stale", down);
+    const notice = $("room-error");
+    notice.textContent = down ? errorText(list.body, list.status) : "";
+    notice.className = `notice ${waiting ? "locked" : "error"}${down ? "" : " hidden"}`;
   } finally {
     inFlight = false;
     $("vaults-refresh").disabled = false;
@@ -548,23 +602,35 @@ function readUrl() {
   const sort = p.get("sort") || "newest";
   view.sort = ["newest", "largest", "unlocking"].includes(sort) ? sort : "newest";
   view.q = (p.get("q") || "").trim().toLowerCase();
-  view.look = p.get("view") === "list" ? "list" : "grid";
+  view.look = ["list", "grid"].includes(p.get("view")) ? p.get("view") : firstLook;
+  view.level = Object.hasOwn(LEVEL_NAMES, p.get("level") || "") ? p.get("level") : "";
+  view.lock = /^\d$/.test(p.get("lock") || "") ? Number(p.get("lock")) : null;
   document.querySelectorAll(".vault-view button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view.look)));
   const page = parseInt(p.get("page") || "1", 10);
   view.page = Number.isFinite(page) && page > 0 ? page : 1;
   document.querySelectorAll(".vault-filter button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === view.state)));
+  document.querySelectorAll(".totals a").forEach((a) => { if (a.dataset.state === view.state) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
   $("vault-sort").value = view.sort;
   $("vault-q").value = view.q;
+  renderPicks();
   $("vault-q").removeAttribute("aria-invalid");
 }
 
-function writeUrl(push) {
+/** The list's filters and order as the endpoints and the address bar take them. */
+function filterParams() {
   const p = new URLSearchParams();
   if (view.state) p.set("state", view.state);
   if (view.sort !== "newest") p.set("sort", view.sort);
+  if (view.level) p.set("level", view.level);
+  if (view.lock !== null) p.set("lock", String(view.lock));
   if (view.q) p.set("q", view.q);
+  return p;
+}
+
+function writeUrl(push) {
+  const p = filterParams();
   if (view.page > 1) p.set("page", String(view.page));
-  if (view.look === "list") p.set("view", "list");
+  if (view.look !== firstLook) p.set("view", view.look);
   const url = `/vaults${p.toString() ? `?${p}` : ""}`;
   if (url !== location.pathname + location.search) history[push ? "pushState" : "replaceState"](null, "", url);
 }
@@ -592,6 +658,14 @@ const validQuery = (q) => q === "" || /^[0-9a-f]{8,64}$/.test(q) || /^[0-9a-f]{6
 function startOverview() {
   readUrl();
   startCharts();
+  drawLcd("vaults-age", "--:--");
+  setInterval(tickAge, 1000);
+  document.querySelectorAll(".totals a").forEach((a) => a.addEventListener("click", (ev) => {
+    if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.altKey) return; // a new tab, as asked
+    ev.preventDefault();
+    show({ state: a.dataset.state, page: 1 }, false);
+    $("vault-panel").scrollIntoView({ block: "start" });
+  }));
   document.querySelectorAll(".vault-filter button").forEach((b) => b.addEventListener("click", () => show({ state: b.dataset.state, page: 1 }, false)));
   $("vaults-prev").addEventListener("click", () => show({ page: Math.max(1, view.page - 1) }, true));
   $("vaults-next").addEventListener("click", () => show({ page: view.page + 1 }, true));
@@ -675,6 +749,26 @@ function op(symbol, words) {
   return li;
 }
 
+/** One line of the printout: a sum of two figures and what it comes to, which the next line starts with. */
+function sum(a, symbol, words, b, result, last = false) {
+  const li = el("li", last ? "tape-line is-last" : "tape-line");
+  const figure = ([key, value, caption], cls) => {
+    const box = el("span", `tape-term ${cls}`);
+    box.dataset.k = key;
+    box.append(el("span", "eq-value", value), " ", el("span", "eq-caption", caption));
+    return box;
+  };
+  const sign = (text, spoken) => {
+    const s = el("span", "tape-op");
+    const shown = el("span", "", text);
+    shown.setAttribute("aria-hidden", "true");
+    s.append(shown, el("span", "sr-only", ` ${spoken} `));
+    return s;
+  };
+  li.append(figure(a, ""), sign(symbol, words), figure(b, ""), sign("=", "equals"), figure(result, "is-result"));
+  return li;
+}
+
 /** A bar of the worth chart, as wide as its share of the largest. */
 function worthBar(key, label, usd, working, max, tone) {
   const li = el("li", `wbar ${tone}`);
@@ -704,6 +798,7 @@ function renderWhatIf() {
   const principal = v.principalCents / 100;
   const vsMint = ((micro - v.mintPriceMicroUsd) / v.mintPriceMicroUsd) * 100;
   $("m-wi-price").textContent = `${fmtPrice(price)} a DGB`;
+  drawLcd("m-wi-lcd", `$${price.toFixed(6)}`);
   $("m-wi-worth").textContent = usd2(worth);
   const backing = $("m-wi-backing");
   backing.textContent = `${fmtInt(Math.round((worth / principal) * 100))}%`;
@@ -761,9 +856,11 @@ function renderMath(v, nowMicro, nowHeight) {
 
   // 1 · the price
   $("m-p-then").textContent = fmtPrice(then);
+  drawLcd("m-p-then-lcd", fmtPrice(then));
   $("m-p-then-sub").replaceChildren(priceSource(`block ${fmtInt(v.mintHeight)}`, thenMicro));
   $("m-p-end-label").textContent = endWord;
   $("m-p-end").textContent = end ? fmtPrice(end) : "–";
+  drawLcd("m-p-end-lcd", end ? fmtPrice(end) : "$-.------");
   $("m-p-end-sub").replaceChildren(end
     ? priceSource(redeemed ? `block ${fmtInt(v.redeemHeight)}` : isNum(nowHeight) ? `newest, block ${fmtInt(nowHeight)}` : "newest", endMicro)
     : document.createTextNode(redeemed ? "no oracle price in the redeem block" : "no oracle price right now"));
@@ -783,21 +880,12 @@ function renderMath(v, nowMicro, nowHeight) {
     const padded = withMargin(min);
     const eq = $("m-eq");
     eq.replaceChildren(
-      term("principal", usd2(principal), "DigiDollar issued"),
-      op("×", "times"),
-      term("ratio", `${fmtInt(ratio)}%`, `ratio for a ${lockAdj(v.lockBlocks)} lock`),
-      op("=", "equals"),
-      term("needed", usd2(needed), "DGB value needed"),
-      op("÷", "divided by"),
-      term("p-then", fmtPrice(then), "price at mint"),
-      op("=", "equals"),
-      term("min", `${dgb2(min)} DGB`, "the minimum"),
-      op("×", "times"),
-      term("margin", "1.01", "1% wallet margin"),
-      op("=", "equals"),
-      term("locked", `${dgb2(padded)} DGB`, "to lock", "is-result"));
-    eq.setAttribute("aria-label",
-      `${usd2(principal)} times ${ratio}% is ${usd2(needed)}; divided by ${fmtPrice(then)} is ${dgb2(min)} DGB; times 1.01 is ${dgb2(padded)} DGB`);
+      sum(["principal", usd2(principal), "DigiDollar issued"], "×", "times",
+        ["ratio", `${fmtInt(ratio)}%`, `for a ${lockAdj(v.lockBlocks)} lock`], ["needed", usd2(needed), "of DGB needed"]),
+      sum(["needed", usd2(needed), "of DGB needed"], "÷", "divided by",
+        ["p-then", fmtPrice(then), "price at mint"], ["min", `${dgb2(min)} DGB`, "the minimum"]),
+      sum(["min", `${dgb2(min)} DGB`, "the minimum"], "×", "times",
+        ["margin", "1.01", "1% wallet margin"], ["locked", `${dgb2(padded)} DGB`, "to lock"], true));
     const locked = v.collateralSats;
     const check = $("m-check");
     let ok = locked === padded;
@@ -890,14 +978,33 @@ function fillFacts(v, height) {
   const redeemed = v.state === "redeemed";
   fact("d-dgb", `${fmtDgb(v.collateralSats)} DGB`, redeemed ? "released when it was redeemed" : `backs ${fmtUsd(v.principalCents)} DigiDollar`);
 
+  drawLcd("d-dgb-lcd", fmtDgb(v.collateralSats));
   $("d-worth-tile").classList.toggle("hidden", redeemed);
   if (!redeemed) {
     fact("d-worth", worth ? usd2(worth.usd) : "–",
       worth && isNum(worth.percent) ? `${worth.percent.toLocaleString("en-US")}% of the ${fmtUsd(v.principalCents)} it issued` : "no oracle price right now",
-      worth && worth.usd < v.principalCents / 100 ? "is-loss" : "");
+      "");
+    $("d-worth").className = "sr-only";
+    drawLcd("d-worth-lcd", worth ? usd2(worth.usd) : "$--.--");
+    const issued = v.principalCents / 100;
+    const short = !!worth && worth.usd < issued;
+    $("d-worth-tile").classList.toggle("is-short", short);
+    const bar = $("d-worth-bar");
+    bar.classList.toggle("hidden", !worth || !issued);
+    if (worth && issued) {
+      const most = Math.max(worth.usd, c ? c.atMint : 0, issued) * 1.1;
+      bar.style.setProperty("--fill", String(worth.usd / most));
+      bar.style.setProperty("--need", String(issued / most));
+      bar.classList.toggle("short", short);
+    }
   }
 
+  // The change says the worth at mint too; without one, or once redeemed, it has a tile of its own.
+  $("d-at-mint-tile").classList.toggle("hidden", !redeemed && !!c && c.end !== null);
+  drawLcd("d-at-mint-lcd", c ? usd2(c.atMint) : "$--.--");
   fact("d-at-mint", c ? usd2(c.atMint) : "–", c ? `at ${fmtPrice(c.priceThen)} a DGB` : "no oracle price in the mint block");
+  $("d-at-mint").className = "sr-only";
+  $("d-dgb").className = "sr-only";
 
   const changeRow = $("d-change-row");
   changeRow.classList.toggle("hidden", !c || c.end === null);
@@ -948,29 +1055,6 @@ function div(cls, text) {
 /** The date of a block, at 15 s a block back from the tip: exact enough for a chart. */
 const blockDate = (h, tip) => new Date(Date.now() - Math.max(0, tip - h) * BLOCK_SECONDS * 1000);
 const dayText = (d) => d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-
-/**
- * Hover, touch and the arrow keys pick a point: pick(i) is called with the index under the pointer (by its share of the
- * width, through at(frac)), or the next one; leaving goes back to the resting one (the last unless said). The host is focusable and says what it is.
- */
-function pickable(host, plot, n, at, pick, rest = n - 1) {
-  let i = rest;
-  const go = (k) => { i = Math.max(0, Math.min(n - 1, k)); pick(i); };
-  plot.addEventListener("pointermove", (ev) => {
-    const r = plot.getBoundingClientRect();
-    if (r.width > 0) go(at((ev.clientX - r.left) / r.width));
-  });
-  plot.addEventListener("pointerleave", () => { if (document.activeElement !== host) go(rest); });
-  host.tabIndex = 0;
-  host.addEventListener("keydown", (ev) => {
-    const k = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: n - 1 }[ev.key];
-    if (k === undefined) return;
-    ev.preventDefault();
-    go(k);
-  });
-  host.addEventListener("blur", () => go(rest));
-  go(rest);
-}
 
 /**
  * A line chart: pts [{ x, y, when, text }] oldest first, the line and a soft area under it, an optional dashed reference
@@ -1115,8 +1199,9 @@ function renderTrend(summary) {
     const pct = ((p.collateralSats / 1e8) * (p.priceMicroUsd / 1e6)) / (p.principalCents / 100) * 100;
     return { x: p.height, y: pct, when, text: `${fmtInt(Math.round(pct))}% backed · DGB at ${fmtPrice(p.priceMicroUsd / 1e6)}` };
   }).filter(Boolean);
-  const first = series[0], last = series[series.length - 1];
-  const tone = !first || !last ? "" : last.y >= first.y ? "is-gain" : "is-loss";
+  // Coloured by how well it's backed now, as the dial on the status page is: under 150% is getting close, under 100% is short.
+  const last = series[series.length - 1];
+  const tone = !last ? "" : last.y >= 150 ? "is-gain" : last.y >= 100 ? "is-near" : "is-loss";
   const names = { backing: "Backing by DGB", supply: "DigiDollar outstanding", dgb: "DGB locked in vaults" };
   lineChart($("b-trend-chart"), series, {
     tone: s === "backing" ? tone : "",
@@ -1176,10 +1261,10 @@ function renderInsights(summary) {
   };
   const many = (n, word) => `${fmtInt(n)} ${word}${n === 1 ? "" : "s"}`;
   dl.replaceChildren(pair("Issued", fmtUsd(sum.m), many(sum.mc, "mint"), "is-gain"), pair("Repaid", fmtUsd(sum.r), many(sum.rc, "redeem"), "is-loss"),
-    pair("Net", `${sum.m - sum.r >= 0 ? "+" : "−"}${fmtUsd(Math.abs(sum.m - sum.r))}`, "more DigiDollar out", ""));
+    pair("Net", `${sum.m - sum.r >= 0 ? "+" : "−"}${fmtUsd(Math.abs(sum.m - sum.r))}`, sum.m >= sum.r ? "more DigiDollar out" : "less DigiDollar out", ""));
   columnChart($("activity-chart"), days.map((d) => ({
     up: d.minted.principalCents, down: d.redeemed.principalCents, when: dayText(blockDate(d.height, tip)),
-    text: `${dayText(blockDate(d.height, tip))}: ${fmtInt(d.minted.count)} minted (${fmtUsd(d.minted.principalCents)}) · ${fmtInt(d.redeemed.count)} redeemed (${fmtUsd(d.redeemed.principalCents)})`,
+    text: `${fmtInt(d.minted.count)} minted (${fmtUsd(d.minted.principalCents)}) · ${fmtInt(d.redeemed.count)} redeemed (${fmtUsd(d.redeemed.principalCents)})`,
   })), { label: "DigiDollar issued and repaid each day over the last 30 days", empty: "No mints or redeems in the last 30 days." });
 
   renderBreakdowns();
@@ -1197,7 +1282,7 @@ function renderBreakdowns() {
     const li = bar(`${LEVEL_NAMES[l.level] || l.level} · ${LEVEL_RANGES[l.level] || ""}`,
       `${metricText(m, l)} · ${levelTotal > 0 ? Math.round((l[m] / levelTotal) * 100) : 0}%`, l[m], maxLevel, `tier-${l.level}`);
     li.title = allText(l);
-    return li;
+    return pickBar(li, { level: l.level }, `${LEVEL_NAMES[l.level]} vaults`);
   }));
 
   const locks = (summary.byLock || []).filter((l) => l.count > 0);
@@ -1209,11 +1294,53 @@ function renderBreakdowns() {
       const li = bar(`${fmtLock(l.lockBlocks)}${ratio ? ` · ${ratio}%` : ""}`,
         `${metricText(m, l)} · ${lockTotal > 0 ? Math.round((l[m] / lockTotal) * 100) : 0}%`, l[m], maxLock, "");
       li.title = allText(l);
-      return li;
+      return pickBar(li, { lock: l.tier }, `vaults locked for ${fmtLock(l.lockBlocks)}`);
     })
     : [Object.assign(document.createElement("li"), { className: "small muted", textContent: "No vaults hold DGB right now." })]));
   for (const b of document.querySelectorAll(".metric-pick button")) b.setAttribute("aria-pressed", String(b.dataset.metric === m));
 }
+
+/** Makes a bar a key that shows only its vaults in the list; pressing it again shows them all. */
+function pickBar(li, pick, words) {
+  const [field, value] = Object.entries(pick)[0];
+  const on = view[field] === value;
+  const key = el("button", "bar-key");
+  key.type = "button";
+  key.dataset.pick = `${field}:${value}`;
+  key.setAttribute("aria-pressed", String(on));
+  key.append(...li.childNodes, el("span", "sr-only", `. Show only ${words}.`));
+  key.title = `${li.title}. ${on ? "Show every vault again" : `Show only ${words}`}`;
+  li.removeAttribute("title");
+  key.addEventListener("click", () => {
+    show({ [field]: on ? (field === "lock" ? null : "") : value, page: 1 }, false);
+    if (!on) $("vault-panel").scrollIntoView({ block: "start" });
+  });
+  li.replaceChildren(key);
+  return li;
+}
+
+/** Above the list: the level and lock period it's narrowed to, each with a key to drop it. */
+function renderPicks() {
+  const chips = [];
+  const chip = (text, off) => {
+    const b = el("button", "pick-chip", text);
+    b.type = "button";
+    b.setAttribute("aria-label", `${text}: remove this filter`);
+    b.append(Object.assign(el("span", "", "×"), { ariaHidden: "true" }));
+    b.addEventListener("click", () => { show({ ...off, page: 1 }, true); });
+    return b;
+  };
+  if (view.level) chips.push(chip(`${LEVEL_NAMES[view.level]} · ${LEVEL_RANGES[view.level]}`, { level: "" }));
+  if (view.lock !== null) chips.push(chip(`${fmtLock(LOCK_BY_TIER[view.lock])} lock`, { lock: null }));
+  $("vault-picks").classList.toggle("hidden", !chips.length);
+  $("vault-picks").replaceChildren(...(chips.length ? [el("span", "small muted", "Only"), ...chips,
+    ...(view.state ? [] : [el("span", "small muted", "redeemed vaults included")])] : []));
+  // The counts on the state keys are for every vault, so they'd be wrong beside a narrower list.
+  document.querySelector(".vault-filter").classList.toggle("no-counts", !!chips.length || !!view.q);
+}
+
+/** Blocks each lock tier lasts, at 5,760 a day (DigiDollarConsensus). */
+const LOCK_BY_TIER = [240, ...[30, 90, 180, 365, 730, 1095, 1825, 2555, 3650].map((d) => d * 5760)];
 
 /** Core's collateral ratio for each lock tier (DigiDollarConsensus), shown beside the lock period. */
 const RATIO_BY_TIER = [1000, 500, 400, 350, 300, 275, 250, 225, 212, 200];
@@ -1238,12 +1365,11 @@ function startCharts() {
 /** "e9239ec29a…bc3ddff1c8d:0": an outpoint short enough for a row. */
 const shortOut = (txid, vout) => `${txid.slice(0, 10)}…${txid.slice(-6)}:${vout}`;
 
-/** One DigiDollar output in the repaid lists: its outpoint (linked to the explorer), amount and block, and a tag. */
+/** One DigiDollar output in the repaid lists: its outpoint (linked to its transaction), amount and block, and a tag. */
 function flowItem(o, tag) {
   const li = el("li", "flow-item");
-  const href = explorerTx(o.txid);
-  const id = href ? el("a", "mono flow-out", shortOut(o.txid, o.vout)) : el("span", "mono flow-out", shortOut(o.txid, o.vout));
-  if (href) { id.href = href; id.target = "_blank"; id.rel = "noopener"; }
+  const id = el("a", "mono flow-out", shortOut(o.txid, o.vout));
+  id.href = txPath(o.txid);
   id.title = `${o.txid}:${o.vout}`;
   const meta = el("span", "flow-meta", `block ${fmtInt(o.height)}`);
   if (tag) meta.append(el("span", "flow-tag", tag));
@@ -1321,6 +1447,8 @@ async function loadDetail() {
   err.classList.add("hidden");
   const { height, vault: v, priceMicroUsd, priceHeight, prices, repaid } = res.body;
   if (isNum(priceMicroUsd) && priceMicroUsd > 0) ctx.price = priceMicroUsd / 1e6; // the same price the sums below use
+  if (heard && v.state !== heard && ["unlockable", "redeemed"].includes(v.state)) play("vaults", [v.state === "redeemed" ? "redeemed" : "ready"]);
+  heard = v.state;
   const tier = tierOf(v.principalCents);
   const st = statusOf(v);
   const amount = fmtUsd(v.principalCents);
@@ -1339,18 +1467,24 @@ async function loadDetail() {
   const chip = $("d-chip");
   chip.className = `dd-tier-chip dd-metal tier-${tier}`;
   chip.textContent = TIER_NAMES[tier];
-  $("d-title").textContent = amount;
+  $("d-title").textContent = `${amount} vault`;
+  drawLcd("d-title-lcd", amount);
+  $("d-room").dataset.state = st.kind;
   setPill($("d-status"), v);
   $("d-when").textContent = whenOf(v, height);
 
-  const progress = $("d-progress");
-  if (v.state === "open" || v.state === "unlockable") {
-    const pct = progressOf(v, height);
-    progress.classList.remove("hidden");
-    $("d-progress-fill").style.setProperty("--w", String(pct));
-    $("d-progress-text").textContent = v.state === "open" ? `${pct}% · ${fmtInt(v.blocksToUnlock)} blocks to go` : "100% · unlocked";
-  } else {
-    progress.classList.add("hidden");
+  checkUnlockAlert(v, amount);
+
+  const locked = v.state === "open";
+  const pct = locked ? progressOf(v, height) : 100;
+  $("d-progress").classList.remove("hidden");
+  $("d-progress").classList.toggle("is-open", !locked);
+  $("d-progress-fill").style.setProperty("--w", String(pct));
+  $("d-progress-text").textContent = locked ? `${pct}% of ${fmtLock(v.lockBlocks)} passed` : v.state === "redeemed" ? "Redeemed" : "Unlocked";
+  $("d-lock-count").classList.toggle("hidden", !locked);
+  if (locked) {
+    $("d-lock-blocks").textContent = fmtInt(v.blocksToUnlock);
+    drawLcd("d-lock-lcd", fmtInt(Math.max(0, v.blocksToUnlock)));
   }
 
   fillFacts(v, height);
@@ -1368,25 +1502,78 @@ async function loadDetail() {
   }
 }
 
+/** Previous and Next: the vaults beside this one in the list it was opened from (or in every vault, newest first). */
+async function loadNeighbours() {
+  const q = filterParams().toString();
+  const res = await getJson(`/api/digidollar/vaults/${DETAIL[1].toLowerCase()}/${DETAIL[2]}/neighbours${q ? `?${q}` : ""}`);
+  const found = res.ok && isNum(res.body.place);
+  $("d-steps").classList.toggle("hidden", !found);
+  if (!found) return;
+  const { place, total, before, after } = res.body;
+  for (const [id, v] of [["d-before", before], ["d-after", after]]) {
+    if (v) { $(id).href = vaultPath(v); $(id).removeAttribute("aria-disabled"); }
+    else { $(id).removeAttribute("href"); $(id).setAttribute("aria-disabled", "true"); }
+  }
+  const what = [view.level && LEVEL_NAMES[view.level].toLowerCase(), { open: "locked", unlockable: "ready", redeemed: "redeemed" }[view.state],
+    view.lock !== null && `${fmtLock(LOCK_BY_TIER[view.lock])} lock`].filter(Boolean).join(", ");
+  $("d-place").textContent = `${fmtInt(place)} of ${fmtInt(total)}${what ? ` · ${what}` : ""}`;
+}
+
+/** The list's filters from this page's address; the way back to the list keeps them. */
+function readDetailUrl() {
+  const p = new URLSearchParams(location.search);
+  if (["open", "unlockable", "redeemed"].includes(p.get("state"))) view.state = p.get("state");
+  if (["largest", "unlocking"].includes(p.get("sort"))) view.sort = p.get("sort");
+  if (Object.hasOwn(LEVEL_NAMES, p.get("level") || "")) view.level = p.get("level");
+  if (/^\d$/.test(p.get("lock") || "")) view.lock = Number(p.get("lock"));
+  const q = (p.get("q") || "").trim().toLowerCase();
+  if (validQuery(q)) view.q = q;
+  const back = filterParams().toString();
+  if (back) $("d-back").href = `/vaults?${back}`;
+}
+
 function startDetail() {
+  $("k-search").classList.add("hidden"); // the footer names the keys that work here
+  $("k-step").classList.remove("hidden");
+  readDetailUrl();
+  loadNeighbours();
+  startUnlockAlert($("d-alert"), $("d-alert-note"));
   $("overview").classList.add("hidden");
   $("detail").classList.remove("hidden");
   startWhatIf();
+  drawLcd("d-title-lcd", "$--.--");
   const share = $("d-share");
   share.addEventListener("click", () => copy(share, location.origin + location.pathname, "Link copied"));
-  const run = async () => { await loadDetail(); schedule(run); };
+  const run = async () => {
+    await loadDetail();
+    clearTimeout(timer);
+    // With the alert on, the page keeps looking while it's in the background.
+    if (!document.hidden || $("d-alert").getAttribute("aria-pressed") === "true") timer = setTimeout(run, REFRESH_MS);
+  };
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) clearTimeout(timer);
-    else run();
+    if (!document.hidden) run();
+    else if ($("d-alert").getAttribute("aria-pressed") !== "true") clearTimeout(timer);
   });
   run();
 }
 
-// ---------------------------------------------------------------- keys
+// ---------------------------------------------------------------- sound and keys
+
+const soundKey = $(DETAIL ? "d-sound" : "vaults-sound");
+soundKey.addEventListener("click", () => switchSound(soundKey));
+document.querySelector("main").addEventListener("click", (ev) => {
+  const key = ev.target.closest("button, .totals a");
+  if (key && key !== soundKey) play("key");
+});
 
 document.addEventListener("keydown", (ev) => {
   if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.target.closest("input, textarea, select")) return;
   if (ev.key === "r" || ev.key === "R") { ev.preventDefault(); DETAIL ? loadDetail() : refreshOverview(); }
+  if (ev.key === "s" || ev.key === "S") { ev.preventDefault(); switchSound(soundKey); }
+  if (DETAIL && (ev.key === "ArrowLeft" || ev.key === "ArrowRight") && !ev.target.closest("[role=group], a, button")) {
+    const to = $(ev.key === "ArrowLeft" ? "d-before" : "d-after");
+    if (to.href && !$("d-steps").classList.contains("hidden")) location.href = to.href;
+  }
   if (ev.key === "/" && !DETAIL) { ev.preventDefault(); $("vault-q").focus(); }
 });
 
