@@ -83,6 +83,30 @@ window.domHelpers = {
             root.__trap = null;
         }
     },
+    // Open dialogs, oldest first, with what had the focus before each one.
+    dialogs: [],
+    // Moves the focus into a dialog and keeps it there. returnTo is the id that gets the focus back when the opener is gone.
+    openDialog: function (id, returnTo) {
+        var root = document.getElementById(id);
+        if (!root) return;
+        var opener = document.activeElement;
+        this.dialogs = this.dialogs.filter(function (d) { return d.id !== id; });
+        this.dialogs.push({ id: id, opener: opener && opener !== document.body && !root.contains(opener) ? opener : null, returnTo: returnTo });
+        this.trapFocus(id);
+        if (!root.contains(document.activeElement)) root.focus();
+    },
+    // Ends the trap and gives the focus back, unless another dialog has it by now.
+    closeDialog: function (id) {
+        this.releaseFocus(id);
+        var entry = this.dialogs.filter(function (d) { return d.id === id; })[0];
+        if (!entry) return;
+        this.dialogs = this.dialogs.filter(function (d) { return d !== entry && document.getElementById(d.id); });
+        var top = this.dialogs[this.dialogs.length - 1];
+        var usable = function (el) { return el && el.isConnected && !el.disabled && el.offsetParent !== null; };
+        var target = usable(entry.opener) ? entry.opener : entry.returnTo ? document.getElementById(entry.returnTo) : null;
+        if (!usable(target) || (top && !document.getElementById(top.id).contains(target))) return;
+        target.focus();
+    },
     // True when the page's scroll area is at the very top (pull-to-refresh only arms there).
     isScrolledToTop: function () {
         var main = document.querySelector('main');

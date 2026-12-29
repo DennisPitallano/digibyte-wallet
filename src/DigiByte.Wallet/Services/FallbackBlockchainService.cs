@@ -488,8 +488,8 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
         }
     }
 
-    /// <summary>Sends a transaction through the SPV gateway. Returns null (and moves on) when it could not.</summary>
-    private async Task<string?> TryGatewayBroadcastAsync(byte[] rawTransaction)
+    /// <summary>Sends a transaction through the SPV gateway. Returns null (and moves on, with the failure noted) when it could not.</summary>
+    private async Task<string?> TryGatewayBroadcastAsync(byte[] rawTransaction, List<Exception> failures)
     {
         try
         {
@@ -505,23 +505,41 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
         {
             // A rejected broadcast is not a failed read, so the monitor is not told.
             Console.WriteLine($"[Broadcast] ✗ spv-gateway failed: {ex.Message}");
+            failures.Add(ex);
             return null;
         }
     }
 
-    /// <summary>
-    /// For writes: NodeApi first (direct node), then all explorers in order.
-    /// Never falls back to mock for broadcasts.
-    /// </summary>
     /// <summary>
     /// What the gateway said about the last send, only when the gateway carried it; null otherwise (so a send through an explorer or the
     /// node shows nothing extra).
     /// </summary>
     public BroadcastReport? LastBroadcast { get; private set; }
 
+    /// <summary>
+    /// How long to wait before each lookup of a transaction whose broadcast ended without a clear answer. More than one, because
+    /// an explorer may need a moment to hear of a transaction another server took.
+    /// </summary>
+    public IReadOnlyList<TimeSpan> BroadcastLookupDelays { get; set; } =
+        [TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(3)];
+
+    /// <summary>How long one such lookup may take.</summary>
+    public TimeSpan BroadcastLookupBudget { get; set; } = TimeSpan.FromSeconds(6);
+
+    /// <summary>
+    /// For writes: NodeApi first (direct node), then all explorers in order.
+    /// Never falls back to mock for broadcasts.
+    /// </summary>
+    /// <remarks>
+    /// A server saying it already has the transaction is a success: an earlier one took it and its answer was lost. When no server
+    /// gave a clear answer the transaction is looked up by its id, and only what is certain is reported
+    /// (<see cref="BroadcastException.Failure"/>), so a payment that may be out is never called unsent.
+    /// </remarks>
     public async Task<string> BroadcastTransactionAsync(byte[] rawTransaction)
     {
         LastBroadcast = null;
+        var ownTxId = TxIdOf(rawTransaction);
+        var failures = new List<Exception>();
         var hexPreview = Convert.ToHexString(rawTransaction).ToLower();
         Console.WriteLine($"[Broadcast] Starting — tx size: {rawTransaction.Length} bytes, hex preview: {hexPreview[..Math.Min(40, hexPreview.Length)]}...");
 
@@ -541,19 +559,21 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
             catch (Exception ex)
             {
                 Console.WriteLine($"[Broadcast] ✗ node-api failed: {ex.Message}");
+                if (ownTxId is not null && BroadcastReply.Read(ex) == BroadcastReply.Meaning.AlreadyKnown)
+                    return Sent(ownTxId);
+                failures.Add(ex);
             }
         }
 
         // The SPV gateway when it is first in line and active.
         if (GatewayActive && _gatewayPosition == GatewayPosition.First)
         {
-            var viaGateway = await TryGatewayBroadcastAsync(rawTransaction);
+            var viaGateway = await TryGatewayBroadcastAsync(rawTransaction, failures);
             if (viaGateway is not null)
                 return viaGateway;
         }
 
         // Try each explorer
-        Exception? lastError = null;
         for (int i = 0; i < _explorers.Count; i++)
         {
             var name = _explorers[i] is BlockbookApiService bb ? bb.Name
@@ -570,20 +590,101 @@ public class FallbackBlockchainService : IBlockchainService, IAddressSummarySour
             catch (Exception ex)
             {
                 Console.WriteLine($"[Broadcast] ✗ {name} failed: {ex.Message}");
-                lastError = ex;
+                if (ownTxId is not null && BroadcastReply.Read(ex) == BroadcastReply.Meaning.AlreadyKnown)
+                    return Sent(ownTxId);
+                failures.Add(ex);
             }
         }
 
         // The SPV gateway as a backup: relays to several peers when every explorer refused.
         if (GatewayActive && _gatewayPosition == GatewayPosition.Backup)
         {
-            var viaGateway = await TryGatewayBroadcastAsync(rawTransaction);
+            var viaGateway = await TryGatewayBroadcastAsync(rawTransaction, failures);
             if (viaGateway is not null)
                 return viaGateway;
         }
 
-        Console.WriteLine($"[Broadcast] ✗ ALL BACKENDS FAILED. Last error: {lastError?.Message}");
-        throw new Exception($"Broadcast failed on all backends. Last error: {lastError?.Message}");
+        var read = failures.Select(ex => (Error: ex, Meaning: BroadcastReply.Read(ex))).ToList();
+        if (ownTxId is not null && read.Any(f => f.Meaning == BroadcastReply.Meaning.AlreadyKnown))
+            return Sent(ownTxId);
+
+        // A lost answer, or coins that are already spent, can both mean this very transaction is out.
+        var unclear = read.Any(f => f.Meaning is BroadcastReply.Meaning.Unclear or BroadcastReply.Meaning.AlreadyKnown);
+        var spent = read.Any(f => f.Error.Message.Contains("missingorspent", StringComparison.OrdinalIgnoreCase));
+        if (ownTxId is not null && (unclear || spent) && await LookUpBroadcastAsync(ownTxId))
+            return Sent(ownTxId);
+
+        var refusal = read.LastOrDefault(f => f.Meaning == BroadcastReply.Meaning.Rejected).Error;
+        var failure = unclear ? BroadcastFailure.Unknown
+            : refusal is not null ? BroadcastFailure.Rejected
+            : BroadcastFailure.NotSent;
+        var last = refusal ?? failures.LastOrDefault();
+        var reason = refusal is not null ? BroadcastReply.ReasonOf(refusal)
+            : failure == BroadcastFailure.NotSent ? last?.Message
+            : null;
+        Console.WriteLine($"[Broadcast] ✗ No server confirmed it ({failure}). Last error: {last?.Message}");
+        throw new BroadcastException(failure, ownTxId, reason, last);
+    }
+
+    private string Sent(string txId)
+    {
+        Console.WriteLine($"[Broadcast] ✓ the network already has it — txid: {txId}");
+        InvalidateCache();
+        return txId;
+    }
+
+    /// <summary>The transaction's id from its own bytes, so it can be looked up when no server returned one; null if unreadable.</summary>
+    private static string? TxIdOf(byte[] rawTransaction)
+    {
+        try { return NBitcoin.Transaction.Load(rawTransaction, DigiByte.Crypto.Networks.DigiByteNetwork.Mainnet).GetHash().ToString(); }
+        catch { return null; }
+    }
+
+    private async Task<bool> LookUpBroadcastAsync(string txId)
+    {
+        foreach (var delay in BroadcastLookupDelays)
+        {
+            if (delay > TimeSpan.Zero) await Task.Delay(delay);
+            if (await IsTransactionKnownAsync(txId)) return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Asks every source at once, cooldowns ignored: the ordinary lookup stops at the first source that answers, and one that
+    /// hasn't heard of the transaction answers "not found" while another has it. Never the demo data.
+    /// </summary>
+    public async Task<bool> IsTransactionKnownAsync(string txId)
+    {
+        var sources = new List<IBlockchainService>();
+        if (!_isRegtest) sources.AddRange(_explorers);
+        if (LegacyOrder || _nodeState!.IsActive) sources.Add(_nodeApi);
+        if (GatewayActive) sources.Add(_gatewaySource!);
+
+        var asked = sources.Select(AskAsync).ToList();
+        while (asked.Count > 0)
+        {
+            var answered = await Task.WhenAny(asked);
+            if (await answered) return true;
+            asked.Remove(answered);
+        }
+        return false;
+
+        async Task<bool> AskAsync(IBlockchainService source)
+        {
+            try { return await source.IsTransactionKnownAsync(txId).WaitAsync(BroadcastLookupBudget); }
+            catch { return false; }
+        }
+    }
+
+    /// <summary>
+    /// The user asked to try again: explorers set aside after a failure are asked at once instead of after their pause, and saved
+    /// answers are dropped.
+    /// </summary>
+    public void RetryNow()
+    {
+        _explorerCooldowns.Clear();
+        InvalidateCache();
     }
 
     // Read operations — cached where appropriate

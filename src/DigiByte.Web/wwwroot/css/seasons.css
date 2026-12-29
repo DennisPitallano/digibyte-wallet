@@ -133,6 +133,12 @@ html:not(.dark) .snowflake.depth-2::before {
     inset: 0 0 auto 0;
     height: 52px;
 }
+/* On a page with a Back button the string starts beside it: no bulb may sit behind the way back. The distance is in rem so it
+   grows with the text. */
+.season-shell:has(.back-btn) .xmas-lights {
+    -webkit-mask-image: linear-gradient(to right, transparent 7rem, #000 9rem);
+    mask-image: linear-gradient(to right, transparent 7rem, #000 9rem);
+}
 .xmas-wire {
     position: absolute;
     inset: 0 0 auto 0;

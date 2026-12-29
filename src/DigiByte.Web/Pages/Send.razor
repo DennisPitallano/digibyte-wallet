@@ -12,6 +12,7 @@
 @inject BiometricService Biometric
 @inject SpendingLimitService SpendingLimit
 @inject BakuService Baku
+@inject NetworkStatusService Network
 @inject NodeSourceStatusService NodeStatus
 @inject IJSRuntime JS
 @inject DigiByte.Web.Services.PaymentHandoff PayHandoff
@@ -45,10 +46,29 @@ else
         @{ var sendWalletColor = WalletService.ActiveWallet?.Color ?? "#0066FF"; }
         <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-white/5 border border-slate-200 dark:border-white/10">
             <div class="w-2 h-2 rounded-full" style="background-color: @sendWalletColor;"></div>
-            <span class="text-[11px] font-medium text-slate-400 dark:text-slate-500 truncate max-w-[100px]">@(WalletService.ActiveWallet?.Name ?? L.T("nav.wallet"))</span>
+            <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300 truncate max-w-[100px]">@(WalletService.ActiveWallet?.Name ?? L.T("nav.wallet"))</span>
         </div>
     </PageHeader>
 
+    @* A payment nobody could confirm yet: said here until it is settled, so it isn't made a second time by mistake. *@
+    @if (WalletService.UncertainSend is { } waiting && !showUnsure)
+    {
+        <div class="bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/50 rounded-xl p-4">
+            <UnsureSend Send="waiting" TitleId="unsure-notice-title" OnSettled="NoticeSettled" />
+        </div>
+    }
+    <p role="status" class="text-sm font-medium text-green-700 dark:text-green-400 @(settledNote is null ? "sr-only" : "")">@settledNote</p>
+
+    @if (balanceFailed)
+    {
+        <div class="flex flex-wrap items-center justify-between gap-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-300 dark:border-amber-700/50 rounded-xl px-4 py-3" data-testid="balance-failed">
+            <p role="alert" class="flex-1 min-w-[12rem] text-sm text-amber-800 dark:text-amber-200">@L.T(Network.IsOnline ? "send.balance.failed" : "send.balance.offline")</p>
+            <button type="button" class="btn-secondary btn-sm" @onclick="RetryBalanceAsync">@L.T("send.balance.retry")</button>
+        </div>
+    }
+
+    @* Off while a payment is being checked, so what was checked is what gets confirmed. *@
+    <fieldset class="contents" disabled="@isReviewing">
     @* Batch Mode Toggle *@
     <div class="flex items-center justify-between slide-up">
         <div class="flex items-center gap-1.5">
@@ -62,14 +82,14 @@ else
             <button type="button" @onclick="() => showBatchInfo = true"
                     class="w-6 h-6 rounded-full bg-slate-100 dark:bg-dgb-800 flex items-center justify-center hover:bg-slate-200 dark:hover:bg-dgb-700 transition-all flex-shrink-0"
                     title="@L.T("send.batch.what_is")" aria-label="@L.T("send.batch.what_is")">
-                <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
                 </svg>
             </button>
         </div>
         @if (isBatchMode)
         {
-            <span class="text-xs text-slate-400 dark:text-slate-500">@L.T("send.batch.count", batchRecipients.Count)</span>
+            <span class="text-xs text-slate-400 dark:text-slate-400">@L.T("send.batch.count", batchRecipients.Count)</span>
         }
     </div>
 
@@ -83,7 +103,7 @@ else
                 var r = batchRecipients[index];
                 <div class="bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 rounded-xl p-3 flex flex-col gap-2 @(index > 0 ? "slide-up" : "")">
                     <div class="flex items-center justify-between">
-                        <span class="text-[11px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider">@L.T("send.batch.recipient_n", index + 1)</span>
+                        <span class="text-[11px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider">@L.T("send.batch.recipient_n", index + 1)</span>
                         @if (batchRecipients.Count > 2)
                         {
                             <button type="button" @onclick="() => RemoveBatchRecipient(index)"
@@ -96,9 +116,9 @@ else
                     </div>
                     <div class="flex gap-1.5">
                         <input type="text" value="@r.Address" @oninput="(e) => OnBatchAddressChanged(index, e)"
-                               placeholder="@L.T("send.address_placeholder")"
+                               placeholder="@L.T("send.address_placeholder")" aria-label="@L.T("send.batch.address_n", index + 1)"
                                autocomplete="off" spellcheck="false"
-                               class="input flex-1" />
+                               class="input flex-1 min-w-0" />
                         <button type="button" @onclick="() => ShowBatchScanner(index)"
                                 class="icon-btn icon-btn-primary icon-btn-sm flex-shrink-0"
                                 title="@L.T("send.scan_qr")" aria-label="@L.T("send.scan_qr")">
@@ -110,7 +130,7 @@ else
                         <button type="button" @onclick="() => ShowBatchContactPicker(index)"
                                 class="icon-btn icon-btn-sm flex-shrink-0"
                                 title="@L.T("send.pick_contact")" aria-label="@L.T("send.pick_contact")">
-                            <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
+                            <svg class="w-3.5 h-3.5 text-slate-400 dark:text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0" />
                             </svg>
                         </button>
@@ -155,9 +175,9 @@ else
                     }
                     <div class="flex items-center bg-slate-50 dark:bg-dgb-950 border border-slate-100 dark:border-dgb-800 rounded-lg">
                         <input type="text" inputmode="decimal" autocomplete="off" value="@r.AmountText" @oninput="(e) => OnBatchAmountChanged(index, e)"
-                               placeholder="@AmountPlaceholder" aria-invalid="@(r.Entry is { Kind: AmountEntryKind.Invalid } ? "true" : "false")"
-                               class="flex-1 px-3 py-2 bg-transparent text-xs text-slate-900 dark:text-white outline-none" />
-                        <span class="text-xs font-bold text-dgb-500 pr-3">DGB</span>
+                               placeholder="@AmountPlaceholder" aria-label="@L.T("send.batch.amount_n", index + 1)" aria-invalid="@(r.Entry is { Kind: AmountEntryKind.Invalid } ? "true" : "false")"
+                               class="flex-1 min-w-0 px-3 py-2 bg-transparent text-xs text-slate-900 dark:text-white outline-none" />
+                        <span class="text-xs font-bold text-dgb-600 dark:text-dgb-300 pr-3">DGB</span>
                     </div>
                     @if (r.Entry is { Kind: AmountEntryKind.Ambiguous } rowAmbiguous)
                     {
@@ -179,31 +199,31 @@ else
             @if (batchRecipients.Count < 20)
             {
                 <button type="button" @onclick="AddBatchRecipient"
-                        class="w-full py-2.5 border-2 border-dashed border-slate-200 dark:border-dgb-800 rounded-xl text-xs font-semibold text-slate-400 dark:text-slate-500 hover:border-dgb-300 dark:hover:border-dgb-600 hover:text-dgb-500 transition-all">
+                        class="w-full py-2.5 border-2 border-dashed border-slate-200 dark:border-dgb-800 rounded-xl text-xs font-semibold text-slate-400 dark:text-slate-400 hover:border-dgb-300 dark:hover:border-dgb-600 hover:text-dgb-500 transition-all">
                     @L.T("send.batch.add")
                 </button>
             }
 
             @* Batch Summary *@
             <div class="bg-slate-50 dark:bg-dgb-900/50 rounded-xl border border-slate-100 dark:border-dgb-800 p-3 flex flex-col gap-1.5">
-                <div class="flex justify-between">
+                <div class="flex flex-wrap justify-between gap-x-3">
                     <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">@L.T("send.batch.total_amount")</span>
                     <span class="text-xs font-bold text-slate-900 dark:text-white tabular-nums">@BatchTotal.ToString("N8") DGB</span>
                 </div>
-                <div class="flex justify-between">
+                <div class="flex flex-wrap justify-between gap-x-3">
                     <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">@L.T("send.fee")</span>
                     <span class="text-xs font-semibold text-slate-700 dark:text-slate-300 tabular-nums">~@estimatedFee.ToString("N4") DGB</span>
                 </div>
                 <div class="h-px bg-slate-200 dark:bg-dgb-800"></div>
-                <div class="flex justify-between">
+                <div class="flex flex-wrap justify-between gap-x-3">
                     <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">@L.T("send.batch.grand_total")</span>
-                    <span class="text-xs font-bold text-dgb-500 tabular-nums">~@((BatchTotal + estimatedFee).ToString("N8")) DGB</span>
+                    <span class="text-xs font-bold text-dgb-600 dark:text-dgb-300 tabular-nums">~@((BatchTotal + estimatedFee).ToString("N8")) DGB</span>
                 </div>
-                @if (!isLoadingBalance)
+                @if (balanceKnown)
                 {
-                    <div class="flex justify-between">
+                    <div class="flex flex-wrap justify-between gap-x-3">
                         <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">@L.T("send.batch.remaining")</span>
-                        <span class="text-xs font-medium @(availableBalance - BatchTotal - estimatedFee < 0 ? "text-red-500" : "text-slate-600 dark:text-slate-300")">
+                        <span class="text-xs font-medium @(availableBalance - BatchTotal - estimatedFee < 0 ? "text-red-600 dark:text-red-400" : "text-slate-600 dark:text-slate-300")">
                             @((availableBalance - BatchTotal - estimatedFee).ToString("N4")) DGB
                         </span>
                     </div>
@@ -219,11 +239,11 @@ else
     else
     {
     <div class="flex flex-col gap-1.5 slide-up-delay-1">
-        <div class="flex items-center justify-between">
-            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("send.recipient")</label>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <label for="@(string.IsNullOrEmpty(recipientName) ? "send-address" : null)" class="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">@L.T("send.recipient")</label>
             @if (string.IsNullOrEmpty(recipientName))
             {
-                <button type="button" class="flex items-center gap-1 text-xs font-semibold text-dgb-500 hover:text-dgb-400 transition-colors disabled:opacity-50"
+                <button type="button" class="flex items-center gap-1 text-xs font-semibold text-dgb-600 dark:text-dgb-300 hover:underline disabled:opacity-50"
                         @onclick="PasteRecipientAsync" disabled="@isFormDisabled">
                     <svg class="w-3.5 h-3.5" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M15.666 3.888A2.25 2.25 0 0 0 13.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 0 1-.75.75H9.75a.75.75 0 0 1-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 0 1-2.25 2.25H6.75A2.25 2.25 0 0 1 4.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 0 1 1.927-.184" />
@@ -240,10 +260,10 @@ else
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-sm font-semibold text-dgb-700 dark:text-dgb-300">@recipientName</p>
-                    <p class="text-xs font-mono text-dgb-500/70 truncate">@destinationAddress</p>
+                    <p class="text-xs font-mono text-slate-600 dark:text-slate-300 truncate">@destinationAddress</p>
                 </div>
-                <button class="text-dgb-400 hover:text-dgb-600 p-1" @onclick="ClearRecipient">
-                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                <button type="button" class="text-dgb-600 dark:text-dgb-200 hover:text-dgb-700 dark:hover:text-white p-2 -mr-1" title="@L.T("send.clear_recipient")" aria-label="@L.T("send.clear_recipient")" @onclick="ClearRecipient">
+                    <svg class="w-4 h-4" aria-hidden="true" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
                     </svg>
                 </button>
@@ -252,10 +272,10 @@ else
         else
         {
             <div class="flex gap-1.5">
-                <input type="text" @bind="destinationAddress" @bind:event="oninput" @bind:after="RecalcFee"
+                <input type="text" id="send-address" @bind="destinationAddress" @bind:event="oninput" @bind:after="OnAddressEdited"
                        placeholder="@L.T("send.recipient_placeholder")"
                        autocomplete="off" spellcheck="false"
-                       class="input flex-1" />
+                       class="input flex-1 min-w-0" />
                 <button class="icon-btn icon-btn-primary flex-shrink-0"
                         @onclick="() => showScanner = true" title="@L.T("send.scan_qr")" aria-label="@L.T("send.scan_qr")">
                     <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
@@ -302,52 +322,62 @@ else
                 </div>
             }
         }
+        @if (linkName is not null)
+        {
+            @* A name in a link proves nothing: whoever made the link chose it (it must not look like one of the user's contacts). *@
+            <p class="text-xs text-amber-700 dark:text-amber-300 font-medium break-words" data-testid="link-name">@L.T("send.link_name", linkName)</p>
+        }
         @if (addressError != null) { <InlineError Message="@addressError" /> }
     </div>
 
     @* Amount *@
     <div class="flex flex-col gap-1.5 slide-up-delay-2">
-        <div class="flex items-center justify-between">
-            <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("send.amount")</label>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+            <label for="send-amount" class="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">@L.T("send.amount")</label>
             @if (isLoadingBalance)
             {
-                <span class="flex items-center gap-1.5 text-xs text-dgb-500">
+                <span class="flex items-center gap-1.5 text-xs text-dgb-600 dark:text-dgb-300">
                     <span>@L.T("send.available_label")</span>
                     <span class="inline-block w-16 h-3.5 skeleton rounded"></span>
                 </span>
             }
+            else if (!balanceKnown)
+            {
+                <span class="text-xs font-semibold text-slate-600 dark:text-slate-300">@L.T("send.available_unknown")</span>
+            }
             else
             {
-                <button type="button" @onclick="SetMaxAmount"
-                        class="text-xs font-semibold text-dgb-500 hover:text-dgb-400 transition-colors">
+                <button type="button" @onclick="SetMaxAsync" disabled="@isLoadingMax"
+                        class="text-xs font-semibold text-dgb-600 dark:text-dgb-300 hover:underline">
                     @L.T("send.available", availableBalance.ToString("N4"))
                 </button>
             }
         </div>
         <div class="flex items-center bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 rounded-xl focus-within:border-dgb-500 focus-within:ring-2 focus-within:ring-dgb-500/20 transition-all @(isFormDisabled ? "opacity-50" : "")">
             @* Text, not a number field: a number field drops or rewrites a comma depending on the browser (spec 028). *@
-            <input type="text" inputmode="decimal" autocomplete="off" value="@amountText" @oninput="OnAmountInput" placeholder="@AmountPlaceholder"
+            <input type="text" id="send-amount" inputmode="decimal" autocomplete="off" value="@amountText" @oninput="OnAmountInput" placeholder="@AmountPlaceholder"
                    aria-invalid="@(amountEntry is { Kind: AmountEntryKind.Invalid } ? "true" : "false")"
                    disabled="@isFormDisabled"
-                   class="flex-1 px-4 py-3 bg-transparent text-sm text-slate-900 dark:text-white outline-none disabled:cursor-not-allowed" />
-            <button type="button" @onclick="ToggleAmountMode" disabled="@isFormDisabled"
-                    class="flex items-center gap-1 mr-2 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-dgb-800 hover:bg-slate-200 dark:hover:bg-dgb-700 transition-colors press-effect disabled:cursor-not-allowed">
-                <span class="text-sm font-bold text-dgb-500">@(isAmountInFiat ? AppState.FiatCurrency : "DGB")</span>
+                   class="flex-1 min-w-0 px-4 py-3 bg-transparent text-sm text-slate-900 dark:text-white outline-none disabled:cursor-not-allowed" />
+            <button type="button" @onclick="ToggleAmountMode" disabled="@(isFormDisabled || dgbPrice <= 0)"
+                    aria-label="@L.T("send.unit_switch", isAmountInFiat ? AppState.FiatCurrency : "DGB", isAmountInFiat ? "DGB" : AppState.FiatCurrency)"
+                    class="flex flex-shrink-0 items-center gap-1 mr-2 px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-dgb-800 hover:bg-slate-200 dark:hover:bg-dgb-700 transition-colors press-effect disabled:cursor-not-allowed">
+                <span class="text-sm font-bold text-dgb-600 dark:text-dgb-300">@(isAmountInFiat ? AppState.FiatCurrency : "DGB")</span>
                 <svg class="w-3.5 h-3.5 text-slate-400" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
                 </svg>
             </button>
         </div>
         @* Quick amounts: a share of what is available *@
-        <div class="flex gap-2" role="group" aria-label="@L.T("send.quick_amounts")">
+        <div class="flex flex-wrap gap-2" role="group" aria-label="@L.T("send.quick_amounts")">
             @foreach (var (label, share) in AmountShares)
             {
                 var fraction = share;
                 <button type="button" class="btn-secondary btn-sm flex-1"
-                        @onclick="() => SetAmountShare(fraction)" disabled="@(isFormDisabled || isLoadingBalance || availableBalance <= 0)">@label</button>
+                        @onclick="() => SetAmountShare(fraction)" disabled="@(isFormDisabled || isLoadingMax || !balanceKnown || availableBalance <= 0)">@label</button>
             }
         </div>
-        <p class="text-xs text-slate-400 dark:text-slate-500">
+        <p class="text-xs text-slate-400 dark:text-slate-400">
             @if (isLoadingPrice)
             {
                 <span class="inline-block w-24 h-3.5 skeleton rounded align-middle"></span>
@@ -356,16 +386,16 @@ else
             {
                 <span>~ @amountDgb.ToString("N8") DGB</span>
             }
-            else
+            else if (dgbPrice > 0)
             {
                 <span>~ @AppState.FiatSymbol@FormatFiat(amountFiat) @AppState.FiatCurrency</span>
             }
-            @if (amount > 0 && !isLoadingPrice)
+            @if (amount > 0 && dgbPrice > 0)
             {
                 <span class="italic ml-1">@L.T("send.estimate_note")</span>
             }
         </p>
-        <p class="text-xs text-slate-400 dark:text-slate-500">@L.T("send.minimum", 0.0001m)</p>
+        <p class="text-xs text-slate-400 dark:text-slate-400">@L.T("send.minimum", 0.0001m)</p>
         @if (amountEntry is { Kind: AmountEntryKind.Ambiguous } ambiguous)
         {
             <AmountAmbiguityChoice AsDecimal="ambiguous.AsDecimal!.Value" AsThousands="ambiguous.AsThousands!.Value"
@@ -380,7 +410,7 @@ else
             <p class="text-xs mt-1 @(DateTime.UtcNow >= held.ExpiresAt ? "text-amber-700 dark:text-amber-300" : "text-slate-500 dark:text-slate-400")"
                role="status" data-testid="send-price-lock">@PriceLockText(held)</p>
         }
-        @if (amountWarning != null) { <p class="text-xs text-amber-500 font-medium">@amountWarning</p> }
+        @if (amountWarning != null) { <p class="text-xs text-amber-700 dark:text-amber-300 font-medium">@amountWarning</p> }
     </div>
     } @* end single-recipient mode *@
 
@@ -389,37 +419,37 @@ else
     {
         <div class="flex flex-col gap-1.5 slide-up-delay-3">
             <div class="flex items-center gap-1.5">
-                <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("send.fee_rate")</label>
+                <label for="send-fee-rate" class="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">@L.T("send.fee_rate")</label>
                 <button type="button" @onclick="() => showFeeInfo = true" class="text-slate-400 hover:text-dgb-500 transition-colors" title="@L.T("send.what_is_this")" aria-label="@L.T("send.what_is_this")">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M9.879 7.519c1.171-1.025 3.071-1.025 4.242 0 1.172 1.025 1.172 2.687 0 3.712-.203.179-.43.326-.67.442-.745.361-1.45.999-1.45 1.827v.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 5.25h.008v.008H12v-.008Z" />
                     </svg>
                 </button>
             </div>
-            <div class="flex gap-2">
-                <button class="flex-1 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "low" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
+            <div class="flex flex-wrap gap-2">
+                <button type="button" aria-pressed="@(feeLevel == "low" ? "true" : "false")" class="flex-1 px-2 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "low" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
                         @onclick="SetFeeLow" disabled="@isFormDisabled">@L.T("send.fee_slow")</button>
-                <button class="flex-1 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "med" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
+                <button type="button" aria-pressed="@(feeLevel == "med" ? "true" : "false")" class="flex-1 px-2 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "med" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
                         @onclick="SetFeeMed" disabled="@isFormDisabled">@L.T("send.fee_normal")</button>
-                <button class="flex-1 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "high" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
+                <button type="button" aria-pressed="@(feeLevel == "high" ? "true" : "false")" class="flex-1 px-2 py-2 text-xs font-semibold rounded-lg transition-all @(feeLevel == "high" ? "bg-dgb-500 text-white" : "bg-slate-100 dark:bg-dgb-800 text-slate-600 dark:text-slate-400")"
                         @onclick="SetFeeHigh" disabled="@isFormDisabled">@L.T("send.fee_fast")</button>
             </div>
-            <input type="number" inputmode="numeric" @bind="customFeeRate" min="1" placeholder="@L.T("send.fee_custom_placeholder")" disabled="@isFormDisabled"
+            <input type="number" id="send-fee-rate" inputmode="numeric" @bind="customFeeRate" @bind:event="oninput" @bind:after="OnCustomFeeRate" min="@MinFeeRate" max="@MaxFeeRate" placeholder="@L.T("send.fee_custom_placeholder")" disabled="@isFormDisabled"
                    class="input" />
         </div>
     }
 
     @* Memo *@
     <div class="flex flex-col gap-1.5 slide-up-delay-3">
-        <label class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">@L.T("send.memo")</label>
-        <input type="text" @bind="memo" @bind:event="oninput" @bind:after="RecalcFee" placeholder="@L.T("send.memo_placeholder")" disabled="@isFormDisabled"
+        <label for="send-memo" class="text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider">@L.T("send.memo")</label>
+        <input type="text" id="send-memo" @bind="memo" @bind:event="oninput" @bind:after="RecalcFee" placeholder="@L.T("send.memo_placeholder")" disabled="@isFormDisabled"
                class="input" />
     </div>
 
     @if (!isBatchMode)
     {
     @* Fee Display (single mode only — batch has its own summary) *@
-    <div class="flex justify-between px-4 py-3 bg-slate-50 dark:bg-dgb-900/50 rounded-xl border border-slate-100 dark:border-dgb-800 slide-up-delay-4">
+    <div class="flex flex-wrap justify-between gap-x-3 px-4 py-3 bg-slate-50 dark:bg-dgb-900/50 rounded-xl border border-slate-100 dark:border-dgb-800 slide-up-delay-4">
         <div class="flex items-center gap-1.5">
             <span class="text-xs text-slate-500 dark:text-slate-400 font-medium">@L.T("send.fee")</span>
             @if (AppState.IsSimpleMode)
@@ -435,9 +465,16 @@ else
     </div>
     }
 
-    <button class="btn-primary slide-up-delay-5 w-full mt-2"
-            @onclick="PreviewSend"
-            disabled="@(isFormDisabled || isReviewing || (!isBatchMode && (string.IsNullOrWhiteSpace(destinationAddress) || amount <= 0)) || (isBatchMode && (batchRecipients.Count < 2 || BatchAmountsUnsettled)))">
+    </fieldset>
+
+    @if (formError != null)
+    {
+        <InlineError Message="@formError" />
+    }
+    @* While reviewing it only stops answering (aria-disabled): a disabled button would drop the keyboard focus. *@
+    <button type="button" id="@ReviewButtonId" class="btn-primary slide-up-delay-5 w-full mt-2"
+            @onclick="PreviewSend" aria-disabled="@(isReviewing ? "true" : null)"
+            disabled="@(isFormDisabled || (!isBatchMode && (string.IsNullOrWhiteSpace(destinationAddress) || amount <= 0)) || (isBatchMode && (batchRecipients.Count < 2 || BatchAmountsUnsettled)))">
         @if (isFormDisabled || isReviewing)
         {
             <span class="flex items-center justify-center gap-2">
@@ -454,22 +491,21 @@ else
     @* Batch Info Modal *@
     @if (showBatchInfo)
     {
-        <div class="modal-overlay" role="dialog" aria-modal="true" @onclick="() => showBatchInfo = false">
-            <div class="modal-card flex flex-col gap-3 max-w-sm max-h-[80vh]" @onclick:stopPropagation="true">
+        <ModalDialog Id="batch-info-dialog" LabelledBy="batch-info-title" CardClass="flex flex-col gap-3 max-w-sm max-h-[80vh]" OnClose="() => showBatchInfo = false">
                 <div class="flex items-center gap-3 flex-shrink-0">
                     <div class="w-9 h-9 rounded-full bg-dgb-50 dark:bg-dgb-800 flex items-center justify-center flex-shrink-0">
-                        <svg class="w-4.5 h-4.5 text-dgb-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <svg class="w-4.5 h-4.5 text-dgb-600 dark:text-dgb-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M18 18.72a9.094 9.094 0 0 0 3.741-.479 3 3 0 0 0-4.682-2.72m.94 3.198.001.031c0 .225-.012.447-.037.666A11.944 11.944 0 0 1 12 21c-2.17 0-4.207-.576-5.963-1.584A6.062 6.062 0 0 1 6 18.719m12 0a5.971 5.971 0 0 0-.941-3.197m0 0A5.995 5.995 0 0 0 12 12.75a5.995 5.995 0 0 0-5.058 2.772m0 0a3 3 0 0 0-4.681 2.72 8.986 8.986 0 0 0 3.74.477m.94-3.197a5.971 5.971 0 0 0-.94 3.197M15 6.75a3 3 0 1 1-6 0 3 3 0 0 1 6 0Zm6 3a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Zm-13.5 0a2.25 2.25 0 1 1-4.5 0 2.25 2.25 0 0 1 4.5 0Z" />
                         </svg>
                     </div>
-                    <h3 class="block-title block-title-sm">@L.T("send.batch_info.title")</h3>
+                    <h3 id="batch-info-title" class="block-title block-title-sm">@L.T("send.batch_info.title")</h3>
                 </div>
 
                 <div class="flex flex-col gap-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed overflow-y-auto overscroll-contain pr-1">
                     <p>@((MarkupString)L.T("send.batch_info.intro"))</p>
 
                     <div class="bg-green-50 dark:bg-green-900/10 rounded-xl p-2.5 border border-green-100 dark:border-green-900/20">
-                        <p class="text-[11px] font-semibold text-green-600 dark:text-green-400 uppercase mb-1.5">@L.T("send.batch_info.advantages")</p>
+                        <p class="text-[11px] font-semibold text-green-700 dark:text-green-400 uppercase mb-1.5">@L.T("send.batch_info.advantages")</p>
                         <ul class="flex flex-col gap-0.5 text-[11px] text-slate-600 dark:text-slate-300">
                             <li><strong>@L.T("send.batch_info.fees_term")</strong> — @L.T("send.batch_info.fees_desc")</li>
                             <li><strong>@L.T("send.batch_info.faster_term")</strong> — @L.T("send.batch_info.faster_desc")</li>
@@ -479,7 +515,7 @@ else
                     </div>
 
                     <div class="bg-amber-50 dark:bg-amber-900/10 rounded-xl p-2.5 border border-amber-100 dark:border-amber-900/20">
-                        <p class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 uppercase mb-1.5">@L.T("send.batch_info.know")</p>
+                        <p class="text-[11px] font-semibold text-amber-700 dark:text-amber-400 uppercase mb-1.5">@L.T("send.batch_info.know")</p>
                         <ul class="flex flex-col gap-0.5 text-[11px] text-slate-600 dark:text-slate-300">
                             <li><strong>@L.T("send.batch_info.all_term")</strong> — @L.T("send.batch_info.all_desc")</li>
                             <li><strong>@L.T("send.batch_info.privacy_term")</strong> — @L.T("send.batch_info.privacy_desc")</li>
@@ -498,24 +534,22 @@ else
                     </div>
                 </div>
 
-                <button class="btn-primary btn-sm w-full flex-shrink-0"
+                <button type="button" data-autofocus class="btn-primary btn-sm w-full flex-shrink-0"
                         @onclick="() => showBatchInfo = false">@L.T("send.got_it")</button>
-            </div>
-        </div>
+        </ModalDialog>
     }
 
     @* Fee Info Modal *@
     @if (showFeeInfo)
     {
-        <div class="modal-overlay" role="dialog" aria-modal="true" @onclick="() => showFeeInfo = false">
-            <div class="modal-card flex flex-col gap-4 max-w-sm" @onclick:stopPropagation="true">
+        <ModalDialog Id="fee-info-dialog" LabelledBy="fee-info-title" CardClass="flex flex-col gap-4 max-w-sm" OnClose="() => showFeeInfo = false">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-dgb-50 dark:bg-dgb-800 flex items-center justify-center flex-shrink-0">
-                        <svg class="w-5 h-5 text-dgb-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <svg class="w-5 h-5 text-dgb-600 dark:text-dgb-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="m11.25 11.25.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
                         </svg>
                     </div>
-                    <h3 class="block-title">@L.T("send.fee_info.title")</h3>
+                    <h3 id="fee-info-title" class="block-title">@L.T("send.fee_info.title")</h3>
                 </div>
 
                 <div class="flex flex-col gap-3 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -527,7 +561,7 @@ else
                             <div class="flex justify-between"><span>@L.T("send.fee_info.bank_wire")</span><span class="font-semibold">$15 – $45</span></div>
                             <div class="flex justify-between"><span>@L.T("send.fee_info.paypal")</span><span class="font-semibold">1.5% – 3%</span></div>
                             <div class="flex justify-between"><span>@L.T("send.fee_info.western_union")</span><span class="font-semibold">$5 – $50</span></div>
-                            <div class="flex justify-between text-dgb-500 font-semibold"><span>DigiByte</span><span>@L.T("send.fee_info.dgb_cost")</span></div>
+                            <div class="flex justify-between text-dgb-600 dark:text-dgb-300 font-semibold"><span>DigiByte</span><span>@L.T("send.fee_info.dgb_cost")</span></div>
                         </div>
                     </div>
 
@@ -540,32 +574,31 @@ else
                         </div>
                     </div>
 
-                    <p class="text-xs text-slate-400 dark:text-slate-500">@((MarkupString)L.T("send.fee_info.footer"))</p>
+                    <p class="text-xs text-slate-400 dark:text-slate-400">@((MarkupString)L.T("send.fee_info.footer"))</p>
                 </div>
 
-                <button class="btn-primary btn-sm w-full"
+                <button type="button" data-autofocus class="btn-primary btn-sm w-full"
                         @onclick="() => showFeeInfo = false">@L.T("send.got_it")</button>
-            </div>
-        </div>
+        </ModalDialog>
     }
 
     @* Confirm Modal — centered card *@
     @if (showConfirm)
     {
         <CalmScreen />
-        <div class="modal-overlay" role="dialog" aria-modal="true" @onclick="() => { if (!isSending) { showConfirm = false; sendError = null; } }">
-            <div class="modal-card flex flex-col gap-5" @onclick:stopPropagation="true">
+        <ModalDialog Id="send-confirm-dialog" LabelledBy="send-confirm-title" CardClass="flex flex-col gap-5" Locked="@isSending"
+                     ReturnFocusTo="@ReviewButtonId" OnClose="CloseConfirm">
                 @* Header *@
                 <div class="flex flex-col items-center gap-2">
                     <div class="w-12 h-12 rounded-full bg-dgb-50 dark:bg-dgb-800 flex items-center justify-center">
-                        <svg class="w-6 h-6 text-dgb-500" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+                        <svg class="w-6 h-6 text-dgb-600 dark:text-dgb-300" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.5 12 3m0 0 7.5 7.5M12 3v18" />
                         </svg>
                     </div>
-                    <h3 class="block-title block-title-lg">@(isBatchMode ? L.T("send.confirm.title_batch") : L.T("send.confirm.title"))</h3>
+                    <h3 id="send-confirm-title" class="block-title block-title-lg text-center">@(isBatchMode ? L.T("send.confirm.title_batch") : L.T("send.confirm.title"))</h3>
                     @if (isBatchMode)
                     {
-                        <span class="text-xs font-semibold text-dgb-500 bg-dgb-50 dark:bg-dgb-900 px-2 py-0.5 rounded-md">@L.T("send.confirm.recipients", batchRecipients.Count)</span>
+                        <span class="text-xs font-semibold text-dgb-600 dark:text-dgb-300 bg-dgb-50 dark:bg-dgb-900 px-2 py-0.5 rounded-md">@L.T("send.confirm.recipients", batchRecipients.Count)</span>
                     }
                 </div>
 
@@ -575,56 +608,62 @@ else
                     {
                         @foreach (var r in batchRecipients)
                         {
-                            <div class="flex justify-between items-start">
-                                <div class="min-w-0 flex-1">
+                            <div class="flex flex-wrap justify-between items-start gap-x-2">
+                                <div class="min-w-0 flex-1 basis-40">
                                     @if (!string.IsNullOrEmpty(r.Name))
                                     {
-                                        <p class="text-xs font-semibold text-slate-900 dark:text-white">@r.Name</p>
-                                        <p class="text-[11px] font-mono text-slate-400 truncate">@TruncateAddress(r.Address)</p>
+                                        <p class="text-xs font-semibold text-slate-900 dark:text-white break-words">@r.Name</p>
                                     }
-                                    else
-                                    {
-                                        <p class="text-[11px] font-mono font-medium text-slate-900 dark:text-white truncate">@TruncateAddress(r.Address)</p>
-                                    }
+                                    <p class="text-[11px] font-mono font-medium text-slate-700 dark:text-slate-200 break-words leading-relaxed" aria-label="@r.Address">@AddressText.Chunk(r.Address)</p>
                                 </div>
-                                <span class="text-xs font-bold text-slate-900 dark:text-white ml-2 flex-shrink-0 tabular-nums">@r.Amount.ToString("N8") DGB</span>
+                                <span class="text-xs font-bold text-slate-900 dark:text-white ml-auto max-w-full break-words text-right tabular-nums">@r.Amount.ToString("N8") DGB</span>
                             </div>
                             <div class="h-px bg-slate-200 dark:bg-dgb-800"></div>
                         }
-                        <div class="flex justify-between">
-                            <span class="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase">@L.T("send.confirm.total")</span>
-                            <span class="text-sm font-bold text-slate-900 dark:text-white tabular-nums">@BatchTotal.ToString("N8") DGB</span>
+                        <div class="flex flex-wrap justify-between gap-x-3">
+                            <span class="text-xs text-slate-600 dark:text-slate-300 font-medium uppercase">@L.T("send.confirm.total")</span>
+                            <span class="text-[length:min(0.875rem,4.5vw)] font-bold text-slate-900 dark:text-white ml-auto max-w-full break-words text-right tabular-nums">@BatchTotal.ToString("N8") DGB</span>
                         </div>
                     }
                     else
                     {
-                        <div class="flex justify-between items-start">
-                            <span class="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase">@L.T("send.confirm.to")</span>
-                            <div class="text-right">
+                        <div class="flex flex-wrap justify-between items-start gap-x-3">
+                            <span class="text-xs text-slate-600 dark:text-slate-300 font-medium uppercase">@L.T("send.confirm.to")</span>
+                            <div class="text-right min-w-0 ml-auto">
                                 @if (!string.IsNullOrEmpty(recipientName))
                                 {
-                                    <p class="text-sm font-semibold text-slate-900 dark:text-white">@recipientName</p>
-                                    <p class="text-[11px] font-mono text-slate-400 max-w-[210px] ml-auto break-words leading-relaxed" aria-label="@destinationAddress">@ChunkAddress(destinationAddress)</p>
+                                    <p class="text-sm font-semibold text-slate-900 dark:text-white break-words">@recipientName</p>
                                 }
-                                else
-                                {
-                                    <p class="text-xs font-mono font-medium text-slate-900 dark:text-white max-w-[210px] ml-auto break-words leading-relaxed" aria-label="@destinationAddress">@ChunkAddress(destinationAddress)</p>
-                                    <p class="text-[11px] text-slate-400 dark:text-slate-500 mt-1">@L.T("send.confirm.check_address")</p>
-                                }
+                                <p class="text-xs font-mono font-medium text-slate-900 dark:text-white max-w-[210px] ml-auto break-words leading-relaxed" aria-label="@destinationAddress">@AddressText.Chunk(destinationAddress)</p>
+                                @* Always, also beside a known name: the address is what gets paid, not the name. *@
+                                <p class="text-[11px] text-slate-600 dark:text-slate-300 mt-1">@L.T("send.confirm.check_address")</p>
                             </div>
                         </div>
                         <div class="h-px bg-slate-200 dark:bg-dgb-800"></div>
-                        <div class="flex justify-between">
-                            <span class="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase">@L.T("send.amount")</span>
-                            <span class="text-sm font-bold text-slate-900 dark:text-white tabular-nums">@amountDgb.ToString("N8") DGB</span>
+                        <div class="flex flex-wrap justify-between gap-x-3">
+                            <span class="text-xs text-slate-600 dark:text-slate-300 font-medium uppercase">@L.T("send.amount")</span>
+                            <span class="text-[length:min(0.875rem,4.5vw)] font-bold text-slate-900 dark:text-white ml-auto max-w-full break-words text-right tabular-nums">@amountDgb.ToString("N8") DGB</span>
                         </div>
                     }
                     <div class="h-px bg-slate-200 dark:bg-dgb-800"></div>
-                    <div class="flex justify-between">
-                        <span class="text-xs text-slate-400 dark:text-slate-500 font-medium uppercase">@L.T("send.confirm.network_fee")</span>
-                        <span class="text-xs text-slate-600 dark:text-slate-300 tabular-nums">~@estimatedFee.ToString("N4") DGB</span>
+                    <div class="flex flex-wrap justify-between gap-x-3">
+                        <span class="text-xs text-slate-600 dark:text-slate-300 font-medium uppercase">@L.T("send.confirm.network_fee")</span>
+                        <span class="text-xs text-slate-600 dark:text-slate-300 ml-auto tabular-nums">~@estimatedFee.ToString("N4") DGB</span>
                     </div>
                 </div>
+
+                @if (isBatchMode)
+                {
+                    <p class="text-xs text-slate-600 dark:text-slate-300 text-center">@L.T("send.confirm.check_address")</p>
+                }
+
+                @if (WalletService.UncertainSend is { } earlier)
+                {
+                    <div class="bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700/50 text-xs text-amber-800 dark:text-amber-200" data-testid="confirm-unsure">
+                        <p class="font-semibold break-words">@L.T("send.unsure.title"): @earlier.AmountDgb.ToString("N8") DGB</p>
+                        <p>@L.T("send.unsure.body")</p>
+                    </div>
+                }
 
                 @if (hasUnconfirmedUtxos)
                 {
@@ -636,13 +675,13 @@ else
                     </div>
                 }
 
-                @if (spendingCheck is { Warning: true, Message: not null })
+                @if (limitNote is not null)
                 {
                     <div class="flex items-start gap-2 bg-amber-50 dark:bg-amber-900/20 px-3 py-2 rounded-xl border border-amber-200 dark:border-amber-800/30">
                         <svg class="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
                         </svg>
-                        <p class="text-xs text-amber-700 dark:text-amber-400 font-medium">@spendingCheck.Message</p>
+                        <p class="text-xs text-amber-700 dark:text-amber-400 font-medium">@limitNote</p>
                     </div>
                 }
 
@@ -657,12 +696,20 @@ else
                     <SlideToConfirm @ref="sendSlide" Label="@L.T("send.confirm.slide")" BusyLabel="@L.T("send.confirm.slide_busy")"
                                     ActionDescription="@ConfirmDescription" OnConfirmed="ConfirmSend" />
                     <button type="button" class="btn-ghost w-full"
-                            @onclick="() => { showConfirm = false; sendError = null; }" disabled="@isSending">
+                            @onclick="CloseConfirm" disabled="@isSending">
                         @L.T("common.cancel")
                     </button>
                 </div>
-            </div>
-        </div>
+        </ModalDialog>
+    }
+
+    @* The broadcast ended without a clear answer: it may be out, so nothing here says it isn't or offers a plain retry. *@
+    @if (showUnsure && WalletService.UncertainSend is { } unsure)
+    {
+        <CalmScreen />
+        <ModalDialog Id="send-unsure-dialog" LabelledBy="unsure-title" Role="alertdialog" ReturnFocusTo="@ReviewButtonId" OnClose="() => showUnsure = false">
+            <UnsureSend Send="unsure" InDialog="true" OnSettled="DialogSettled" OnClose="() => showUnsure = false" />
+        </ModalDialog>
     }
 
     @* QR Scanner *@
@@ -681,10 +728,21 @@ else
 
 @code {
     private string destinationAddress = "";
+    /// <summary>The recipient's name: only ever a saved contact or one of the user's own wallets.</summary>
     private string recipientName = "";
+    /// <summary>The name a link gave for an address that is not in the contacts. Shown as the link's claim, never as the recipient.</summary>
+    private string? linkName;
     private decimal amount;
     private decimal availableBalance;
+    private bool balanceKnown;
+    private bool balanceFailed;
+    private int balanceRun;
+    private bool disposed;
     private DateTime balanceLoadedAt = DateTime.MinValue;
+    /// <summary>How long the form waits for a first balance before it says that no server answers.</summary>
+    private static readonly TimeSpan BalancePatience = TimeSpan.FromSeconds(12);
+    private static readonly TimeSpan BalanceRefreshLimit = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan CoinReadLimit = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan BalanceFreshness = TimeSpan.FromSeconds(15);
     private string memo = "";
     private string? addressError;
@@ -697,6 +755,11 @@ else
     private bool showScanner;
     private bool showFeeInfo;
     private bool showBatchInfo;
+    private bool showUnsure;
+    private string? settledNote;
+    /// <summary>Why the payment can't be reviewed when no single field is to blame (offline, a spending limit, no server).</summary>
+    private string? formError;
+    private const string ReviewButtonId = "send-review";
     private bool isAmountInFiat = false;
     private List<Contact> contactList = [];
 
@@ -761,9 +824,78 @@ else
         }
         return 10 + inputVBytes + outputVB + memoVB;
     }
+    private const int MinFeeRate = DigiByte.Crypto.Transactions.TransactionSize.MinFeeRateSatPerVByte;
+    private const int MaxFeeRate = 100_000;
+    /// <summary>The rate that is really paid: nodes refuse less than the minimum, so a lower one is raised to it.</summary>
+    private int FeeRate => Math.Clamp(customFeeRate, MinFeeRate, MaxFeeRate);
+
     private void RecalcFee()
     {
-        estimatedFee = (EstimateVBytes() * customFeeRate) / 100_000_000m;
+        if (!isBatchMode && isMax && coins is not null) ApplyMax(); // Max follows the fee, the memo and the recipient
+        else estimatedFee = (long)EstimateVBytes() * FeeRate / 100_000_000m;
+    }
+
+    private void OnCustomFeeRate()
+    {
+        feeLevel = FeeRate switch { 100 => "low", 200 => "med", 400 => "high", _ => "" };
+        RecalcFee();
+    }
+
+    private void OnAddressEdited()
+    {
+        linkName = null; // it was said about the address that came with it
+        RecalcFee();
+    }
+
+    // Max: everything the coins allow after the fee. It stays Max until the amount is edited.
+    private bool isMax;
+    private bool isLoadingMax;
+    private decimal maxDgb;
+    private SpendableCoins? coins;
+    private DateTime coinsReadAt = DateTime.MinValue;
+    private static readonly TimeSpan CoinFreshness = TimeSpan.FromSeconds(30);
+
+    private long AvailableSatoshis => (long)(availableBalance * 100_000_000m);
+
+    private void ApplyMax()
+    {
+        var max = coins!.Max(destinationAddress, memo, FeeRate, AvailableSatoshis);
+        maxDgb = max.AmountDgb;
+        estimatedFee = max.FeeDgb;
+        SetAmount(isAmountInFiat ? Math.Floor(maxDgb * dgbPrice * 100m) / 100m : maxDgb);
+        isMax = true;
+        amountError = max.AmountSatoshis > 0 ? null : L.T("send.error.insufficient_max", max.FeeDgb.ToString("N4"), 0m.ToString("N0"));
+        UpdateAmountWarning();
+    }
+
+    private async Task SetMaxAsync()
+    {
+        if (isLoadingMax) return;
+        amountError = null;
+        if (coins is null || DateTime.UtcNow - coinsReadAt > CoinFreshness)
+        {
+            isLoadingMax = true;
+            try
+            {
+                coins = await WalletService.GetSpendableCoinsAsync().WaitAsync(CoinReadLimit);
+                coinsReadAt = DateTime.UtcNow;
+            }
+            catch (Exception ex)
+            {
+                amountError = ReadFailure(ex);
+                return;
+            }
+            finally { isLoadingMax = false; }
+        }
+        ApplyMax();
+    }
+
+    /// <summary>What to say when the coins could not be read, and lets the next try ask every server again.</summary>
+    private string ReadFailure(Exception ex)
+    {
+        (Blockchain as FallbackBlockchainService)?.RetryNow();
+        if (!Network.IsOnline) return L.T("send.error.offline");
+        return ex is TimeoutException ? L.T("send.error.coins_unread") : SendMessages.Failure(ex).In(L);
     }
 
     // Batch mode helpers
@@ -856,9 +988,11 @@ else
     // Loading & price state
     private bool isLoadingBalance = true;
     private bool isLoadingPrice = true;
-    private bool isFormDisabled => isLoadingBalance || isLoadingPrice;
+    /// <summary>Waits for the first balance only, and not for long. The price is needed for amounts in money, not for sending.</summary>
+    private bool isFormDisabled => isLoadingBalance;
     private decimal dgbPrice;
-    private decimal amountDgb => isAmountInFiat ? (dgbPrice > 0 ? amount / dgbPrice : 0) : amount;
+    /// <summary>The amount to send, in whole satoshis: exactly what the screens show and the wallet sends.</summary>
+    private decimal amountDgb => isMax ? maxDgb : isAmountInFiat ? (dgbPrice > 0 ? Math.Floor(amount / dgbPrice * 100_000_000m) / 100_000_000m : 0) : amount;
     private decimal amountFiat => isAmountInFiat ? amount : amount * dgbPrice;
 
     // The amount as typed (spec 028). `amount` holds the value it reads as, 0 when there is none yet.
@@ -874,6 +1008,8 @@ else
     private void OnAmountInput(ChangeEventArgs e)
     {
         amountText = e.Value?.ToString() ?? "";
+        isMax = false;
+        amountError = null;
         amountPick = null; // any edit clears an earlier pick
         var result = AmountEntry.Parse(amountText, AmountDecimals, AmountMax);
         amount = result.Kind == AmountEntryKind.Value ? result.Amount!.Value : 0;
@@ -898,6 +1034,7 @@ else
     private void SetAmount(decimal value)
     {
         amount = value;
+        isMax = false;
         var format = isAmountInFiat ? "0.##" : "0.########";
         amountText = value > 0 ? value.ToString(format, System.Globalization.CultureInfo.CurrentCulture) : "";
         amountPick = amountText.Length > 0 ? (amountText, value) : null;
@@ -906,7 +1043,7 @@ else
 
     private string? amountWarning;
     private bool hasUnconfirmedUtxos;
-    private SpendingCheckResult? spendingCheck;
+    private string? limitNote;
 
     private void UpdateAmountWarning()
     {
@@ -915,7 +1052,7 @@ else
             amountWarning = null;
         else if (dgb > 0 && dgb < 0.0001m)
             amountWarning = L.T("send.warn.below_minimum");
-        else if (!isLoadingBalance && dgb > availableBalance)
+        else if (balanceKnown && dgb > availableBalance)
             amountWarning = L.T("send.warn.exceeds_balance", availableBalance.ToString("N4"));
         else
             amountWarning = null;
@@ -935,6 +1072,12 @@ else
 
     private void ToggleAmountMode()
     {
+        if (isMax && coins is not null)
+        {
+            isAmountInFiat = !isAmountInFiat;
+            ApplyMax(); // still everything, only written in the other unit
+            return;
+        }
         // Convert the current amount to the other unit
         var converted = amount <= 0 ? 0
             : isAmountInFiat ? Math.Round(amountDgb, 8)   // fiat -> DGB
@@ -974,6 +1117,8 @@ else
                 isAmountInFiat = false; // a link's amount is in DGB
                 SetAmount(linkAmount);
             }
+            recipientName = "";
+            linkName = null;
         }
         return true;
     }
@@ -989,7 +1134,11 @@ else
         });
     }
 
-    public void Dispose() => Nav.LocationChanged -= OnLocationChanged;
+    public void Dispose()
+    {
+        disposed = true;
+        Nav.LocationChanged -= OnLocationChanged;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -998,6 +1147,7 @@ else
         // A payment link (opened on /pay, or pasted in the menu) hands its payment over in memory, never in the
         // address (spec 030, FR-021). A link that arrives while Send is open is taken in OnLocationChanged.
         Nav.LocationChanged += OnLocationChanged;
+        string? claimedName = null;
         if (!TryTakeHandoff())
         {
             // Parse query params immediately (no I/O) — with validation
@@ -1006,9 +1156,7 @@ else
             var qAddr = query["address"];
             if (qAddr != null && qAddr.Length <= 128 && DigiByte.Crypto.Addresses.AddressValidator.IsValid(qAddr))
                 destinationAddress = qAddr;
-            var qName = query["name"];
-            if (qName != null && qName.Length <= 64)
-                recipientName = qName;
+            if (destinationAddress.Length > 0) claimedName = AddressText.ClaimedName(query["name"]);
             // A link amount is digits and one point only: "?amount=1,5" is left empty, never read as 15.
             if (query["amount"] != null && decimal.TryParse(query["amount"], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var qtyAmount) && qtyAmount > 0 && qtyAmount < 21_000_000_000m)
                 SetAmount(qtyAmount);
@@ -1031,41 +1179,146 @@ else
         if ((await Snapshots.LoadAsync(WalletService.ActiveWallet?.Id ?? "")).Balance is { } savedBalance)
         {
             availableBalance = savedBalance.AvailableDgb;
+            balanceKnown = true;
             isLoadingBalance = false;
         }
 
-        // Run balance + contacts in parallel, then price only if we have a balance
-        var contactsTask = ContactService.GetAllWithWalletsAsync(WalletService);
-        var balanceTask = Task.Run(async () =>
-        {
-            try { var b = await WalletService.GetBalanceAsync(); availableBalance = b.AvailableDgb; balanceLoadedAt = DateTime.UtcNow; }
-            catch { }
-            finally { isLoadingBalance = false; await InvokeAsync(StateHasChanged); }
-        });
+        var balanceTask = LoadBalanceAsync();
+        _ = CheckEarlierSendAsync();
 
-        contactList = await contactsTask;
-        await balanceTask;
-
-        // Only fetch price if there's a balance to convert
-        if (availableBalance > 0)
-        {
-            try
-            {
-                dgbPrice = await Cache.GetOrFetchAsync(
-                    $"price:{AppState.FiatCurrency}",
-                    () => Blockchain.GetDgbPriceAsync(AppState.FiatCurrency),
-                    TimeSpan.FromMinutes(5));
-            }
-            catch { }
-        }
-        isLoadingPrice = false;
+        contactList = await ContactService.GetAllWithWalletsAsync(WalletService);
+        if (claimedName is not null) TakeClaimedName(claimedName);
         StateHasChanged();
+
+        await balanceTask;
+    }
+
+    /// <summary>
+    /// Reads the balance. If no server answers in time the page says so and offers another try; a late answer still counts and
+    /// clears that by itself. A saved balance stays on show meanwhile: sending reads the coins again anyway.
+    /// </summary>
+    private async Task LoadBalanceAsync()
+    {
+        var run = ++balanceRun;
+        balanceFailed = false;
+        isLoadingBalance = !balanceKnown;
+
+        void Failed()
+        {
+            if (disposed || run != balanceRun || balanceKnown) return;
+            isLoadingBalance = false;
+            balanceFailed = true;
+            StateHasChanged();
+        }
+
+        try
+        {
+            if (!Network.IsOnline) Failed(); // no need to wait to know that
+            var read = ReadBalanceAsync();
+            if (await Task.WhenAny(read, Task.Delay(BalancePatience)) != read) Failed();
+            var balance = await read;
+            if (disposed || run != balanceRun) return;
+            TakeBalance(balance);
+            StateHasChanged();
+        }
+        catch { Failed(); }
+
+        if (balanceKnown && availableBalance > 0) await LoadPriceAsync(); // a price only when there is a balance to convert
+        isLoadingPrice = false;
+        if (!disposed) StateHasChanged();
+    }
+
+    /// <summary>
+    /// Asks again for as long as the form waits: right after an outage the connection layer still refuses for a few seconds, and
+    /// one tap on "Try again" should be enough.
+    /// </summary>
+    private async Task<WalletBalance> ReadBalanceAsync()
+    {
+        var giveUpAt = DateTime.UtcNow + BalancePatience - TimeSpan.FromSeconds(3);
+        while (true)
+        {
+            try { return await WalletService.GetBalanceAsync(); }
+            catch when (!disposed && WalletService.IsUnlocked && Network.IsOnline && DateTime.UtcNow < giveUpAt)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(3));
+                (Blockchain as FallbackBlockchainService)?.RetryNow();
+            }
+        }
+    }
+
+    private void TakeBalance(WalletBalance balance)
+    {
+        availableBalance = balance.AvailableDgb;
+        balanceLoadedAt = DateTime.UtcNow;
+        balanceKnown = true;
+        balanceFailed = false;
+        isLoadingBalance = false;
+    }
+
+    private Task RetryBalanceAsync()
+    {
+        (Blockchain as FallbackBlockchainService)?.RetryNow();
+        formError = null;
+        return LoadBalanceAsync();
+    }
+
+    private async Task LoadPriceAsync()
+    {
+        try
+        {
+            dgbPrice = await Cache.GetOrFetchAsync(
+                $"price:{AppState.FiatCurrency}",
+                () => Blockchain.GetDgbPriceAsync(AppState.FiatCurrency),
+                TimeSpan.FromMinutes(5)).WaitAsync(TimeSpan.FromSeconds(15));
+        }
+        catch { /* no price: amounts stay in DGB */ }
+    }
+
+    /// <summary>A link's name counts only when its address is a saved contact or own wallet, and then it is their name for it.</summary>
+    private void TakeClaimedName(string claimed)
+    {
+        var address = KnownAddressProvider.Normalize(destinationAddress);
+        if (contactList.FirstOrDefault(c => KnownAddressProvider.Normalize(c.Address) == address) is { } known)
+            recipientName = known.Name;
+        else
+            linkName = claimed;
+    }
+
+    /// <summary>On opening: did an earlier payment that ended without an answer go out? Only looks, sends nothing.</summary>
+    private async Task CheckEarlierSendAsync()
+    {
+        if (WalletService.UncertainSend is not { } earlier) return;
+        try
+        {
+            if (await WalletService.CheckUncertainSendAsync(sendAgain: false) is not null) await SettledAsync(earlier);
+        }
+        catch { /* the notice stays, with its "Check again" */ }
+    }
+
+    private Task NoticeSettled(UncertainSend sent) => SettledAsync(sent);
+
+    private async Task SettledAsync(UncertainSend sent)
+    {
+        await ForgetSavedBalanceAsync();
+        if (disposed) return;
+        settledNote = L.T("send.unsure.settled", sent.AmountDgb.ToString("N8"));
+        coins = null;
+        StateHasChanged();
+        await LoadBalanceAsync();
+    }
+
+    /// <summary>The unclear payment turned out to be sent: the same end as any other payment.</summary>
+    private async Task DialogSettled(UncertainSend sent)
+    {
+        showUnsure = false;
+        await ShowSentAsync(sent.TxId);
     }
 
     private void SelectContact(Contact c)
     {
         destinationAddress = c.Address;
         recipientName = c.Name;
+        linkName = null;
         showContactPicker = false;
         RecalcFee();
     }
@@ -1075,19 +1328,19 @@ else
         priceLock = null;
         destinationAddress = "";
         recipientName = "";
+        linkName = null;
+        RecalcFee();
     }
 
     // The share labels stay numbers; only "Max" is a word (spec 028).
     private (string Label, decimal Share)[] AmountShares => [("25%", 0.25m), ("50%", 0.5m), ("75%", 0.75m), (L.T("send.quick_max"), 1m)];
 
-    private void SetAmountShare(decimal share)
+    private async Task SetAmountShare(decimal share)
     {
-        if (share >= 1m) { SetMaxAmount(); }
-        else
-        {
-            var dgb = Math.Floor(availableBalance * share * 100_000_000m) / 100_000_000m;
-            SetAmount(isAmountInFiat ? Math.Round(dgb * dgbPrice, 2) : dgb);
-        }
+        if (share >= 1m) { await SetMaxAsync(); return; }
+        amountError = null;
+        var dgb = Math.Floor(availableBalance * share * 100_000_000m) / 100_000_000m;
+        SetAmount(isAmountInFiat ? Math.Round(dgb * dgbPrice, 2) : dgb);
         UpdateAmountWarning();
         RecalcFee();
     }
@@ -1102,15 +1355,6 @@ else
         if (text.Length == 0) { addressError = L.T("send.error.clipboard_empty"); return; }
         if (text.Length > 512) { addressError = L.T("send.error.not_address"); return; }
         OnQrScanned(text);
-    }
-
-    /// <summary>The address in groups of four, so it can be compared group by group.</summary>
-    private static string ChunkAddress(string addr) =>
-        string.Join(" ", Enumerable.Range(0, (addr.Length + 3) / 4).Select(i => addr.Substring(i * 4, Math.Min(4, addr.Length - i * 4))));
-
-    private void SetMaxAmount()
-    {
-        SetAmount(isAmountInFiat ? Math.Round(availableBalance * dgbPrice, 2) : availableBalance);
     }
 
     private void SetFeeLow() => SetFee("low", 100);
@@ -1146,6 +1390,7 @@ else
         else
         {
             destinationAddress = scannedAddress;
+            linkName = null;
             priceLock = PriceLockOf(parsed?.FiatAmount, parsed?.FiatCurrency, parsed?.ExpiresAt);
             if (scannedAmount.HasValue)
             {
@@ -1161,23 +1406,40 @@ else
 
     private async Task PreviewSend()
     {
+        if (isReviewing || isFormDisabled) return;
         addressError = null;
-        hasUnconfirmedUtxos = false;
-        spendingCheck = null;
         amountError = null;
         batchError = null;
+        formError = null;
+        sendError = null;
+        settledNote = null;
         hasUnconfirmedUtxos = false;
+        limitNote = null;
 
-        // Refresh balance if stale (best-effort; fall back to cached on failure)
-        if (DateTime.UtcNow - balanceLoadedAt > BalanceFreshness)
+        // Busy from the first moment: every check below can take a while on a slow connection.
+        isReviewing = true;
+        StateHasChanged();
+        await Task.Yield();
+        try
         {
-            try
-            {
-                var b = await WalletService.GetBalanceAsync();
-                availableBalance = b.AvailableDgb;
-                balanceLoadedAt = DateTime.UtcNow;
-            }
-            catch { /* keep cached value; node will reject if truly insufficient */ }
+            if (!await ReviewAsync()) return;
+        }
+        finally { isReviewing = false; }
+
+        // Baku, the guardian: warn about a new address or half the balance, but never block a confirmed send.
+        if (!await GuardSendAsync()) return;
+
+        if (!disposed) showConfirm = true;
+    }
+
+    /// <summary>Checks the payment and works out its real fee. False when it can't go on; the reason is then on the page.</summary>
+    private async Task<bool> ReviewAsync()
+    {
+        // Refresh balance if stale (best-effort; fall back to cached on failure)
+        if (Network.IsOnline && DateTime.UtcNow - balanceLoadedAt > BalanceFreshness)
+        {
+            try { TakeBalance(await WalletService.GetBalanceAsync().WaitAsync(BalanceRefreshLimit)); }
+            catch { /* keep the value on show; the coins are read below in any case */ }
         }
 
         if (isBatchMode)
@@ -1223,80 +1485,115 @@ else
                 }
             }
 
-            if (hasErrors) return;
-
-            if (BatchTotal + estimatedFee > availableBalance)
-            {
-                batchError = L.T("send.error.batch_insufficient", (BatchTotal + estimatedFee).ToString("N4"), availableBalance.ToString("N4"));
-                return;
-            }
+            if (hasErrors) return false;
         }
         else
         {
         if (!DigiByte.Crypto.Addresses.AddressValidator.IsValid(destinationAddress))
         {
             addressError = L.T("send.error.invalid_address");
-            return;
+            return false;
         }
         if (WalletService.GetAllAddresses().Contains(destinationAddress.Trim()))
         {
             addressError = L.T("send.error.own_address");
-            return;
+            return false;
         }
         if (amountDgb <= 0)
         {
             amountError = L.T("send.error.amount_zero");
-            return;
+            return false;
         }
         if (amountDgb < 0.0001m)
         {
             amountError = L.T("send.error.below_minimum");
-            return;
+            return false;
         }
-        if (amountDgb + estimatedFee > availableBalance)
+        if (balanceKnown && amountDgb > availableBalance)
         {
-            amountError = amountDgb > availableBalance
-                ? L.T("send.error.insufficient", availableBalance.ToString("N4"))
-                : L.T("send.error.insufficient_with_fee", estimatedFee.ToString("N4"), availableBalance.ToString("N4"));
-            return;
+            amountError = L.T("send.error.insufficient", availableBalance.ToString("N4"));
+            return false;
         }
         }
 
-        isReviewing = true;
-        StateHasChanged();
-        await Task.Yield();
+        if (!Network.IsOnline)
+        {
+            formError = L.T("send.error.offline");
+            return false;
+        }
 
-        // Check for unconfirmed UTXOs
+        // The spending limit, with its reason on the page when it blocks.
         try
         {
-            var addresses = WalletService.GetAllAddresses();
-            var utxos = await Blockchain.GetUtxosAsync(addresses);
-            hasUnconfirmedUtxos = utxos.Any(u => u.Confirmations == 0);
-        }
-        catch { }
-        finally { isReviewing = false; }
-
-        // Check spending limits
-        try
-        {
-            var walletId = await WalletService.GetActiveWalletIdAsync();
-            if (walletId != null)
+            if (await WalletService.GetActiveWalletIdAsync() is { } walletId)
             {
                 var sendAmount = isBatchMode ? BatchTotal : amountDgb;
-                spendingCheck = await SpendingLimit.CheckLimitAsync(walletId, sendAmount);
-                if (spendingCheck is { Allowed: false })
+                var check = await SpendingLimit.CheckLimitAsync(walletId, sendAmount);
+                var note = SendMessages.Limit(check, sendAmount, L)?.In(L);
+                if (!check.Allowed)
                 {
-                    sendError = spendingCheck.Message;
-                    return;
+                    formError = note;
+                    return false;
                 }
+                limitNote = note;
             }
         }
-        catch { spendingCheck = null; }
+        catch { limitNote = null; }
 
-        // Baku, the guardian: warn about a new address or half the balance, but never block a confirmed send.
-        if (!await GuardSendAsync()) return;
+        // The fee and whether the coins cover it, from building the payment as it will be sent.
+        try
+        {
+            var quote = await QuoteAsync();
+            if (isMax && !quote.Covered)
+            {
+                coins = quote.Coins; // the coins changed since Max was worked out: work it out again
+                coinsReadAt = DateTime.UtcNow;
+                ApplyMax();
+                if (maxDgb <= 0) return false;
+                quote = await QuoteAsync();
+            }
+            estimatedFee = quote.FeeDgb;
+            hasUnconfirmedUtxos = quote.UsesUnconfirmed;
+            return CoversFee(quote);
+        }
+        catch (Exception ex)
+        {
+            formError = ReadFailure(ex);
+            return false;
+        }
+    }
 
-        showConfirm = true;
+    private Task<SendQuote> QuoteAsync() => WalletService.QuoteSendAsync(
+        isBatchMode ? batchRecipients.Select(r => (r.Address, r.Amount)).ToList() : [(destinationAddress, amountDgb)], memo, FeeRate).WaitAsync(CoinReadLimit);
+
+    /// <summary>Do the coins cover the amount and the fee, without counting money that is still coming in? Says what would, when not.</summary>
+    private bool CoversFee(SendQuote quote)
+    {
+        if (quote.Coins.Coins.Count == 0)
+        {
+            formError = L.T("send.error.no_coins");
+            return false;
+        }
+        var confirmed = quote.Coins.Coins.Where(c => c.Confirmed).Sum(c => c.Satoshis);
+        var available = balanceKnown ? Math.Max(AvailableSatoshis, confirmed) : confirmed;
+        var total = isBatchMode ? BatchTotal : amountDgb;
+        if (quote.Covered && total + quote.FeeDgb <= available / 100_000_000m) return true;
+
+        if (isBatchMode)
+        {
+            batchError = L.T("send.error.batch_insufficient", (total + quote.FeeDgb).ToString("N4"), (available / 100_000_000m).ToString("N4"));
+            return false;
+        }
+        var max = quote.Coins.Max(destinationAddress, memo, FeeRate, available);
+        amountError = L.T("send.error.insufficient_max", max.FeeDgb.ToString("N4"), max.AmountDgb.ToString("0.########", System.Globalization.CultureInfo.CurrentCulture));
+        return false;
+    }
+
+    private void CloseConfirm()
+    {
+        if (isSending) return;
+        showConfirm = false;
+        sendError = null;
     }
 
     private async Task<bool> GuardSendAsync()
@@ -1309,7 +1606,8 @@ else
             var risk = isBatchMode
                 ? SendRiskEvaluator.EvaluateBatch(batchRecipients.Select(r => r.Address), BatchTotal, availableBalance, known)
                 : SendRiskEvaluator.Evaluate(amountDgb, availableBalance, destinationAddress, known);
-            return await Baku.ConfirmSendRiskAsync(risk);
+            IEnumerable<string> recipients = isBatchMode ? batchRecipients.Select(r => r.Address) : [destinationAddress];
+            return await Baku.ConfirmSendRiskAsync(risk, recipients.Where(a => !known.Contains(KnownAddressProvider.Normalize(a))));
         }
         catch
         {
@@ -1337,6 +1635,14 @@ else
         await Task.Yield();
         try
         {
+            if (!Network.IsOnline)
+            {
+                sendError = L.T("send.error.offline");
+                isSending = false;
+                sendSlide?.Reset();
+                return;
+            }
+
             // Biometric send confirmation (if enabled)
             if (await Biometric.IsConfirmSendEnabledAsync())
             {
@@ -1356,63 +1662,55 @@ else
                 var recipients = batchRecipients
                     .Select(r => (r.Address, r.Amount))
                     .ToList();
-                txId = await WalletService.SendBatchAsync(recipients, memo, customFeeRate);
+                txId = await WalletService.SendBatchAsync(recipients, memo, FeeRate);
             }
             else
             {
-                txId = await WalletService.SendAsync(destinationAddress, amountDgb, memo, customFeeRate);
+                txId = await WalletService.SendAsync(destinationAddress, amountDgb, memo, FeeRate);
             }
-            // Invalidate in-memory + IndexedDB caches after successful send (by wallet id: these were never removed before spec 023)
-            Cache.RemoveByPrefix("price");
-            await Snapshots.InvalidateAsync(WalletService.ActiveWallet?.Id);
-            isSending = false;
-            sentTxId = txId;
-            // When the light-client gateway carried the send and no peer has confirmed it yet, say so; the wallet keeps watching.
-            sentNote = Blockchain is FallbackBlockchainService { LastBroadcast.IsUnconfirmedByPeers: true }
-                ? L.T("send.unconfirmed_by_peers")
-                : null;
-            showConfirm = false;
-            StateHasChanged();
+            await ShowSentAsync(txId);
         }
         catch (Exception ex)
         {
+            isSending = false;
+            if (SendMessages.MaybeSent(ex))
+            {
+                showConfirm = false;
+                showUnsure = true;
+                await ForgetSavedBalanceAsync();
+                return;
+            }
             // With node use on and no source reachable, say so plainly instead of showing a raw network error.
             sendError = NodeStatus.View.Visible && NodeStatus.AllSourcesFailed
                 ? L.T("send.unavailable")
-                : MapSendError(ex.Message);
-            isSending = false;
+                : ReadFailure(ex);
             sendSlide?.Reset();
         }
     }
 
-    private string MapSendError(string message) => message switch
+    private async Task ShowSentAsync(string txId)
     {
-        _ when message.Contains("too-long-mempool-chain", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.mempool_chain"),
-        _ when message.Contains("insufficient fee", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.fee_too_low"),
-        _ when message.Contains("dust", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.dust"),
-        _ when message.Contains("txn-mempool-conflict", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.mempool_conflict"),
-        _ when message.Contains("bad-txns-inputs-missingorspent", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.inputs_spent"),
-        _ when message.Contains("Broadcast failed on all backends", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("503", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("Service Unavailable", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("net_http_message_not_success", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.servers_down"),
-        _ when message.Contains("timed out", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("timeout", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.timeout"),
-        _ when message.Contains("No such host", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("name resolution", StringComparison.OrdinalIgnoreCase)
-              || message.Contains("network is unreachable", StringComparison.OrdinalIgnoreCase)
-            => L.T("send.error.no_network"),
-        _ => message
-    };
+        await ForgetSavedBalanceAsync();
+        isSending = false;
+        sentTxId = txId;
+        // When the light-client gateway carried the send and no peer has confirmed it yet, say so; the wallet keeps watching.
+        sentNote = Blockchain is FallbackBlockchainService { LastBroadcast.IsUnconfirmedByPeers: true }
+            ? L.T("send.unconfirmed_by_peers")
+            : null;
+        showConfirm = false;
+        StateHasChanged();
+    }
 
-    private static string TruncateAddress(string addr) => addr.Length <= 16 ? addr : $"{addr[..8]}...{addr[^8..]}";
+    /// <summary>Drops the saved balance and price (by wallet id). Never throws: that would make a payment that went out look failed.</summary>
+    private async Task ForgetSavedBalanceAsync()
+    {
+        try
+        {
+            Cache.RemoveByPrefix("price");
+            await Snapshots.InvalidateAsync(WalletService.ActiveWallet?.Id);
+        }
+        catch { }
+    }
 
     /// <summary>Re-render when the language changes (spec 028).</summary>
     [CascadingParameter(Name = "Locale")] public string? Locale { get; set; }

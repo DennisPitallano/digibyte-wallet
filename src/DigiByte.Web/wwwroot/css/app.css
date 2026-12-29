@@ -85,6 +85,15 @@ a { text-decoration: none; color: inherit; }
     backdrop-filter: blur(16px) saturate(130%);
     animation: backdrop-in 0.3s ease both;
 }
+/* A card taller than the screen (large text, a small phone) scrolls, so its buttons stay reachable. "safe" centres only while
+   it fits. The dialog itself takes the first focus so its name is read out; it needs no ring of its own. */
+.modal-scroll.modal-scroll {
+    overflow-x: hidden;
+    overflow-y: auto;
+    align-items: center;
+    align-items: safe center;
+}
+.modal-scroll:focus { outline: none; }
 .modal-card {
     width: 100%;
     max-width: 380px;
@@ -969,7 +978,7 @@ body:has(.celebrate-card) .pwa-update-banner { visibility: hidden; }
     justify-content: center;
     gap: 0.5rem;
     padding: 0 0.75rem 0 calc(var(--thumb) + 0.75rem);
-    font-size: 1rem;
+    font-size: min(1rem, 5.5vw); /* large text on a small phone still fits the track */
     font-weight: 600;
     line-height: 1.2;
     text-align: center;

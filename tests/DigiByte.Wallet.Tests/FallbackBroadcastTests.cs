@@ -79,12 +79,13 @@ public class FallbackBroadcastTests
         var nodeApi = CreateFailingNodeApi();
         var explorer1 = new FakeExplorer("explorer1", shouldFailBroadcast: true);
         var explorer2 = new FakeExplorer("explorer2", shouldFailBroadcast: true);
-        var sut = new FallbackBlockchainService(nodeApi, [explorer1, explorer2], new HttpClient(), isDevelopment: false);
+        var sut = new FallbackBlockchainService(nodeApi, [explorer1, explorer2], new HttpClient(), isDevelopment: false) { BroadcastLookupDelays = [TimeSpan.Zero] };
 
-        var ex = await Assert.ThrowsAsync<Exception>(
+        var ex = await Assert.ThrowsAsync<BroadcastException>(
             () => sut.BroadcastTransactionAsync(FakeTx));
 
-        Assert.Contains("Broadcast failed on all backends", ex.Message);
+        // Nobody gave a clear answer, so it must not be called unsent.
+        Assert.Equal(BroadcastFailure.Unknown, ex.Failure);
     }
 
     [Fact]
@@ -93,24 +94,26 @@ public class FallbackBroadcastTests
         var nodeApi = CreateFailingNodeApi();
         var explorer1 = new FakeExplorer("explorer1", shouldFailBroadcast: true);
         var mock = new MockBlockchainService();
-        var sut = new FallbackBlockchainService(nodeApi, [explorer1], new HttpClient(), isDevelopment: true, mock: mock);
+        var sut = new FallbackBlockchainService(nodeApi, [explorer1], new HttpClient(), isDevelopment: true, mock: mock) { BroadcastLookupDelays = [TimeSpan.Zero] };
 
-        var ex = await Assert.ThrowsAsync<Exception>(
+        var ex = await Assert.ThrowsAsync<BroadcastException>(
             () => sut.BroadcastTransactionAsync(FakeTx));
 
-        Assert.Contains("Broadcast failed on all backends", ex.Message);
+        // Nobody gave a clear answer, so it must not be called unsent.
+        Assert.Equal(BroadcastFailure.Unknown, ex.Failure);
     }
 
     [Fact]
     public async Task Broadcast_NoExplorers_NodeFails_Throws()
     {
         var nodeApi = CreateFailingNodeApi();
-        var sut = new FallbackBlockchainService(nodeApi, [], new HttpClient(), isDevelopment: false);
+        var sut = new FallbackBlockchainService(nodeApi, [], new HttpClient(), isDevelopment: false) { BroadcastLookupDelays = [TimeSpan.Zero] };
 
-        var ex = await Assert.ThrowsAsync<Exception>(
+        var ex = await Assert.ThrowsAsync<BroadcastException>(
             () => sut.BroadcastTransactionAsync(FakeTx));
 
-        Assert.Contains("Broadcast failed on all backends", ex.Message);
+        // Nobody gave a clear answer, so it must not be called unsent.
+        Assert.Equal(BroadcastFailure.Unknown, ex.Failure);
     }
 
     [Fact]

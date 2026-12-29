@@ -31,6 +31,9 @@ public class BakuService
     /// <summary>The guardian message awaiting the user's decision, if any.</summary>
     public BakuMessage? PendingConfirmation { get; private set; }
 
+    /// <summary>The addresses that warning is about, shown in it so they can be checked right there.</summary>
+    public IReadOnlyList<string> PendingAddresses { get; private set; } = [];
+
     /// <summary>The single message to show now: highest severity wins, ties go to the most recent request.</summary>
     public BakuMessage? Current =>
         _requested
@@ -137,7 +140,7 @@ public class BakuService
     /// Show a guardian message and wait for the user. True means "I understand, continue", false means go back.
     /// Always shown, regardless of mode. An unknown id never blocks the action.
     /// </summary>
-    public Task<bool> ConfirmAsync(string id)
+    public Task<bool> ConfirmAsync(string id, IEnumerable<string>? addresses = null)
     {
         var message = Find(id);
         if (message == null) return Task.FromResult(true);
@@ -145,6 +148,7 @@ public class BakuService
         _confirmation?.TrySetResult(false); // a newer warning replaces an unanswered one
         _confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         PendingConfirmation = message;
+        PendingAddresses = addresses?.ToList() ?? [];
         OnChanged?.Invoke();
         return _confirmation.Task;
     }
@@ -153,7 +157,8 @@ public class BakuService
     /// Guardian check for a send. Picks one message (a single combined one when both risks apply) and waits for the
     /// user. No risk means no dialog and the send continues. Returns false only if the user chose to go back.
     /// </summary>
-    public Task<bool> ConfirmSendRiskAsync(SendRiskAssessment risk)
+    /// <param name="newAddresses">The addresses never paid before, shown in the warning about them.</param>
+    public Task<bool> ConfirmSendRiskAsync(SendRiskAssessment risk, IEnumerable<string>? newAddresses = null)
     {
         var id = (risk.NewAddress, risk.LargeAmount) switch
         {
@@ -162,7 +167,7 @@ public class BakuService
             (false, true) => "send.large-amount",
             _ => null,
         };
-        return id is null ? Task.FromResult(true) : ConfirmAsync(id);
+        return id is null ? Task.FromResult(true) : ConfirmAsync(id, risk.NewAddress ? newAddresses : null);
     }
 
     /// <summary>Guardian check for a Digi-ID sign-in. No risk means no dialog; false only if the user went back.</summary>
@@ -178,6 +183,7 @@ public class BakuService
         var pending = _confirmation;
         _confirmation = null;
         PendingConfirmation = null;
+        PendingAddresses = [];
         pending?.TrySetResult(proceed);
         OnChanged?.Invoke();
     }

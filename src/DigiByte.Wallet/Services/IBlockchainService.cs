@@ -14,6 +14,16 @@ public interface IBlockchainService
     Task<List<UtxoInfo>> GetUtxosAsync(IEnumerable<string> addresses);
     Task<string> BroadcastTransactionAsync(byte[] rawTransaction);
     Task<TransactionInfo?> GetTransactionAsync(string txId);
+
+    /// <summary>
+    /// True when a source has this transaction, waiting or confirmed. False proves nothing: a source may be down, or not have
+    /// heard of it yet. Never throws.
+    /// </summary>
+    async Task<bool> IsTransactionKnownAsync(string txId)
+    {
+        try { return (await GetTransactionAsync(txId))?.TxId is { } found && found.Equals(txId, StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
     Task<List<TransactionInfo>> GetAddressTransactionsAsync(string address, int skip = 0, int take = 50);
 
     /// <summary>

@@ -168,7 +168,7 @@ public class BlockchainApiService : IBlockchainService, IAddressSummarySource
             return body;
         }
 
-        throw new Exception($"Broadcast failed: {body}");
+        throw new BroadcastReplyException($"Broadcast failed: {body}", response.StatusCode);
     }
 
     public async Task<TransactionInfo?> GetTransactionAsync(string txId)
