@@ -8,7 +8,7 @@
 <title>DigiByte SPV gateway</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
-  /* The gateway as one machine that carries every reading on its front, in the style of the Node API's pages. The two are deployed apart,
+  /* The gateway as a gate between the DigiByte network and wallets, with the screens and keys of the Node API's pages. The two are deployed apart,
      so what they share is copied here. One file: the page needs nothing but its fonts, the mascot and the icon, all served by the gateway. */
   @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: swap; src: url('/fonts/inter-latin-wght-normal.woff2') format('woff2'); }
   @font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; font-display: swap; src: url('/fonts/jetbrains-mono-latin-wght-normal.woff2') format('woff2'); }
@@ -101,8 +101,7 @@
   .key.dark { border-color: #000; color: #d5e1f2; background: linear-gradient(180deg, #1f3557, #0f1c31); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .12), 0 3px 0 rgba(0, 0, 0, .4); }
   .key.go { border-color: #063b8a; color: #fff; background: linear-gradient(180deg, #1a70ea, #0a55c4); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 3px 0 #063b8a, 0 5px 10px rgba(0, 0, 0, .3); }
   .key.go:active { box-shadow: inset 0 1px 4px rgba(0, 0, 0, .5), 0 1px 0 #063b8a; }
-  .ask { width: 30px; min-height: 30px; padding: 0; border-radius: 50%; font-size: .86rem; }
-  .ask[aria-expanded="true"] { background: #0a55c4; border-color: #063b8a; color: #fff; }
+  .key.dark[aria-expanded="true"] { background: #0a55c4; color: #fff; }
   .pause i { width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px; }
   .pause[aria-pressed="true"] i { width: 0; height: 0; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
   .sound .speaker { fill: currentColor; }
@@ -112,34 +111,9 @@
   .theme[data-mode="light"] i { background: transparent; }
   .theme[data-mode="dark"] i { background: currentColor; }
 
-  /* --- the case --- */
-  .gate { --depth: 24px; --light: var(--edge); position: relative; isolation: isolate; margin: calc(var(--depth) + 20px) var(--depth) 0 0; }
-  .gate[data-tone="ok"] { --light: var(--ok); } .gate[data-tone="busy"] { --light: var(--busy); }
-  .gate[data-tone="warn"] { --light: var(--warn); } .gate[data-tone="bad"] { --light: var(--bad); }
-  .gate::before { content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 8px; pointer-events: none; box-shadow: 0 0 90px 6px color-mix(in srgb, var(--light) var(--lit), transparent); transition: box-shadow .8s; }
-  .lid {
-    position: absolute; left: 0; right: 0; bottom: 100%; height: var(--depth); transform-origin: bottom left; transform: skewX(-45deg); border-radius: 6px 6px 0 0;
-    background: repeating-linear-gradient(90deg, var(--groove) 0 5px, transparent 5px 13px) center / 46% 34% no-repeat, linear-gradient(180deg, var(--shell), var(--shell-hi));
-  }
-  .side {
-    position: absolute; left: 100%; top: 0; bottom: 0; width: var(--depth); transform-origin: top left; transform: skewY(-45deg); border-radius: 0 6px 6px 0;
-    background: repeating-linear-gradient(180deg, var(--groove) 0 4px, transparent 4px 12px) center 90px / 34% 220px no-repeat, linear-gradient(90deg, var(--shell-lo), color-mix(in srgb, var(--shell-lo) 80%, #000));
-  }
-  .front {
-    position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 14px 16px; border: 1px solid var(--shell-edge); border-radius: 4px;
-    background: linear-gradient(180deg, var(--shell-hi), var(--shell) 90px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 26px 40px -18px rgba(0, 0, 0, .45);
-  }
-  .feet { display: flex; justify-content: space-between; padding: 0 7%; }
-  .feet i { width: 84px; height: 9px; border-radius: 0 0 7px 7px; background: linear-gradient(180deg, #05080e, #2a3547); }
-
-  .bezel { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
-  .plate-name { display: flex; align-items: center; gap: 10px; margin-right: auto; font-weight: 700; }
-  .updated { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: .86rem; }
+  .updated { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: .86rem; }
   .updated .lcd { --on: #8fd0ff; font-size: 1.1rem; padding: 7px 10px; border-radius: 4px; background: #060c17; box-shadow: inset 0 1px 5px #000, 0 1px 0 rgba(255, 255, 255, .16); }
-  .bezel-keys { display: flex; gap: 8px; }
-  .explain { max-width: 100ch; color: var(--muted); }
-
-  .screen { background: linear-gradient(165deg, #101d33, #0a1322 45%); color: var(--text); border: 1px solid #000; border-radius: 9px; box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .16); }
+  .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 
   /* Seven-segment digits: unlit segments stay faintly visible, as on a real display. */
   .lcd { --on: var(--light); --off-seg: rgba(150, 175, 215, .07); display: inline-flex; align-items: flex-end; gap: .1em; line-height: 1; }
@@ -150,129 +124,134 @@
   .colon-mark { align-self: center; width: .12em; height: .52em; background: linear-gradient(var(--on) 0 .13em, transparent 0 .39em, var(--on) 0); }
   .sign-mark { align-self: center; padding: 0 .12em; color: var(--on); font: 700 .62em/1 var(--mono); }
 
-  /* --- the main screen: Baku on watch, the state in words, the height in lit digits --- */
-  .hero {
-    --tone: var(--edge); --light: var(--tone); position: relative; overflow: hidden; display: grid; gap: 18px 28px; padding: 18px 24px 20px;
-    background: radial-gradient(520px 280px at 90px 45%, color-mix(in srgb, var(--light) 17%, transparent), transparent), linear-gradient(165deg, #101d33, #0a1322 45%);
-    box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .16), 0 0 26px color-mix(in srgb, var(--light) var(--lit), transparent);
-  }
-  [data-tone="ok"] .hero { --tone: var(--ok); } [data-tone="busy"] .hero { --tone: var(--busy); } [data-tone="warn"] .hero { --tone: var(--warn); } [data-tone="bad"] .hero { --tone: var(--bad); }
-  .hero::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(180deg, rgba(0, 0, 0, .16) 0 1px, transparent 1px 3px), linear-gradient(112deg, transparent 52%, rgba(255, 255, 255, .045) 52.2%, rgba(255, 255, 255, .015) 68%, transparent 68.2%); }
-  .hero > * { min-width: 0; }
-  .watch { display: flex; align-items: center; gap: 22px; }
-  .baku { position: relative; flex: none; width: 132px; height: 132px; border-radius: 50%; border: 1px solid #000; background: radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--light) 34%, #0a1322), #060c17 72%); box-shadow: 0 0 0 5px #1b2a45, 0 0 0 6px #000, 0 0 26px color-mix(in srgb, var(--light) 34%, transparent), inset 0 4px 14px #000; }
-  .baku img { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: contain; transition: opacity .2s, transform .2s; animation: bob 3.6s ease-in-out infinite; }
-  .baku img.swap { opacity: 0; transform: scale(.9); }
-  @keyframes bob { 0%, 100% { transform: translateY(1px) rotate(-1deg); } 50% { transform: translateY(-4px) rotate(1deg); } }
-  .say { min-width: 0; }
-  .hero h1 { font: 700 clamp(1.2rem, 1rem + 1.2vw, 1.75rem)/1.25 var(--mono); letter-spacing: -.04em; color: color-mix(in srgb, var(--light) 72%, #fff); text-shadow: 0 0 16px color-mix(in srgb, var(--light) 45%, transparent); }
-  .speech { margin-top: 5px; max-width: 62ch; min-height: 1.5em; }
-  .speech b { margin-right: 7px; color: #8fd0ff; font: 700 .76rem var(--mono); letter-spacing: .04em; }
-  .typing::after { content: '▍'; color: #8fd0ff; }
-  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 11px; }
+  /* --- the gate: the DigiByte network on the left, wallets on the right, and everything that passes is checked in between --- */
+  .site { --light: var(--edge); position: relative; isolation: isolate; padding-top: 34px; }
+  .site[data-tone="ok"] { --light: var(--ok); } .site[data-tone="busy"] { --light: var(--busy); }
+  .site[data-tone="warn"] { --light: var(--warn); } .site[data-tone="bad"] { --light: var(--bad); }
+  .scene { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  .gate { position: relative; min-width: 0; }
+  .gate::before { content: ''; position: absolute; inset: 0 0 -30px; z-index: -1; pointer-events: none; background: radial-gradient(closest-side, color-mix(in srgb, var(--light) var(--lit), transparent), transparent); transition: background .8s; }
+  /* two beacons on the roof */
+  .beacon { position: absolute; bottom: 100%; width: 26px; height: 20px; border-radius: 13px 13px 0 0; background: radial-gradient(circle at 50% 70%, #fff, var(--light) 55%); box-shadow: 0 0 26px 3px color-mix(in srgb, var(--light) 60%, transparent), 0 5px 0 var(--shell-lo); }
+  .beacon:first-child { left: calc(var(--pillar) / 2 - 13px); } .beacon:nth-child(2) { right: calc(var(--pillar) / 2 - 13px); }
+  [data-tone="none"] .beacon, .stale .beacon { background: var(--edge); box-shadow: 0 5px 0 var(--shell-lo); }
+
+  .screen { background: linear-gradient(165deg, #101d33, #0a1322 45%); color: var(--text); border: 1px solid #000; border-radius: 9px; box-shadow: inset 0 2px 10px rgba(0, 0, 0, .6), 0 1px 0 rgba(255, 255, 255, .16); }
+
+  /* the beam over the gate, with its sign */
+  .gate { --pillar: clamp(56px, 11vw, 116px); }
+  .beam { position: relative; z-index: 2; margin: 0 calc(var(--pillar) * -.12); padding: 10px 12px 12px; border: 1px solid var(--shell-edge); border-radius: 6px 6px 3px 3px; background: linear-gradient(180deg, var(--shell-hi), var(--shell)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), 0 8px 14px -4px rgba(0, 0, 0, .55); }
+  .sign { --tone: var(--edge); --light: var(--tone); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; padding: 12px 20px 13px; }
+  [data-tone="ok"] .sign { --tone: var(--ok); } [data-tone="busy"] .sign { --tone: var(--busy); } [data-tone="warn"] .sign { --tone: var(--warn); } [data-tone="bad"] .sign { --tone: var(--bad); }
+  .sign > * { min-width: 0; }
+  .sign h1 { font: 700 clamp(1.15rem, .95rem + 1vw, 1.6rem)/1.25 var(--mono); letter-spacing: -.04em; color: color-mix(in srgb, var(--light) 72%, #fff); text-shadow: 0 0 16px color-mix(in srgb, var(--light) 45%, transparent); }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
   .badge { display: inline-flex; align-items: center; gap: 7px; padding: 2px 9px; border: 1px solid currentColor; border-radius: 3px; font: 600 .78rem/1.5 var(--mono); color: #9cc3ff; }
   .badge.state { color: var(--light); }
   .badge.state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-  .hero .readout { color: var(--muted); font-size: .86rem; }
-  #height-lcd { margin: 8px 0 9px; font-size: min(clamp(2.3rem, 1.3rem + 2.9vw, 4rem), 12.5vw); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--on) 45%, transparent)); }
+  .readout { color: var(--muted); font-size: .84rem; }
+  #height-lcd { margin: 6px 0 8px; font-size: min(clamp(2.1rem, 1.3rem + 1.9vw, 3.1rem), 12vw); filter: drop-shadow(0 0 9px color-mix(in srgb, var(--on) 45%, transparent)); }
 
-  /* The two steps, while there is still work to do. */
-  .steps { grid-column: 1 / -1; display: grid; gap: 12px; }
-  .step { min-width: 0; padding: 13px 16px 14px; border: 1px solid #1d2d48; border-radius: 6px; background: rgba(4, 9, 18, .55); --light: var(--edge); }
-  .step[data-at="now"] { --light: var(--busy); border-color: color-mix(in srgb, var(--busy) 55%, #1d2d48); box-shadow: 0 0 22px color-mix(in srgb, var(--busy) 16%, transparent); }
-  .step[data-at="done"] { --light: var(--ok); }
-  .step-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 6px 14px; }
-  .step h2 { font-size: .95rem; } .step h2 span { display: block; color: var(--muted); font: 600 .76rem var(--mono); }
-  .step .lcd { font-size: 2.1rem; }
-  .step p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; color: var(--muted); font-size: .84rem; }
-  .step p b { color: var(--text); font-weight: 600; }
-  /* A meter of small cells, lit as far as the reading goes. */
-  .meter { height: 16px; margin: 10px 0 8px; background: color-mix(in srgb, var(--edge) 24%, transparent); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 11px); }
-  .meter i { display: block; height: 100%; width: calc(var(--fill, 0) * 100%); background: var(--light); transition: width .9s cubic-bezier(.2, .7, .2, 1); }
+  /* the wall with the opening between two pillars */
+  .wall { position: relative; display: grid; grid-template-columns: var(--pillar) minmax(0, 1fr) var(--pillar); border: 1px solid var(--shell-edge); border-top: 0; background: repeating-linear-gradient(180deg, transparent 0 58px, var(--groove) 58px 59px), linear-gradient(180deg, var(--shell), var(--shell-lo)); }
+  .pillar { --light: var(--edge); position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px 4px 12px; background: linear-gradient(90deg, var(--shell-lo), var(--shell-hi) 32%, var(--shell) 62%, var(--shell-lo)); box-shadow: 0 0 14px rgba(0, 0, 0, .45); }
+  .pillar[data-at="now"] { --light: var(--busy); } .pillar[data-at="done"] { --light: var(--ok); } .pillar[data-at="cut"] { --light: var(--bad); }
+  /* a column of lamps, lit from the ground up as far as the step has got */
+  .column { flex: 1; width: 34%; min-width: 22px; padding: 4px; border-radius: 6px; background: #060c17; box-shadow: inset 0 2px 8px #000, 0 1px 0 rgba(255, 255, 255, .2); }
+  .column i { --lamp: #6d7d95; position: relative; display: block; height: 100%; border-radius: 3px; overflow: hidden; background: #1b2940; mask: repeating-linear-gradient(0deg, #000 0 9px, transparent 9px 12px); }
+  .pillar[data-at="now"] i { --lamp: #7dbcff; } .pillar[data-at="done"] i { --lamp: #5fd394; } .pillar[data-at="cut"] i { --lamp: #ff8d84; }
+  .column i::after { content: ''; position: absolute; inset: auto 0 0; height: calc(var(--fill, 0) * 100%); background: var(--lamp); transition: height .9s cubic-bezier(.2, .7, .2, 1); }
+  .pillar[data-at="now"] .column, .pillar[data-at="done"] .column { box-shadow: inset 0 2px 8px #000, 0 0 20px color-mix(in srgb, var(--light) 42%, transparent); }
+  .pillar b { padding: 2px 7px; border-radius: 3px; background: #060c17; color: #e8eef8; font: 700 .84rem/1.5 var(--mono); letter-spacing: -.04em; }
 
-  .means { grid-column: 1 / -1; display: grid; gap: 10px 28px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--light) 45%, transparent); border-radius: 6px; background: rgba(4, 9, 18, .55); }
-  .means dt { color: color-mix(in srgb, var(--light) 72%, #fff); font: 700 .8rem var(--mono); }
-  .means dd { font-size: .9rem; }
+  /* the arch: a way through, with doors that open as far as the two steps have got */
+  .arch { --round: 50% 50% 0 0 / 46% 46% 0 0; position: relative; margin: 20px clamp(6px, 1.4vw, 18px) 0; height: clamp(330px, 32vw, 420px); padding: 12px 12px 0; border-radius: var(--round); background: linear-gradient(90deg, var(--shell-lo), var(--shell-hi) 50%, var(--shell-lo)); box-shadow: 0 0 0 1px var(--shell-edge), 0 -2px 16px rgba(0, 0, 0, .4); }
+  .hole { --light: var(--glow, #6d7d95); position: relative; height: 100%; overflow: hidden; border-radius: var(--round); background: radial-gradient(60% 55% at 50% 66%, color-mix(in srgb, var(--light) 58%, #0a1322), #060c17 78%); box-shadow: 0 0 0 2px #000, 0 0 0 5px var(--light), 0 0 30px color-mix(in srgb, var(--light) 60%, transparent); }
+  [data-tone="ok"] .hole { --glow: #5fd394; } [data-tone="busy"] .hole { --glow: #7dbcff; } [data-tone="warn"] .hole { --glow: #f3c159; } [data-tone="bad"] .hole { --glow: #ff8d84; }
+  .hole::before { content: ''; position: absolute; inset: 66% 0 0; background: linear-gradient(180deg, color-mix(in srgb, var(--light) 40%, transparent), transparent); clip-path: polygon(40% 0, 60% 0, 100% 100%, 0 100%); }
+  .tunnel i { position: absolute; left: calc(var(--i) * 8%); right: calc(var(--i) * 8%); top: calc(var(--i) * 11%); bottom: calc(var(--i) * 6.6%); border: 2px solid var(--light); border-bottom: 0; border-radius: var(--round); opacity: calc(.75 - var(--i) * .1); }
+  .site[data-tone="ok"] .tunnel i, .site[data-tone="busy"] .tunnel i { animation: through 3s linear infinite; animation-delay: calc(var(--i) * -.6s); }
+  @keyframes through { 0%, 100% { opacity: .25; } 30% { opacity: .85; } }
+  .door { position: absolute; top: 0; bottom: 0; width: 50%; background: repeating-linear-gradient(180deg, transparent 0 46px, rgba(0, 0, 0, .45) 46px 48px), linear-gradient(90deg, #1d2c47, #2f4468 50%, #18253d); transition: transform 1.2s cubic-bezier(.3, .1, .2, 1); }
+  .door.l { left: 0; border-right: 3px solid var(--light); transform: translateX(calc(var(--open, 0) * -90%)); } .door.r { right: 0; border-left: 3px solid var(--light); transform: translateX(calc(var(--open, 0) * 90%)); }
+  /* cut off: bars of red light across the way */
+  .bars { display: none; position: absolute; inset: 34% 0 0; background: repeating-linear-gradient(180deg, transparent 0 34px, #ff8d84 34px 37px, transparent 37px 40px); filter: drop-shadow(0 0 6px #ff5a4d); }
+  [data-tone="bad"] .bars { display: block; }
+  .stale .hole { --glow: #6d7d95; } .stale .bars, .stale .tunnel { display: none; }
+  .guard { position: absolute; z-index: 1; left: 0; right: 0; bottom: 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .baku { width: min(190px, 62%); height: auto; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 12px 10px rgba(0, 0, 0, .6)); transition: opacity .2s, transform .2s; animation: bob 3.6s ease-in-out infinite; }
+  .baku.swap { opacity: 0; transform: scale(.9); }
+  @keyframes bob { 0%, 100% { transform: translateY(0) rotate(-1deg); } 50% { transform: translateY(-5px) rotate(1deg); } }
+  .speech { position: relative; width: fit-content; max-width: min(31ch, 74%); padding: 8px 14px 9px; border: 1px solid color-mix(in srgb, var(--light) 55%, #0a1322); border-radius: 12px; background: #0a1322; color: #e8eef8; font-size: .88rem; line-height: 1.4; text-align: center; }
+  .speech::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; margin-left: -5px; background: inherit; border: solid color-mix(in srgb, var(--light) 55%, #0a1322); border-width: 0 1px 1px 0; transform: rotate(45deg); }
+  .speech span:first-child { display: block; min-height: 2.8em; }
+  .keystone { position: absolute; z-index: 2; left: 50%; top: -24px; width: 50px; height: 50px; margin-left: -25px; border-radius: 50%; overflow: hidden; border: 2px solid #5aafff; background: radial-gradient(circle at 50% 35%, #3d95ff, #0a5fd6 55%, #002a6e); box-shadow: 0 0 0 4px var(--shell), 0 0 18px rgba(40, 130, 255, .6); }
+  .keystone svg { position: absolute; inset: -9px; width: 64px; height: 64px; }
 
-  /* --- bays --- */
-  .bay { min-width: 0; padding: 12px 16px 16px; border: 1px solid var(--shell-edge); border-radius: 7px; background: var(--bay); box-shadow: 0 1px 3px var(--groove); }
-  .head { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-bottom: 10px; }
-  .head h2 { font-size: 1rem; letter-spacing: -.015em; }
-  .head .vent { flex: 1; min-width: 12px; height: 10px; opacity: .55; background: repeating-linear-gradient(115deg, var(--groove) 0 3px, transparent 3px 9px); }
-  .hint { color: var(--muted); font-size: .84rem; }
-  .led { --led: transparent; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--led); box-shadow: inset 0 0 0 1.5px var(--edge); }
-  [data-light="ok"] > .led, [data-light="ok"] > * > .led { --led: var(--ok); box-shadow: 0 0 8px var(--led); }
-  [data-light="busy"] > .led, [data-light="busy"] > * > .led { --led: var(--busy); box-shadow: 0 0 8px var(--led); }
-  [data-light="warn"] > .led, [data-light="warn"] > * > .led { --led: var(--warn); box-shadow: 0 0 8px var(--led); }
-  [data-light="bad"] > .led, [data-light="bad"] > * > .led { --led: var(--bad); box-shadow: 0 0 8px var(--led); }
-  .terms { display: grid; gap: 10px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-bottom: 12px; padding: 12px 14px; border-radius: 5px; background: var(--slot); box-shadow: inset 0 1px 3px var(--groove); }
-  .terms dt { font-size: .86rem; font-weight: 650; } .terms dd { font-size: .84rem; line-height: 1.45; color: var(--muted); }
+  /* the pillars' feet carry what each step says */
+  .feet { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 calc(var(--pillar) * -.12); }
+  .foot-stone { min-width: 0; padding: 11px 16px 13px; border: 1px solid var(--shell-edge); border-top: 3px solid var(--shell-hi); border-radius: 0 0 6px 6px; background: var(--bay); box-shadow: 0 12px 18px -10px rgba(0, 0, 0, .6); }
+  .foot-stone h2 { font-size: .92rem; } .foot-stone h2 span { margin-right: 6px; color: var(--muted); font: 600 .78rem var(--mono); }
+  .big { font: 700 1.3rem/1.25 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .sub { color: var(--muted); font-size: .84rem; line-height: 1.45; }
+  .foot-stone:nth-child(1) { border-right: 0; border-bottom-right-radius: 0; } .foot-stone:nth-child(2) { border-bottom-left-radius: 0; text-align: right; }
+  .means { display: grid; gap: 10px 28px; margin-top: 12px; padding: 12px 16px; }
+  .means { --light: var(--warn); border-color: color-mix(in srgb, var(--light) 55%, #000); } [data-tone="bad"] .means { --light: var(--bad); }
+  .means dt { color: color-mix(in srgb, var(--light) 72%, #fff); font: 700 .8rem var(--mono); } .means dd { font-size: .9rem; }
 
-  /* The working parts, in the order a block passes through them, joined by pipes. */
-  .works { --gap: 12px; display: grid; gap: var(--gap); grid-template-columns: minmax(0, 1fr); }
-  .unit { --light: var(--edge); position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 6px 16px; align-items: center; align-content: start; min-width: 0; padding: 12px 14px 13px; border-radius: 6px; border: 1px solid var(--shell-edge); background: var(--slot); }
-  .unit[data-light="ok"] { --light: var(--ok); } .unit[data-light="busy"] { --light: var(--busy); } .unit[data-light="warn"] { --light: var(--warn); } .unit[data-light="bad"] { --light: var(--bad); }
-  .unit[data-light="busy"], .unit[data-light="warn"], .unit[data-light="bad"] { border-color: var(--light); }
-  .unit h3 { grid-column: 1 / -1; display: flex; align-items: center; gap: 9px; font-size: .9rem; }
-  .gadget { width: 92px; height: 72px; border-radius: 5px; background: #0a1322; border: 1px solid #000; box-shadow: inset 0 2px 7px #000; display: grid; place-items: center; }
-  .unit .big { font: 700 1.3rem/1.2 var(--mono); letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-  .unit .sub { color: var(--muted); font-size: .82rem; line-height: 1.4; }
-  .unit[data-light="warn"] .big, .unit[data-light="bad"] .big { color: var(--light); }
-  .pipe { position: absolute; z-index: 1; left: 50%; top: 100%; width: 10px; height: calc(var(--gap) + 2px); margin-left: -5px; background: linear-gradient(90deg, #22324d, #4b6186 45%, #1a2740); overflow: hidden; }
-  .pipe i { display: none; }
-  /* the peers' rack: a lamp each */
-  .rack, .drawers, .bars { place-items: normal; }
-  .rack { grid-template-columns: repeat(4, 13px); gap: 7px 8px; align-content: center; justify-content: center; }
-  .rack.many { grid-template-columns: repeat(8, 7px); gap: 4px 3px; }
-  .rack i { aspect-ratio: 1; border-radius: 50%; background: #1b2940; box-shadow: inset 0 1px 2px #000; }
-  .rack i.on { background: #5fd394; box-shadow: 0 0 7px rgba(95, 211, 148, .7); }
-  .rack i.on.filter { border-radius: 2px; background: #7dbcff; box-shadow: 0 0 7px rgba(125, 188, 255, .7); }
-  /* the header check: a dial */
-  .dial { position: relative; }
-  .dial svg { width: 62px; height: 62px; transform: rotate(-90deg); fill: none; stroke-width: 6; }
-  .dial .track { stroke: #1b2940; } .dial .arc { stroke: var(--lamp); transition: stroke-dashoffset .9s cubic-bezier(.2, .7, .2, 1); }
-  .dial b { position: absolute; inset: 0; display: grid; place-items: center; font: 700 12px var(--mono); letter-spacing: -.04em; color: #e8eef8; }
-  .gadget { --lamp: #6d7d95; }
-  [data-light="ok"] .gadget { --lamp: #5fd394; } [data-light="busy"] .gadget { --lamp: #7dbcff; } [data-light="warn"] .gadget { --lamp: #f3c159; } [data-light="bad"] .gadget { --lamp: #ff8d84; }
-  /* the block index: drawers that fill from the bottom */
-  .drawers { grid-template-columns: repeat(5, 11px); gap: 3px; align-content: center; justify-content: center; }
-  .drawers i { height: 11px; border-radius: 2px; background: #1b2940; }
-  .drawers i.full { background: var(--lamp); }
-  .drawers i.now { background: #7dbcff; animation: blink 1.2s steps(2, jump-none) infinite; }
-  @keyframes blink { from { opacity: 1; } to { opacity: .35; } }
-  /* the answers: one bar per call, the taller the slower */
-  .bars { grid-auto-flow: column; grid-auto-columns: 3px; gap: 2px; align-content: end; align-items: end; justify-content: center; padding: 10px 6px 8px; }
-  .bars i { height: calc(var(--h, .1) * 50px); background: #5fd394; } .bars i.err { height: 50px; background: #ff8d84; }
+  /* what lies on either side */
+  .land { min-width: 0; display: grid; grid-template-columns: 130px minmax(0, 1fr); align-content: center; gap: 2px 16px; }
+  .land h2 { font-size: 1rem; letter-spacing: -.015em; } .land svg { display: block; width: 100%; overflow: visible; }
+  .land { grid-template-rows: 1fr auto 1fr; } .land h2 { align-self: end; } .land .sub { align-self: start; } .land .ways { grid-row: 1 / span 3; }
+  .way { fill: none; stroke: var(--edge); stroke-width: 1.5; opacity: .4; vector-effect: non-scaling-stroke; }
+  .way.on { stroke: var(--ok); stroke-width: 2; opacity: 1; stroke-dasharray: 5 7; animation: travel 1.4s linear infinite; }
+  .way.filter { stroke: var(--busy); } .way.err { stroke: var(--bad); }
+  @keyframes travel { to { stroke-dashoffset: -24; } }
+  .end { fill: var(--bay); stroke: var(--edge); stroke-width: 2; } .end.on { fill: var(--ok); stroke: var(--ok); } .end.filter { fill: var(--busy); stroke: var(--busy); } .end.err { fill: var(--bad); stroke: var(--bad); }
 
-  /* --- the chain --- */
-  .chain-screen { --c: 46px; --d: 10px; padding: 12px 16px 12px; }
-  .chain-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
-  .chain-top h2 { font-size: .95rem; }
-  /* One row of whole blocks: those that don't fit go to rows without height. */
-  .blocks { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(5.8rem, 86px), 1fr)); grid-auto-rows: 0; grid-template-rows: auto; overflow: hidden; margin-top: 8px; }
-  .block { --algo: #46597a; position: relative; display: grid; justify-items: center; padding-top: var(--d); text-align: center; }
-  .block.done { --algo: #16955a; } .block.now, .block.head-only { --algo: #2a78e4; }
+  .explain, .terms { margin: 14px 0 0; }
+  .explain { max-width: 100ch; color: var(--muted); }
+  .about { margin: -18px 0 40px; }
+
+  /* --- the track: blocks come from the left, are worked on under the gate, and go on to the right --- */
+  .track { --c: 46px; --d: 10px; --w: max(104px, 6.4rem); position: relative; margin-top: 18px; padding: 12px 0; overflow: hidden; }
+  .track-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; padding: 0 16px; } .track-top h2 { font-size: .95rem; }
+  .track::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(150px 120px at 50% 60%, color-mix(in srgb, var(--light) 26%, transparent), transparent); }
+  [data-tone="ok"] .track { --light: #5fd394; } [data-tone="busy"] .track { --light: #7dbcff; } [data-tone="warn"] .track { --light: #f3c159; } [data-tone="bad"] .track { --light: #ff8d84; }
+  .blocks { position: relative; z-index: 1; display: flex; justify-content: center; margin-top: 8px; }
+  .rail { position: relative; z-index: 1; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent); }
+  .blocks.pass { animation: pass .9s cubic-bezier(.3, .1, .2, 1); } @keyframes pass { from { transform: translateX(calc(var(--w) * -1)); } }
+  .block { --algo: #46597a; position: relative; flex: none; width: var(--w); display: grid; justify-items: center; align-content: start; padding-top: var(--d); text-align: center; }
+  .block.done { --algo: #16955a; } .block.now, .block.checked { --algo: #2a78e4; }
   .cube { position: relative; z-index: 1; width: var(--c); height: var(--c); margin: 2px var(--d) 7px 0; }
   .cube::before { content: ''; position: absolute; left: 0; bottom: 100%; width: 100%; height: var(--d); background: color-mix(in srgb, var(--algo) 55%, #fff); transform-origin: bottom left; transform: skewX(-45deg); }
   .cube::after { content: ''; position: absolute; left: 100%; top: 0; width: var(--d); height: 100%; background: color-mix(in srgb, var(--algo) 62%, #000); transform-origin: top left; transform: skewY(-45deg); }
   .cube span { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 2px; background: linear-gradient(150deg, color-mix(in srgb, var(--algo) 78%, #fff), var(--algo) 48%, color-mix(in srgb, var(--algo) 72%, #000)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); }
   .cube svg { width: 46px; height: 46px; }
-  .block.wait .cube { opacity: .55; }
-  .block.now .cube span { animation: glow 1.4s ease-in-out infinite; }
-  @keyframes glow { 50% { filter: brightness(1.35); } }
-  .block .links { position: absolute; top: calc(var(--d) + var(--c) / 2 - 4px); left: calc(50% + (var(--c) + var(--d)) / 2 - 4px); width: calc(100% - var(--c) - var(--d) + 8px); height: 13px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .block.wait .cube { opacity: .6; }
+  .block.next .cube { opacity: calc(.75 - var(--far) * .1); } .block.next .cube::before, .block.next .cube::after, .block.next svg { display: none; } .block.next .cube span { border: 2px dashed #6d7d95; background: none; box-shadow: none; }
+  .block.now .cube span { animation: glow 1.4s ease-in-out infinite; } @keyframes glow { 50% { filter: brightness(1.35); } }
+  .links { position: absolute; top: calc(var(--d) + var(--c) / 2 - 4px); left: calc(50% + (var(--c) + var(--d)) / 2 - 4px); width: calc(100% - var(--c) - var(--d) + 8px); height: 13px; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  .next .links { display: none; }
   .links i { flex: none; width: 21px; height: 12px; border: 3px solid #5c6d88; border-radius: 99px; }
   .links i:nth-child(even) { width: 19px; height: 5px; margin: 0 -8px; border: 0; z-index: 1; background: linear-gradient(180deg, #b9c5d8, #66778f 45%, #323e50); }
   .block b { font: 600 .82rem/1.35 var(--mono); letter-spacing: -.03em; }
   .block small { color: var(--muted); font: 500 .75rem/1.4 var(--mono); letter-spacing: -.03em; }
   .block.done small { color: var(--ok); } .block.now small { color: var(--busy); }
-  .block.new .cube { animation: land .6s cubic-bezier(.2, 1.3, .4, 1) both; }
-  @keyframes land { from { opacity: 0; transform: translateY(-26px); } }
 
-  /* --- the lower bays --- */
-  .lower { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  /* --- the booths by the gate --- */
+  .bay { min-width: 0; padding: 14px 16px 16px; border: 1px solid var(--shell-edge); border-top: 4px solid var(--shell-lo); border-radius: 4px 4px 7px 7px; background: var(--bay); box-shadow: 0 10px 20px -12px rgba(0, 0, 0, .5); }
+  .head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-height: 32px; }
+  .head h2 { margin-right: auto; font-size: 1rem; letter-spacing: -.015em; }
+  .hint { color: var(--muted); font-size: .84rem; }
+  .led { --led: transparent; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--led); box-shadow: inset 0 0 0 1.5px var(--edge); }
+  [data-light="ok"] > * > .led { --led: var(--ok); box-shadow: 0 0 8px var(--led); } [data-light="busy"] > * > .led { --led: var(--busy); box-shadow: 0 0 8px var(--led); }
+  [data-light="warn"] > * > .led { --led: var(--warn); box-shadow: 0 0 8px var(--led); } [data-light="bad"] > * > .led { --led: var(--bad); box-shadow: 0 0 8px var(--led); }
+  .terms { display: grid; gap: 10px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); padding: 12px 14px; border-radius: 5px; border: 1px solid var(--shell-edge); background: var(--bay); }
+  .terms dt { font-size: .86rem; font-weight: 650; } .terms dd { font-size: .84rem; line-height: 1.45; color: var(--muted); }
+
+  .lower { display: grid; gap: 14px; margin-top: 18px; grid-template-columns: minmax(0, 1fr); }
   .lower .bay { display: flex; flex-direction: column; gap: 12px; }
-  .lower .head { margin-bottom: 0; }
   .counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .counter { padding: 10px 14px 11px; --light: var(--ok); }
   .counter.err { --light: var(--edge); } .counter.err.some { --light: var(--bad); }
@@ -305,7 +284,7 @@
   .facts dd { font: 700 1rem/1.3 var(--mono); letter-spacing: -.03em; text-align: right; }
 
   /* Old figures are dimmed: nothing may still say "fine" in green when the gateway has stopped answering. */
-  .stale .unit, .stale .chain-screen, .stale .counter { --light: var(--edge); filter: grayscale(1); }
+  .stale .wall, .stale .feet, .stale .land, .stale .track, .stale .counter { filter: grayscale(1); }
   .stale .readout .lcd { --on: var(--edge); }
 
   .foot { margin: 28px 0 26px; padding: 14px 18px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 28px; border: 1px solid #000; border-radius: 7px; background: linear-gradient(180deg, #070d18, #111e34); color: #a9b7cd; font-size: .82rem; box-shadow: inset 0 2px 6px #000, 0 1px 0 rgba(255, 255, 255, .14); }
@@ -318,26 +297,21 @@
   @media (hover: none) and (pointer: coarse) { .foot .keys { display: none; } }
 
   /* --- widths, in em so that larger text gets the narrower layout --- */
-  @media (min-width: 38em) {
-    .works { --gap: 26px; grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
-    .pipe { left: 100%; top: 50%; width: 28px; height: 12px; margin: -6px 0 0 0; background: linear-gradient(180deg, #4b6186, #22324d 45%, #1a2740); box-shadow: 0 0 0 1px #000; }
-    .pipe i { display: block; width: 7px; height: 4px; margin: 4px 0; border-radius: 2px; background: #6d7d95; }
-    .unit[data-flow] .pipe i { background: #8fd0ff; box-shadow: 0 0 6px #5aafff; animation: flow 1.6s linear infinite; }
-    .unit:nth-child(2) .pipe { display: none; }
-    .steps, .means { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  }
-  @keyframes flow { from { transform: translateX(-8px); } to { transform: translateX(28px); } }
+  @media (min-width: 38em) { .sign { flex-wrap: nowrap; } .sign > :first-child { flex: 1; } .means { grid-template-columns: repeat(2, minmax(0, 1fr)); } .readout { text-align: right; } .scene { grid-template-columns: repeat(2, minmax(0, 1fr)); } .gate { grid-column: 1 / -1; margin: 0 14px; } }
   @media (min-width: 56em) {
-    .hero { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
-    .hero .readout { text-align: right; }
     .lower { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
     .lower .facts-bay { grid-column: 1 / -1; }
     .facts-bay .facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 32px; }
     .facts-bay .facts > div:nth-child(2) { border-top: 0; padding-top: 0; }
   }
+  @media (min-width: 70em) {
+    /* the gate in the middle, the land on both sides of it, its paths running into the pillars */
+    .scene { grid-template-columns: minmax(0, 1fr) minmax(0, 46rem) minmax(0, 1fr); gap: 0; }
+    .gate { grid-area: 1 / 2; margin: 0; } .gate::before { inset: 0 -12% -30px; } .net { grid-area: 1 / 1; } .wallets { grid-area: 1 / 3; }
+    .land { grid-template-columns: minmax(0, 1fr); grid-template-rows: none; align-content: start; gap: 2px; padding-top: 128px; }
+    .land .ways { grid-row: auto; margin-bottom: 14px; } .net > :not(svg) { padding-right: 24px; } .wallets { text-align: right; } .wallets > :not(svg) { padding-left: 24px; }
+  }
   @media (min-width: 76em) {
-    .works { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .unit:nth-child(2) .pipe { display: block; }
     .lower { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1.1fr) minmax(0, .95fr); }
     .lower .facts-bay { grid-column: auto; }
     .facts-bay .facts { flex: 1; display: flex; flex-direction: column; }
@@ -346,48 +320,39 @@
   }
   @media (max-width: 37.99em) {
     .wrap { padding-left: max(10px, env(safe-area-inset-left)); padding-right: max(10px, env(safe-area-inset-right)); }
-    .gate { --depth: 12px; }
-    .front { padding: 10px 8px 12px; } .hero { padding: 16px 14px; } .bay { padding: 10px 12px 14px; }
-    .watch { gap: 16px; } .baku { width: 84px; height: 84px; }
-    #reqCard .vent { display: none; } #reqCard .head { flex-wrap: wrap; } #hide-health { margin-left: auto; }
-    .plate-name { flex-basis: 100%; } .updated { margin-right: auto; }
-    .bezel .key span { display: none; } .bezel-keys .key { padding: 6px 12px; }
+    .beam, .feet { margin-left: 0; margin-right: 0; } .sign { padding: 11px 13px; } .foot-stone { padding: 10px 11px 12px; } .bay { padding: 11px 12px 14px; }
+    .tools .key span { display: none; } .tools .key { padding: 6px 12px; } .updated > span:first-child, .updated > span:last-child { display: none; }
+    .speech { max-width: 88%; padding: 7px 10px; font-size: .84rem; } .arch { height: 330px; padding: 8px 8px 0; }
     .call { grid-template-columns: auto minmax(0, 1fr) auto; } .call .m, .call .d { display: none; }
   }
-  @media (max-width: 21em) { .watch { flex-direction: column; align-items: flex-start; } }
-
   /* Very large text on a phone: everything under everything else. */
   @media (max-width: 17em) {
     h1, h2, h3, dt, dd, p, small { overflow-wrap: anywhere; }
-    .vent { display: none; } .head h2 { margin-right: auto; }
-    .unit, .counts, .facts > div { grid-template-columns: minmax(0, 1fr); } .facts dd { text-align: left; }
-    .updated { flex-wrap: wrap; } .step .lcd { font-size: 1.5rem; }
+    .counts, .facts > div, .feet, .land { grid-template-columns: minmax(0, 1fr); } .facts dd, .foot-stone:nth-child(2) { text-align: left; } .land { grid-template-rows: none; } .land .ways { grid-row: auto; max-width: 130px; }
+    .pillar b { padding: 2px 0; font-size: .5rem; }
+    .arch { height: auto; } .hole { min-height: 330px; padding-top: 46px; } .guard { position: relative; } .speech { max-width: 100%; border-radius: 6px; font-size: .7rem; }
     .call { grid-template-columns: minmax(0, 1fr) auto; } .call .r { grid-area: 2 / 1 / auto / span 2; }
   }
 
   /* Nothing moves where nobody can see it, or while the page is paused. */
   .offscreen *, .paused * { animation-play-state: paused !important; }
-  .stale .pipe i, .stale .drawers i, .stale .cube span { animation: none !important; }
+  .stale .way, .stale .cube span { animation: none !important; }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
   /* High-contrast modes drop every background, and here backgrounds carry readings: draw those again in the reader's own colours. */
   @media (forced-colors: active) {
     .lcd { --on: CanvasText !important; --off-seg: transparent; filter: none !important; }
-    .comma-mark, .point-mark, .colon-mark, .sign-mark, .cube, .cube *, .links i, .logo, .baku { forced-color-adjust: none; }
+    .comma-mark, .point-mark, .colon-mark, .sign-mark, .cube, .cube *, .links i , .logo { forced-color-adjust: none; }
     .seg polygon { forced-color-adjust: none; }
-    .led, .rack i, .drawers i, .bars i, .meter, .meter i, .host i, .badge.state::before, .pause i, .theme i { forced-color-adjust: none; }
-    .led, .rack i, .drawers i { background: Canvas !important; border: 1px solid CanvasText; box-shadow: none !important; }
-    [data-light] > .led, [data-light] > * > .led, .rack i.on, .drawers i.full { background: CanvasText !important; }
-    .rack i.on.filter { background: Highlight !important; }
-    .bars i { background: CanvasText; } .bars i.err { background: Highlight; }
-    .meter { mask: none; background: Canvas; outline: 1px solid CanvasText; } .meter i { background: CanvasText !important; }
-    .dial .track { stroke: GrayText; } .dial .arc { stroke: CanvasText; } .dial b { color: CanvasText; }
+    .beacon, .keystone, .hole, .hole *, .way, .end { forced-color-adjust: none; }
+    .led, .column, .column i, .host i, .badge.state::before, .pause i, .theme i { forced-color-adjust: none; }
+    .led { background: Canvas !important; border: 1px solid CanvasText; box-shadow: none !important; } [data-light] > * > .led { background: CanvasText !important; }
+    .column { background: Canvas; outline: 1px solid CanvasText; } .column i { mask: none; background: Canvas; } .column i::after { background: CanvasText; }
+    .way.on { stroke: CanvasText; } .way.err { stroke: Highlight; stroke-width: 4; } .end { fill: Canvas; stroke: CanvasText; } .end.on { fill: CanvasText; } .end.err { fill: Highlight; }
     .badge.state::before, .host i { background: CanvasText !important; }
     .pause i { border-color: ButtonText; } .pause[aria-pressed="true"] i { border-color: transparent transparent transparent HighlightText; }
     .theme i { border-color: ButtonText; background: Canvas; }
-    .key[aria-pressed="true"]:not(.sound), .ask[aria-expanded="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
-    .step[data-at="now"] { border: 3px solid CanvasText; }
-    .pipe { display: none !important; }
+    .key[aria-pressed="true"]:not(.sound), #help[aria-expanded="true"] { forced-color-adjust: none; background: Highlight !important; color: HighlightText !important; }
   }
 </style>
 </head>
@@ -403,78 +368,84 @@
       <span class="logo" aria-hidden="true"><svg viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb"></use></svg></span>
       <span class="brand-text"><strong>DigiByte <span>SPV gateway</span></strong><span class="host"><i aria-hidden="true"></i><span id="host">gateway status</span></span></span>
     </div>
-    <button type="button" id="theme" class="key dark theme"><i aria-hidden="true"></i><span>System</span></button>
+    <div class="tools">
+      <button type="button" class="key dark" id="help" aria-expanded="false" aria-controls="about" title="What is an SPV gateway?">What is this?</button>
+      <span class="updated"><span>Updated</span><span class="lcd" id="clock" aria-hidden="true"></span><span class="sr" id="clock-text">not yet</span><span>ago</span></span>
+      <button type="button" id="pause" class="key dark pause" aria-pressed="false" aria-label="Pause" title="Pause updates and motion (P)"><i aria-hidden="true"></i><span>Pause</span></button>
+      <button type="button" id="sound" class="key dark sound" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
+      <button type="button" id="theme" class="key dark theme"><i aria-hidden="true"></i><span>System</span></button>
+    </div>
   </div>
 </header>
 
 <main id="main" class="wrap">
-  <div class="gate" id="gate" data-tone="none">
-    <div class="lid" aria-hidden="true"></div>
-    <div class="side" aria-hidden="true"></div>
-    <div class="front">
-      <div class="bezel">
-        <span class="plate-name">SPV gateway <button type="button" class="key ask" aria-expanded="false" aria-controls="about" aria-label="What is an SPV gateway?" title="What is an SPV gateway?">?</button></span>
-        <span class="updated"><span>Updated</span><span class="lcd" id="clock" aria-hidden="true"></span><span class="sr" id="clock-text">not yet</span><span>ago</span></span>
-        <span class="bezel-keys">
-          <button type="button" id="pause" class="key pause" aria-pressed="false" aria-label="Pause" title="Pause updates and motion (P)"><i aria-hidden="true"></i><span>Pause</span></button>
-          <button type="button" id="sound" class="key sound" aria-pressed="true" aria-label="Sound" title="Turn sounds off (S)"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path class="speaker" d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path class="waves" d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/><path class="cross" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
-        </span>
-      </div>
-      <p class="explain" id="about" hidden>A wallet on a phone or in a browser can't keep the whole DigiByte blockchain. This gateway does the heavy part for it: it talks to DigiByte computers around the world, checks the proof of work in every block header itself, and keeps an index of the recent blocks, so a wallet can ask which payments are its own. SPV stands for "simplified payment verification". The gateway never holds coins or keys.</p>
-
-      <section class="hero screen" id="hero" aria-labelledby="state-title">
-        <div class="watch">
-          <div class="baku"><img id="baku" src="/baku/greeting.webp" alt="Baku, the wallet's dragon" width="122" height="122"></div>
-          <div class="say">
-            <h1 id="state-title" aria-live="polite">Asking the gateway…</h1>
-            <p class="speech"><b>BAKU</b><span id="say" aria-hidden="true"></span><span id="say-text" class="sr"></span></p>
-            <div class="badges"><span class="badge state" id="state">checking</span><span class="badge" id="net" hidden></span></div>
+  <div class="site" id="gate" data-tone="none">
+    <div class="about" id="about" hidden>
+      <p class="explain">A wallet on a phone or in a browser can't keep the whole DigiByte blockchain. This gateway stands between the two: it talks to DigiByte computers around the world, checks what they send, and lets wallets ask which payments are their own. SPV stands for "simplified payment verification". The gateway never holds coins or keys.</p>
+      <dl class="terms">
+        <div><dt>DigiByte network</dt><dd>Each line is a connection to another DigiByte computer, a peer. Headers and blocks come from several of them, so no single one has to be trusted. A blue line is a peer that also offers compact filters.</dd></div>
+        <div><dt>Left pillar: header chain</dt><dd>Every block starts with a short header. The gateway checks each one, proof of work included, and that it links to the one before.</dd></div>
+        <div><dt>Right pillar: block index</dt><dd>A list of what moved in the recent blocks. With it the gateway finds a wallet's payments without asking any peer about them.</dd></div>
+        <div><dt>The doors</dt><dd>They open as far as both pillars are lit. Red bars mean the gateway is cut off from the network.</dd></div>
+        <div><dt>Wallets</dt><dd>Each line is one of the last calls the gateway answered, the newest on top. A red line ended in an error.</dd></div>
+      </dl>
+    </div>
+    <div class="scene">
+      <section class="gate" id="hero" aria-labelledby="state-title">
+        <i class="beacon" aria-hidden="true"></i><i class="beacon" aria-hidden="true"></i>
+        <div class="beam">
+          <div class="sign screen">
+            <div>
+              <h1 id="state-title" aria-live="polite">Asking the gateway…</h1>
+              <div class="badges"><span class="badge state" id="state">checking</span><span class="badge" id="net" hidden></span></div>
+            </div>
+            <div class="readout">
+              <div>Verified header height</div>
+              <div class="lcd" id="height-lcd" aria-hidden="true"></div><span class="sr" id="height">not known yet</span>
+              <div id="height-note">waiting for the first reading</div>
+            </div>
           </div>
         </div>
-        <div class="readout">
-          <div>Verified header height</div>
-          <div class="lcd" id="height-lcd" aria-hidden="true"></div><span class="sr" id="height">not known yet</span>
-          <div id="height-note">waiting for the first reading</div>
-        </div>
-        <div class="steps" id="steps" hidden>
-          <div class="step" id="step1">
-            <div class="step-top"><h2 id="step1-name"><span>Step 1</span>Header chain</h2><div class="lcd" id="step1-lcd" aria-hidden="true"></div></div>
-            <div class="meter" role="progressbar" aria-labelledby="step1-name" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-            <p><span id="step1-have"></span><span id="step1-rate"></span></p>
+        <div class="wall">
+          <div class="pillar" id="p-headers"><div class="column" role="progressbar" aria-label="Header chain" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="p-headers-pct">–</b></div>
+          <div class="arch">
+            <span class="keystone" aria-hidden="true"><svg viewBox="0 0 479.8 479.8" focusable="false"><use href="#dgb"></use></svg></span>
+            <div class="hole" id="hole">
+              <div class="tunnel" aria-hidden="true"><i style="--i:1"></i><i style="--i:2"></i><i style="--i:3"></i><i style="--i:4"></i><i style="--i:5"></i></div>
+              <div class="door l" aria-hidden="true"></div><div class="door r" aria-hidden="true"></div><div class="bars" aria-hidden="true"></div>
+              <div class="guard">
+                <p class="speech"><span id="say" aria-hidden="true"></span><span id="say-text" class="sr"></span></p>
+                <img class="baku" id="baku" src="/baku/greeting.webp" alt="Baku, the wallet's dragon, guarding the gate" width="190" height="190">
+              </div>
+            </div>
           </div>
-          <div class="step" id="step2">
-            <div class="step-top"><h2 id="step2-name"><span>Step 2</span>Block index</h2><div class="lcd" id="step2-lcd" aria-hidden="true"></div></div>
-            <div class="meter" role="progressbar" aria-labelledby="step2-name" aria-valuemin="0" aria-valuemax="100"><i></i></div>
-            <p><span id="step2-have"></span><span id="step2-rate"></span></p>
-          </div>
+          <div class="pillar" id="p-index"><div class="column" role="progressbar" aria-label="Block index" aria-valuemin="0" aria-valuemax="100"><i></i></div><b id="p-index-pct">–</b></div>
         </div>
-        <dl class="means" id="means" hidden><div><dt id="works-title">Still works</dt><dd id="works-text"></dd></div><div><dt id="waits-title">Has to wait</dt><dd id="waits-text"></dd></div></dl>
+        <div class="feet">
+          <div class="foot-stone"><h2><span>1</span>Header chain</h2><div class="big" id="lag-big">–</div><div class="sub" id="lag-sub"></div><div class="sub" id="lag-rate"></div></div>
+          <div class="foot-stone"><h2><span>2</span>Block index</h2><div class="big" id="index-big">–</div><div class="sub" id="index-sub"></div><div class="sub" id="index-rate"></div></div>
+        </div>
+        <dl class="means screen" id="means" hidden><div><dt id="works-title">Still works</dt><dd id="works-text"></dd></div><div><dt id="waits-title">Has to wait</dt><dd id="waits-text"></dd></div></dl>
       </section>
 
-      <section class="bay" id="works" aria-labelledby="works-name">
-        <div class="head"><h2 id="works-name">From the network to a wallet</h2><span class="vent" aria-hidden="true"></span><button type="button" class="key ask" aria-expanded="false" aria-controls="works-terms" aria-label="What these parts do" title="What these parts do">?</button></div>
-        <dl class="terms" id="works-terms" hidden>
-          <div><dt>Peers</dt><dd>Other DigiByte computers. Headers and blocks come from several of them, so no single one has to be trusted. A square blue lamp is a peer that also offers compact filters.</dd></div>
-          <div><dt>Header chain</dt><dd>Every block starts with a short header. The gateway checks each one, proof of work included, and that it links to the one before.</dd></div>
-          <div><dt>Block index</dt><dd>A list of what moved in the recent blocks. With it the gateway finds a wallet's payments without asking any peer about them.</dd></div>
-          <div><dt>Wallet answers</dt><dd>Wallets ask, the gateway answers with the payment and the proof that it's in a block. The bars are the last calls: the taller, the slower. A full red bar is an error.</dd></div>
-        </dl>
-        <ol class="works">
-          <li class="unit" id="u-peers"><h3><i class="led" aria-hidden="true"></i>Peers</h3><div class="gadget rack" id="peers" aria-hidden="true"></div><div><div class="big" id="peers-big">–</div><div class="sub" id="peers-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
-          <li class="unit" id="u-headers"><h3><i class="led" aria-hidden="true"></i>Header chain</h3><div class="gadget dial" aria-hidden="true"><svg viewBox="0 0 62 62" focusable="false"><circle class="track" cx="31" cy="31" r="27"/><circle class="arc" id="arc" cx="31" cy="31" r="27" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="dial-pct">–</b></div><div><div class="big" id="lag-big">–</div><div class="sub" id="lag-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
-          <li class="unit" id="u-index"><h3><i class="led" aria-hidden="true"></i>Block index</h3><div class="gadget drawers" id="drawers" aria-hidden="true"></div><div><div class="big" id="index-big">–</div><div class="sub" id="index-sub"></div></div><span class="pipe" aria-hidden="true"><i></i></span></li>
-          <li class="unit" id="u-answers"><h3><i class="led" aria-hidden="true"></i>Wallet answers</h3><div class="gadget bars" id="bars" aria-hidden="true"></div><div><div class="big" id="answers-big">–</div><div class="sub" id="answers-sub"></div></div></li>
-        </ol>
+      <section class="land net" id="land-net" aria-labelledby="peers-name">
+        <svg class="ways" id="peers" viewBox="0 0 300 260" aria-hidden="true" focusable="false"></svg>
+        <h2 id="peers-name">DigiByte network</h2><div class="big" id="peers-big">–</div><div class="sub" id="peers-sub"></div>
       </section>
+      <section class="land wallets" id="land-wallets" aria-labelledby="answers-name">
+        <svg class="ways" id="calls" viewBox="0 0 300 260" aria-hidden="true" focusable="false"></svg>
+        <h2 id="answers-name">Wallets</h2><div class="big" id="answers-big">–</div><div class="sub" id="answers-sub"></div>
+      </section>
+    </div>
 
-      <section class="screen chain-screen" id="chain" aria-labelledby="chain-name">
-        <div class="chain-top"><h2 id="chain-name">Blocks</h2><span class="hint" id="chain-hint">newest first</span></div>
-        <ol class="blocks" id="blocks"></ol>
-      </section>
+    <section class="screen track" id="chain" aria-labelledby="chain-name">
+      <div class="track-top"><h2 id="chain-name">Blocks passing the gate</h2><span class="hint" id="chain-hint">newest on the left</span></div>
+      <div class="rail"><ol class="blocks" id="blocks"></ol></div>
+    </section>
 
       <div class="lower">
         <section class="bay" id="reqCard" aria-labelledby="req-name">
-          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="req-name">Live requests</h2><span class="vent" aria-hidden="true"></span><button type="button" class="key" id="hide-health" aria-pressed="false" title="Leave out health checks, which monitors send all day">Hide health checks</button></div>
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="req-name">Live requests</h2><button type="button" class="key" id="hide-health" aria-pressed="false" title="Leave out health checks, which monitors send all day">Hide health checks</button></div>
           <dl class="counts">
             <div class="screen counter"><dt>Since start</dt><dd><span class="lcd" id="total-lcd" aria-hidden="true"></span><span class="sr" id="rTotal">0</span></dd></div>
             <div class="screen counter err" id="err-box"><dt>Errors</dt><dd><span class="lcd" id="err-lcd" aria-hidden="true"></span><span class="sr" id="rErr">0</span></dd></div>
@@ -494,7 +465,7 @@
         </section>
 
         <section class="bay" id="test" aria-labelledby="test-name">
-          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="test-name">Ask it yourself</h2><span class="vent" aria-hidden="true"></span></div>
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="test-name">Ask it yourself</h2></div>
           <p class="hint">Asks this gateway the way a wallet would, and shows the full response here.</p>
           <div class="tester">
             <select id="testWhat" class="field" aria-label="What to ask"><option value="both">Health and fee</option><option value="/v1/health">Health</option><option value="/v1/fee">Fee</option></select>
@@ -505,7 +476,7 @@
         </section>
 
         <section class="bay facts-bay" id="network" aria-labelledby="net-name">
-          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="net-name">Network and build</h2><span class="vent" aria-hidden="true"></span></div>
+          <div class="head"><i class="led" aria-hidden="true"></i><h2 id="net-name">Network and build</h2></div>
           <dl class="facts">
             <div><dt>Network</dt><dd id="tNet">–</dd></div>
             <div><dt>Peers <small>connected, and how many keep the full chain</small></dt><dd id="tPeers">–</dd></div>
@@ -516,8 +487,6 @@
           </dl>
         </section>
       </div>
-    </div>
-    <div class="feet" aria-hidden="true"><i></i><i></i></div>
   </div>
 </main>
 
@@ -637,7 +606,7 @@
   }
 
   const STATES = {
-    ok: { tone: 'ok', badge: 'ok', title: 'The gateway is ready', pose: 'celebrating', say: () => 'All caught up and indexed. Ready for wallets!' },
+    ok: { tone: 'ok', badge: 'ok', title: 'The gate is open', pose: 'celebrating', say: () => 'All caught up and indexed. Ready for wallets!' },
     indexing: { tone: 'busy', badge: 'indexing', title: 'Indexing blocks', pose: 'idea', say: () => 'Headers are level! Now I am collecting blocks so wallets can scan them.' },
     syncing: { tone: 'busy', badge: 'syncing', title: 'Checking the header chain', pose: 'thinking', say: () => 'Reading the chain headers and checking each one.' },
     starting: { tone: 'busy', badge: 'starting', title: 'Connecting to the network', pose: 'greeting', say: () => "Hi! I'm connecting to the DigiByte network…" },
@@ -647,11 +616,25 @@
   };
 
   function light(id, tone) { if (tone) $(id).dataset.light = tone; else delete $(id).dataset.light; }
-  function flow(id, on) { $(id).toggleAttribute('data-flow', on); }
-  function meter(step, share, at) {
-    const box = $(step), bar = box.querySelector('.meter');
-    box.dataset.at = at; bar.firstElementChild.style.setProperty('--fill', share); bar.setAttribute('aria-valuenow', String(Math.floor(share * 100)));
-    lcd(step + '-lcd', percent(share));
+  function pillar(id, share, at) {
+    const box = $(id), column = box.firstElementChild;
+    box.dataset.at = at; column.firstElementChild.style.setProperty('--fill', share || 0);
+    if (share === null) column.removeAttribute('aria-valuenow'); else column.setAttribute('aria-valuenow', String(Math.floor(share * 100)));
+    put(id + '-pct', share === null ? '–' : percent(share));
+  }
+  // The ways to and from the gate: one line each, fanned out from the pillar. `side` is where the gate is.
+  function ways(id, kinds, side) {
+    const box = $(id), key = kinds.join();
+    if (box.dataset.key === key) return;
+    box.dataset.key = key;
+    const make = (tag, attrs) => { const n = document.createElementNS(box.namespaceURI, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); return n; };
+    const x = side === 'right' ? v => v : v => 300 - v;
+    box.replaceChildren(...kinds.flatMap((kind, i) => {
+      const y = 12 + i * 236 / Math.max(1, kinds.length - 1), from = 14 + 26 * (i % 2), to = 118 + i * 24 / kinds.length;
+      const [a, b] = side === 'right' ? [from + ' ' + y, '300 ' + to] : ['0 ' + to, x(from) + ' ' + y];
+      const bend = side === 'right' ? '170 ' + y + ' 170 ' + to : '130 ' + to + ' 130 ' + y;
+      return [make('path', { class: 'way ' + kind, d: 'M' + a + 'C' + bend + ' ' + b }), make('circle', { class: 'end ' + kind, cx: x(from), cy: y, r: 7 })];
+    }));
   }
 
   let lastState = null, tipSeen = null;
@@ -667,15 +650,18 @@
     lcd('height-lcd', fmt(r.tip)); put('height', fmt(r.tip));
     put('height-note', h.peerCount === 0 ? 'no peer to compare with' : r.hdrDone ? 'in step with the network' : plural(h.lagBlocks, 'block') + ' behind the peers');
 
-    // The two steps get room only while there is work in them.
     const hdrRate = rate(hist.hdr, r.tip), idxRate = r.idxKnown ? rate(hist.idx, r.have) : 0;
-    $('steps').hidden = state === 'starting' || (r.hdrNear && (r.idxNear || !r.idxKnown));
-    meter('step1', r.hdrNear ? 1 : r.hdrShare, r.hdrNear ? 'done' : 'now');
-    put('step1-have', r.hdrNear ? 'Every header checked, proof of work included' : fmt(h.lagBlocks) + ' headers to go');
-    put('step1-rate', r.hdrNear ? '' : speed(hdrRate, h.lagBlocks));
-    meter('step2', r.idxNear ? 1 : r.idxShare, r.idxNear ? 'done' : r.hdrNear ? 'now' : 'next');
-    put('step2-have', r.from == null ? (r.hdrNear ? 'Starting…' : 'Starts when the headers are level') : fmt(r.have) + ' of ' + fmt(r.total) + ' blocks');
-    put('step2-rate', r.from == null || r.idxNear ? '' : speed(idxRate, r.total - r.have));
+    const cut = h.peerCount === 0;
+    // --- the pillars, and the doors that open as far as both are lit ---
+    pillar('p-headers', cut ? null : r.hdrNear ? 1 : r.hdrShare, cut ? (state === 'starting' ? 'now' : 'cut') : r.hdrNear ? 'done' : 'now');
+    pillar('p-index', r.idxNear ? 1 : r.idxShare, r.from == null ? 'next' : r.idxNear ? 'done' : 'now');
+    $('hole').style.setProperty('--open', state === 'starting' ? 0 : ((cut ? 0 : r.hdrNear ? 1 : r.hdrShare) + (r.idxNear ? 1 : r.idxShare)) / 2);
+    put('lag-big', cut ? 'not known' : r.hdrNear ? fmt(h.lagBlocks) + ' behind' : fmt(h.lagBlocks) + ' to go');
+    put('lag-sub', cut ? 'needs a peer to compare with' : r.hdrDone ? 'every header checked, proof of work included' : r.hdrNear ? 'checking the newest header' : 'checking every block header');
+    put('lag-rate', cut || r.hdrNear ? '' : speed(hdrRate, h.lagBlocks));
+    put('index-big', !r.idxKnown ? 'not known' : r.from == null ? 'not started' : r.idxDone ? fmt(r.total) + ' blocks' : fmt(r.have));
+    put('index-sub', !r.idxKnown ? 'the index gave no reading' : r.from == null ? (r.hdrNear && !cut ? 'starting…' : 'starts when the headers are level') : r.idxDone ? 'all indexed, ready for wallet scans' : 'of ' + fmt(r.total) + ' blocks indexed');
+    put('index-rate', r.from == null || r.idxNear ? '' : speed(idxRate, r.total - r.have));
 
     const trouble = state === 'nopeers' || state === 'fewpeers';
     $('means').hidden = !trouble;
@@ -685,33 +671,12 @@
       put('waits-text', state === 'nopeers' ? 'New blocks, and payments to send on. The gateway keeps looking for peers by itself.' : 'Full confidence in the newest blocks, until more peers agree. The gateway keeps looking for them by itself.');
     }
 
-    // --- the working parts ---
-    const peersTone = h.peerCount === 0 ? (state === 'starting' ? 'busy' : 'bad') : state === 'fewpeers' ? 'warn' : 'ok';
-    light('u-peers', peersTone); light('network', peersTone); flow('u-peers', h.peerCount > 0);
-    const slots = Math.max(12, h.peerCount), rackKey = h.peerCount + '/' + h.filterPeerCount;
-    if ($('peers').dataset.key !== rackKey) {
-      $('peers').dataset.key = rackKey; $('peers').classList.toggle('many', slots > 16);
-      $('peers').replaceChildren(...Array.from({ length: Math.min(slots, 48) }, (_, i) => el('i', i < h.peerCount ? (i < h.filterPeerCount ? 'on filter' : 'on') : '')));
-    }
-    put('peers-big', h.peerCount ? h.peerCount + ' connected' : 'none'); put('peers-sub', h.peerCount ? h.fullHistoryPeerCount + (h.fullHistoryPeerCount === 1 ? ' keeps' : ' keep') + ' the full chain' : 'looking for peers');
-
-    const cut = h.peerCount === 0;
-    light('u-headers', cut ? null : r.hdrNear ? 'ok' : 'busy'); flow('u-headers', !cut && r.hdrNear);
-    $('arc').style.strokeDashoffset = String(cut ? 100 : 100 - 100 * r.hdrShare);
-    put('dial-pct', cut ? '–' : percent(r.hdrShare)); put('lag-big', cut ? 'not known' : fmt(h.lagBlocks) + ' behind');
-    put('lag-sub', cut ? 'needs a peer to compare with' : r.hdrDone ? 'every header checked, proof of work included' : r.hdrNear ? 'checking the newest header' : 'checking every block header');
-
-    light('u-index', !r.idxKnown || r.from == null ? null : r.idxNear ? 'ok' : r.hdrNear ? 'busy' : null); flow('u-index', r.idxNear);
-    const full = r.idxDone ? 20 : Math.min(19, Math.floor(r.idxShare * 20)), drawerKey = full + '/' + r.idxNear + '/' + (r.from == null);
-    if ($('drawers').dataset.key !== drawerKey) {
-      $('drawers').dataset.key = drawerKey;
-      $('drawers').replaceChildren(...Array.from({ length: 20 }, (_, i) => el('i', i < full ? 'full' : i === full && r.from != null ? 'now' : '')));
-    }
-    put('index-big', !r.idxKnown ? 'not known' : r.from == null ? 'not started' : percent(r.idxShare));
-    put('index-sub', !r.idxKnown ? 'the index gave no reading' : r.from == null ? 'starts when the headers are level' : r.idxDone ? 'all ' + fmt(r.total) + ' blocks indexed' : fmt(r.have) + ' of ' + fmt(r.total) + ' blocks');
+    // --- the network on the left ---
+    light('network', cut ? (state === 'starting' ? 'busy' : 'bad') : state === 'fewpeers' ? 'warn' : 'ok');
+    ways('peers', Array.from({ length: Math.min(24, Math.max(12, h.peerCount)) }, (_, i) => i < h.peerCount ? (i < h.filterPeerCount ? 'on filter' : 'on') : 'off'), 'right');
+    put('peers-big', h.peerCount ? plural(h.peerCount, 'peer') : 'no peers'); put('peers-sub', h.peerCount ? h.fullHistoryPeerCount + (h.fullHistoryPeerCount === 1 ? ' keeps' : ' keep') + ' the full chain' : 'looking for some');
 
     drawChain(r);
-    answering = r.from != null; // without an index there is nothing to answer from yet
 
     // --- the plate with the plain facts ---
     put('tNet', h.network); put('tMode', h.matchingMode); put('tVer', h.buildVersion);
@@ -723,30 +688,31 @@
     tipSeen = r.tip;
   }
 
-  // --- the chain: newest first. While the index is being filled it shows the place where that happens ---
-  const SHOWN = 16;
-  let chainKey = '', chainTop = null;
+  // --- the track: what is under the gate is being worked on, or came through last. Left of it is what comes, right of it what has passed ---
+  const EACH_SIDE = 9;
+  let chainKey = '', chainMid = null;
   function drawChain(r) {
-    const working = r.idxKnown && r.to != null && r.hdrNear && !r.idxNear;
-    const top = working ? Math.min(r.tip, r.to + 4) : r.tip;
-    const key = top + '/' + r.to + '/' + r.tip + '/' + r.idxKnown;
-    put('chain-hint', working ? 'where the index is now; the newest is ' + fmt(r.tip) : r.idxNear ? 'newest first, checked and indexed' : 'newest first');
+    const indexing = r.idxKnown && r.to != null && r.hdrNear && !r.idxNear;
+    const mid = indexing ? r.to + 1 : r.tip, key = [mid, r.to, r.best, r.idxKnown].join();
+    put('chain-hint', indexing ? 'under the gate: the block being indexed' : r.hdrNear ? 'under the gate: the newest block' : 'under the gate: the newest checked header');
     if (key === chainKey) return;
     chainKey = key;
-    const added = chainTop !== null && top > chainTop && top - chainTop <= 3 ? top - chainTop : 0;
-    chainTop = top;
-    $('blocks').replaceChildren(...Array.from({ length: Math.min(SHOWN, top + 1) }, (_, i) => {
-      const height = top - i, n = $('block-shape').content.firstElementChild.cloneNode(true);
-      const kind = !r.idxKnown ? 'head-only' : r.to != null && height <= r.to ? 'done' : r.to != null && r.hdrNear ? (height === r.to + 1 ? 'now' : 'wait') : 'head-only';
-      n.classList.add(kind); if (i < added) n.classList.add('new');
-      n.querySelector('b').textContent = fmt(height);
-      n.querySelector('small').textContent = { done: 'indexed', now: 'indexing', wait: 'waiting', 'head-only': 'checked' }[kind];
+    const passed = chainMid !== null && mid > chainMid; chainMid = mid;
+    const kindOf = height => height > r.best ? 'next' : height > r.tip ? 'wait' : !r.idxKnown || r.to == null ? 'checked' : height <= r.to ? 'done' : height === r.to + 1 ? 'now' : 'wait';
+    $('blocks').replaceChildren(...Array.from({ length: EACH_SIDE * 2 + 1 }, (_, i) => {
+      const height = mid + EACH_SIDE - i, kind = kindOf(height), far = height - r.best, n = $('block-shape').content.firstElementChild.cloneNode(true);
+      n.classList.add(kind);
+      if (kind === 'next') { n.style.setProperty('--far', far); if (far > 1) n.setAttribute('aria-hidden', 'true'); }
+      n.querySelector('b').textContent = kind === 'next' && far > 1 ? '' : fmt(height);
+      n.querySelector('small').textContent = { done: 'indexed', now: 'indexing', wait: 'waiting', checked: 'checked', next: far > 1 ? '' : 'next' }[kind];
       return n;
     }));
+    $('blocks').classList.remove('pass');
+    if (passed) { void $('blocks').offsetWidth; $('blocks').classList.add('pass'); }
   }
 
   // --- live requests: route, status and time only ---
-  let answering = false, seenReq = null, listKey = '', lastRequests = null, noHealth = false;
+  let seenReq = null, listKey = '', lastRequests = null, noHealth = false;
   function when(at) {
     const d = new Date(at), time = d.toLocaleTimeString('en-GB');
     return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time;
@@ -754,9 +720,9 @@
   function renderRequests(q) {
     lastRequests = q;
     $('reqCard').hidden = !q;
-    if (!q) { light('u-answers', null); put('answers-big', 'not listed'); put('answers-sub', 'the request list is switched off'); $('bars').replaceChildren(); return; }
+    if (!q) { put('answers-big', 'not listed'); put('answers-sub', 'the request list is switched off'); ways('calls', Array(8).fill('off'), 'left'); return; }
     const failed = q.recent.filter(e => e.status >= 500).length;
-    light('u-answers', failed ? 'warn' : answering ? 'ok' : null); light('reqCard', failed ? 'warn' : 'ok');
+    light('reqCard', failed ? 'warn' : 'ok');
     put('answers-big', plural(q.total, 'request')); put('answers-sub', q.recent.length ? 'last at ' + when(q.recent[0].at) : 'none since the start');
     lcd('total-lcd', fmt(q.total)); put('rTotal', fmt(q.total)); lcd('err-lcd', fmt(q.errors)); put('rErr', fmt(q.errors)); $('err-box').classList.toggle('some', q.errors > 0);
     $('resetBar').hidden = !q.canReset;
@@ -767,7 +733,7 @@
     listKey = key;
     $('rRoutes').hidden = q.total === 0;
     $('rRoutes').replaceChildren(...Object.entries(q.byRoute).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([route, n]) => { const li = el('li', '', route + ' '); li.append(el('b', '', fmt(n))); return li; }));
-    $('bars').replaceChildren(...q.recent.slice(0, 14).reverse().map(e => { const b = el('i', e.status >= 400 ? 'err' : ''); b.style.setProperty('--h', String(Math.min(1, .1 + Math.log10(1 + e.ms) / 4))); return b; }));
+    ways('calls', Array.from({ length: 12 }, (_, i) => q.recent[i] ? (q.recent[i].status >= 400 ? 'on err' : 'on') : 'off'), 'left');
     const rows = q.recent.filter(e => !noHealth || e.route !== '/v1/health').slice(0, 25);
     const isNew = e => seenReq !== null && e.at > seenReq;
     if (rows.some(e => isNew(e) && !e.test)) play('call');
@@ -843,12 +809,12 @@
     if (lastState !== 'unreachable') play('bad');
     lastState = 'unreachable'; hist = { hdr: [], idx: [] };
     document.title = 'Not answering · DigiByte SPV gateway';
-    for (const id of ['u-peers', 'u-headers', 'u-index', 'u-answers', 'network', 'reqCard']) light(id, null);
-    for (const id of ['u-peers', 'u-headers', 'u-index']) flow(id, false);
-    $('steps').hidden = true; $('means').hidden = false;
+    for (const id of ['network', 'reqCard']) light(id, null);
+    $('hole').style.setProperty('--open', 0);
+    $('means').hidden = false;
     put('height-note', first ? 'no reading yet' : 'as of the last reading');
     put('works-title', 'What you see'); put('waits-title', 'What happens now');
-    put('works-text', first ? 'There has been no reading since you opened this page.' : 'The figures below are from ' + when(lastAt) + ' and may be old.');
+    put('works-text', first ? 'There has been no reading since you opened this page.' : 'The figures on this page are from ' + when(lastAt) + ' and may be old.');
     put('waits-text', 'This page asks again every few seconds and carries on by itself.');
   }
 
@@ -897,11 +863,8 @@
     if (key === 'p') switchPause(); else if (key === 's') switchSound();
   });
 
-  // --- the "?" keys, the theme key and the nameplate ---
-  for (const key of document.querySelectorAll('.ask')) key.addEventListener('click', () => {
-    const open = key.getAttribute('aria-expanded') !== 'true';
-    key.setAttribute('aria-expanded', String(open)); $(key.getAttribute('aria-controls')).hidden = !open;
-  });
+  // --- the help key, the theme key and the nameplate ---
+  $('help').addEventListener('click', () => { const open = $('about').hidden; $('about').hidden = !open; $('help').setAttribute('aria-expanded', String(open)); });
   // The theme holds for this tab only: the page stores nothing in the browser.
   const MODES = ['system', 'light', 'dark'];
   let mode = 0;
@@ -916,10 +879,10 @@
 
   // Motion rests in any part that is scrolled out of view.
   const eyes = new IntersectionObserver(list => { for (const e of list) e.target.classList.toggle('offscreen', !e.isIntersecting); });
-  for (const id of ['hero', 'works', 'chain', 'reqCard']) eyes.observe($(id));
+  for (const id of ['hero', 'land-net', 'land-wallets', 'chain', 'reqCard']) eyes.observe($(id));
 
   theme(); lcd('height-lcd', '--,---,---'); lcd('total-lcd', '-'); lcd('err-lcd', '-');
-  $('drawers').replaceChildren(...Array.from({ length: 20 }, () => el('i'))); $('peers').replaceChildren(...Array.from({ length: 12 }, () => el('i')));
+  ways('peers', Array(12).fill('off'), 'right'); ways('calls', Array(12).fill('off'), 'left');
   tick(); clock(); setInterval(clock, 1000);
 })();
 </script>
