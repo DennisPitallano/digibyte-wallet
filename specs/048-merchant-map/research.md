@@ -272,6 +272,10 @@ drawing the new pins took up to 195 ms (R2). Moving the map only filters what is
 **Checked**: a browser test reads everything the page sends, the live connection included, while a link is opened, reloaded, returned to with Back
 and followed by another. With `link.js` blocked on purpose it fails, showing the position in Blazor's `StartCircuit` message.
 
+**Back before the next page arrives** (found 2026-12-29 in CI): Blazor changes the address first and draws the page when the server answers. Until
+then the old map is still on screen, so `link.js` took a quick Back for a change of view and kept it from Blazor: the other page then stayed under the
+map's address. It now remembers which map was left and lets Blazor handle Back for that one. A browser test holds the server's answers back to force this.
+
 ## R17. Security review of Phase 6 (T064, 2026-12-27)
 
 New for visitors: one anonymous route, `POST reports`, allowed by constitution 1.4.0. The pull request must be flagged security-relevant.

@@ -2,6 +2,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { expect } from '@playwright/test';
 import { operator, testIdentity } from '../scripts/digi-id.mjs';
+import { webUrl } from '../servers.mjs';
 import { fakeStreets, isStreets, test } from './streets.mjs';
 import { apiContext, bearer, digiIdSignin, seedMerchant, settleAnimations, expectNoSeriousA11yViolations } from './helpers.mjs';
 
@@ -70,10 +71,17 @@ async function patiently(signin) {
     }
 }
 
-test('an owner adds a business while the map is closed', async ({ browser }) => {
-    test.setTimeout(150_000);
-    const api = await apiContext();
+const linked = async (api) => (await (await api.get(`${webUrl}/`)).text()).includes('href="/map"');
+/** Pay.Web reads whether the map is open once a minute, so after a failed run (a retry) it may still think so. */
+async function close(api) {
     await setOpen(api, false);
+    await expect.poll(() => linked(api), { timeout: 75_000, intervals: [1000, 3000] }).toBe(false);
+}
+
+test('an owner adds a business while the map is closed', async ({ browser }) => {
+    test.setTimeout(225_000);
+    const api = await apiContext();
+    await close(api);
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', colorScheme: 'dark' });
     await context.addInitScript(() => localStorage.setItem('dp-theme', 'dark'));
     const page = await context.newPage();
@@ -149,10 +157,7 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
 test('while closed only an operator sees the map; then it opens', async ({ page, browser }) => {
     test.setTimeout(300_000);
     const api = await apiContext();
-    await setOpen(api, false);
-    // Pay.Web reads whether the map is open once a minute, so after a failed run (a retry) it may still think so.
-    const linked = async () => (await (await page.request.get('/')).text()).includes('href="/map"');
-    await expect.poll(linked, { timeout: 75_000, intervals: [1000, 3000] }).toBe(false);
+    await close(api);
     await page.goto('/map');
     await expect(page.getByRole('heading', { name: "The merchant map isn't available." })).toBeVisible();
     await expect(page.locator('a[href="/map"]')).toHaveCount(0);
@@ -172,7 +177,7 @@ test('while closed only an operator sees the map; then it opens', async ({ page,
     await context.close();
 
     await setOpen(api, true);
-    await expect.poll(linked, { timeout: 75_000, intervals: [3000] }).toBe(true);
+    await expect.poll(() => linked(api), { timeout: 75_000, intervals: [3000] }).toBe(true);
     await expect.poll(async () => (await page.request.get('/map/data/listings')).status(), { timeout: 10_000 }).toBe(200);
 });
 
@@ -558,6 +563,37 @@ test('filters narrow map and list down, and a link opens the same view without t
     for (const part of ['&at=', '%26at', link.match(/at=(48\.\d+)/)[1], '-33.8688']) expect(seen.bodies.filter((b) => b.includes(part)), part).toEqual([]);
     expect(seen.errors).toEqual([]);
     await other.close();
+});
+
+test('Back brings the map back, also before the next page has arrived', async ({ page }) => {
+    // The live connection, with the server's answers kept back while `held` is a list.
+    let held = null, release = () => {};
+    await page.routeWebSocket(/\/_blazor/, (ws) => {
+        ws.connectToServer().onMessage((m) => (held ? held.push(m) : ws.send(m)));
+        release = () => { const late = held; held = null; for (const m of late) ws.send(m); };
+    });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.route(DATA, (r) => r.fulfill({ json: list(VARIED) }));
+    for (const [backs, on, names] of [[1, 'Shopping', ['Paris Books', 'Sydney Shop']], [2, 'Food and drink', ['Always Cafe', 'Lyon Lunch']]]) {
+        await page.goto('/');
+        await page.goto('/map#cat=food');
+        await ready(page);
+        await page.evaluate(() => { location.hash = '#cat=shopping'; });
+        await expect(rows(page)).toHaveText(['Paris Books', 'Sydney Shop']);
+        held = [];
+        await page.locator('nav.dp-sitenav a[href="/about"]').click();
+        await expect(page).toHaveURL(/\/about$/);
+        await expect(page.locator('[data-map-state]')).toBeVisible();
+        for (let i = 0; i < backs; i++) await page.goBack();
+        release();
+        // Drawn anew: the old one goes when the next page arrives.
+        await expect(chip(page, on)).toHaveAttribute('aria-pressed', 'true');
+        await page.waitForTimeout(500);
+        await ready(page);
+        await expect(chip(page, on)).toHaveAttribute('aria-pressed', 'true');
+        await expect(rows(page)).toHaveText(names);
+        expect(new URL(page.url()).pathname).toBe('/map');
+    }
 });
 
 test('a link after "Near me" does not say where you are, until you move the map', async ({ browser }) => {
