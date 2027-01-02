@@ -6,6 +6,7 @@ using DigiByte.Pay.Web.Components.Pages.Merchant;
 using DigiByte.Pay.Web.Components.Shared;
 using DigiByte.Pay.Web.Components.Shared.Ui;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.JSInterop;
 
 namespace DigiByte.Pay.Web.Tests;
 
@@ -69,6 +70,55 @@ public class MapListingPanelTests : BunitContext
     private static IElement Button(IRenderedComponent<MapListingPanel> cut, string text) => cut.FindAll("button").Single(b => b.TextContent.Trim() == text);
     private JsonObject LastPut { get { lock (sent) return sent.Last(s => s.Method == "PUT").Body!; } }
     private bool Sent(string method) { lock (sent) return sent.Any(s => s.Method == method); }
+
+    [Fact]
+    public void A_picture_is_saved_at_once_and_what_was_typed_stays()
+    {
+        var maker = JSInterop.SetupModule("/js/map/picture-maker.js");
+        maker.Setup<IJSStreamReference>("make", _ => true).SetResult(new Made([1, 2, 3]));
+        var cut = Show(State("published", filled: true, open: true));
+        cut.Find("#map-name").Input("Typed just now");
+        state["logo"] = new JsonObject { ["jpeg"] = "AQID", ["waiting"] = true };
+        cut.Find("#map-logo").Change("");
+
+        cut.WaitForAssertion(() => Assert.Equal("data:image/jpeg;base64,AQID", cut.Find("[data-picture=logo] img").GetAttribute("src")));
+        Assert.Contains("Waiting for DigiPay", cut.Find("[data-picture=logo] [data-picture-state]").TextContent);
+        Assert.Equal("Typed just now", cut.Find("#map-name").GetAttribute("value"));
+        lock (sent) Assert.Contains(sent, s => s.Method == "PUT" && s.Path.EndsWith("/map-listing/pictures/logo") && s.Body!["jpeg"]!.GetValue<string>() == "AQID");
+
+        state["logo"] = null;
+        cut.Find("[data-picture=logo] [data-picture-remove]").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-picture=logo] img")));
+        lock (sent) Assert.Contains(sent, s => s.Method == "DELETE" && s.Path.EndsWith("/pictures/logo"));
+    }
+
+    [Theory, InlineData("too_large", "larger than 30 MB"), InlineData("unreadable", "can't be read as a picture")]
+    public void A_file_that_cant_be_used_says_why_and_nothing_is_sent(string problem, string says)
+    {
+        JSInterop.SetupModule("/js/map/picture-maker.js").Setup<IJSStreamReference>("make", _ => true).SetException(new JSException(problem));
+        var cut = Show(State(filled: true));
+        cut.Find("#map-photo").Change("");
+        cut.WaitForAssertion(() => Assert.Contains(says, cut.Find("[data-picture=photo] [role=alert]").TextContent));
+        Assert.False(Sent("PUT"));
+        Assert.False(cut.Find("[data-picture=photo] [data-picture-pick]").HasAttribute("disabled"));
+    }
+
+    [Fact]
+    public void The_merchant_reads_why_pictures_were_taken_off()
+    {
+        var refused = State("published", filled: true, open: true);
+        refused["picturesRefused"] = "Shows a <b>face</b>";
+        Assert.Contains("Shows a <b>face</b>", Show(refused).Find("[data-pictures-refused]").TextContent);
+    }
+
+    private sealed class Made(byte[] bytes) : IJSStreamReference
+    {
+        public long Length => bytes.Length;
+        public ValueTask<Stream> OpenReadStreamAsync(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) => new(new MemoryStream(bytes));
+        public ValueTask DisposeAsync() => default;
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, object?[]? args) => default;
+        public ValueTask<TValue> InvokeAsync<TValue>(string identifier, CancellationToken cancellationToken, object?[]? args) => default;
+    }
 
     [Fact]
     public void Use_my_location_places_the_pin_and_says_how_sure_it_is()

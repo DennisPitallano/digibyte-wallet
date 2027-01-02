@@ -22,6 +22,7 @@ public class DigiPayDbContext : DbContext
     public DbSet<DdAddress> DdAddresses => Set<DdAddress>();
     // Public merchant map (specs/048).
     public DbSet<MapListing> MapListings => Set<MapListing>();
+    public DbSet<MapPicture> MapPictures => Set<MapPicture>();
     public DbSet<MapPlace> MapPlaces => Set<MapPlace>();
     public DbSet<MapReport> MapReports => Set<MapReport>();
     public DbSet<MapOperatorAction> MapOperatorActions => Set<MapOperatorAction>();
@@ -235,9 +236,22 @@ public class DigiPayDbContext : DbContext
             e.Property(l => l.Address).HasMaxLength(200);
             e.Property(l => l.PublicAddress).HasMaxLength(200);
             e.Property(l => l.HiddenReason).HasMaxLength(280);
+            e.Property(l => l.PicturesRefused).HasMaxLength(280);
             e.Property(l => l.ReplacesPlaceId).HasMaxLength(32);
             e.Property(l => l.Version).IsConcurrencyToken();
             e.HasOne<PayStore>().WithOne().HasForeignKey<MapListing>(l => l.StoreId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MapPicture>(e =>
+        {
+            e.ToTable("MapPictures");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => new { p.ListingId, p.Kind }).IsUnique();
+            e.Property(p => p.Id).HasMaxLength(32);
+            e.Property(p => p.ListingId).HasMaxLength(32).IsRequired();
+            e.Property(p => p.Kind).HasMaxLength(10).IsRequired();
+            e.Property(p => p.Jpeg).IsRequired();
+            e.HasOne<MapListing>().WithMany().HasForeignKey(p => p.ListingId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<MapPlace>(e =>

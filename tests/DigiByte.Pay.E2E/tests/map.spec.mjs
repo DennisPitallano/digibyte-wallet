@@ -917,6 +917,117 @@ test('report a place: by keyboard, with what goes wrong said, and an operator cl
     await desk.close();
 });
 
+test('a merchant adds a logo and a photo, and visitors see them once an operator has', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const api = await apiContext();
+    const context = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15_000);
+    await seedMerchant(page, owner);
+    const { listing: { id } } = await (await api.get(`/v1/pay/stores/${owner.storeId}/map-listing`, { headers: bearer(owner.token) })).json();
+    const IMAGES = '../../src/DigiByte.Pay.Web/wwwroot/images/';
+
+    await page.goto('/merchant/map');
+    await expect(page.locator('[data-pin-middle]')).toBeEnabled();
+    const box = (kind) => page.locator(`[data-picture="${kind}"]`);
+    // A file that only says that it is a picture.
+    await page.locator('#map-logo').setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: Buffer.from('<script>1</script>') });
+    await expect(box('logo').getByRole('alert')).toContainText("can't be read as a picture");
+    const picking = page.waitForEvent('filechooser');
+    await box('logo').getByRole('button', { name: 'Add a logo' }).click();
+    await (await picking).setFiles(`${IMAGES}digidollar-logo-256.png`);
+    await expect(box('logo').locator('[data-picture-state]')).toHaveText('Waiting for DigiPay to look at it.');
+    await page.locator('#map-photo').setInputFiles(`${IMAGES}share-map.jpg`);
+    await expect(box('photo').locator('[data-picture-state]')).toHaveText('Waiting for DigiPay to look at it.');
+    await page.locator('[data-show-preview]').click();
+    const sizes = (at) => at.locator('.map-card-logo, .map-card-photo').evaluateAll((all) => all.map((i) => `${i.naturalWidth}x${i.naturalHeight}`).sort());
+    await expect.poll(() => sizes(page.locator('[data-map-preview]'))).toEqual(['256x256', '800x450']);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) {
+        await page.locator('[data-pictures]').screenshot({ path: `${shots}/map-pictures-form.png` });
+        await page.locator('[data-map-preview]').screenshot({ path: `${shots}/map-pictures-card.png` });
+    }
+    const card = async () => (await api.get(`/v1/pay/public/map/listings/${id}`)).json();
+    expect(await card()).toMatchObject({ logo: null, photo: null });
+
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    op.setDefaultTimeout(15_000);
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-tab="look"]').click();
+    const item = op.locator(`[data-map-item="${id}"]`);
+    await expect(item.locator('[data-item-pictures]')).toContainText('New:');
+    await expect.poll(() => sizes(item)).toEqual(['256x256', '800x450']);
+    await expectNoSeriousA11yViolations(op);
+    if (shots) await item.screenshot({ path: `${shots}/map-pictures-operator.png` });
+    await item.locator('[data-reviewed]').click();
+    await expect(item).toHaveCount(0);
+    await desk.close();
+
+    const now = await card();
+    expect(now.logo).toMatch(/^pic_/);
+    await page.goto(`/map#id=${id}`);
+    await expect.poll(() => sizes(page.locator('[data-map-card]'))).toEqual(['256x256', '800x450']);
+    await expect(page.locator('[data-map-card] .has-coin img').first()).toHaveAttribute('src', '/digibyte-logo.svg');
+    await settleAnimations(page);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-pictures-map.png` });
+    const answer = await page.request.get(`/map/data/pictures/${now.photo}`);
+    expect(answer.headers()).toMatchObject({ 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'public, max-age=240' });
+    expect((await page.request.get('/map/data/pictures/pic_none')).status()).toBe(404);
+    await context.close();
+});
+
+test('a pin\'s preview shows the photo, the logo and the coins, and a missing picture leaves no gap', async ({ page }) => {
+    const item = { name: 'Biome', lat: 14.58, lon: 120.98, cc: 'PH', dd: true, new: true };
+    await page.route(DATA, (r) => r.fulfill({ json: list([{ ...item, logo: 'pic_logo', photo: 'pic_photo' }]) }));
+    await page.route('**/map/data/pictures/pic_logo', (r) => r.fulfill({ path: '../../src/DigiByte.Pay.Web/wwwroot/images/digidollar-logo-256.png', contentType: 'image/png' }));
+    let there = true;
+    await page.route('**/map/data/pictures/pic_photo', (r) => there ? r.fulfill({ path: '../../src/DigiByte.Pay.Web/wwwroot/images/share-map.jpg', contentType: 'image/jpeg' }) : r.fulfill({ status: 404 }));
+    await fakeStreets(page);
+    const preview = page.locator('.map-preview');
+    const point = async () => {
+        await page.goto('/map#at=14.58,120.98,13');
+        await ready(page);
+        await drawn(page);
+        await expect(async () => {
+            const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+            await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 - 80);
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 - 14);
+            await expect(preview).toBeVisible({ timeout: 1000 });
+        }).toPass({ timeout: 20_000 });
+    };
+    await point();
+    await expect(preview.locator('.map-card-photo')).toBeVisible();
+    await expect(preview.locator('.map-card-logo')).toBeVisible();
+    await expect(preview.locator('.has-coin')).toHaveText(['Takes DGB', 'Takes DigiDollar']);
+    await expect.poll(() => preview.locator('img').evaluateAll((all) => all.every((i) => i.naturalWidth > 0))).toBe(true);
+    await expect(page.locator('.map-row .map-row-logo')).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Biome New · Food and drink · Philippines Takes DGB and DigiDollar$/ })).toBeVisible();
+    await page.getByText('Map data and credits').click();
+    await expect(page.getByRole('link', { name: 'NASA Earth Observatory' })).toBeVisible();
+    if (shots) await page.screenshot({ path: `${shots}/map-pictures-preview.png` });
+    there = false;
+    await page.reload();
+    await point();
+    await expect(preview.locator('.map-card-photo')).toHaveCount(0);
+    await expect(preview).toContainText('Biome');
+    // On a phone the photo leaves room for what people come for.
+    there = true;
+    await page.route('**/map/data/listings/lst_0', (r) => r.fulfill({ json: { ...list([{ ...item, logo: 'pic_logo', photo: 'pic_photo' }]).items[0], address: 'Manila', payUrl: '/pay/store/x' } }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/map');
+    await page.reload();
+    await ready(page);
+    await page.locator('.map-row').click();
+    const card = page.locator('[data-map-card]');
+    await expect(card.locator('.map-card-photo')).toBeVisible();
+    await settleAnimations(page);
+    for (const name of ['Pay this store', /^Directions/]) await expect(card.getByRole('link', { name })).toBeInViewport({ ratio: 1 });
+    if (shots) await page.screenshot({ path: `${shots}/map-pictures-phone.png` });
+});
+
 test('a merchant shows "Recently paid", confirms an old listing and puts a lapsed one back', async ({ browser }) => {
     test.setTimeout(120_000);
     const api = await apiContext();

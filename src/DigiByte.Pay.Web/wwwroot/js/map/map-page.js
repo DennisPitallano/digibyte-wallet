@@ -2,7 +2,7 @@
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
 import { addCallouts, countries, facing } from './callouts.js';
-import { buildCard, countryName, flag, inCountry, CATEGORIES } from './card.js';
+import { buildCard, countryName, flag, inCountry, CATEGORIES, coins, tile } from './card.js';
 import { zoomFor } from './earth.js';
 import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
@@ -388,9 +388,12 @@ export async function mount(root) {
         const item = make('li'), open = isOpen(place.hours, place.tz);
         const go = button('map-row', undefined, () => openCard(place.id));
         go.dataset.id = place.id;
-        const facts = [place.new && under !== 'New' ? 'New' : '', place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
-        go.append(make('strong', '', place.name), make('span', '', facts.filter(Boolean).join(' · ')));
-        if (km !== undefined) go.append(make('span', 'map-row-far', distanceText(km, place.approx)));
+        const facts = [place.new && under !== 'New' ? make('b', 'is-new', 'New') : '', place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? make('b', 'is-open', 'Open now') : 'Closed now', place.approx ? 'Area only' : ''];
+        const words = make('span', 'map-row-facts');
+        words.append(...facts.filter(Boolean).flatMap((fact, i) => i ? [' · ', fact] : [fact]));
+        // Spaces, so that the parts aren't read out as one word.
+        go.append(tile(place), make('strong', '', place.name), ' ', words, ' ', coins(place));
+        if (km !== undefined) go.append(' ', make('span', 'map-row-far', distanceText(km, place.approx)));
         item.append(go);
         return item;
     }

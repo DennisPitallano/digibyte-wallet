@@ -51,10 +51,10 @@ public static class MapOperatorEndpoints
         group.MapPost("/listings/{id}/{action}", async (string id, string action, HttpRequest http, DigiPayDbContext db, OperatorGate gate, DdSurfacesGate dd) =>
         {
             if (await gate.GetOperatorAsync(http, db) is not { } op) return Results.NotFound();
-            if (action is not ("reviewed" or "hide" or "restore")) return Results.NotFound();
+            if (action is not ("reviewed" or "hide" or "restore" or "remove-pictures")) return Results.NotFound();
             var body = await ReadAsync<ActionRequest>(http);
             var reason = MapListingRules.Reason(body?.Reason);
-            if (reason is null && (action == "hide" || !string.IsNullOrWhiteSpace(body?.Reason))) return Results.BadRequest(new { error = "invalid_field", field = "reason" });
+            if (reason is null && (action is "hide" or "remove-pictures" || !string.IsNullOrWhiteSpace(body?.Reason))) return Results.BadRequest(new { error = "invalid_field", field = "reason" });
 
             var listing = await db.MapListings.FirstOrDefaultAsync(l => l.Id == id);
             if (listing is null) return Results.NotFound();
@@ -68,6 +68,14 @@ public static class MapOperatorEndpoints
                     listing.ReviewedAt = now;
                     // Looked over without replacing the place it named: that was a no.
                     listing.ReplacesPlaceId = null;
+                    await ApprovePicturesAsync(db, id, now);
+                    break;
+                // The rest of the listing stays as it is.
+                case "remove-pictures":
+                    var pictures = await db.MapPictures.Where(p => p.ListingId == id).ToListAsync();
+                    if (pictures.Count == 0) return Results.Conflict(new { error = "no_pictures" });
+                    db.MapPictures.RemoveRange(pictures);
+                    listing.PicturesRefused = reason;
                     break;
                 case "hide":
                     listing.HiddenAt ??= now;
@@ -81,12 +89,23 @@ public static class MapOperatorEndpoints
                     listing.HiddenReason = null;
                     listing.ReviewRequestedAt = null;
                     listing.ReviewedAt = now;
+                    await ApprovePicturesAsync(db, id, now);
                     break;
             }
             Record(db, op, action, reason, listing.Id, listing.MerchantId);
             // One save, so an action can't happen without its record.
             if (!await MapListingEndpoints.TrySaveAsync(db, listing)) return await ChangedAsync(db, dd, id);
             return Results.Ok((await ItemsAsync(db, dd, [listing]))[0]);
+        });
+
+        // Also one that nobody has looked over yet; apart from the lists, which would get very large with them.
+        group.MapGet("/pictures/{id}", async (string id, HttpContext ctx, DigiPayDbContext db, OperatorGate gate) =>
+        {
+            if (await gate.GetOperatorAsync(ctx.Request, db) is null) return Results.NotFound();
+            if (await db.MapPictures.Where(p => p.Id == id).Select(p => p.Jpeg).FirstOrDefaultAsync() is not { } jpeg) return Results.NotFound();
+            ctx.Response.Headers.CacheControl = "no-store";
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.Bytes(jpeg, "image/jpeg");
         });
 
         // The owner's own listing takes the place of the community one (FR-033).
@@ -215,6 +234,12 @@ public static class MapOperatorEndpoints
             Id = $"act_{RandomId.New(16)}", OperatorMerchantId = op.Id, Action = action, Reason = reason, TargetId = targetId, TargetMerchantId = targetMerchantId,
         });
 
+    /// <summary>The operator saw them with the listing: a new picture gives it a new version, which refuses an action on the old one.</summary>
+    private static async Task ApprovePicturesAsync(DigiPayDbContext db, string listingId, DateTime now)
+    {
+        foreach (var picture in await db.MapPictures.Where(p => p.ListingId == listingId && p.ApprovedAt == null).ToListAsync()) picture.ApprovedAt = now;
+    }
+
     private static async Task<IResult> ChangedAsync(DigiPayDbContext db, DdSurfacesGate dd, string id)
     {
         db.ChangeTracker.Clear();
@@ -264,8 +289,12 @@ public static class MapOperatorEndpoints
         var stores = await db.Stores.AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
         var named = listings.Where(l => l.ReplacesPlaceId != null).Select(l => l.ReplacesPlaceId!).ToList();
         var replaces = named.Count == 0 ? [] : await db.MapPlaces.AsNoTracking().Where(p => named.Contains(p.Id) && p.Status == MapPlaceStatus.Approved).ToDictionaryAsync(p => p.Id);
+        var listingIds = listings.Select(l => l.Id).ToList();
+        var pictures = (await db.MapPictures.AsNoTracking().Where(p => listingIds.Contains(p.ListingId)).Select(p => new { p.ListingId, p.Id, p.Kind, Waiting = p.ApprovedAt == null }).ToListAsync())
+            .ToLookup(p => p.ListingId, p => new { p.Id, p.Kind, p.Waiting });
         return listings.Select(l => (object)new
         {
+            Pictures = pictures[l.Id],
             l.Id, l.Version, l.Name, Cat = l.Category, l.Description, l.Website, l.Phone, Hours = MapListingRules.ParseHours(l.Hours), Tz = l.TimeZone,
             Cc = l.Country, Approx = l.Approximate, Address = l.PublicAddress, Lat = l.PublicLat, Lon = l.PublicLon,
             Dgb = stores.TryGetValue(l.StoreId, out var store) && MapListingEndpoints.AcceptsDgb(store),

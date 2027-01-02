@@ -51,6 +51,10 @@ position in the browser's history entry. Share on a card gives only `id`.
 The map has a text label and arrow and +/- keys. Credits for Natural Earth and GeoNames, and for OpenStreetMap (streets and address lookup), OpenFreeMap and OpenMapTiles, are always
 reachable; with streets they also stand on the map.
 
+**Rows** of the list start with the store's logo, or the sign of its kind of business (outlined for a community place, as its pin), and end with the
+logos of what it takes, also in words for screen readers. The buttons on the map stand in one bar. Credits fold away under the list; the map itself
+names its sources as soon as it shows streets.
+
 ## Dashboard: "Merchant map" (`/merchant/map`)
 
 Section in `DashboardSections` under Payments, key and slug `map`, not in the phone bottom menu.
@@ -59,7 +63,7 @@ Section in `DashboardSections` under Payments, key and slug `map`, not in the ph
    For an exact address: the address and, only while the lookup is on, "Find address", saying that it sends the address to OpenStreetMap
    and that the pin can be placed by hand. Town search from DigiPay's own list. Pin picker, coordinates to type instead, and for an exact
    address "Check this spot on OpenStreetMap" (new tab; says that it shows them the spot).
-2. **About**: name, category, description, hours, website, phone.
+2. **About**: name, category, logo, photo, description, hours, website, phone. The browser makes a picture small (the logo whole on white, the photo cut to 16:9) and it is saved at once; under it stands whether it waits for DigiPay or visitors see it.
 3. **Recently paid**: a switch, off, explaining what visitors will and won't see.
 4. **Preview**: the public card, built by the same code as `/map`, and "Everyone will be able to see this."
 5. **Publish**, then Save, Take off the map, View on the map.
@@ -70,7 +74,7 @@ look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still r
 ## `/operator/map` (operators)
 
 Tabs with counts: Suggestions, Reports, To look over, Due a check, Hidden. Each item shows the card (reports: reason, count and notes), its place on a small map, and
-its actions; hide, reject and remove ask for a reason. A suggestion gets "Find address" and the pin picker; Approve is available once the pin is
+its actions; hide, reject, remove and "Take the pictures off" ask for a reason. New pictures are announced with the item; "Looks good" approves them. A suggestion gets "Find address" and the pin picker; Approve is available once the pin is
 set. Proof links open in a new tab without a referrer. "This account has a hidden listing"
 is shown where it applies. A switch opens or closes the map, with a confirmation and a "View as operator" link. Others see the
 normal "not found" page.

@@ -47,6 +47,9 @@ public static class MapEndpoints
             // Only what an id can look like, so that no other API address can be reached through here.
             id.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? PassOnAsync(ctx, http, configuration, $"/listings/{id}", ct) : Task.FromResult(Refused(ctx, HttpStatusCode.NotFound)));
 
+        group.MapGet("/pictures/{id}", (string id, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
+            id.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') ? PictureAsync(ctx, http, configuration, id, ct) : Task.FromResult(Refused(ctx, HttpStatusCode.NotFound)));
+
         // POST, so that what a visitor types is in no address and therefore in no access log.
         group.MapPost("/places", async (PlacesRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
             body.Q is { Length: > 0 and <= 60 } q ? await PassOnAsync(ctx, http, configuration, $"/places?q={Uri.EscapeDataString(q)}", ct) : Refused(ctx, HttpStatusCode.BadRequest))
@@ -61,6 +64,32 @@ public static class MapEndpoints
     }
 
     private static bool HasToken(HttpContext ctx) => ctx.Request.Headers.Authorization.Count > 0;
+
+    /// <summary>A merchant's picture. Kept by browsers for 4 minutes, so that one of a hidden listing is gone within five (FR-022).</summary>
+    private static async Task<IResult> PictureAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string id, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{MapData.ApiPath}/pictures/{id}");
+        VisitorHeaders.Add(request, configuration, VisitorHeaders.AddressOf(ctx));
+        // The id names the one picture it ever stands for, so it is its own tag; the API still says whether it may be shown.
+        var etag = $"\"{id}\"";
+        if (ctx.Request.Headers.IfNoneMatch == etag) request.Headers.TryAddWithoutValidation("If-None-Match", etag);
+        try
+        {
+            using var response = await http.CreateClient("PayApi").SendAsync(request, ct);
+            if (!response.IsSuccessStatusCode && response.StatusCode is not HttpStatusCode.NotModified) return Refused(ctx, response.StatusCode);
+            ctx.Response.Headers.CacheControl = "public, max-age=240";
+            ctx.Response.Headers.ETag = etag;
+            if (response.StatusCode is HttpStatusCode.NotModified) return Results.StatusCode(StatusCodes.Status304NotModified);
+            // Whatever it holds, a browser may only show it as a picture.
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            ctx.Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+            return Results.Bytes(await response.Content.ReadAsByteArrayAsync(ct), "image/jpeg");
+        }
+        catch (Exception ex) when (ex is HttpRequestException || (ex is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return Refused(ctx, HttpStatusCode.BadGateway);
+        }
+    }
 
     /// <param name="withReason">Also hands on which field is wrong and which place it may be, as the API says it.</param>
     private static async Task<IResult> PassOnAsync(HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, string path, CancellationToken ct, object? body = null, bool withReason = false)

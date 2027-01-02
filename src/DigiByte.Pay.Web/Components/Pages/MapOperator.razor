@@ -144,6 +144,20 @@ else
                     {
                         <p class="ui-banner ui-banner-warning" data-account-hidden>This account has a hidden listing.</p>
                     }
+                    @if (item.Pictures is { Count: > 0 } pictures)
+                    {
+                        <div class="@(pictures.Any(p => p.Waiting) ? "ui-banner ui-banner-info flex-col items-start" : null)" data-item-pictures>
+                            @if (pictures.Any(p => p.Waiting))
+                            {
+                                <p>New: @string.Join(" and ", pictures.Where(p => p.Waiting).Select(p => p.Kind)). Visitors can't see @(pictures.Count(p => p.Waiting) == 1 ? "it" : "them") until you press "@(tab == Tab.Hidden ? "Show it again" : "Looks good")".</p>
+                            }
+                            @if (item.Pictures.Any(p => picturesFailed.Contains(p.Id)))
+                            {
+                                <p role="alert">A picture couldn't be loaded. Refresh the page before you decide.</p>
+                            }
+                            <button type="button" class="btn-secondary btn-sm" data-remove-pictures disabled="@busy" @onclick="() => { reason = string.Empty; refusingPictures = item; }">Take the pictures off</button>
+                        </div>
+                    }
                     <p class="text-sm">Published @(item.PublishedAt is { } at ? clock.Show(at) : "never, or since deleted by its merchant").</p>
                     @if (item.HiddenAt is { } hiddenAt)
                     {
@@ -202,6 +216,15 @@ else
             <p class="field-hint">The merchant sees this.</p>
         </div>
     </ConfirmDialog>
+    <ConfirmDialog Open="refusingPictures is not null" Title="Take the pictures off?" ConfirmLabel="Take them off"
+                   Busy="busy" ConfirmDisabled="string.IsNullOrWhiteSpace(reason)" OnCancel="() => refusingPictures = null" OnConfirm='() => ActAsync(refusingPictures!, "remove-pictures", reason)'>
+        <p>They are deleted. The rest of the listing stays as it is, and the merchant can add others, which you see first.</p>
+        <div class="field mt-3">
+            <label class="field-label" for="map-pictures-reason">Reason</label>
+            <textarea id="map-pictures-reason" class="input" rows="3" maxlength="280" @bind="reason" @bind:event="oninput"></textarea>
+            <p class="field-hint">The merchant sees this.</p>
+        </div>
+    </ConfirmDialog>
     <ConfirmDialog Open="refusing is not null" Title="@(refusing?.Status == "waiting" ? "Reject this suggestion?" : "Remove this place?")" ConfirmLabel="@(refusing?.Status == "waiting" ? "Reject" : "Remove")"
                    Busy="busy" ConfirmDisabled="string.IsNullOrWhiteSpace(reason)" OnCancel="() => refusing = null"
                    OnConfirm='() => ActOnPlaceAsync(refusing!, refusing!.Status == "waiting" ? "reject" : "remove", reason)'>
@@ -245,7 +268,9 @@ else
     private bool missing, busy, switching, cardsStale, disposed;
     private string reason = "";
     private QueueDto? queue;
-    private ItemDto? hiding;
+    private ItemDto? hiding, refusingPictures;
+    private readonly Dictionary<string, string> pictureData = [];
+    private readonly HashSet<string> picturesFailed = [];
     private MapPlaceReview.PlaceDto? refusing;
     private readonly Dictionary<string, ElementReference> cards = [];
     private ElementReference mapElement;
@@ -308,12 +333,31 @@ else
                 cardsStale = false;
                 cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
                 foreach (var entry in Entries)
-                    if (cards.TryGetValue(entry.Key, out var element)) await cardModule.InvokeVoidAsync("show", element, (object?)entry.Item ?? entry.Place);
+                    if (cards.TryGetValue(entry.Key, out var element)) await cardModule.InvokeVoidAsync("show", element, entry.Item is { } listed ? await WithPicturesAsync(listed) : entry.Place);
             }
             if (shownMap != mountedMap) await MountMapAsync();
         }
         catch (JSDisconnectedException) { }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException) { Log.LogWarning(ex, "The operator's map page couldn't be drawn"); }
+    }
+
+    /// <summary>The listing with the pictures themselves: the browser can't ask for those that wait, as it has no sign-in to send with them.</summary>
+    private async Task<ItemDto> WithPicturesAsync(ItemDto item)
+    {
+        foreach (var picture in item.Pictures ?? [])
+        {
+            if (pictureData.ContainsKey(picture.Id) || picturesFailed.Contains(picture.Id)) continue;
+            try
+            {
+                using var response = await SendAsync(HttpMethod.Get, $"{Path}/pictures/{Uri.EscapeDataString(picture.Id)}", null);
+                if (response.IsSuccessStatusCode) pictureData[picture.Id] = "data:image/jpeg;base64," + Convert.ToBase64String(await response.Content.ReadAsByteArrayAsync());
+                else picturesFailed.Add(picture.Id);
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { picturesFailed.Add(picture.Id); }
+            if (picturesFailed.Contains(picture.Id)) StateHasChanged();
+        }
+        string? Of(string kind) => item.Pictures?.Find(p => p.Kind == kind) is { } p ? pictureData.GetValueOrDefault(p.Id) : null;
+        return item with { Logo = Of("logo"), Photo = Of("photo") };
     }
 
     // One map at a time: a browser allows only a few at once.
@@ -391,10 +435,10 @@ else
         try
         {
             using var response = await SendAsync(HttpMethod.Post, $"{Path}/listings/{Uri.EscapeDataString(item.Id)}/{action}", new { version = item.Version, reason = why });
-            if (response.IsSuccessStatusCode) Toasts.Success(action switch { "hide" => "Hidden.", "restore" => "Shown again.", "replace-place" => "Replaced. Only this listing is on the map.", _ => "Marked as looked over." });
+            if (response.IsSuccessStatusCode) Toasts.Success(action switch { "hide" => "Hidden.", "restore" => "Shown again.", "remove-pictures" => "The pictures are off.", "replace-place" => "Replaced. Only this listing is on the map.", _ => "Marked as looked over." });
             else if (response.StatusCode == HttpStatusCode.Conflict) Toasts.Warning("That listing changed in the meantime. Look at it again.");
             else Toasts.Error(await ApiError.ReadAsync(response));
-            hiding = null;
+            hiding = refusingPictures = null;
             await LoadAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Toasts.Error(ApiError.Network); }
@@ -473,5 +517,7 @@ else
     private sealed record ReportDto(string Id, string Reason, int Count, List<string> Notes, DateTime CreatedAt, DateTime LastReportedAt, ItemDto? Listing, MapPlaceReview.PlaceDto? Place);
     private sealed record ItemDto(string Id, Guid Version, string Name, string Cat, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
         string? Tz, string? Cc, bool Approx, string? Address, double? Lat, double? Lon, bool Dgb, bool Dd, bool OnMap, DateTime? PublishedAt, DateTime? HiddenAt, string? HiddenReason,
-        DateTime? ReviewRequestedAt, bool AccountHasHidden, MapPlaceReview.PlaceDto? Replaces);
+        DateTime? ReviewRequestedAt, bool AccountHasHidden, MapPlaceReview.PlaceDto? Replaces,
+        List<PictureDto>? Pictures = null, string? Logo = null, string? Photo = null);
+    private sealed record PictureDto(string Id, string Kind, bool Waiting);
 }

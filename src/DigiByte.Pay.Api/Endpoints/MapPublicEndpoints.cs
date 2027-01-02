@@ -17,6 +17,7 @@ public static class MapPublicEndpoints
 {
     public const string ReadLimit = "map-read";
     public const string SearchLimit = "map-search";
+    public const string PictureLimit = "map-picture";
 
     public static RouteGroupBuilder MapMapPublicEndpoints(this RouteGroupBuilder group)
     {
@@ -46,14 +47,29 @@ public static class MapPublicEndpoints
                 // No payment link: DigiPay can't take payments for it (FR-032). The proof link is for operators only.
                 return Results.Ok(new { p.Id, p.Kind, p.Name, p.Cat, p.Lat, p.Lon, p.Approx, p.Cc, p.Dgb, p.Dd, p.Paid, p.New, place.Address, place.Website, place.CheckedAt });
             }
-            var i = snapshot.ToItem(listing!, store, dd);
+            var i = snapshot.ToItem(listing!, store, dd, (await MapPictureRules.ApprovedAsync(db, listing!.Id, ct)).GetValueOrDefault(listing.Id));
             return Results.Ok(new
             {
-                i.Id, i.Kind, i.Name, i.Cat, i.Lat, i.Lon, i.Approx, i.Cc, i.Dgb, i.Dd, i.Paid, i.New, i.Hours, i.Tz,
+                i.Id, i.Kind, i.Name, i.Cat, i.Lat, i.Lon, i.Approx, i.Cc, i.Dgb, i.Dd, i.Paid, i.New, i.Hours, i.Tz, i.Logo, i.Photo,
                 Address = listing!.PublicAddress, listing.Description, listing.Website, listing.Phone,
                 PayUrl = StorefrontCheckoutService.IsAvailable(store) ? $"/pay/store/{Uri.EscapeDataString(store.Id)}" : null,
             });
         }).RequireRateLimiting(ReadLimit);
+
+        // Only an approved picture of a listing that is public right now, so hiding the listing hides its pictures too.
+        group.MapGet("/pictures/{id}", async (string id, HttpContext ctx, DigiPayDbContext db, OperatorGate gate, CancellationToken ct) =>
+        {
+            var access = await AccessAsync(ctx.Request, db, gate, ct);
+            if (access is Access.None) return Closed();
+            var listings = MapVisibility.Listings(db, access is Access.Operator);
+            var found = db.MapPictures.AsNoTracking().Where(p => p.Id == id && p.ApprovedAt != null && listings.Any(l => l.Id == p.ListingId));
+            var etag = $"\"{id}\"";
+            if (ctx.Request.Headers.IfNoneMatch == etag && await found.AnyAsync(ct)) return Results.StatusCode(StatusCodes.Status304NotModified);
+            if (await found.Select(p => p.Jpeg).FirstOrDefaultAsync(ct) is not { } jpeg) return Results.NotFound(new { error = "not_found" });
+            ctx.Response.Headers.ETag = etag;
+            ctx.Response.Headers.XContentTypeOptions = "nosniff";
+            return Results.Bytes(jpeg, "image/jpeg");
+        }).RequireRateLimiting(PictureLimit);
 
         // DigiPay's own list of towns; what is typed goes nowhere else and isn't logged. It says nothing about the map, and "Add your
         // business" needs it while the map is closed.

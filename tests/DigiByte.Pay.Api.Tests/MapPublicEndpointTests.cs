@@ -13,7 +13,7 @@ namespace DigiByte.Pay.Api.Tests;
 public class MapPublicEndpointTests
 {
     private const string Map = "/v1/pay/public/map";
-    private static readonly string[] ItemFields = ["approx", "cat", "cc", "dd", "dgb", "hours", "id", "kind", "lat", "lon", "name", "new", "paid", "tz"];
+    private static readonly string[] ItemFields = ["approx", "cat", "cc", "dd", "dgb", "hours", "id", "kind", "lat", "logo", "lon", "name", "new", "paid", "photo", "tz"];
 
     private static async Task Open(MapTestHost host, bool open = true) =>
         Assert.Equal(HttpStatusCode.OK, (await host.Send(HttpMethod.Put, "/v1/pay/operator/map/open", (await host.Operator()).Token, new { open })).Status);

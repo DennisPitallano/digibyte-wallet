@@ -2,6 +2,7 @@ using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
 using DigiByte.Pay.Api.Services;
 using DigiByte.Pay.Api.Services.Map;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Endpoints;
@@ -64,9 +65,49 @@ public static class MapListingEndpoints
             if (listing is null) return Results.NoContent();
             // The row stays, without content, so that a hidden listing is still hidden when it is filled in again.
             Clear(listing);
+            db.MapPictures.RemoveRange(await db.MapPictures.Where(p => p.ListingId == listing.Id).ToListAsync());
             if (!await TrySaveAsync(db, listing)) return Conflict("changed");
             await audit.LogAsync(store!.MerchantId, "map.remove", "Store", store.Id, $"Took store \"{store.Name}\" off the merchant map");
             return Results.NoContent();
+        });
+
+        // Saved at once, apart from the form, and public only after an operator has looked it over.
+        group.MapPut("/{storeId}/map-listing/pictures/{kind}", async (string storeId, string kind, PictureInput body, HttpRequest http, DigiPayDbContext db,
+            DdSurfacesGate dd, AddressLookup lookup, AuditLogger audit) =>
+        {
+            var (store, listing, error) = await LoadAsync(storeId, http, db);
+            if (error is not null) return error;
+            if (MapPictureRules.SizeOf(kind) is null) return Results.NotFound();
+            if (MapPictureRules.Clean(body.Jpeg, kind) is not { } jpeg) return Results.BadRequest(new { error = "invalid_field", field = "jpeg" });
+            if (listing is null)
+            {
+                listing = new MapListing { Id = $"lst_{RandomId.New(16)}", StoreId = store!.Id, MerchantId = store.MerchantId };
+                db.MapListings.Add(listing);
+            }
+            db.MapPictures.RemoveRange(await db.MapPictures.Where(p => p.ListingId == listing.Id && p.Kind == kind).ToListAsync());
+            db.MapPictures.Add(new MapPicture { Id = $"pic_{RandomId.New(16)}", ListingId = listing.Id, Kind = kind, Jpeg = jpeg });
+            listing.ReviewedAt = null;
+            listing.PicturesRefused = null;
+            try { if (!await TrySaveAsync(db, listing)) return Conflict("changed"); }
+            // Another upload of the same kind was faster.
+            catch (DbUpdateException) { return Conflict("changed"); }
+            await audit.LogAsync(store!.MerchantId, "map.picture", "Store", store.Id, $"Added a {kind} to the merchant map listing of store \"{store.Name}\"");
+            return Results.Ok(await StateAsync(db, store, listing, dd, lookup));
+        }).WithMetadata(new RequestSizeLimitAttribute(MapPictureRules.MaxBytes * 2));
+
+        group.MapDelete("/{storeId}/map-listing/pictures/{kind}", async (string storeId, string kind, HttpRequest http, DigiPayDbContext db,
+            DdSurfacesGate dd, AddressLookup lookup, AuditLogger audit) =>
+        {
+            var (store, listing, error) = await LoadAsync(storeId, http, db);
+            if (error is not null) return error;
+            var old = listing is null ? [] : await db.MapPictures.Where(p => p.ListingId == listing.Id && p.Kind == kind).ToListAsync();
+            if (old.Count > 0)
+            {
+                db.MapPictures.RemoveRange(old);
+                if (!await TrySaveAsync(db, listing!)) return Conflict("changed");
+                await audit.LogAsync(store!.MerchantId, "map.picture_remove", "Store", store.Id, $"Removed the {kind} from the merchant map listing of store \"{store.Name}\"");
+            }
+            return Results.Ok(await StateAsync(db, store!, listing, dd, lookup));
         });
 
         group.MapPost("/{storeId}/map-listing/confirm", async (string storeId, HttpRequest http, DigiPayDbContext db,
@@ -234,7 +275,7 @@ public static class MapListingEndpoints
         listing.Lat = listing.Lon = listing.PublicLat = listing.PublicLon = null;
         listing.Approximate = listing.ShowRecentlyPaid = listing.RecentlyPaid = false;
         listing.PublishedAt = listing.ConfirmedAt = listing.LapsedAt = listing.ReviewedAt = null;
-        listing.ReplacesPlaceId = null;
+        listing.ReplacesPlaceId = listing.PicturesRefused = null;
     }
 
     private static async Task<object> StateAsync(DigiPayDbContext db, PayStore store, MapListing? l, DdSurfacesGate dd, AddressLookup lookup)
@@ -242,8 +283,11 @@ public static class MapListingEndpoints
         var blockers = new List<string>();
         if (store.Network != "mainnet") blockers.Add("testnet");
         if (string.IsNullOrEmpty(store.Xpub) && string.IsNullOrEmpty(store.ReceiveAddress)) blockers.Add("no_receive");
+        var pictures = l is null ? [] : await db.MapPictures.AsNoTracking().Where(p => p.ListingId == l.Id).ToListAsync();
+        object? Picture(string kind) => pictures.Find(p => p.Kind == kind) is { } p ? new { p.Jpeg, Waiting = p.ApprovedAt is null } : null;
         return new
         {
+            Logo = Picture(MapPicture.Logo), Photo = Picture(MapPicture.Photo), l?.PicturesRefused,
             State = l switch
             {
                 { HiddenAt: not null } => "hidden",
@@ -294,6 +338,7 @@ public static class MapListingEndpoints
     }
 }
 
+public sealed record PictureInput(byte[]? Jpeg);
 public sealed record SamePlaceRequest(string? PlaceId);
 public sealed record FindRequest(string? Q);
 public sealed record NearRequest(double? Lat, double? Lon, string? Country);
