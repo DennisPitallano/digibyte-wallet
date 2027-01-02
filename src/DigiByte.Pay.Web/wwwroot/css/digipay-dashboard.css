@@ -502,3 +502,23 @@
 /* A dot on More: something waits for an operator of the merchant map (specs/048). */
 .dp-bottom-icon.has-waiting { position: relative; }
 .dp-bottom-icon.has-waiting::after { content: ""; position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: #d97706; border: 1px solid var(--ui-surface); }
+
+/* ----- Overview ----- */
+@media (max-width: 1023px) { .dash-new-payment { display: none; } } /* the menu at the bottom has it */
+.sales-today { padding: 1.25rem 1.5rem; }
+.sales-today > * { margin: 0; }
+.sales-today-value { margin-top: 0.25rem; color: var(--ui-text); font-size: clamp(1.875rem, 6vw, 2.5rem); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.sales-today-dd { color: var(--ui-text); font-weight: 600; }
+.sales-today-more { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.5rem; color: var(--ui-text-muted); font-size: 0.875rem; }
+
+/* The amount is what a new payment is about. */
+.dash-amount { min-height: 64px; font-size: 1.75rem; font-weight: 700; }
+
+/* ----- Settings and Stores ----- */
+.dash-group { margin-bottom: 0.75rem; color: var(--ui-text); font-size: 1.125rem; font-weight: 700; }
+/* Stays in reach while something typed isn't saved, above the phone's menu. */
+.dash-save { position: sticky; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-top: 1rem; padding: 0.75rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); }
+@media (max-width: 1023px) { .dash-save { bottom: calc(6rem + env(safe-area-inset-bottom)); } }
+.dash-chip { margin-left: 0.375rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--ui-ghost-hover); color: var(--ui-ghost-text); font-size: 0.75rem; }
+.btn-ghost.dash-quiet-danger { color: var(--ui-text-muted); }
+.btn-ghost.dash-quiet-danger:hover, .btn-ghost.dash-quiet-danger:focus-visible { color: var(--ui-danger); }

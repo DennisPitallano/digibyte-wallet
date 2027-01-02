@@ -84,31 +84,59 @@ else
             }
             else if (activeTab == "overview")
             {
-                <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
-                    <h1 class="@H1">Overview</h1>
-                    <span class="@Muted">Store: <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong></span>
+                <div class="flex items-center justify-between gap-2 flex-wrap mb-6 slide-up">
+                    <div>
+                        <h1 class="@H1">Overview</h1>
+                        <p class="@Muted m-0">Store: <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong></p>
+                    </div>
+                    @if (activeStore.HasReceive && (allTotal > 0 || (allTotal is null && countsTried)))
+                    {
+                        @* A new store has it as its next step. On a phone the menu at the bottom has it. *@
+                        <a href="@HrefFor(DashboardSections.ForKey("new"))" class="btn-primary dash-new-payment"><Icon Name="plus" Class="w-4 h-4" /><span>New payment</span></a>
+                    }
                 </div>
-                <p class="@Muted mb-6 slide-up-delay-1">Summary of this store's activity.</p>
 
-                <MapListingNotice @key="activeStore.Id" StoreId="@activeStore.Id" Send="SendAsync" />
+                <MapListingNotice @key="activeStore.Id" StoreId="@activeStore.Id" Send="SendAsync" OnState="OnMapStateAsync" />
 
-                @if (ShowChecklist)
+                @if (ShowChecklist && !(activeStore.HasReceive && allTotal > 0))
                 {
                     @GettingStarted
                 }
 
-                @if (activeStore.HasReceive)
+                @if (activeStore.HasReceive && allTotal is null && !countsTried)
                 {
-                    @if (WebhookFailing)
-                    {
-                        @* FR-024: recent deliveries are failing; link straight to the log. *@
-                        <div class="ui-banner ui-banner-warning mb-4" role="status">
-                            <Icon Name="alert" Class="" />
-                            <p>Webhook deliveries to your server are failing. <a href="@($"{HrefFor(DashboardSections.ForKey("webhook"))}#delivery-log")" class="font-semibold underline">See the delivery log</a> to find out why.</p>
-                        </div>
-                    }
+                    <div aria-busy="true"><span class="sr-only" role="status">Loading your sales</span><Skeleton Shape="block" Count="2" /></div>
+                }
+                else if (activeStore.HasReceive && allTotal is not 0)
+                {
+                    @* Money first, then what needs the merchant, then how sales are trending on the merchant's own days
+                       (GET /stores/{id}/stats/daily). A store without payments has only the steps above: no rows of zeros. *@
+                    <SalesOverview Token="@(token ?? string.Empty)" StoreId="@activeStoreId" TimeZoneId="@clock.Zone.Id"
+                                   Currency="@activeStore.DefaultCurrency">
+                        @if (Sum("underpaid") is int underpaid and > 0)
+                        {
+                            <div class="ui-banner ui-banner-warning mb-4" role="status" data-underpaid-notice>
+                                <Icon Name="alert" Class="" />
+                                <p>@(underpaid == 1 ? "1 payment came in short." : $"{CountText(underpaid)} payments came in short.") <a href="@PaymentsHref("underpaid")" class="font-semibold underline">See what to do</a></p>
+                            </div>
+                        }
+                        @if (WebhookFailing)
+                        {
+                            @* FR-024: recent deliveries are failing; link straight to the log. *@
+                            <div class="ui-banner ui-banner-warning mb-4" role="status">
+                                <Icon Name="alert" Class="" />
+                                <p>Webhook deliveries to your server are failing. <a href="@($"{HrefFor(DashboardSections.ForKey("webhook"))}#delivery-log")" class="font-semibold underline">See the delivery log</a> to find out why.</p>
+                            </div>
+                        }
+                        @if (ShowChecklist)
+                        {
+                            @GettingStarted
+                        }
+                    </SalesOverview>
+
                     @* Totals for this store, all time (the API's counts, not just the first page).
                        Underpaid needs the merchant to act, so it has its own tile apart from Expired. *@
+                    <h2 class="@H2 mb-3">All time</h2>
                     <div class="dash-stats mb-6">
                         <Stat Label="All payments" Value="@CountText(allTotal)" Href="@PaymentsHref(null)" />
                         <Stat Label="Paid" Value="@CountText(Sum("paid", "confirmed"))" Hint="Received or confirmed" />
@@ -117,17 +145,6 @@ else
                               Attention="@(Sum("underpaid") > 0)" Hint="@(Sum("underpaid") > 0 ? "Needs your action" : "Nothing to sort out")" />
                         <Stat Label="Expired" Value="@CountText(Sum("expired"))" Href="@PaymentsHref("expired")" Hint="Closed unpaid" />
                     </div>
-
-                    @* How sales are trending: revenue and payments per day on the merchant's own days, with the
-                       outcome split and a comparison with the period before (GET /stores/{id}/stats/daily). *@
-                    <SalesOverview Token="@(token ?? string.Empty)" StoreId="@activeStoreId" TimeZoneId="@clock.Zone.Id"
-                                   Currency="@activeStore.DefaultCurrency" />
-
-                    <section class="@Card scale-in-delay-2">
-                        <h2 class="@H2">New payment</h2>
-                        <p class="@Muted m-0">Create a payment and show its QR code to your customer.</p>
-                        <a href="@HrefFor(DashboardSections.ForKey("new"))" class="btn-primary self-start"><Icon Name="plus" Class="w-4 h-4" /><span>New payment</span></a>
-                    </section>
                 }
             }
             else if (activeTab == "new")
@@ -150,24 +167,32 @@ else
                 else
                 {
                     <section class="@Card scale-in-delay-1">
-                        @if (DdOffered)
-                        {
-                            @* specs/033 US2: a one-off payment can be in DigiDollar (1 DD = $1). *@
-                            <div class="segmented w-fit" role="group" aria-label="Payment in">
-                                <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "DGB" ? "true" : "false")"
-                                        @onclick='() => SetNewCurrency("DGB")'>DGB</button>
+                        <div class="segmented w-fit" role="group" aria-label="Payment in">
+                            <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "FIAT" ? "true" : "false")"
+                                    @onclick='() => SetNewCurrencyAsync("FIAT")'>Your currency</button>
+                            <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "DGB" ? "true" : "false")"
+                                    @onclick='() => SetNewCurrencyAsync("DGB")'>DGB</button>
+                            @if (DdOffered)
+                            {
+                                @* specs/033 US2: a one-off payment can be in DigiDollar (1 DD = $1). *@
                                 <button type="button" class="segmented-item" aria-pressed="@(newCurrency == "DD" ? "true" : "false")"
-                                        @onclick='() => SetNewCurrency("DD")'><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
-                            </div>
-                        }
+                                        @onclick='() => SetNewCurrencyAsync("DD")'><span class="ui-dd-label"><DdLogo />DigiDollar</span></button>
+                            }
+                        </div>
                         <div class="field">
-                            <label class="field-label" for="np-amount">@(newCurrency == "DD" ? "Amount (US dollars, paid in DD)" : "Amount (DGB)")</label>
-                            <input id="np-amount" @bind="newAmount" type="number" inputmode="decimal" step="@(newCurrency == "DD" ? "0.01" : "0.00000001")" min="0" placeholder="0.00" class="input" />
+                            <label class="field-label" for="np-amount">@(newCurrency switch { "DD" => "Amount (US dollars, paid in DD)", "DGB" => "Amount (DGB)", _ => $"Amount ({linkFiatCurrency})" })</label>
+                            <input id="np-amount" @bind="newAmountText" @bind:event="oninput" type="number" inputmode="decimal" autocomplete="off" min="0" class="input dash-amount"
+                                   step="@(newCurrency switch { "DD" => "0.01", "DGB" => "0.00000001", _ => LinkFiatStep })" placeholder="@(newCurrency == "FIAT" ? LinkFiatPlaceholder : "0.00")" />
                             @if (newCurrency == "DD")
                             {
                                 <p class="field-hint">1 DD = $1. From $1.00 to $100,000.00.</p>
                             }
                         </div>
+                        @if (newCurrency == "FIAT")
+                        {
+                            @CurrencyField("np-currency", "Price the payment in", "The customer pays the DGB equivalent at the live price when the payment is created.")
+                            @FiatPriceLine(FiatToDgb(NewAmount), "payment")
+                        }
                         <div class="field">
                             <label class="field-label" for="np-label">Label <span class="font-normal opacity-70">(optional)</span></label>
                             <input id="np-label" @bind="newLabel" placeholder="What it's for" class="input" />
@@ -184,6 +209,7 @@ else
                         {
                             <div class="ui-banner ui-banner-info flex-col items-stretch">
                                 <p class="font-semibold">Payment created</p>
+                                <p class="m-0" data-created-amount>@createdAmount</p>
                                 @if (!string.IsNullOrEmpty(createdSessionQr))
                                 {
                                     @* The customer scans this to open the checkout. *@
@@ -215,7 +241,7 @@ else
                 }
                 else
                 {
-                    <AnalyticsPanel Token="@(token ?? string.Empty)" StoreId="@activeStoreId" />
+                    <AnalyticsPanel Token="@(token ?? string.Empty)" StoreId="@activeStoreId" TimeZoneId="@clock.Zone.Id" />
                 }
             }
             else if (activeTab == "sessions")
@@ -385,10 +411,10 @@ else
                            DGB here at the live price (/v1/pay/public/price, as the POS does) and the
                            DGB amount is locked in when the link is created. *@
                         <div class="segmented w-fit" role="group" aria-label="Price in">
-                            <button type="button" class="segmented-item" aria-pressed="@(linkPriceMode == "dgb" ? "true" : "false")"
-                                    @onclick='() => linkPriceMode = "dgb"'>DGB</button>
                             <button type="button" class="segmented-item" aria-pressed="@(linkPriceMode == "fiat" ? "true" : "false")"
                                     @onclick="UseFiatPriceAsync">Your currency</button>
+                            <button type="button" class="segmented-item" aria-pressed="@(linkPriceMode == "dgb" ? "true" : "false")"
+                                    @onclick='() => linkPriceMode = "dgb"'>DGB</button>
                             @if (DdOffered)
                             {
                                 <button type="button" class="segmented-item" aria-pressed="@(linkPriceMode == "dd" ? "true" : "false")"
@@ -419,43 +445,9 @@ else
                                     <label class="field-label" for="link-amount-fiat">Amount</label>
                                     <input id="link-amount-fiat" @bind="linkAmountFiat" @bind:event="oninput" type="number" inputmode="decimal" step="@LinkFiatStep" min="0" placeholder="@LinkFiatPlaceholder" class="@Input" />
                                 </div>
-                                <div class="field">
-                                    <label class="field-label" for="link-currency">Currency</label>
-                                    @* The wallet's currency list, searchable and grouped by region (Shared/Ui/CurrencyPicker). *@
-                                    <button id="link-currency" type="button" class="@Input dash-currency-btn" aria-haspopup="dialog"
-                                            aria-label="@($"Currency: {Fiat.Name(linkFiatCurrency)}, change")" @onclick="() => linkPickerOpen = true">
-                                        <CurrencyFlag Code="@linkFiatCurrency" />
-                                        <span class="dash-currency-code">@linkFiatCurrency</span>
-                                        <span class="dash-currency-name">@Fiat.Name(linkFiatCurrency)</span>
-                                        <Icon Name="chevron-down" Class="w-4 h-4" />
-                                    </button>
-                                    <CurrencyPicker Id="link-currency-picker" IsOpen="linkPickerOpen" Selected="@linkFiatCurrency" Preferred="@StoreFiatDefault"
-                                                    Title="Price the link in" Hint="The customer pays the DGB equivalent at the live price when the link is created."
-                                                    OnSelected="PickLinkCurrencyAsync" OnClosed="() => linkPickerOpen = false" />
-                                </div>
+                                @CurrencyField("link-currency", "Price the link in", "The customer pays the DGB equivalent at the live price when the link is created.")
                             </div>
-                            @if (linkPriceLoading)
-                            {
-                                <p class="@Muted m-0" role="status">Getting the live DGB price…</p>
-                            }
-                            else if (linkDgbPrice is decimal price)
-                            {
-                                <p class="@Muted m-0" role="status">
-                                    1 DGB = @Fiat.Rate(price, linkFiatCurrency) @linkFiatCurrency@(linkPriceSource == "coingecko+fx" ? " (converted via USD)" : "").
-                                    @if (LinkFiatToDgb is decimal dgb)
-                                    {
-                                        <span>The customer pays <strong class="text-slate-900 dark:text-white">@dgb.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) DGB</strong>.</span>
-                                    }
-                                </p>
-                            }
-                            else
-                            {
-                                <div class="ui-banner ui-banner-warning" role="status">
-                                    <Icon Name="alert" Class="" />
-                                    <p>The live DGB price isn't available right now, so a link in your currency can't be created. Try again in a moment, or price the link in DGB.</p>
-                                </div>
-                                <button type="button" class="btn-secondary btn-sm self-start" @onclick="LoadLinkPriceAsync">Try again</button>
-                            }
+                            @FiatPriceLine(LinkFiatToDgb, "link")
                         }
 
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
@@ -877,32 +869,9 @@ else
             else if (activeTab == "stores")
             {
                 <div class="flex items-baseline justify-between mb-1 slide-up"><h1 class="@H1">Stores</h1></div>
-                <p class="@Muted mb-6 slide-up-delay-1">Each store has its own receive address, webhook config, and sessions. You can run multiple shops from one account.</p>
+                <p class="@Muted mb-6 slide-up-delay-1">Run several shops from one account. Each store has its own receiving address, payments and webhook.</p>
 
                 <section class="@Card scale-in-delay-1">
-                    <h2 class="@H2">Add a new store</h2>
-                    <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2 items-end">
-                        <div class="field">
-                            <label class="field-label" for="new-store-name">Store name</label>
-                            <input id="new-store-name" @bind="newStoreName" class="@Input" maxlength="120" />
-                        </div>
-                        <div class="field">
-                            <label class="field-label" for="new-store-network">Network</label>
-                            <select id="new-store-network" @bind="newStoreNetwork" class="@Input sm:w-32">
-                                <option value="mainnet">mainnet</option>
-                                <option value="testnet">testnet</option>
-                                <option value="regtest">regtest</option>
-                            </select>
-                        </div>
-                        <button class="@Btn" @onclick="AddStoreAsync" disabled="@(storeBusy || string.IsNullOrWhiteSpace(newStoreName))"
-                                aria-busy="@(storeBusy ? "true" : null)">
-                            @(storeBusy ? "Adding…" : "Add store")
-                        </button>
-                    </div>
-                    @if (storeError != null) { <p class="field-error" role="alert">@storeError</p> }
-                </section>
-
-                <section class="@Card mt-4">
                     <h2 class="@H2">Your stores</h2>
                     <ul class="list-none p-0 m-0 flex flex-col gap-2">
                         @foreach (var s in stores)
@@ -910,10 +879,10 @@ else
                             var isActive = s.Id == activeStoreId;
                             <li class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 border rounded-lg @(isActive ? "border-dgb-500 bg-dgb-500/5" : "border-slate-200 dark:border-dgb-800")">
                                 <div class="min-w-0">
-                                    <div class="font-semibold text-sm text-slate-900 dark:text-white" style="overflow-wrap:anywhere">@s.Name @(isActive ? "· active" : "")</div>
+                                    <div class="font-semibold text-sm text-slate-900 dark:text-white" style="overflow-wrap:anywhere">@s.Name @if (isActive) { <span class="dash-chip">Showing now</span> }</div>
                                     <div class="@Muted" style="overflow-wrap:anywhere">
-                                        @s.Network ·
-                                        @(s.HasReceive ? $"receiving to {s.ReceivePreview}" : "no receive configured")
+                                        @NetworkName(s.Network) ·
+                                        @(s.HasReceive ? $"receives at {s.ReceivePreview}" : "can't take payments yet: no receiving address")
                                         @(string.IsNullOrEmpty(s.WebhookUrl) ? "" : " · webhook set")
                                     </div>
                                 </div>
@@ -922,15 +891,40 @@ else
                                     {
                                         <button class="btn-secondary btn-sm" @onclick="() => SetActiveAsync(s.Id)">Switch to</button>
                                     }
-                                    <button class="btn-danger btn-sm"
-                                            @onclick='() => Ask("Delete this store?", $"\u201c{s.Name}\u201d stops taking payments and disappears from your dashboard. Payments already made are not affected. This can\u2019t be undone.", "Delete store", () => DeleteStoreAsync(s.Id))'
-                                            disabled="@(stores.Count <= 1)" title="@(stores.Count <= 1 ? "You need at least one store" : null)">
-                                        Delete
-                                    </button>
+                                    @if (stores.Count > 1)
+                                    {
+                                        <button class="btn-ghost btn-sm dash-quiet-danger" aria-label="@($"Delete {s.Name}")"
+                                                @onclick='() => Ask("Delete this store?", $"\u201c{s.Name}\u201d stops taking payments and disappears from your dashboard. Payments already made are not affected. This can\u2019t be undone.", "Delete store", () => DeleteStoreAsync(s.Id))'>
+                                            Delete
+                                        </button>
+                                    }
                                 </div>
                             </li>
                         }
                     </ul>
+                </section>
+
+                <section class="@Card mt-4">
+                    <h2 class="@H2">Add a new store</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-[1fr_auto_auto] gap-2 items-end">
+                        <div class="field">
+                            <label class="field-label" for="new-store-name">Store name</label>
+                            <input id="new-store-name" @bind="newStoreName" class="@Input" maxlength="120" />
+                        </div>
+                        <div class="field">
+                            <label class="field-label" for="new-store-network">Network</label>
+                            <select id="new-store-network" @bind="newStoreNetwork" class="@Input sm:w-48">
+                                <option value="mainnet">Main network</option>
+                                <option value="testnet">Test network (testnet)</option>
+                                <option value="regtest">Local test network (regtest)</option>
+                            </select>
+                        </div>
+                        <button class="@Btn" @onclick="AddStoreAsync" disabled="@(storeBusy || string.IsNullOrWhiteSpace(newStoreName))"
+                                aria-busy="@(storeBusy ? "true" : null)">
+                            @(storeBusy ? "Adding…" : "Add store")
+                        </button>
+                    </div>
+                    @if (storeError != null) { <p class="field-error" role="alert">@storeError</p> }
                 </section>
             }
             else if (activeTab == "apikeys")
@@ -1150,76 +1144,18 @@ else
                     <h1 class="@H1">Settings</h1>
                     <span class="@Muted">Store: <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong></span>
                 </div>
-                <p class="@Muted mb-6 slide-up-delay-1">Account profile + settings for the active store.</p>
+                <p class="@Muted mb-6 slide-up-delay-1">How this store takes payments, and your own account.</p>
 
-                <section class="@Card scale-in-delay-1">
-                    <h2 class="@H2">Profile (account)</h2>
-                    <p class="@Muted m-0">Display name for you as a DigiPay account owner. Store-facing names are set per store below.</p>
-                    <div class="field">
-                        <label class="field-label" for="account-name">Display name</label>
-                        <input id="account-name" @bind="nameInput" placeholder="@account.DisplayName" class="@Input" maxlength="120" />
-                    </div>
-                    <button class="@Btn self-start" @onclick="SaveNameAsync" disabled="@(nameBusy || string.IsNullOrWhiteSpace(nameInput) || nameInput.Trim() == account.DisplayName)">
-                        @(nameBusy ? "Saving…" : "Save")
-                    </button>
-                    @if (nameMessage != null) { <p class="@Muted m-0">@nameMessage</p> }
-                    @if (nameError != null) { <p class="field-error" role="alert">@nameError</p> }
-                </section>
-
-                <section class="@Card mt-4">
-                    <h2 class="@H2">Store name</h2>
-                    <p class="@Muted m-0">Shown to buyers on the hosted checkout and in webhook payloads.</p>
-                    <div class="field">
-                        <label class="field-label" for="store-name">Store name</label>
-                        <input id="store-name" @bind="storeNameInput" placeholder="@activeStore.Name" class="@Input" maxlength="120" />
-                    </div>
-                    <button class="@Btn self-start" @onclick="SaveStoreNameAsync" disabled="@(storeNameBusy || string.IsNullOrWhiteSpace(storeNameInput) || storeNameInput.Trim() == activeStore.Name)">
-                        @(storeNameBusy ? "Saving…" : "Save")
-                    </button>
-                    @if (storeNameError != null) { <p class="field-error" role="alert">@storeNameError</p> }
-                </section>
-
-                <section class="@Card mt-4">
-                    <h2 class="@H2">Default currency</h2>
-                    <p class="@Muted m-0">Payment links and newly paired POS tablets start in this currency. A cashier can still pick another on each tablet.</p>
-                    <div class="field">
-                        <label class="field-label" for="store-currency">Currency</label>
-                        <button id="store-currency" type="button" class="@Input dash-currency-btn" aria-haspopup="dialog" disabled="@defaultCurrencyBusy"
-                                aria-label="@($"Default currency: {DefaultCurrencyName(activeStore.DefaultCurrency)}, change")" @onclick="() => defaultCurrencyPickerOpen = true">
-                            @if (activeStore.DefaultCurrency is { } current)
-                            {
-                                <CurrencyFlag Code="@current" />
-                                <span class="dash-currency-code">@current</span>
-                                <span class="dash-currency-name">@DefaultCurrencyName(current)</span>
-                            }
-                            else
-                            {
-                                <span class="dash-currency-name">Not set: links and new tablets start in DGB</span>
-                            }
-                            <Icon Name="chevron-down" Class="w-4 h-4" />
-                        </button>
-                        <CurrencyPicker Id="store-currency-picker" IsOpen="defaultCurrencyPickerOpen" Selected="@activeStore.DefaultCurrency" IncludeDgb="true" IncludeDd="@DdOffered"
-                                        Title="Default currency" Hint="Payment links and new POS tablets for this store start in this currency."
-                                        OnSelected="SaveDefaultCurrencyAsync" OnClosed="() => defaultCurrencyPickerOpen = false" />
-                    </div>
-                    @if (activeStore.DefaultCurrency is not null)
-                    {
-                        <button class="@BtnGhost self-start" @onclick="() => SaveDefaultCurrencyAsync(null)" disabled="@defaultCurrencyBusy">
-                            @(defaultCurrencyBusy ? "Saving…" : "Clear default")
-                        </button>
-                    }
-                    @if (defaultCurrencyError != null) { <p class="field-error" role="alert">@defaultCurrencyError</p> }
-                </section>
-
-                <section id="receive" class="@Card mt-4" tabindex="-1">
-                    <h2 class="@H2">Where you receive payments</h2>
+                <h2 class="dash-group">This store</h2>
+                <section id="receive" class="@Card" tabindex="-1">
+                    <h3 class="@H2">Where you receive payments</h3>
                     @if (activeStore.HasReceive)
                     {
                         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                             <div class="min-w-0">
                                 <div class="@Eyebrow">Current</div>
                                 <div class="font-mono text-sm font-semibold my-0.5 break-all">@activeStore.ReceivePreview</div>
-                                <div class="@Muted">@(activeStore.ReceiveMode == "xpub" ? "Fresh address per session" : "Single reused address")</div>
+                                <div class="@Muted">@(activeStore.ReceiveMode == "xpub" ? "A new address for each payment" : "The same address every time")</div>
                             </div>
                             <button class="@BtnGhost shrink-0" @onclick="() => showEditReceive = !showEditReceive">
                                 @(showEditReceive ? "Cancel" : "Change")
@@ -1241,23 +1177,52 @@ else
                 </section>
 
                 <section class="@Card mt-4">
-                    <h2 class="@H2">Default session expiry</h2>
-                    <p class="@Muted m-0">How long a pending session stays open before it expires. Defaults to 30 minutes. Late payments (up to 3 days past expiry) still reconcile automatically.</p>
-                    <label class="field-label" for="expiry-input">Minutes</label>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                        <input id="expiry-input" @bind="expiryInput" type="number" min="1" max="1440" placeholder="30"
-                               class="@Input flex-1" aria-describedby="expiry-hint" />
-                        <button class="@Btn sm:shrink-0" @onclick="SaveExpiryAsync" disabled="@expiryBusy">
-                            @(expiryBusy ? "Saving…" : "Save")
-                        </button>
+                    <h3 class="@H2">Store details</h3>
+                    <div class="field">
+                        <label class="field-label" for="store-name">Store name</label>
+                        <input id="store-name" value="@(storeNameInput ?? activeStore.Name)" @oninput="e => storeNameInput = e.Value?.ToString()" @onkeydown="SaveOnEnterAsync" class="@Input" maxlength="120" aria-invalid="@(storeNameError is null ? null : "true")" />
+                        <p class="field-hint">Customers see it on this store's own pay page. It also shows on its POS tablets.</p>
+                        @if (storeNameError != null) { <p class="field-error" role="alert">@storeNameError</p> }
                     </div>
-                    <div id="expiry-hint" class="@Muted text-[0.6875rem] mt-0.5">1 to 1440 minutes. Leave blank for the default (30).</div>
-                    @if (expiryMessage != null) { <p class="@Muted m-0">@expiryMessage</p> }
-                    @if (expiryError != null) { <p class="field-error" role="alert">@expiryError</p> }
+                    <div class="field">
+                        <label class="field-label" for="store-currency">Default currency</label>
+                        <button id="store-currency" type="button" class="@Input dash-currency-btn" aria-haspopup="dialog" disabled="@defaultCurrencyBusy"
+                                aria-label="@($"Default currency: {DefaultCurrencyName(activeStore.DefaultCurrency)}, change")" @onclick="() => defaultCurrencyPickerOpen = true">
+                            @if (activeStore.DefaultCurrency is { } current)
+                            {
+                                <CurrencyFlag Code="@current" />
+                                <span class="dash-currency-code">@current</span>
+                                <span class="dash-currency-name">@DefaultCurrencyName(current)</span>
+                            }
+                            else
+                            {
+                                <span class="dash-currency-name">Not set: payments start in DGB</span>
+                            }
+                            <Icon Name="chevron-down" Class="w-4 h-4" />
+                        </button>
+                        <CurrencyPicker Id="store-currency-picker" IsOpen="defaultCurrencyPickerOpen" Selected="@activeStore.DefaultCurrency" IncludeDgb="true" IncludeDd="@DdOffered"
+                                        Title="Default currency" Hint="Payment links and new POS tablets for this store start in this currency."
+                                        OnSelected="SaveDefaultCurrencyAsync" OnClosed="() => defaultCurrencyPickerOpen = false" />
+                        <p class="field-hint">New payments, payment links and newly paired POS tablets start in it. It is saved as soon as you choose it.</p>
+                    </div>
+                    @if (activeStore.DefaultCurrency is not null)
+                    {
+                        <button class="@BtnGhost self-start" @onclick="() => SaveDefaultCurrencyAsync(null)" disabled="@defaultCurrencyBusy">
+                            @(defaultCurrencyBusy ? "Saving…" : "Clear default")
+                        </button>
+                    }
+                    @if (defaultCurrencyError != null) { <p class="field-error" role="alert">@defaultCurrencyError</p> }
+                    <div class="field">
+                        <label class="field-label" for="expiry-input">Time to pay (minutes)</label>
+                        <input id="expiry-input" @bind="expiryInput" @bind:event="oninput" @onkeydown="SaveOnEnterAsync" type="number" min="1" max="1440" placeholder="30"
+                               class="@Input" aria-describedby="expiry-hint" aria-invalid="@(expiryError is null ? null : "true")" />
+                        <p id="expiry-hint" class="field-hint">How long a payment stays open, 1 to 1440. Leave it empty for 30. Money that arrives up to 3 days late is still matched.</p>
+                        @if (expiryError != null) { <p class="field-error" role="alert">@expiryError</p> }
+                    </div>
                 </section>
 
                 <section class="@Card mt-4">
-                    <h2 class="@H2 ui-dd-heading"><DdLogo Size="28" />Accept DigiDollar (DD) <span class="text-[0.625rem] font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 align-middle ml-1">Beta</span></h2>
+                    <h3 class="@H2 ui-dd-heading"><DdLogo Size="28" />Accept DigiDollar (DD) <span class="text-[0.625rem] font-semibold uppercase tracking-widest text-amber-600 dark:text-amber-400 align-middle ml-1">Beta</span></h3>
                     <p id="dd-setting-text" class="@Muted m-0">@Merchant.DigiDollarSettingText.Description(DdSurfacesEnabled)</p>
                     <DdKeyCard Token="@(token ?? string.Empty)" StoreId="@activeStore.Id" Network="@activeStore.Network"
                                DdKey="@activeStore.DdKey" OnChanged="OnDdKeyChangedAsync" />
@@ -1289,7 +1254,26 @@ else
                     }
                 </section>
 
+                <h2 class="dash-group mt-8">Your account</h2>
+                <section class="@Card">
+                    <div class="field">
+                        <label class="field-label" for="account-name">Your name or business</label>
+                        <input id="account-name" value="@(nameInput ?? account.DisplayName)" @oninput="e => nameInput = e.Value?.ToString()" @onkeydown="SaveOnEnterAsync" class="@Input" maxlength="120" aria-invalid="@(nameError is null ? null : "true")" />
+                        <p class="field-hint">Customers see it on the checkout and receipt of payments you create. Use your business name if you like.</p>
+                        @if (nameError != null) { <p class="field-error" role="alert">@nameError</p> }
+                    </div>
+                </section>
+
                 <AccountDeletionPanel Token="@(token ?? string.Empty)" />
+
+                @if (SettingsDirty)
+                {
+                    <section class="dash-save" aria-label="Save" data-settings-save>
+                        <button type="button" class="btn-primary btn-sm" @onclick="SaveSettingsAsync" disabled="@settingsBusy" aria-busy="@(settingsBusy ? "true" : null)">@(settingsBusy ? "Saving…" : "Save changes")</button>
+                        <button type="button" class="btn-ghost btn-sm" @onclick="ResetSettings" disabled="@settingsBusy">Undo</button>
+                        <span class="text-xs" role="status">Unsaved changes</span>
+                    </section>
+                }
             }
             </div>
             }
@@ -1352,6 +1336,7 @@ else
         // POS: reload the paired devices on each visit so revoked ones fall off.
         if (changed && sec.Key == "pos") { _ = LoadPosDevicesAsync(); _ = RestorePairingAsync(); }
         if (sec.Key != "pos") StopPairingWatch();
+        if (changed && (sec.Key == "new" && newCurrency == "FIAT" || sec.Key == "links" && linkPriceMode == "fiat")) _ = EnsureFreshPriceAsync();
         var storeChanged = await ApplyStoreParamAsync();
         // The store change already reloaded the list with the new filter.
         if (filterChanged && !storeChanged) await LoadSessionsAsync();
@@ -1471,6 +1456,8 @@ else
 
     private static string FormatFiat(decimal amount, string currency) => Fiat.FormatWithCode(amount, currency);
 
+    private static string NetworkName(string network) => network switch { "mainnet" => "Main network", "testnet" => "Test network", "regtest" => "Local test network", _ => network };
+
     /// <summary>A tile number, or a dash while the counts are loading.</summary>
     private static string CountText(int? n) => n is int v ? v.ToString("N0", System.Globalization.CultureInfo.InvariantCulture) : "–";
 
@@ -1508,22 +1495,47 @@ else
         (apiKeys?.Any(k => !k.IsRevoked) ?? false)
         || !string.IsNullOrWhiteSpace(activeStore?.WebhookUrl)
         || (posDevices?.Count ?? 0) > 0;
-    private int StepsDone => (StepReceive ? 1 : 0) + (StepFirstPayment ? 1 : 0) + (StepConnect ? 1 : 0);
+    /// <summary>The store's listing on the merchant map, from <see cref="MapListingNotice"/>; null when it can't be read.</summary>
+    private string? mapState;
+    private bool mapKnown, mapSkipped;
+    /// <summary>The map is a step for stores on the main network, unless the merchant said that it isn't for this one.</summary>
+    private bool MapStep => mapState is not null && !mapSkipped && activeStore?.Network == "mainnet";
+    private bool StepMap => mapState is "published" or "hidden" or "lapsed";
+    private int Steps => MapStep ? 4 : 3;
+    private int StepsDone => (StepReceive ? 1 : 0) + (StepFirstPayment ? 1 : 0) + (StepConnect ? 1 : 0) + (MapStep && StepMap ? 1 : 0);
+
+    private string MapSkipKey => $"digipay-map-skip:{activeStoreId}";
+
+    private async Task OnMapStateAsync(string? state)
+    {
+        try { mapSkipped = await JS.InvokeAsync<string?>("localStorage.getItem", MapSkipKey) == "1"; }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* no storage: the step stays */ }
+        mapState = state;
+        mapKnown = true;
+    }
+
+    private async Task SkipMapAsync()
+    {
+        mapSkipped = true;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", MapSkipKey, "1"); }
+        catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* asked again next time */ }
+    }
+
     /// <summary>
-    /// Shown until all three steps are done. While the counts load it waits (so it doesn't flash),
+    /// Shown until every step is done. While the counts and the map listing load it waits (so it doesn't flash),
     /// except when the store can't take payments yet: then step 1 is the way forward.
     /// </summary>
-    private bool ShowChecklist => activeStore is not null && (allTotal is not null || !StepReceive) && StepsDone < 3;
+    private bool ShowChecklist => activeStore is not null && mapKnown && (allTotal is not null || !StepReceive) && StepsDone < Steps;
 
     private RenderFragment GettingStarted => __builder =>
     {
         <section class="card p-5 sm:p-6 flex flex-col gap-3 mb-6" aria-labelledby="getting-started-title">
             <div class="flex items-baseline justify-between gap-2 flex-wrap">
                 <h2 id="getting-started-title" class="block-title">Get started</h2>
-                <span class="dp-muted">@StepsDone of 3 done</span>
+                <span class="dp-muted">@StepsDone of @Steps done</span>
             </div>
-            <div class="dash-progress" role="progressbar" aria-label="Getting started" aria-valuemin="0" aria-valuemax="3" aria-valuenow="@StepsDone">
-                <span style="width:@(StepsDone * 100 / 3)%"></span>
+            <div class="dash-progress" role="progressbar" aria-label="Getting started" aria-valuemin="0" aria-valuemax="@Steps" aria-valuenow="@StepsDone">
+                <span style="width:@(StepsDone * 100 / Steps)%"></span>
             </div>
             <ol class="dash-steps">
                 @Step(1, StepReceive, "Set where you receive payments",
@@ -1546,6 +1558,23 @@ else
                         }
                     </div>
                 </li>
+                @if (MapStep)
+                {
+                    <li class="dash-step @(StepMap ? "is-done" : "")" data-step-map>
+                        <span class="dash-step-mark" aria-hidden="true">@if (StepMap) { <Icon Name="check" Class="w-4 h-4" /> } else { <span>4</span> }</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="dash-step-title">Put your store on the map <span class="sr-only">@(StepMap ? "(done)" : "(to do)")</span></p>
+                            @if (!StepMap)
+                            {
+                                <p class="dp-muted m-0">People who want to spend DigiByte can find you on the public merchant map. You can show only your area.</p>
+                                <div class="flex flex-wrap gap-2 mt-2">
+                                    <a href="@HrefFor(DashboardSections.ForKey("map"))" class="btn-secondary btn-sm">Put it on the map</a>
+                                    <button type="button" class="btn-ghost btn-sm" @onclick="SkipMapAsync">Not for this store</button>
+                                </div>
+                            }
+                        </div>
+                    </li>
+                }
             </ol>
         </section>
     };
@@ -1591,6 +1620,8 @@ else
     private Dictionary<string, int>? statusCounts;
     /// <summary>The store's all-time number of payments; null while loading.</summary>
     private int? allTotal;
+    /// <summary>The counts were asked for; still null then means that they couldn't be loaded.</summary>
+    private bool countsTried;
     private bool exportingCsv;
     private string? bootstrapError;
 
@@ -1607,8 +1638,11 @@ else
     private bool showEditReceive;
     private string? patchError;
 
-    private decimal newAmount;
-    // specs/033 US2: "DGB" or "DD" for the one-off payment form.
+    /// <summary>As typed: a half-typed "12." must not be taken out of the merchant's hands.</summary>
+    private string? newAmountText;
+    private decimal NewAmount => decimal.TryParse(newAmountText, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    private string? createdAmount;
+    // "FIAT" (the same currency and live price as the link form), "DGB" or, specs/033 US2, "DD".
     private string newCurrency = "DGB";
     private string newLabel = "";
     private string newMemo = "";
@@ -1677,16 +1711,67 @@ else
     private static bool DdAmountOk(decimal dollars) =>
         dollars >= DdMin && dollars <= DdMax && decimal.Round(dollars, 2) == dollars;
 
-    private bool NewPaymentValid => newCurrency == "DD" ? DdOffered && DdAmountOk(newAmount) : newAmount > 0;
+    private bool NewPaymentValid => newCurrency switch
+    {
+        "DD" => DdOffered && DdAmountOk(NewAmount),
+        "FIAT" => FiatToDgb(NewAmount) is > 0m,
+        _ => NewAmount > 0,
+    };
 
-    // Switching to DD never converts: a DGB amount is cleared (specs/033 edge case).
-    private void SetNewCurrency(string code)
+    // Switching never converts: what was typed is cleared (specs/033 edge case).
+    private async Task SetNewCurrencyAsync(string code)
     {
         if (code == newCurrency) return;
         newCurrency = code;
-        newAmount = 0;
+        newAmountText = null;
         createError = null;
+        if (code == "FIAT") await EnsureFreshPriceAsync();
     }
+
+    /// <summary>The currency of a price, for the link form and a new payment; both use the same one.</summary>
+    private RenderFragment CurrencyField(string id, string title, string hint) => __builder =>
+    {
+        <div class="field">
+            <label class="field-label" for="@id">Currency</label>
+            @* The wallet's currency list, searchable and grouped by region (Shared/Ui/CurrencyPicker). *@
+            <button id="@id" type="button" class="input dash-currency-btn" aria-haspopup="dialog"
+                    aria-label="@($"Currency: {Fiat.Name(linkFiatCurrency)}, change")" @onclick="() => linkPickerOpen = true">
+                <CurrencyFlag Code="@linkFiatCurrency" />
+                <span class="dash-currency-code">@linkFiatCurrency</span>
+                <span class="dash-currency-name">@Fiat.Name(linkFiatCurrency)</span>
+                <Icon Name="chevron-down" Class="w-4 h-4" />
+            </button>
+            <CurrencyPicker Id="@($"{id}-picker")" IsOpen="linkPickerOpen" Selected="@linkFiatCurrency" Preferred="@StoreFiatDefault"
+                            Title="@title" Hint="@hint" OnSelected="PickLinkCurrencyAsync" OnClosed="() => linkPickerOpen = false" />
+        </div>
+    };
+
+    /// <summary>The live price and what the customer will pay, or that it can't be had. <paramref name="what"/>: "link" or "payment".</summary>
+    private RenderFragment FiatPriceLine(decimal? dgb, string what) => __builder =>
+    {
+        @if (linkPriceLoading)
+        {
+            <p class="dp-muted m-0" role="status">Getting the live DGB price…</p>
+        }
+        else if (linkDgbPrice is decimal price)
+        {
+            <p class="dp-muted m-0" role="status">
+                1 DGB = @Fiat.Rate(price, linkFiatCurrency) @linkFiatCurrency@(linkPriceSource == "coingecko+fx" ? " (converted via USD)" : "").
+                @if (dgb is decimal amount)
+                {
+                    <span>The customer pays <strong class="text-slate-900 dark:text-white">@amount.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture) DGB</strong>.</span>
+                }
+            </p>
+        }
+        else
+        {
+            <div class="ui-banner ui-banner-warning" role="status">
+                <Icon Name="alert" Class="" />
+                <p>The live DGB price isn't available right now, so a @what in your currency can't be created. Try again in a moment, or price the @what in DGB.</p>
+            </div>
+            <button type="button" class="btn-secondary btn-sm self-start" @onclick="LoadLinkPriceAsync">Try again</button>
+        }
+    };
 
     /// <summary>
     /// Prices the link in DigiDollar. A USD amount carries over as dollars; any other amount (DGB or another fiat
@@ -1745,7 +1830,8 @@ else
     private async Task ApplyStoreDefaultToLinkFormAsync()
     {
         var code = StoreDefaultEffective;
-        newCurrency = code == "DD" ? "DD" : "DGB";
+        newCurrency = code == "DD" ? "DD" : string.IsNullOrEmpty(code) || code == "DGB" ? "DGB" : "FIAT";
+        newAmountText = null;
         if (code == "DD")
         {
             linkPriceMode = "dd";
@@ -1811,9 +1897,11 @@ else
         : linkAmountFiat > 0 && !string.IsNullOrWhiteSpace(linkFiatCurrency) && LinkFiatToDgb is > 0m;
 
     /// <summary>The fiat amount in DGB at the live price, rounded to 8 decimals (1 satoshi).</summary>
-    private decimal? LinkFiatToDgb =>
-        linkDgbPrice is decimal p && p > 0 && linkAmountFiat > 0
-            ? Fiat.ToDgb(Fiat.Round(linkAmountFiat, linkFiatCurrency), p)
+    private decimal? LinkFiatToDgb => FiatToDgb(linkAmountFiat);
+
+    private decimal? FiatToDgb(decimal amount) =>
+        linkDgbPrice is decimal p && p > 0 && amount > 0
+            ? Fiat.ToDgb(Fiat.Round(amount, linkFiatCurrency), p)
             : null;
 
     private string? donationAddress;
@@ -1874,8 +1962,6 @@ else
     private string replayingId = "";
 
     private int? expiryInput;
-    private bool expiryBusy;
-    private string? expiryMessage;
     private string? expiryError;
 
     private bool ddEnabledInput;
@@ -1883,13 +1969,11 @@ else
     private string? ddMessage;
     private string? ddError;
 
-    private string nameInput = "";
-    private bool nameBusy;
-    private string? nameMessage;
+    /// <summary>What was typed; null while it is as saved.</summary>
+    private string? nameInput;
     private string? nameError;
 
-    private string storeNameInput = "";
-    private bool storeNameBusy;
+    private string? storeNameInput;
     private string? storeNameError;
 
     // Stores tab — create new
@@ -2025,15 +2109,19 @@ else
         sessionsTotal = 0;
         statusCounts = null;
         allTotal = null;
+        countsTried = false;
+        mapKnown = mapSkipped = false;
+        mapState = null;
         deliveries = null;
         createdSession = null;
         createdSessionQr = null;
         revealedSecret = null;
         showEditReceive = false;
         receiveInput = "";
-        storeNameInput = "";
+        storeNameInput = null;
+        storeNameError = null;
         webhookMessage = webhookError = null;
-        expiryMessage = expiryError = null;
+        expiryError = null;
         ddMessage = ddError = null;
         defaultCurrencyError = null;
         defaultCurrencyPickerOpen = false;
@@ -2105,6 +2193,7 @@ else
     private async Task LoadCountsAsync()
     {
         if (activeStore is null) return;
+        var store = activeStoreId;
         try
         {
             string[] statuses = ["pending", "seen", "paid", "confirmed", "underpaid", "expired"];
@@ -2116,6 +2205,7 @@ else
             statusCounts = statuses.Zip(each, (s, t) => (s, t.Result!.Total)).ToDictionary(x => x.s, x => x.Total);
         }
         catch (Exception ex) { Log.LogWarning(ex, "Dashboard: loading counts failed"); }
+        finally { if (store == activeStoreId) countsTried = true; }
     }
 
     private static readonly string[] LiveStatuses = ["pending", "seen", "paid"];
@@ -2433,14 +2523,37 @@ else
             var http = HttpFactory.CreateClient("PayApi");
             var label = string.IsNullOrWhiteSpace(newLabel) ? null : newLabel;
             var memo = string.IsNullOrWhiteSpace(newMemo) ? null : newMemo;
-            var content = newCurrency == "DD"
-                ? JsonContent.Create(new { currency = "DD", amountCentsDd = (long)(newAmount * 100m), storeId = activeStoreId, label, memo })
-                : JsonContent.Create(new { amount = newAmount, storeId = activeStoreId, label, memo });
+            HttpContent content;
+            string amountText;
+            if (newCurrency == "DD")
+            {
+                content = JsonContent.Create(new { currency = "DD", amountCentsDd = (long)(NewAmount * 100m), storeId = activeStoreId, label, memo });
+                amountText = $"{NewAmount:#,0.00} DD";
+            }
+            else if (newCurrency == "FIAT")
+            {
+                // As for a link: charged in DGB at the live price, which goes along with the payment.
+                await EnsureFreshPriceAsync();
+                if (FiatToDgb(NewAmount) is not decimal dgb || linkDgbPrice is not decimal price)
+                {
+                    createError = "The live DGB price isn't available right now. Try again in a moment, or price the payment in DGB.";
+                    return;
+                }
+                var fiat = Fiat.Round(NewAmount, linkFiatCurrency);
+                content = JsonContent.Create(new { amount = dgb, storeId = activeStoreId, label, memo, fiatCurrency = linkFiatCurrency, fiatAmount = fiat, dgbPriceAtCreation = price, buyerChoice = true });
+                amountText = $"{FormatFiat(fiat, linkFiatCurrency)}, paid as {dgb.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)} DGB";
+            }
+            else
+            {
+                content = JsonContent.Create(new { amount = NewAmount, storeId = activeStoreId, label, memo });
+                amountText = $"{NewAmount.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)} DGB";
+            }
             var response = await http.SendAsync(AuthedRequest(HttpMethod.Post, "/v1/pay/sessions", content));
             if (!response.IsSuccessStatusCode) { createError = await ApiError.ReadAsync(response); return; }
             createdSession = await response.Content.ReadFromJsonAsync<CreatedSession>();
             if (createdSession is not null) createdSessionQr = GenerateLinkQr(createdSession.CheckoutUrl);
-            newAmount = 0; newLabel = ""; newMemo = "";
+            createdAmount = amountText;
+            newAmountText = null; newLabel = ""; newMemo = "";
             await Task.WhenAll(LoadSessionsAsync(), LoadCountsAsync());
         }
         catch (Exception ex) { createError = Plain(ex, "createError"); }
@@ -2451,8 +2564,15 @@ else
     private async Task UseFiatPriceAsync()
     {
         linkPriceMode = "fiat";
-        await LoadLinkPriceAsync();
+        await EnsureFreshPriceAsync();
     }
+
+    /// <summary>A price older than this is asked for again before an amount is fixed at it.</summary>
+    private static readonly TimeSpan PriceMaxAge = TimeSpan.FromMinutes(1);
+    private DateTime linkPriceAt;
+
+    private Task EnsureFreshPriceAsync() =>
+        linkDgbPrice is not null && DateTime.UtcNow - linkPriceAt < PriceMaxAge ? Task.CompletedTask : LoadLinkPriceAsync();
 
     /// <summary>
     /// The live DGB price in the chosen currency, from the same public endpoint the POS uses.
@@ -2460,19 +2580,21 @@ else
     /// </summary>
     private async Task LoadLinkPriceAsync()
     {
+        var code = linkFiatCurrency;
         linkPriceLoading = true; linkDgbPrice = null; StateHasChanged();
         try
         {
             var http = HttpFactory.CreateClient("PayApi");
-            var resp = await http.GetAsync($"/v1/pay/public/price?currency={Uri.EscapeDataString(linkFiatCurrency.ToLowerInvariant())}");
+            var resp = await http.GetAsync($"/v1/pay/public/price?currency={Uri.EscapeDataString(code.ToLowerInvariant())}");
             if (resp.IsSuccessStatusCode)
             {
                 var quote = await resp.Content.ReadFromJsonAsync<PriceQuote>();
-                if (quote is not null && quote.DgbPrice > 0) { linkDgbPrice = quote.DgbPrice; linkPriceSource = quote.Source; }
+                // Another currency may have been picked meanwhile; its own price is on the way.
+                if (code == linkFiatCurrency && quote is not null && quote.DgbPrice > 0) { linkDgbPrice = quote.DgbPrice; linkPriceSource = quote.Source; linkPriceAt = DateTime.UtcNow; }
             }
         }
         catch (Exception ex) { Log.LogWarning(ex, "Dashboard: price lookup failed"); }
-        finally { linkPriceLoading = false; StateHasChanged(); }
+        finally { if (code == linkFiatCurrency) linkPriceLoading = false; StateHasChanged(); }
     }
 
     private async Task CreatePaymentLinkAsync()
@@ -2496,6 +2618,7 @@ else
             }
             else
             {
+                await EnsureFreshPriceAsync();
                 if (LinkFiatToDgb is not decimal converted || linkDgbPrice is not decimal price)
                 {
                     linkError = "The live DGB price isn't available right now. Try again in a moment, or price the link in DGB.";
@@ -2715,22 +2838,6 @@ else
         finally { replayingId = ""; StateHasChanged(); }
     }
 
-    private async Task SaveExpiryAsync()
-    {
-        if (activeStore is null) return;
-        expiryBusy = true; expiryError = null; expiryMessage = null; StateHasChanged();
-        try
-        {
-            var (ok, error, _) = await PatchStoreAsync(new { defaultSessionExpiryMinutes = expiryInput });
-            if (!ok) { expiryError = error; return; }
-            await RefreshStoreAsync();
-            expiryMessage = activeStore?.DefaultSessionExpiryMinutes is int m ? $"Default is now {m} minutes." : "Using the default (30 minutes).";
-            Toasts.Success(expiryMessage!);
-        }
-        catch (Exception ex) { expiryError = Plain(ex, "expiryError"); }
-        finally { expiryBusy = false; StateHasChanged(); }
-    }
-
     private bool DdDelayed(string network) =>
         account?.DdUnavailableNetworks?.Contains(network == "mainnet" ? "mainnet" : "testnet") == true;
 
@@ -2771,38 +2878,65 @@ else
         finally { ddBusy = false; StateHasChanged(); }
     }
 
-    private async Task SaveNameAsync()
+    // ----- Settings: what is typed is saved together; choices and switches are saved at once -----
+
+    private bool settingsBusy;
+    private bool NameDirty => nameInput is not null && nameInput.Trim() != account?.DisplayName;
+    private bool StoreNameDirty => storeNameInput is not null && storeNameInput.Trim() != activeStore?.Name;
+    private bool ExpiryDirty => expiryInput != activeStore?.DefaultSessionExpiryMinutes;
+    private bool SettingsDirty => activeStore is not null && (NameDirty || StoreNameDirty || ExpiryDirty);
+
+    private void ResetSettings()
     {
-        nameBusy = true; nameError = null; nameMessage = null; StateHasChanged();
-        try
-        {
-            var http = HttpFactory.CreateClient("PayApi");
-            var content = JsonContent.Create(new { displayName = nameInput.Trim() });
-            var response = await http.SendAsync(AuthedRequest(HttpMethod.Patch, "/v1/pay/me/", content));
-            if (!response.IsSuccessStatusCode) { nameError = await ApiError.ReadAsync(response); return; }
-            await LoadAccountAsync();
-            nameMessage = "Saved.";
-            Toasts.Success(nameMessage!);
-            nameInput = "";
-        }
-        catch (Exception ex) { nameError = Plain(ex, "nameError"); }
-        finally { nameBusy = false; StateHasChanged(); }
+        nameInput = storeNameInput = null;
+        expiryInput = activeStore?.DefaultSessionExpiryMinutes;
+        nameError = storeNameError = expiryError = null;
     }
 
-    private async Task SaveStoreNameAsync()
+    private Task SaveOnEnterAsync(KeyboardEventArgs e) => e.Key == "Enter" && SettingsDirty ? SaveSettingsAsync() : Task.CompletedTask;
+
+    private async Task SaveSettingsAsync()
     {
-        if (activeStore is null) return;
-        storeNameBusy = true; storeNameError = null; StateHasChanged();
+        if (settingsBusy || activeStore is null) return;
+        nameError = NameDirty && string.IsNullOrWhiteSpace(nameInput) ? "Enter a name." : null;
+        storeNameError = StoreNameDirty && string.IsNullOrWhiteSpace(storeNameInput) ? "Enter a name for the store." : null;
+        expiryError = expiryInput is < 1 or > 1440 ? "Choose 1 to 1440 minutes." : null;
+        if (nameError is not null || storeNameError is not null || expiryError is not null) return;
+        settingsBusy = true; StateHasChanged();
         try
         {
-            var (ok, error, _) = await PatchStoreAsync(new { name = storeNameInput.Trim() });
-            if (!ok) { storeNameError = error; return; }
-            await RefreshStoreAsync();
-            storeNameInput = "";
-            Toasts.Success("Store renamed");
+            if (NameDirty) nameError = await TrySaveAsync(SaveNameAsync);
+            if (StoreNameDirty) storeNameError = await TrySaveAsync(async () =>
+            {
+                var (ok, error, _) = await PatchStoreAsync(new { name = storeNameInput!.Trim() });
+                if (ok) { await RefreshStoreAsync(); storeNameInput = null; }
+                return ok ? null : error;
+            });
+            if (ExpiryDirty) expiryError = await TrySaveAsync(async () =>
+            {
+                var (ok, error, _) = await PatchStoreAsync(new { defaultSessionExpiryMinutes = expiryInput });
+                if (ok) { await RefreshStoreAsync(); expiryInput = activeStore?.DefaultSessionExpiryMinutes; }
+                return ok ? null : error;
+            });
+            if (nameError is null && storeNameError is null && expiryError is null) Toasts.Success("Settings saved.");
         }
-        catch (Exception ex) { storeNameError = Plain(ex, "storeNameError"); }
-        finally { storeNameBusy = false; StateHasChanged(); }
+        finally { settingsBusy = false; StateHasChanged(); }
+    }
+
+    private async Task<string?> TrySaveAsync(Func<Task<string?>> save)
+    {
+        try { return await save(); }
+        catch (Exception ex) { return Plain(ex, "settings"); }
+    }
+
+    private async Task<string?> SaveNameAsync()
+    {
+        var http = HttpFactory.CreateClient("PayApi");
+        var response = await http.SendAsync(AuthedRequest(HttpMethod.Patch, "/v1/pay/me/", JsonContent.Create(new { displayName = nameInput!.Trim() })));
+        if (!response.IsSuccessStatusCode) return await ApiError.ReadAsync(response);
+        await LoadAccountAsync();
+        nameInput = null;
+        return null;
     }
 
     private async Task AddStoreAsync()

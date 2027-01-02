@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using ApexCharts;
 using DigiByte.Pay.Web.Components.Shared;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -78,6 +79,31 @@ public class SalesOverviewTests : BunitContext
         cut.FindAll(".sales-period button").Single(b => b.TextContent.Trim() == "7 days").Click();
         cut.WaitForAssertion(() => Assert.Contains("Last 7 days", cut.Find(".sales-window").TextContent));
         Assert.Empty(cut.FindAll(".sales-change"));
+    }
+
+    [Fact]
+    public void Today_comes_first_with_yesterday_beside_it()
+    {
+        var cut = RenderSales();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".sales-today")));
+        Assert.Contains("DGB", cut.Find(".sales-today-value").TextContent);
+        Assert.Contains("Yesterday:", cut.Find(".sales-today-more").TextContent);
+        Assert.True(cut.Markup.IndexOf("sales-today-title", StringComparison.Ordinal) < cut.Markup.IndexOf("id=\"sales-title\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Analytics_has_the_same_days_and_numbers_as_the_overview()
+    {
+        Services.AddApexCharts();
+        var cut = Render<AnalyticsPanel>(p => p.Add(x => x.Token, "dps_test").Add(x => x.StoreId, "sto_1").Add(x => x.TimeZoneId, "Europe/Amsterdam"));
+        cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll(".dash-stat").Count));
+        Assert.Contains("GET /v1/pay/stores/sto_1/stats/daily?days=30&tz=Europe%2FAmsterdam", api.Requests);
+        Assert.Contains("Days follow your time zone (Europe/Amsterdam).", cut.Markup);
+        var stats = cut.FindAll(".dash-stat").Select(s => s.TextContent).ToList();
+        Assert.Contains("6", stats[0]);
+        Assert.Contains("12.5 DGB", stats[1]);
+        Assert.Contains("60%", stats[2]);
+        Assert.Contains("14%", stats[3]); // 1 refunded of the 7 that were paid
     }
 
     [Fact]

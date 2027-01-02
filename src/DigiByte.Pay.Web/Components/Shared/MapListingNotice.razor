@@ -22,6 +22,9 @@ else if (state is { ConfirmDue: true })
     /// <summary>A signed-in call to the Pay API.</summary>
     [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
 
+    /// <summary>The listing's state once it is known, or null when it couldn't be read.</summary>
+    [Parameter] public EventCallback<string?> OnState { get; set; }
+
     private StateDto? state;
 
     protected override async Task OnInitializedAsync()
@@ -32,6 +35,7 @@ else if (state is { ConfirmDue: true })
             if (response.IsSuccessStatusCode) state = await response.Content.ReadFromJsonAsync<StateDto>();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException) { /* the map section says so when it is opened */ }
+        await OnState.InvokeAsync(state?.State);
     }
 
     private sealed record StateDto(string? State, bool ConfirmDue);

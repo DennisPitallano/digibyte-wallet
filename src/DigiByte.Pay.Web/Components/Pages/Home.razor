@@ -67,13 +67,12 @@
                     No DigiPay fees · Non-custodial · 15-second blocks
                 </div>
                 <h1 class="text-3xl sm:text-5xl font-bold leading-[1.1] tracking-tight max-w-4xl mx-auto slide-up-delay-1">
-                    Accept DigiByte on your site.<br class="hidden sm:block" />
-                    <span class="sm:inline"> Without holding a cent of it.</span>
+                    Take DigiByte payments.<br class="hidden sm:block" />
+                    <span class="sm:inline"> Paid straight to your own wallet.</span>
                 </h1>
                 <p class="mt-5 text-base sm:text-lg text-slate-600 dark:text-slate-400 max-w-2xl mx-auto leading-relaxed slide-up-delay-2">
-                    DigiPay derives a fresh address per invoice from your wallet's xpub, watches the chain,
-                    and notifies your server the moment a payment lands. Sign in with Digi-ID, paste an
-                    xpub, start accepting DGB in under a minute.
+                    In your shop, online or by invoice. Your customer scans a code, and you see the
+                    payment arrive. DigiPay never holds your money and takes no fee.
                 </p>
                 <div class="mt-8 flex flex-col sm:flex-row gap-3 justify-center slide-up-delay-3">
                     @* Primary CTA swaps based on auth state — boot script sets
@@ -110,18 +109,6 @@
                     New to DigiByte? Grab a wallet first —
                     <a href="https://dgbwallet.app" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">dgbwallet.app</a>.
                 </p>
-                @if (mapOpen)
-                {
-                    <p class="mt-5">
-                        <a href="/map" class="btn-ghost inline-flex items-center gap-1.5" data-map-link>
-                            <Icon Name="map-pin" Class="w-4 h-4" />
-                            Find places that take DGB
-                        </a>
-                    </p>
-                }
-                <p class="mt-5 text-xs text-slate-500 dark:text-slate-400">
-                    Already take DigiByte? <a href="/add-your-business" class="text-dgb-500 hover:underline">Add your business to the map</a>
-                </p>
             </section>
         </div>
 
@@ -156,22 +143,20 @@
                 <div class="card p-5 sm:p-6 !border-red-200 dark:!border-red-800/40">
                     <div class="text-[0.6875rem] font-bold tracking-widest uppercase text-red-500 dark:text-red-400 mb-2">Without DigiPay</div>
                     <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed m-0 list-disc pl-5">
-                        <li>Custodial gateway holds your funds and takes a cut, plus KYC forms.</li>
-                        <li>Every customer sees the same address — anyone can see your revenue.</li>
-                        <li>You build the mempool watcher, webhook signer, and retry queue yourself.</li>
-                        <li>Self-hosted BTCPay is powerful but heavy — needs a full node + hours to configure.</li>
-                        <li>Price volatility during payment means you either eat the swing or ship reconciliation code.</li>
+                        <li>A payment company holds your money, takes a cut and asks for forms.</li>
+                        <li>Every customer pays to the same address, so anyone can add up what you earn.</li>
+                        <li>You have to check yourself whether a payment came in.</li>
+                        <li>Running your own payment server takes hours to set up and has to be kept up.</li>
                     </ul>
                 </div>
                 <div class="card p-5 sm:p-6 !border-emerald-200 dark:!border-emerald-800/30">
                     <div class="text-[0.6875rem] font-bold tracking-widest uppercase text-emerald-700 dark:text-emerald-300 mb-2">With DigiPay</div>
                     <ul class="space-y-2 text-sm text-slate-600 dark:text-slate-400 leading-relaxed m-0 list-disc pl-5">
-                        <li>Non-custodial by design — you paste an xpub, funds flow straight to your wallet.</li>
-                        <li>No DigiPay fees. The shopper's wallet pays only the normal DigiByte network fee.</li>
-                        <li>Fresh receive address per invoice via BIP84 derivation. Nothing links between payments.</li>
-                        <li>Hosted checkout, signed webhooks, late-payment reconciliation all handled.</li>
-                        <li>No node needed — DigiPay queries DigiByte explorers on your behalf.</li>
-                        <li>Sign in with your wallet (Digi-ID). No password, no email, no KYC.</li>
+                        <li>Money goes from your customer straight to your wallet.</li>
+                        <li>No DigiPay fees. The customer's wallet pays only the normal DigiByte network fee.</li>
+                        <li>Each payment can have its own address, so customers can't see your other sales.</li>
+                        <li>DigiPay watches for the payment and tells you when it is in.</li>
+                        <li>Nothing to install. Sign in with your DigiByte wallet: no password, no email, no forms.</li>
                     </ul>
                 </div>
             </div>
@@ -198,39 +183,58 @@
             <p class="text-center mt-5"><a href="/use-cases" class="btn-secondary btn-sm">See all use cases <Icon Name="arrow-right" Class="w-4 h-4" /></a></p>
         </section>
 
-        @* Features *@
-        <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
-            <p class="text-center text-[0.6875rem] sm:text-xs font-bold tracking-widest text-dgb-500 uppercase mb-2">What you get</p>
-            <h2 class="text-center text-2xl sm:text-3xl font-bold mb-8 sm:mb-10 tracking-tight">Everything you need, nothing you don't</h2>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-                <Feature IconName="zap" Title="Hosted checkout"
-                    Body="A buyer-facing page with QR + wallet deep link. Live status via SignalR — no polling your merchant UI." />
-                <Feature IconName="shield" Title="Non-custodial"
-                    Body="Payments go straight to your wallet. DigiPay never holds keys or funds — you don't need to trust us with anything." />
-                <Feature IconName="bell" Title="Signed webhooks"
-                    Body="HMAC-SHA256 POST on every state change: seen, paid, confirmed, underpaid, expired, refunded, voided. Failed deliveries retry automatically, and any delivery can be replayed from the dashboard." />
-                <Feature IconName="gift" Title="Donation button"
-                    Body="Zero-backend tip jar — paste a single anchor tag or a data-attribute on any page." />
-                <Feature IconName="package" Title="7 KB JS embed"
-                    Body="Drop-in script opens the checkout as a modal on the merchant's own page — buyer never leaves your site." />
-                <Feature IconName="fingerprint" Title="Sign in with Digi-ID"
-                    Body="No password, no email, no KYC. Your DigiByte wallet is your account — sign a challenge, you're in." />
+        @* The public merchant map (specs/048): found by people who want to spend DGB, and how a business gets on it. *@
+        <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14" aria-labelledby="home-map-title">
+            <div class="card dp-home-map">
+                <img src="/images/share-map.jpg" alt="" width="1200" height="630" loading="lazy" decoding="async" />
+                <div class="dp-home-map-text">
+                    <p class="section-label">Merchant map</p>
+                    <h2 id="home-map-title" class="text-2xl sm:text-3xl font-bold tracking-tight">Be found by people who pay with DigiByte</h2>
+                    <p>The merchant map shows shops, cafés and services that take DigiByte, all over the world. It's free, and you don't need a DigiPay account to be on it.</p>
+                    <div class="flex flex-wrap gap-3">
+                        @if (mapOpen)
+                        {
+                            <a href="/map" class="btn-primary" data-map-link><Icon Name="map-pin" Class="w-4 h-4" />Find places that take DGB</a>
+                        }
+                        <a href="/add-your-business" class="@(mapOpen ? "btn-secondary" : "btn-primary")">Add your business to the map</a>
+                    </div>
+                </div>
             </div>
         </section>
 
         @* Steps — the site menu's "How it works" link lands here (/#how-it-works). *@
         <section id="how-it-works" class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
             <p class="text-center text-[0.6875rem] sm:text-xs font-bold tracking-widest text-dgb-500 uppercase mb-2">How it works</p>
-            <h2 class="text-center text-2xl sm:text-3xl font-bold mb-8 sm:mb-10 tracking-tight">From zero to first payment in four steps</h2>
+            <h2 class="text-center text-2xl sm:text-3xl font-bold mb-8 sm:mb-10 tracking-tight">Your first payment in four steps</h2>
             <div class="grid gap-3 max-w-2xl mx-auto">
-                <Step N="1" Title="Sign in with Digi-ID"
-                    Body="Scan a QR with your DigiByte wallet. No account, no password — your wallet is your identity." />
-                <Step N="2" Title="Paste an xpub or address"
-                    Body="Account-level xpub gives you a fresh address per invoice (recommended). A single address works too for tip jars." />
-                <Step N="3" Title="Create a session"
-                    Body="One POST from your server returns a checkoutUrl. Redirect your buyer there, or open it as a modal with our 7 KB embed." />
-                <Step N="4" Title="Get paid, get notified"
-                    Body="Buyer pays. DigiPay detects the tx in the mempool, tracks confirmations, and POSTs a signed webhook to your server at each state change." />
+                <Step N="1" Title="Sign in with your wallet"
+                    Body="Scan a code with your DigiByte wallet. There is no password to make up: your wallet is your key." />
+                <Step N="2" Title="Say where the money goes"
+                    Body="Paste an address from your own wallet, or its public key (xpub) to give every payment an address of its own." />
+                <Step N="3" Title="Ask for a payment"
+                    Body="Type an amount in your own currency or in DGB and show the code, send a link, or use a tablet at the counter." />
+                <Step N="4" Title="Get paid"
+                    Body="You see the payment arrive and get confirmed. The money is already in your wallet." />
+            </div>
+        </section>
+
+        @* For developers: what the rest of the page leaves out. *@
+        <section class="max-w-6xl mx-auto px-4 sm:px-6 py-10 sm:py-14">
+            <p class="text-center text-[0.6875rem] sm:text-xs font-bold tracking-widest text-dgb-500 uppercase mb-2">For developers</p>
+            <h2 class="text-center text-2xl sm:text-3xl font-bold mb-8 sm:mb-10 tracking-tight">Build it into your own site</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                <Feature IconName="zap" Title="Hosted checkout"
+                    Body="One POST returns a checkoutUrl with QR, wallet link and live status. Redirect your buyer there; no page of your own to build." />
+                <Feature IconName="bell" Title="Signed webhooks"
+                    Body="HMAC-SHA256 POST on every state change: seen, paid, confirmed, underpaid, expired, refunded, voided. Failed deliveries retry automatically, and any delivery can be replayed from the dashboard." />
+                <Feature IconName="package" Title="7 KB JS embed"
+                    Body="A drop-in script opens the checkout as a modal on your own page, so the buyer never leaves your site." />
+                <Feature IconName="shield" Title="Non-custodial"
+                    Body="Paste an account-level xpub and each invoice gets a fresh address (BIP84). DigiPay never holds keys or funds, and you don't need a node." />
+                <Feature IconName="gift" Title="Donation button"
+                    Body="A tip jar without a backend: paste one link or a data attribute on any page." />
+                <Feature IconName="fingerprint" Title="Sign in with Digi-ID"
+                    Body="Sign a challenge with a DigiByte wallet and you're in. No password, email or identity check." />
             </div>
             <div class="text-center mt-8 flex flex-col sm:flex-row gap-3 justify-center">
                 <a href="/docs#quickstart" class="btn-secondary inline-flex items-center justify-center">

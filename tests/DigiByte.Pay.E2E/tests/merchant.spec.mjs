@@ -10,7 +10,7 @@ test('merchant: dev sign-in → new payment → live updates → checkout → re
     await page.getByRole('button', { name: 'Sign in as dev merchant (local testing)' }).click();
     await expect(page).toHaveURL(/\/merchant\/?$/);
     await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'New payment', level: 2 })).toBeVisible();
+    await expect(page.locator('main').getByRole('link', { name: 'New payment' }).first()).toBeVisible();
 
     const token = await page.evaluate(() => localStorage.getItem('digipay-token'));
     expect(token, 'sign-in stores the session token').toBeTruthy();

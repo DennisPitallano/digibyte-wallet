@@ -32,7 +32,7 @@ test('a11y: dashboard overview', async ({ page }) => {
     await seedMerchant(page, await devSignin(api));
     await page.goto('/merchant');
     await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'New payment', level: 2 })).toBeVisible();
+    await expect(page.locator('main').getByRole('link', { name: 'New payment' }).first()).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await api.dispose();
 });
