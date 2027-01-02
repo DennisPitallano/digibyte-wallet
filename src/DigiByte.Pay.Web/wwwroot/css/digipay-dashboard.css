@@ -594,3 +594,28 @@
 .dash-activity dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0 0 0.5rem; font-size: 0.8125rem; }
 .dash-activity dt { color: var(--ui-text-muted); }
 .dash-activity dd { margin: 0; overflow-wrap: anywhere; }
+
+/* The sign, its format, then the NFC tag; on wide screens the format sits beside the other two. */
+.storefront-designer > .storefront-nfc { min-width: 0; }
+@media (min-width: 1024px) {
+    .storefront-designer { grid-template-rows: auto 1fr; }
+    .storefront-options { grid-column: 1; grid-row: 1 / span 2; }
+    .storefront-output, .storefront-designer > .storefront-nfc { grid-column: 2; }
+}
+/* Four formats: two rows of two, never three and one. */
+.storefront-formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* A finished step of a guide */
+.dash-done { margin-bottom: 1rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); }
+.dash-done + .dash-done { margin-top: 1rem; }
+.dash-done > summary { min-height: 44px; display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1rem; font-weight: 600; color: var(--ui-text); cursor: pointer; }
+.dash-done > summary > svg { flex-shrink: 0; color: #059669; }
+.dark .dash-done > summary > svg { color: #34d399; }
+.dash-done > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.dash-done-word { margin-left: auto; font-weight: 500; font-size: 0.8125rem; color: var(--ui-text-muted); }
+.dash-done[open] { padding-bottom: 1rem; }
+.dash-done > .card { margin: 0.5rem 1rem; }
+
+/* Refund: the code to scan with your own wallet */
+.refund-send { display: flex; flex-direction: column; align-items: center; gap: 0.75rem; text-align: center; }
+.refund-send img { border-radius: 0.75rem; background: #fff; }

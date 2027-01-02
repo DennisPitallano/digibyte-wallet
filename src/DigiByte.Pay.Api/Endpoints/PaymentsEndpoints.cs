@@ -520,6 +520,56 @@ public static class PaymentsEndpoints
             };
         }).RequireRateLimiting("checkout-option").AllowAnonymous().AllowPosKey(); // the POS charge screen calls it with its tablet key
 
+        // GET /v1/pay/sessions/{id}/refund-transaction?address= — looks for the refund the merchant sent from their own
+        // wallet: a transaction after the payment that gives exactly what was received to that address. It records nothing.
+        // DGB only. An explorer that can't be reached reads as "not found yet": the merchant can always paste the ID.
+        group.MapGet("/sessions/{id}/refund-transaction", async (
+            string id,
+            string? address,
+            HttpRequest http,
+            DigiPayDbContext db,
+            IChainServiceProvider chains,
+            ILoggerFactory logs) =>
+        {
+            var merchant = await AuthenticateAsync(http, db);
+            if (merchant is null) return Results.Unauthorized();
+
+            var session = await db.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id && s.MerchantId == merchant.Id);
+            if (session is null) return Results.NotFound();
+            if (session.Status is not (PaySessionStatus.Paid or PaySessionStatus.Confirmed) || session.Currency != "DGB")
+                return Results.Conflict(new { error = "only a paid DGB session has a refund to look for" });
+
+            var to = address?.Trim() ?? "";
+            var network = await db.Stores.Where(s => s.Id == session.StoreId).Select(s => s.Network).FirstOrDefaultAsync() ?? "mainnet";
+            var rules = network switch
+            {
+                "mainnet" => DigiByte.Crypto.Networks.DigiByteNetwork.Mainnet,
+                "regtest" => DigiByte.Crypto.Networks.DigiByteNetwork.Regtest,
+                _ => DigiByte.Crypto.Networks.DigiByteNetwork.Testnet,
+            };
+            if (to.Length is 0 or > 120 || !DigiByte.Crypto.Addresses.AddressValidator.IsValid(to, rules))
+                return Results.BadRequest(new { error = "address is not a DigiByte address on this store's network" });
+            if (string.Equals(to, session.Address, StringComparison.OrdinalIgnoreCase))
+                return Results.BadRequest(new { error = "address is the one this payment was made to" });
+
+            var amount = session.ReceivedSatoshis > 0 ? session.ReceivedSatoshis : session.AmountSatoshis;
+            try
+            {
+                var found = (await chains.For(network).GetAddressTransactionsAsync(to, 0, 50).WaitAsync(TimeSpan.FromSeconds(10)))
+                    .Where(t => t.Timestamp >= session.CreatedAt && t.TxId != session.PaidTxid
+                        && t.Outputs.Any(o => o.Address == to && o.AmountSatoshis == amount))
+                    .Select(t => t.TxId).ToList();
+                // One transaction pays back one payment.
+                var used = await db.Sessions.Where(s => s.MerchantId == merchant.Id && s.RefundTxid != null && found.Contains(s.RefundTxid)).Select(s => s.RefundTxid).ToListAsync();
+                return Results.Ok(new { txid = found.FirstOrDefault(t => !used.Contains(t)), amountSatoshis = amount });
+            }
+            catch (Exception ex)
+            {
+                logs.CreateLogger("DigiPay.Refunds").LogInformation(ex, "Looking for the refund of {SessionId} failed", id);
+                return Results.Ok(new { txid = (string?)null, amountSatoshis = amount });
+            }
+        });
+
         // POST /v1/pay/sessions/{id}/refund — record an off-platform refund.
         //
         // Crypto refunds aren't automatic reversals — the merchant sends DGB

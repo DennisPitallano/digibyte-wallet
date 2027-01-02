@@ -79,16 +79,12 @@ else
                 </div>
             }
         </section>
-        @if (PayPageEnabled)
-        {
-        <StorefrontNfc Url="@PayUrl" StoreName="@StoreName" Network="@Network" PayPageEnabled="@PayPageEnabled" />
-        }
         </div>
 
         <section class="card p-4 storefront-options" aria-label="Sign options">
             <fieldset class="field">
                 <legend class="field-label">Format</legend>
-                <div class="segmented flex-wrap">
+                <div class="segmented storefront-formats">
                     @foreach (var (value, label) in StorefrontDesign.Formats)
                     {
                         <button type="button" class="segmented-item" data-format-option="@value" aria-pressed="@(design.Format == value ? "true" : "false")"
@@ -181,6 +177,10 @@ else
                 </div>
             </details>
         </section>
+        @if (PayPageEnabled)
+        {
+        <StorefrontNfc Url="@PayUrl" StoreName="@StoreName" Network="@Network" PayPageEnabled="@PayPageEnabled" />
+        }
     </div>
 
     @* The paper the print window asks for, and the margin that centres the 259 mm sheet on it. *@

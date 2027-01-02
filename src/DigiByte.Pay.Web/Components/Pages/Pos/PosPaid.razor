@@ -1,0 +1,69 @@
+@namespace DigiByte.Pay.Web.Components.Pages
+@inject NavigationManager Nav
+@* The end of a sale, for the customer and the cashier: paid, how much, a receipt to take along, and the next customer.
+   Shown from "paid" on; the payment becoming final a little later only changes the small line. *@
+<div class="dp-pos-result dp-pos-paid" data-paid="@Session.Status">
+    <div class="ui-confirm-ring ui-terminal-ring dp-pos-ring" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+            <circle class="ui-confirm-ring-track" cx="60" cy="60" r="52" />
+            <circle class="ui-confirm-ring-fill ui-terminal-ring-draw" cx="60" cy="60" r="52" stroke-dasharray="326.73" style="--ui-ring-length: 326.73" />
+        </svg>
+        <span class="ui-confirm-ring-center"><Icon Name="check" Class="ui-terminal-check" /></span>
+    </div>
+    <div>
+        <h2 class="dp-pos-result-title">Paid. Thank you!</h2>
+        @if (Session.Currency == "DD")
+        {
+            <div class="dp-pos-result-amount tabular-nums" data-dd-result>@PosEntry.FormatDdCents(Session.ReceivedSatoshis > 0 ? Session.ReceivedSatoshis : Session.AmountCentsDd ?? 0)</div>
+        }
+        else if (Session.FiatAmount is { } fiat && !string.IsNullOrEmpty(Session.FiatCurrency))
+        {
+            @* The number the cashier rang up first, the DGB that arrived under it. *@
+            <div class="dp-pos-result-amount tabular-nums">@Fiat.Format(fiat, Session.FiatCurrency)</div>
+            <div class="dp-pos-equiv tabular-nums">@PosEntry.FormatDgb(Received) DGB</div>
+        }
+        else
+        {
+            <div class="dp-pos-result-amount tabular-nums">@PosEntry.FormatDgb(Received) <span class="dp-pos-unit">DGB</span></div>
+        }
+        @if (!string.IsNullOrWhiteSpace(Session.Label))
+        {
+            <div class="dp-pos-muted dp-pos-small">@Session.Label</div>
+        }
+    </div>
+    <div class="dp-pos-paid-receipt">
+        <img src="@qr" alt="QR code for the receipt" width="160" height="160" />
+        <p class="dp-pos-muted">Want a receipt? Scan this with your phone.</p>
+    </div>
+    <p class="dp-pos-muted dp-pos-small m-0" data-final>@FinalText</p>
+    @if (Reconnecting)
+    {
+        <p class="dp-pos-muted dp-pos-small m-0" role="status">Reconnecting… payment is still being watched.</p>
+    }
+    <div class="dp-pos-result-actions">
+        <button type="button" class="btn-primary dp-pos-new" @onclick="OnNext">Next customer@(ReturnsIn is { } s ? $" ({s})" : "")</button>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Pos.CreatedSession Session { get; set; } = default!;
+    [Parameter] public bool Reconnecting { get; set; }
+    /// <summary>Seconds until the till goes back to the keypad by itself; null while it waits for a tap.</summary>
+    [Parameter] public int? ReturnsIn { get; set; }
+    [Parameter] public EventCallback OnNext { get; set; }
+
+    private string qr = "", qrFor = "";
+
+    private long Received => Session.ReceivedSatoshis > 0 ? Session.ReceivedSatoshis : Session.AmountSatoshis;
+
+    private string FinalText => Session.Status == "confirmed"
+        ? "This payment is final."
+        : $"Received. It becomes final by itself in a minute or two ({Math.Clamp(Session.Confirmations, 0, CheckoutStates.ConfirmationsRequired)} of {CheckoutStates.ConfirmationsRequired}).";
+
+    protected override void OnParametersSet()
+    {
+        if (qrFor == Session.Id) return;
+        qrFor = Session.Id;
+        qr = Pos.GenerateQr($"{Nav.BaseUri.TrimEnd('/')}/pay/{Uri.EscapeDataString(Session.Id)}/receipt");
+    }
+}

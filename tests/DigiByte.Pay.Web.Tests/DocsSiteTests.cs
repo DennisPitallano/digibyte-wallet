@@ -181,7 +181,7 @@ public class DocsSiteTests : BunitContext
         var markup = Render(Page("api")).Markup;
         foreach (var path in new[]
         {
-            "/v1/pay/sessions/{id}/refund", "/v1/pay/sessions/{id}/void", "/v1/pay/me/audit",
+            "/v1/pay/sessions/{id}/refund", "/v1/pay/sessions/{id}/refund-transaction", "/v1/pay/sessions/{id}/void", "/v1/pay/me/audit",
             "/v1/pay/stores/{id}/analytics", "/v1/pay/stores/{id}/webhook-secret/rotate",
             "/v1/pay/public/stats", "/v1/pay/public/price",
             "/v1/pay/test/demo-session", "/v1/pay/test/sessions/{id}/advance",

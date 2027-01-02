@@ -619,6 +619,37 @@ public class DashboardTests : BunitContext
     }
 
     [Fact]
+    public void Finished_steps_fold_and_a_working_website_says_so()
+    {
+        api.ApiKeys = 1;
+        api.WebhookUrl = "https://shop.example/hook";
+        api.HasSecret = true;
+        var cut = RenderSection("connect");
+        cut.WaitForAssertion(() => Assert.Contains("Next: try it", cut.Find("[data-connect-next]").TextContent));
+        Assert.Contains("2. Create a key", Assert.Single(cut.FindAll("[data-done-step] summary")).TextContent);
+        Assert.Empty(cut.FindAll("[data-connected]"));
+
+        api.DeliveryOk = true;
+        cut.Find("[data-try]").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Your website is connected.", cut.Find("[data-connected]").TextContent));
+        Assert.Equal(2, cut.FindAll("[data-done-step]").Count);
+    }
+
+    [Fact]
+    public void A_website_that_refuses_the_test_isnt_called_connected()
+    {
+        api.ApiKeys = 1;
+        api.WebhookUrl = "https://shop.example/hook";
+        api.DeliveryOk = false;
+        var cut = RenderSection("connect");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-try]")));
+        cut.Find("[data-try]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("didn't accept the message", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-connected]"));
+    }
+
+    [Fact]
     public void The_donation_amount_starts_empty()
     {
         var cut = RenderSection("donation");
@@ -1229,6 +1260,8 @@ public class DashboardTests : BunitContext
         public Dictionary<string, int> StatusTotals { get; } = new();
         public decimal? Price { get; set; } = 0.01m;
         public int ApiKeys { get; set; }
+        /// <summary>How the store's website answered the last message; null when nothing was sent.</summary>
+        public bool? DeliveryOk { get; set; }
         /// <summary>The store's state on the merchant map; null answers 404.</summary>
         public string? MapState { get; set; }
         public (HttpStatusCode Status, string Body)? NameError { get; set; }
@@ -1330,7 +1363,11 @@ public class DashboardTests : BunitContext
                 return Json(new { webhookSecret = "rotated-secret" });
 
             if (method == "GET" && path.StartsWith("/v1/pay/stores/sto_1/webhook-deliveries"))
-                return Json(Array.Empty<object>());
+                return Json(DeliveryOk is not { } ok ? Array.Empty<object>() : [new { id = "whd_1", storeId = "sto_1", sessionId = "ses_test_1", eventName = "webhook.test",
+                    url = WebhookUrl, attempt = 1, statusCode = ok ? 200 : 500, durationMs = 12, createdAt = DateTime.UtcNow, success = ok }]);
+
+            if (method == "POST" && path == "/v1/pay/stores/sto_1/webhook/test")
+                return Json(new { ok = true });
 
             if (method == "GET" && path == "/v1/pay/stores/sto_1/donation-address?currency=DD")
                 return Json(new { address = "DDdonation0001", mode = "dd" });

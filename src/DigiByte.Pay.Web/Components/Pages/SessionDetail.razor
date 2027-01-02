@@ -217,8 +217,8 @@ else
                 }
                 else if (session.Status is "paid" or "confirmed")
                 {
-                    <p class="@Muted m-0">To give money back, send it to the customer from your own wallet. Then record it here with its transaction ID, so your numbers stay right.</p>
-                    <button class="@BtnGhost btn-sm self-start" @onclick="OpenRefundDialog">Record refund</button>
+                    <p class="@Muted m-0">To give money back, you send it from your own wallet. We show you how, and keep your numbers right.</p>
+                    <button class="@BtnGhost btn-sm self-start" @onclick="OpenRefundDialog">Refund</button>
                 }
                 else if (session.Status is "pending" or "seen")
                 {
@@ -402,24 +402,8 @@ else
     }
         </ChildContent>
         <Overlays>
-    <ConfirmDialog Open="@showRefundDialog" Title="Record a refund" ConfirmLabel="@(submittingAction ? "Saving…" : "Record refund")"
-                   Danger="false" Busy="@submittingAction" ConfirmDisabled="@string.IsNullOrWhiteSpace(refundTxid)"
-                   OnConfirm="SubmitRefundAsync" OnCancel="CloseDialogs">
-        <p>Paste the transaction ID of the DGB you sent back. The payment is marked <strong>refunded</strong>, a <InlineCode>session.refunded</InlineCode> webhook is sent, and the note is kept for your records.</p>
-        <div class="field mt-3">
-            <label class="field-label" for="refund-txid">Refund transaction ID</label>
-            <input id="refund-txid" type="text" @bind="refundTxid" @bind:event="oninput" placeholder="e.g. a1b2c3…" class="input font-mono" autocomplete="off"
-                   aria-invalid="@(actionError is null ? null : "true")" aria-describedby="@(actionError is null ? null : "action-error")" />
-        </div>
-        <div class="field mt-3">
-            <label class="field-label" for="refund-note">Note <span class="font-normal opacity-70">(optional)</span></label>
-            <input id="refund-note" type="text" @bind="refundNote" placeholder="Duplicate order, customer request…" class="input" />
-        </div>
-        @if (actionError is not null)
-        {
-            <p id="action-error" class="field-error mt-3" role="alert">@actionError</p>
-        }
-    </ConfirmDialog>
+    <RefundDialog Open="@showRefundDialog" SessionId="@session.Id" IsDd="@(session.Currency == "DD")"
+                  AmountText="@Amount(Received)" Satoshis="@Received" Send="SendAsync" OnRecorded="RefundRecordedAsync" OnClose="CloseDialogs" />
 
     <ConfirmDialog Open="@showVoidDialog" Title="Cancel this payment?" ConfirmLabel="@(submittingAction ? "Cancelling…" : "Cancel payment")"
                    CancelLabel="Keep it" Busy="@submittingAction" OnConfirm="SubmitVoidAsync" OnCancel="CloseDialogs">
@@ -483,13 +467,8 @@ else
     private string? bootstrapError;
     private System.Threading.Timer? poller;
 
-    // Refund/void dialog state. We deliberately keep txid + note on the outer
-    // component (not the dialog markup) so a user can close-and-reopen the
-    // dialog without losing what they typed.
     private bool showRefundDialog;
     private bool showVoidDialog;
-    private string refundTxid = "";
-    private string refundNote = "";
     private string voidNote = "";
     private bool submittingAction;
     private string? actionError;
@@ -721,8 +700,6 @@ else
     private void OpenRefundDialog()
     {
         actionError = null;
-        refundTxid = "";
-        refundNote = "";
         showRefundDialog = true;
     }
 
@@ -741,39 +718,30 @@ else
         actionError = null;
     }
 
-    /// <summary>Plain sentences for refund and cancel failures, shown inside the open dialog.</summary>
-    private static string ActionErrorText(System.Net.HttpStatusCode status, bool refund) => (int)status switch
+    /// <summary>Plain sentences for a failed cancellation, shown inside the open dialog.</summary>
+    private static string ActionErrorText(System.Net.HttpStatusCode status) => (int)status switch
     {
-        400 when refund => "That transaction ID doesn't look right. Paste the full ID of the refund (32 to 128 characters).",
         400 => "The payment couldn't be cancelled. Check the note and try again.",
-        409 when refund => "This payment can't be refunded any more: its status has changed. Close this and refresh to see the latest.",
         409 => "This payment can't be cancelled any more: it may have just been paid. Close this and refresh to see the latest.",
         _ => ApiError.Plain((int)status, null),
     };
 
-    private async Task SubmitRefundAsync()
+    private long Received => session is null ? 0 : session.ReceivedSatoshis > 0 ? session.ReceivedSatoshis : ExpectedAmount;
+
+    private Task<HttpResponseMessage> SendAsync(HttpMethod method, string path, object? body)
     {
-        if (session is null || string.IsNullOrWhiteSpace(refundTxid)) return;
-        submittingAction = true; actionError = null; StateHasChanged();
-        try
-        {
-            var http = HttpFactory.CreateClient("PayApi");
-            var req = AuthedRequest(HttpMethod.Post, $"/v1/pay/sessions/{session.Id}/refund");
-            req.Content = JsonContent.Create(new { txid = refundTxid.Trim(), note = refundNote });
-            var resp = await http.SendAsync(req);
-            if (!resp.IsSuccessStatusCode)
-            {
-                actionError = ActionErrorText(resp.StatusCode, refund: true);
-                return;
-            }
-            showRefundDialog = false;
-            Toasts.Success("Refund recorded");
-            await LoadSessionAsync();
-            await LoadDeliveriesAsync();
-            UpdatePolling();
-        }
-        catch (Exception ex) { actionError = ApiError.Network; Log.LogWarning(ex, "Session detail: actionError"); }
-        finally { submittingAction = false; StateHasChanged(); }
+        var request = AuthedRequest(method, path);
+        if (body is not null) request.Content = JsonContent.Create(body);
+        return HttpFactory.CreateClient("PayApi").SendAsync(request);
+    }
+
+    private async Task RefundRecordedAsync()
+    {
+        showRefundDialog = false;
+        Toasts.Success("Refund recorded");
+        await LoadSessionAsync();
+        await LoadDeliveriesAsync();
+        UpdatePolling();
     }
 
     private async Task SubmitVoidAsync()
@@ -788,7 +756,7 @@ else
             var resp = await http.SendAsync(req);
             if (!resp.IsSuccessStatusCode)
             {
-                actionError = ActionErrorText(resp.StatusCode, refund: false);
+                actionError = ActionErrorText(resp.StatusCode);
                 return;
             }
             showVoidDialog = false;

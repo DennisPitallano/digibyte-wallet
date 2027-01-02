@@ -323,6 +323,96 @@ public class PosTillTests : BunitContext
         Assert.Equal(3, cut.FindAll("button.dp-pos-quick-btn").Count);
     }
 
+    // ----- Items and tips ------------------------------------------------------------------
+
+    private static PosPrefs Cafe() => new() { Items = new() { ["eur"] = [new("Coffee", 3.5m), new(" Cake ", 4.255m), new("coffee", 9m), new("Free", 0m)] } };
+
+    private static void Tap(IRenderedComponent<Pos> cut, string item) => cut.Find($"button.dp-pos-item[data-item='{item}']").Click();
+
+    private static void Key(IRenderedComponent<Pos> cut, string label) => cut.FindAll("button.dp-pos-key").First(b => b.GetAttribute("aria-label") == label).Click();
+
+    [Fact]
+    public void Items_add_up_with_what_is_typed()
+    {
+        api.Price = new("EUR", 0.01m, "coingecko");
+        var cut = RenderTill("EUR", Cafe());
+        Assert.Equal(["Coffee", "Cake"], cut.FindAll("button.dp-pos-item strong").Select(e => e.TextContent));
+
+        Tap(cut, "Coffee"); Tap(cut, "Coffee"); Tap(cut, "Cake");
+        Assert.Equal("€11.26", Readout(cut));
+        Assert.Equal("2× Coffee, Cake", cut.Find("[data-basket]").TextContent);
+
+        Type(cut, "5");
+        Assert.Equal("€16.26", Readout(cut));
+        Assert.Contains("€16.26", cut.Find(".dp-pos-charge-main").TextContent);
+
+        // Backspace takes back what came last: first the digit, then the cake.
+        Key(cut, "Delete last digit (hold to clear)"); Key(cut, "Delete last digit (hold to clear)");
+        Assert.Equal("€7.00", Readout(cut));
+
+        cut.Find("button.dp-pos-clear").Click();
+        Assert.Contains("is-empty", cut.Find(".dp-pos-amount").ClassList);
+        Assert.Empty(cut.FindAll("[data-basket]"));
+    }
+
+    [Fact]
+    public void Items_are_priced_in_one_currency_so_switching_asks_first()
+    {
+        api.Price = new("EUR", 0.01m, "coingecko");
+        var cut = RenderTill("EUR", Cafe());
+        Tap(cut, "Coffee");
+        cut.Find("button.dp-pos-currency").Click();
+        PosRenderTests.PickCurrency(cut, "DGB");
+
+        Assert.Contains("The items on this sale are priced in EUR.", cut.Markup);
+        Assert.Equal("€3.50", Readout(cut));
+    }
+
+    [Fact]
+    public void Items_are_added_and_removed_in_settings()
+    {
+        var cut = RenderTill("EUR");
+        OpenSettings(cut);
+        void Add(string name, string price)
+        {
+            cut.Find("#pos-item-name").Input(name);
+            cut.Find("#pos-item-price").Input(price);
+            cut.FindAll("[data-set-items] button").First(b => b.TextContent.Trim() == "Add").Click();
+        }
+
+        Add("Coffee", "");
+        Assert.Contains("Enter a price", cut.Find("[data-set-items] [role=alert]").TextContent);
+        Add("Coffee", "3,50");
+        Add("coffee", "4");
+        Assert.Contains("already there", cut.Find("[data-set-items] [role=alert]").TextContent);
+
+        var saved = Assert.IsType<PosPrefs>(JSInterop.Invocations["digipayPos.savePrefs"][^1].Arguments[0]);
+        Assert.Equal([new PosItem("Coffee", 3.5m)], saved.ItemsFor("EUR"));
+        Assert.Single(cut.FindAll("button.dp-pos-item"));
+
+        cut.Find("button[aria-label='Remove Coffee']").Click();
+        Assert.Empty(cut.FindAll("button.dp-pos-item"));
+    }
+
+    [Fact]
+    public void A_shop_picks_its_own_tips_or_none()
+    {
+        var cut = RenderTill();
+        Type(cut, "100");
+        string[] Tips() => cut.FindAll("button.dp-pos-tip").Select(b => b.TextContent.Trim()).ToArray();
+        Assert.Equal(4, Tips().Length);
+        cut.FindAll("button.dp-pos-tip")[3].Click();
+
+        OpenSettings(cut);
+        cut.Find("#pos-set-tips").Change("12%, 5, 5, 300");
+        Assert.Equal(["5%", "12%"], Tips()[1..]);
+        Assert.Equal("100DGB", Readout(cut)); // the 20% that is gone isn't charged
+
+        cut.Find("[data-tips-on]").Change(false);
+        Assert.Empty(Tips());
+        Assert.Empty(Assert.IsType<PosPrefs>(JSInterop.Invocations["digipayPos.savePrefs"][^1].Arguments[0]).Tips);
+    }
+
     // ----- Recent sales ------------------------------------------------------------------
 
     [Fact]

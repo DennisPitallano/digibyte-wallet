@@ -663,8 +663,13 @@ export async function mount(root) {
         go.append(actions);
         if (note) go.append(make('p', 'map-card-muted', note));
         card.querySelector('.map-card-note').before(go);
-        cardBox.querySelector('.map-card')?.remove();
+        // The card is drawn a second time once its details have arrived. Someone may already be on one of its buttons by
+        // then, so the focus goes to the same one in the new card.
+        const old = cardBox.querySelector('.map-card');
+        const was = old?.contains(document.activeElement) ? document.activeElement.textContent : null;
+        old?.remove();
         cardBox.append(card);
+        if (was !== null) ([...card.querySelectorAll('a, button, summary')].find(e => e.textContent === was) ?? cardBox.querySelector('[data-map-back]'))?.focus({ preventScroll: true });
     }
 
     async function openCard(id, go = true, flight) {

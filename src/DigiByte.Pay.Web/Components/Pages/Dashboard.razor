@@ -310,7 +310,8 @@ else
             {
                 <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
                     <h1 class="@H1">Payments</h1>
-                    <div class="flex gap-2">
+                    <div class="flex gap-2 flex-wrap">
+                        <PaidAlertsSwitch Compact="true" />
                         @* Bookkeeping export — same filter scope as the visible
                            list (this store, current activeStoreId), capped at
                            10 000 rows server-side. *@
@@ -648,6 +649,19 @@ else
                     </section>
                     @if (ConnectUse is not null)
                     {
+                        @if (WebsiteConnected)
+                        {
+                            <div class="ui-banner ui-banner-info mb-4" role="status" data-connected>
+                                <Icon Name="check-circle" Class="" />
+                                <p><strong>Your website is connected.</strong> It answered DigiPay's last message on @clock.Show(deliveries!.Max(d => d.CreatedAt)).</p>
+                            </div>
+                        }
+                        else if (HasWebsiteKey || !string.IsNullOrWhiteSpace(activeStore.WebhookUrl))
+                        {
+                            <p class="@Muted mb-4" role="status" data-connect-next>@(!HasWebsiteKey ? "Next: create a key (step 2)."
+                                : string.IsNullOrWhiteSpace(activeStore.WebhookUrl) ? "You have a key. Next: your webhook address (step 3)."
+                                : "Almost there. Next: try it (step 4), so you know your website hears DigiPay.")</p>
+                        }
                         <section class="@Card mb-4">
                             @if (ConnectUse == "woocommerce")
                             {
@@ -676,6 +690,7 @@ else
                 <p class="@Muted mb-6 slide-up-delay-1">A key lets your website or app talk to DigiPay. You see it <strong>once</strong>, when you create it, so keep it somewhere safe.</p>
                 }
 
+                <DoneStep Title="2. Create a key" Done="@(guide && HasWebsiteKey && createdKey is null)">
                 @if (createdKey is not null)
                 {
                     <section class="@Card mb-4 border-emerald-200 dark:border-emerald-800/30 bg-emerald-50 dark:bg-emerald-900/20">
@@ -751,6 +766,7 @@ else
                     }
                 </section>
                 }
+                </DoneStep>
                 }
                 @if (activeTab == "webhook" || (guide && ConnectUse is not null))
                 {
@@ -775,6 +791,7 @@ else
                 <p class="@Muted mb-6 slide-up-delay-1">DigiPay tells your website when a payment is seen, paid or confirmed. Each store has its own address and secret. <a href="/docs/webhooks" target="_blank" rel="noopener">How webhooks work<span class="sr-only"> (opens in a new tab)</span></a></p>
                 }
 
+                <DoneStep Title="3. Let your website hear about payments" Done="@(guide && WebsiteConnected && revealedSecret is null)">
                 <section class="@Card @(guide ? "mt-4" : "scale-in-delay-1")">
                     @if (guide)
                     {
@@ -786,15 +803,18 @@ else
                         <input id="webhook-url" @bind="webhookInput" type="url" inputmode="url" placeholder="https://your-server.example/digipay-webhook" class="@Input" aria-describedby="webhook-url-hint" />
                         <p id="webhook-url-hint" class="field-hint">A public https:// address on your server. Leave it empty and save to turn webhooks off.</p>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="grid grid-cols-1 @(guide ? "" : "sm:grid-cols-2") gap-2">
                         <button class="@Btn" @onclick="SaveWebhookAsync" disabled="@(webhookBusy || webhookInput == (activeStore.WebhookUrl ?? ""))">
                             @(webhookBusy ? "Saving…" : "Save")
                         </button>
-                        <button class="@BtnGhost" @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">
-                            Send test event
-                        </button>
+                        @if (!guide)
+                        {
+                            <button class="@BtnGhost" @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">
+                                Send test event
+                            </button>
+                        }
                     </div>
-                    @if (webhookMessage != null) { <p class="@Muted m-0">@webhookMessage</p> }
+                    @if (webhookMessage != null && !guide) { <p class="@Muted m-0">@webhookMessage</p> }
                     @if (webhookError != null) { <p class="field-error" role="alert">@webhookError</p> }
                 </section>
 
@@ -830,13 +850,19 @@ else
                         </button>
                     }
                 </section>
+                </DoneStep>
 
                 @if (guide)
                 {
                     <section class="@Card mt-4">
                         <h2 class="@H2">4. Try it</h2>
-                        <p class="@Muted m-0">@(ConnectUse == "woocommerce" ? "Save the key and the signing secret in the plugin, then place a small order in your shop." : "Save the signing secret on your server, then press Send test event above.")</p>
+                        <p class="@Muted m-0">@(ConnectUse == "woocommerce" ? "Save the key and the signing secret in the plugin, then place a small order in your shop." : "Save the signing secret on your server, then send a test event.")</p>
+                        @if (webhookMessage != null) { <p class="@Muted m-0" role="status">@webhookMessage</p> }
                         <div class="flex gap-2 flex-wrap">
+                            @if (ConnectUse == "code")
+                            {
+                                <button type="button" class="btn-primary btn-sm" data-try @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">Send a test event</button>
+                            }
                             <a class="btn-secondary btn-sm" href="@HrefFor(DashboardSections.ForKey("webhook"))#delivery-log">See what was sent</a>
                             <a class="btn-ghost btn-sm" href="@(ConnectUse == "woocommerce" ? "/docs/woocommerce#configure" : "/docs")" target="_blank" rel="noopener">@(ConnectUse == "woocommerce" ? "Plugin guide" : "Developer docs")<span class="sr-only"> (opens in a new tab)</span></a>
                         </div>
@@ -1259,6 +1285,11 @@ else
                         }
                     </section>
 
+                    <section id="alerts" class="@Card" tabindex="-1">
+                        <h2 class="@H2">Alerts</h2>
+                        <PaidAlertsSwitch />
+                    </section>
+
                     <section id="account" class="@Card" tabindex="-1">
                         <h2 class="@H2">Your account</h2>
                         <div class="field">
@@ -1393,6 +1424,13 @@ else
             return !recent[0].Success && (recent.Count == 1 || recent.Skip(1).Any(d => !d.Success));
         }
     }
+
+    /// <summary>A key for a website or app: tablets have their own.</summary>
+    private bool HasWebsiteKey => apiKeys?.Any(k => !k.IsRevoked) == true;
+
+    /// <summary>The website accepted DigiPay's latest message at its present address.</summary>
+    private bool WebsiteConnected => !string.IsNullOrWhiteSpace(activeStore?.WebhookUrl)
+        && deliveries?.MaxBy(d => d.CreatedAt) is { Success: true } last && last.Url == activeStore.WebhookUrl;
 
     // ----- Confirmations for destructive actions (FR-025) and notices (FR-022) -----
     // Each confirmed action returns null when it worked, or a plain error sentence. An error stays
@@ -1714,7 +1752,7 @@ else
     private bool linkDdFailed;
 
     private static readonly (string Id, string Label)[] SettingsGroups =
-        [("receive", "Receiving payments"), ("store", "Store details"), ("digidollar", "DigiDollar"), ("account", "Your account")];
+        [("receive", "Receiving payments"), ("store", "Store details"), ("digidollar", "DigiDollar"), ("alerts", "Alerts"), ("account", "Your account")];
 
     private static readonly int[] ExpiryChoices = [15, 30, 60, 240, 1440];
 
@@ -2750,9 +2788,10 @@ else
             var http = HttpFactory.CreateClient("PayApi");
             var response = await http.SendAsync(AuthedRequest(HttpMethod.Post, $"/v1/pay/stores/{activeStoreId}/webhook/test"));
             if (!response.IsSuccessStatusCode) { webhookError = await ApiError.ReadAsync(response); return; }
-            webhookMessage = "Test event sent. See the delivery log below for the result.";
-            Toasts.Success(webhookMessage!);
             await LoadDeliveriesAsync();
+            webhookMessage = activeTab != "connect" ? "Test event sent. See the delivery log below for the result."
+                : WebsiteConnected ? "Your website got the message." : "Your website didn't accept the message. Press See what was sent to find out why.";
+            Toasts.Info("Test event sent");
         }
         catch (Exception ex) { webhookError = Plain(ex, "webhookError"); }
         finally { webhookBusy = false; StateHasChanged(); }

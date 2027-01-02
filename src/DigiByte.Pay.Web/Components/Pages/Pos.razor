@@ -147,7 +147,7 @@
                             <span>@currency</span>
                             <Icon Name="chevron-down" Class="w-4 h-4" />
                         </button>
-                        @if (amount.Length > 0)
+                        @if (amount.Length > 0 || basket.Count > 0)
                         {
                             <button type="button" class="dp-pos-clear" @onclick="ClearAmount">
                                 <Icon Name="close" Class="w-4 h-4" />
@@ -170,6 +170,10 @@
                         }
                     </div>
 
+                    @if (basket.Count > 0)
+                    {
+                        <p class="dp-pos-basket" data-basket>@BasketText@(PosEntry.Parse(amount) is { } extra ? $" + {PosEntry.Money(extra, currency)}" : "")</p>
+                    }
                     @if (tipPercent > 0 && SubtotalDecimal is decimal subTotal)
                     {
                         @* The tip folds into the charged amount; this shows how the total was built. *@
@@ -247,6 +251,18 @@
                         </div>
                     }
 
+                    @if (prefs.ItemsFor(currency) is { Count: > 0 } items)
+                    {
+                        <div class="dp-pos-items" role="group" aria-label="Items">
+                            @foreach (var item in items)
+                            {
+                                <button type="button" class="dp-pos-item" data-item="@item.Name" @onclick="() => AddItem(item)">
+                                    <strong>@item.Name</strong> <span class="tabular-nums">@PosEntry.Money(item.Price, currency)</span>
+                                </button>
+                            }
+                        </div>
+                    }
+
                     <div class="dp-pos-keys @(BottomRow.Length == 4 ? "has-wide-bottom" : "")">
                         @foreach (var k in Keys)
                         {
@@ -272,7 +288,7 @@
                     </div>
 
                     @* Tip: only once there is an amount, so the quick no-tip sale stays uncluttered. *@
-                    @if (HasAmount)
+                    @if (HasAmount && prefs.Tips.Count > 0)
                     {
                         <div class="segmented dp-pos-tips" role="group" aria-label="Tip">
                             @foreach (var pct in TipPresets)
@@ -315,6 +331,12 @@
                         <p class="dp-pos-note is-amber text-center" role="status" data-dd-notice>@ddNotice</p>
                     }
                 </section>
+            </main>
+        }
+        else if (session != null && (screen == Screen.Waiting && session.Status == "paid" || screen == Screen.Result && resultStatus == "confirmed"))
+        {
+            <main id="main" class="dp-pos-main dp-pos-result-main">
+                <PosPaid Session="@session" Reconnecting="@reconnecting" OnNext="NewSale" ReturnsIn="@(screen == Screen.Result ? autoReturnSeconds : null)" />
             </main>
         }
         else if (screen == Screen.Waiting && session != null)
@@ -372,11 +394,11 @@
                     <div class="dp-pos-pay">
                         @if (confirming)
                         {
-                            @* Paid: the customer is done, so stop showing a code to pay and show how close the
-                               payment is to final instead (same component as the hosted checkout). *@
-                            <div class="dp-pos-confirm">
-                                <ConfirmationProgress Status="@session.Status" Confirmations="@session.Confirmations"
-                                                      Txid="@session.PaidTxid" Currency="@session.Currency" />
+                            @* On its way: the customer is done, so there is no code to scan any more. *@
+                            <div class="dp-pos-onway">
+                                <Icon Name="radar" Class="w-16 h-16" />
+                                <p class="dp-pos-scan-hint">Payment on its way</p>
+                                <p class="dp-pos-muted m-0">This usually takes about 15 seconds.</p>
                             </div>
                         }
                         else
@@ -435,61 +457,14 @@
         else if (screen == Screen.Result && session != null)
         {
             var state = CheckoutStates.For(resultStatus);
-            var success = resultStatus == "confirmed";
             var hasFiat = session.FiatAmount is decimal && !string.IsNullOrEmpty(session.FiatCurrency);
-            const double circumference = 2 * Math.PI * 52;
-            var ring = circumference.ToString("0.##", CultureInfo.InvariantCulture);
             <main id="main" class="dp-pos-main dp-pos-result-main">
                 <div class="dp-pos-result">
-                    @* Same seal and ring as the checkout's final state (TerminalState). *@
-                    @if (success)
-                    {
-                        <div class="ui-confirm-ring ui-terminal-ring dp-pos-ring" aria-hidden="true">
-                            <svg viewBox="0 0 120 120" width="120" height="120">
-                                <circle class="ui-confirm-ring-track" cx="60" cy="60" r="52" />
-                                <circle class="ui-confirm-ring-fill ui-terminal-ring-draw" cx="60" cy="60" r="52"
-                                        stroke-dasharray="@ring" style="--ui-ring-length: @ring" />
-                            </svg>
-                            <span class="ui-confirm-ring-center"><Icon Name="check" Class="ui-terminal-check" /></span>
-                        </div>
-                    }
-                    else
-                    {
-                        <span class="ui-receipt-seal dp-pos-seal @SealClass(state.Tone)" aria-hidden="true"><Icon Name="@state.Icon" Class="w-10 h-10" /></span>
-                    }
+                    <span class="ui-receipt-seal dp-pos-seal @SealClass(state.Tone)" aria-hidden="true"><Icon Name="@state.Icon" Class="w-10 h-10" /></span>
                     <div>
                         <h2 class="dp-pos-result-title">@state.Heading</h2>
                         <p class="dp-pos-muted dp-pos-result-text">@CashierExplanation(resultStatus)</p>
                     </div>
-                    @if (success)
-                    {
-                        var received = session.ReceivedSatoshis > 0 ? session.ReceivedSatoshis : session.AmountSatoshis;
-                        @* Fiat sale: the number the cashier rang up first, the DGB that arrived under it. *@
-                        @if (hasFiat)
-                        {
-                            <div>
-                                <div class="dp-pos-result-amount tabular-nums">@Fiat.Format(session.FiatAmount!.Value, session.FiatCurrency)</div>
-                                <div class="dp-pos-equiv tabular-nums">@PosEntry.FormatDgb(received) DGB</div>
-                            </div>
-                        }
-                        else if (IsDdSession(session))
-                        {
-                            <div class="dp-pos-result-amount tabular-nums" data-dd-result>@PosEntry.FormatDdCents(session.ReceivedSatoshis > 0 ? session.ReceivedSatoshis : session.AmountCentsDd ?? 0)</div>
-                        }
-                        else
-                        {
-                            <div class="dp-pos-result-amount tabular-nums">@PosEntry.FormatDgb(received) <span class="dp-pos-unit">DGB</span></div>
-                        }
-                        <p class="ui-terminal-final dp-pos-final">
-                            <span class="ui-receipt-dots" aria-hidden="true">
-                                @for (var i = 0; i < CheckoutStates.ConfirmationsRequired; i++)
-                                {
-                                    <span class="is-done"></span>
-                                }
-                            </span>
-                            <span>@CheckoutStates.ConfirmationsRequired of @CheckoutStates.ConfirmationsRequired confirmations · Final</span>
-                        </p>
-                    }
                     @if (resultStatus == "underpaid")
                     {
                         <dl class="ui-terminal-amounts">
@@ -519,10 +494,6 @@
                         }
                         <button type="button" class="btn-primary dp-pos-new" @onclick="NewSale">New sale</button>
                     </div>
-                    @if (success)
-                    {
-                        <p class="dp-pos-muted dp-pos-small">Auto-returning in @autoReturnSeconds…</p>
-                    }
                 </div>
             </main>
         }
@@ -553,7 +524,7 @@
                 <li>
                     <button type="button" class="dp-pos-menu-item" @onclick="OpenSettingsFromMenu">
                         <Icon Name="@(hasPin ? "shield" : "settings")" Class="w-5 h-5" />
-                        <span><strong>Tablet settings</strong><small>Display, keypad, theme and manager PIN</small></span>
+                        <span><strong>Tablet settings</strong><small>Items, tips, display, theme and manager PIN</small></span>
                     </button>
                 </li>
                 <li>
@@ -653,6 +624,55 @@
                            value="@quickAmountsText" @onchange="SaveQuickAmountsAsync" />
                     <p id="pos-set-quick-hint" class="field-hint">Up to six, separated by commas. Tapping one on the keypad fills the amount. Each currency keeps its own list.</p>
                 </div>
+
+                <div class="dp-pos-set-field" data-set-items>
+                    <p class="field-label" id="pos-set-items">Items you sell often, in @currency</p>
+                    <p class="field-hint">They become buttons on the keypad. Tap them to add up a sale, such as a coffee and a cake.</p>
+                    @if (prefs.ItemsFor(currency) is { Count: > 0 } saved)
+                    {
+                        <ul class="dp-pos-set-items" aria-labelledby="pos-set-items">
+                            @foreach (var item in saved)
+                            {
+                                <li>
+                                    <span><strong>@item.Name</strong> <span class="tabular-nums">@PosEntry.Money(item.Price, currency)</span></span>
+                                    <button type="button" class="btn-ghost btn-sm" aria-label="@($"Remove {item.Name}")" @onclick="() => RemoveItemAsync(item)">Remove</button>
+                                </li>
+                            }
+                        </ul>
+                    }
+                    @if (prefs.ItemsFor(currency).Count < PosPrefs.MaxItems)
+                    {
+                        <div class="dp-pos-set-additem">
+                            <div class="field"><label class="field-label" for="pos-item-name">Name</label>
+                                <input id="pos-item-name" class="input" maxlength="@PosPrefs.MaxItemName" autocomplete="off" placeholder="Coffee" @bind="itemName" @bind:event="oninput" /></div>
+                            <div class="field"><label class="field-label" for="pos-item-price">Price</label>
+                                <input id="pos-item-price" class="input tabular-nums" inputmode="decimal" autocomplete="off" placeholder="@PosEntry.Placeholder(currency)" @bind="itemPrice" @bind:event="oninput" /></div>
+                            <button type="button" class="btn-secondary" @onclick="AddSavedItemAsync">Add</button>
+                        </div>
+                        @if (itemError is not null)
+                        {
+                            <p class="dp-pos-error" role="alert">@itemError</p>
+                        }
+                    }
+                    else
+                    {
+                        <p class="field-hint">That's the most this till can show. Remove one to add another.</p>
+                    }
+                </div>
+
+                <label class="dp-pos-switch">
+                    <span class="dp-pos-switch-text"><strong>Ask for a tip</strong><small>Shows the tip buttons once there is an amount.</small></span>
+                    <input type="checkbox" role="switch" data-tips-on checked="@(prefs.Tips.Count > 0)" @onchange="e => SetTipsAsync(e.Value is true ? PosPrefs.DefaultTips : [])" />
+                </label>
+                @if (prefs.Tips.Count > 0)
+                {
+                    <div class="field dp-pos-set-field">
+                        <label class="field-label" for="pos-set-tips">Tip choices, in percent</label>
+                        <input id="pos-set-tips" class="input tabular-nums" inputmode="decimal" autocomplete="off" aria-describedby="pos-set-tips-hint"
+                               value="@string.Join(", ", prefs.Tips)" @onchange="e => SetTipsAsync(PosPrefs.ParseTips(e.Value?.ToString()))" />
+                        <p id="pos-set-tips-hint" class="field-hint">Up to four whole numbers, separated by commas.</p>
+                    </div>
+                }
 
                 <div class="dp-pos-set-field">
                     <p class="field-label">Screen theme</p>
@@ -766,7 +786,7 @@
 
     /// <summary>Nothing in progress: the keypad with no amount, no dialog, nothing being created. pos-store.js only
     /// reloads the till for a new version while this is true (the data-idle attribute on the root).</summary>
-    private bool IsIdle => screen == Screen.Keypad && string.IsNullOrEmpty(amount) && !AnyDialogOpen && !busy;
+    private bool IsIdle => screen == Screen.Keypad && string.IsNullOrEmpty(amount) && basket.Count == 0 && !AnyDialogOpen && !busy;
     private string manualApiKey = "";
     private string manualStoreId = "";
     private string? pairError;
@@ -838,7 +858,10 @@
     private string? cancelError;
 
     private string? resultStatus;
-    private int autoReturnSeconds = 5;
+    /// <summary>Seconds a final payment stays on screen: time to scan the receipt.</summary>
+    private const int AutoReturnAfter = 15;
+    private int autoReturnSeconds = AutoReturnAfter;
+    private string? beepedFor;
     private CancellationTokenSource? autoReturnCts;
 
     private DotNetObjectReference<Pos>? selfRef;
@@ -893,7 +916,9 @@
         ? "The amount you type is in this currency. DGB and DD (1 DD = $1) are charged as typed; anything else is converted to DGB at the live price."
         : "The amount you type is in this currency. Anything other than DGB is converted at the live price when you charge.";
 
-    private string PendingSwitchText => PosEntry.IsDd(pendingCurrency)
+    private string PendingSwitchText => basket.Count > 0
+        ? $"The items on this sale are priced in {currency}. Switching clears the amount."
+        : PosEntry.IsDd(pendingCurrency)
         ? $"{amount} {currency} isn't converted to DD: only a USD amount carries over. Switching clears the amount."
         : $"{amount} {currency} doesn't fit {pendingCurrency} ({(PosEntry.DecimalsFor(pendingCurrency) == 0 ? "no decimals" : $"{PosEntry.DecimalsFor(pendingCurrency)} decimals")}). Switching clears the amount.";
 
@@ -1006,7 +1031,7 @@
 
     private int MaxDecimals => PosEntry.DecimalsFor(currency);
 
-    private bool HasAmount => PosEntry.Parse(amount) is not null;
+    private bool HasAmount => SubtotalDecimal is not null;
 
     private string StoreInitial =>
         device?.StoreName?.FirstOrDefault(char.IsLetterOrDigit) is char c and not '\0' ? char.ToUpperInvariant(c).ToString() : "D";
@@ -1026,10 +1051,23 @@
     // ----- Amounts ------------------------------------------------------------------------
 
     // Gratuity, as a whole percentage of the subtotal. 0 = no tip. Folded into the charged amount.
-    private static readonly int[] TipPresets = [0, 10, 15, 20];
+    private IEnumerable<int> TipPresets => prefs.Tips.Prepend(0);
     private int tipPercent;
 
-    private decimal? SubtotalDecimal => PosEntry.Parse(amount);
+    // What was tapped (items) plus what was typed.
+    private decimal? SubtotalDecimal => basket.Count == 0 ? PosEntry.Parse(amount) : basket.Sum(i => i.Price) + (PosEntry.Parse(amount) ?? 0m);
+
+    /// <summary>Items tapped for this sale, in the till's currency, in order; Backspace takes the last one off.</summary>
+    private readonly List<PosItem> basket = [];
+
+    private string BasketText => string.Join(", ", basket.GroupBy(i => i.Name).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()}× {g.Key}"));
+
+    private void AddItem(PosItem item)
+    {
+        chargeError = null;
+        basket.Add(item);
+        Announcer.Announce($"{item.Name} added.");
+    }
 
     // Tip in the till currency, rounded to its decimals ("10% of ₱12.50" is ₱1.25, "10% of ¥155" is ¥16).
     private decimal TipDecimal =>
@@ -1046,7 +1084,7 @@
     private ReadoutParts Readout()
     {
         var unit = IsFiat ? "" : IsDd ? "DD" : "DGB";
-        if (tipPercent > 0 && TotalDecimal is decimal total)
+        if ((tipPercent > 0 || basket.Count > 0) && TotalDecimal is decimal total)
             return new(PosEntry.Symbol(currency), PosEntry.Number(total, currency), unit, false);
         return new(PosEntry.Symbol(currency), PosEntry.TypedNumber(amount, currency), unit, amount.Length == 0);
     }
@@ -1220,14 +1258,16 @@
     private void PressKey(string key)
     {
         chargeError = null;
+        if (key == "back" && amount.Length == 0 && basket.Count > 0) { basket.RemoveAt(basket.Count - 1); return; }
         amount = PosEntry.Press(amount, key, MaxDecimals);
     }
 
     private void ClearAmount()
     {
         chargeError = null;
-        if (amount.Length == 0) return;
+        if (amount.Length == 0 && basket.Count == 0) return;
         amount = "";
+        basket.Clear();
         tipPercent = 0;
         Announcer.Announce("Amount cleared.");
     }
@@ -1282,6 +1322,7 @@
         if (PosEntry.NormalizeCurrency(picked) is not { } code) return;
         CloseCurrencyPicker();
         if (code == currency) return;
+        if (basket.Count > 0) { pendingCurrency = code; return; } // priced in this currency
         if (PosEntry.IsDd(code))
         {
             // Only a USD amount carries over to DD; anything else would need converting, so it is cleared (after asking).
@@ -1298,9 +1339,12 @@
 
     private async Task SwitchCurrencyAsync(string code, bool clearAmount)
     {
+        var previous = currency;
         currency = code;
         currencyChosenHere = true;
         pendingCurrency = null;
+        // Item prices only carry over between USD and DD, which are worth the same.
+        if (clearAmount || !(PosEntry.IsDd(previous) && code == "USD")) basket.Clear();
         if (clearAmount)
         {
             amount = "";
@@ -1356,7 +1400,7 @@
             catch (OperationCanceledException) { return; }
         }
         if (PosEntry.NormalizeCurrency(code) is not { } normalized) return;
-        if (currencyChosenHere || amount.Length > 0 || normalized == currency) return;
+        if (currencyChosenHere || amount.Length > 0 || basket.Count > 0 || normalized == currency) return;
         currency = normalized;
         quote = null;
         priceFailed = false;
@@ -1572,7 +1616,9 @@
 
             // When tipped, the label carries the breakdown so it survives in the dashboard, webhooks, exports and
             // receipts without an extra column on the session.
-            string? label = string.IsNullOrWhiteSpace(labelInput) ? null : labelInput.Trim();
+            // Without a label of its own, the sale is named after its items.
+            string? label = !string.IsNullOrWhiteSpace(labelInput) ? labelInput.Trim()
+                : basket.Count == 0 ? null : BasketText.Length > 60 ? BasketText[..59] + "…" : BasketText;
             if (tipPercent > 0 && SubtotalDecimal is not null)
             {
                 var tipNote = $"Tip {tipPercent}% ({PosEntry.Money(TipDecimal, currency)})";
@@ -1870,6 +1916,7 @@
         {
             if (screen == Screen.Result) { autoReturnCts?.Cancel(); screen = Screen.Waiting; resultStatus = null; }
             StateHasChanged();
+            if (u.Status == "paid" && beepedFor != u.SessionId) { beepedFor = u.SessionId; await BeepAsync(); }
         }
     }
 
@@ -1932,16 +1979,17 @@
 
         if (status == "confirmed")
         {
-            await BeepAsync();
+            // The sound belongs to "paid"; here only for a payment that went straight to final.
+            if (beepedFor != session?.Id) await BeepAsync();
             autoReturnCts?.Cancel();
             autoReturnCts = new CancellationTokenSource();
             var ct = autoReturnCts.Token;
-            autoReturnSeconds = 5;
+            autoReturnSeconds = AutoReturnAfter;
             _ = Task.Run(async () =>
             {
                 try
                 {
-                    for (var i = 5; i > 0; i--)
+                    for (var i = AutoReturnAfter; i > 0; i--)
                     {
                         autoReturnSeconds = i;
                         await InvokeAsync(StateHasChanged);
@@ -2039,6 +2087,7 @@
     {
         autoReturnCts?.Cancel();
         amount = "";
+        basket.Clear();
         labelInput = "";
         tipPercent = 0;
         session = null;
@@ -2175,6 +2224,29 @@
     {
         try { await JS.InvokeVoidAsync("digipayPos.savePrefs", prefs); }
         catch (JSException) { }
+    }
+
+    private string itemName = "", itemPrice = "";
+    private string? itemError;
+
+    private async Task AddSavedItemAsync()
+    {
+        var name = itemName.Trim();
+        itemError = null;
+        if (name.Length == 0) { itemError = "Give the item a name."; return; }
+        if (PosEntry.Parse(itemPrice.Trim().Replace(',', '.')) is not { } price || PosEntry.Round(price, currency) <= 0) { itemError = "Enter a price, such as 3.50."; return; }
+        if (prefs.ItemsFor(currency).Any(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { itemError = $"{name} is already there. Remove it first to change its price."; return; }
+        await SetPrefAsync(() => prefs.Items[currency] = [.. prefs.ItemsFor(currency), new PosItem(name, price)]);
+        itemName = itemPrice = "";
+    }
+
+    private Task RemoveItemAsync(PosItem item) =>
+        SetPrefAsync(() => prefs.Items[currency] = prefs.ItemsFor(currency).Where(i => i != item).ToList());
+
+    private async Task SetTipsAsync(IReadOnlyList<int> tips)
+    {
+        await SetPrefAsync(() => prefs.Tips = [.. tips]);
+        if (!prefs.Tips.Contains(tipPercent)) tipPercent = 0;
     }
 
     private async Task SaveQuickAmountsAsync(ChangeEventArgs e)

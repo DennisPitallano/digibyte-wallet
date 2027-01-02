@@ -1,0 +1,18 @@
+@* One step of a guide. Once it is done it folds to a ticked line; what it holds stays one tap away. *@
+@if (Done)
+{
+    <details class="dash-done" data-done-step>
+        <summary><Icon Name="check-circle" Class="w-5 h-5" /><span>@Title</span><span class="dash-done-word">Done</span></summary>
+        @ChildContent
+    </details>
+}
+else
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter] public bool Done { get; set; }
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

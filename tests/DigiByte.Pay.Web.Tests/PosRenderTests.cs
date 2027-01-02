@@ -47,19 +47,38 @@ public class PosRenderTests : BunitContext
     }
 
     [Fact]
-    public void A_paid_sale_replaces_the_qr_code_with_confirmation_progress()
+    public void A_paid_sale_thanks_the_customer_and_offers_the_receipt_and_the_next_customer()
     {
         api.Status = "paid";
         api.Confirmations = 2;
         api.Txid = "ab12cd34";
         var cut = Charge(RenderKeypad());
 
-        cut.WaitForAssertion(() => Assert.Contains("Confirming your payment", cut.Markup), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Assert.Equal("Paid. Thank you!", cut.Find(".dp-pos-result-title").TextContent), TimeSpan.FromSeconds(10));
         Assert.Empty(cut.FindAll(".qr-frame"));
-        Assert.Contains("2 of 6", cut.Find(".ui-confirm-panel-value").TextContent);
+        Assert.Contains("2 of 6", cut.Find("[data-final]").TextContent);
+        Assert.NotNull(cut.Find(".dp-pos-paid-receipt img[alt='QR code for the receipt']"));
+        Assert.DoesNotContain("ab12cd34", cut.Markup);
         Assert.Empty(cut.FindAll("[data-digipay-expires]"));
         // Paid: the money is the merchant's now, so the sale can't be cancelled from the till.
         Assert.Empty(cut.FindAll("button.dp-pos-cancel"));
+
+        // The next customer doesn't wait for it to become final.
+        cut.Find("button.dp-pos-new").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("button.dp-pos-charge")));
+        Assert.Contains("is-empty", cut.Find(".dp-pos-amount").ClassList);
+    }
+
+    [Fact]
+    public void A_final_sale_keeps_the_receipt_up_for_a_while()
+    {
+        api.Status = "confirmed";
+        api.Confirmations = 6;
+        var cut = Charge(RenderKeypad());
+
+        cut.WaitForAssertion(() => Assert.Contains("This payment is final.", cut.Markup), TimeSpan.FromSeconds(10));
+        Assert.NotNull(cut.Find(".dp-pos-paid-receipt img"));
+        Assert.Matches(@"Next customer \(1\d\)", cut.Find("button.dp-pos-new").TextContent);
     }
 
     [Fact]
@@ -135,7 +154,8 @@ public class PosRenderTests : BunitContext
         var cut = Charge(RenderKeypad());
         cut.WaitForAssertion(() => Assert.Equal("Payment detected", cut.Find(".dp-pos-status").TextContent.Trim()), TimeSpan.FromSeconds(10));
         // Detected but not yet in a block: still cancellable, and the waiting view is the confirming one.
-        Assert.NotEmpty(cut.FindAll(".ui-confirm"));
+        Assert.Contains("Payment on its way", cut.Find(".dp-pos-onway").TextContent);
+        Assert.Empty(cut.FindAll(".qr-frame"));
 
         cut.Find("button.dp-pos-cancel").Click();
 

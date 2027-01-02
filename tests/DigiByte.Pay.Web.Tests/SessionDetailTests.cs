@@ -191,6 +191,65 @@ public class SessionDetailTests : BunitContext
         Assert.DoesNotContain("payout", cut.Markup, StringComparison.OrdinalIgnoreCase);
     }
 
+    // ----- Giving money back -----
+
+    private string? refundOnChain;
+    private string? recordedRefund;
+
+    private static AngleSharp.Dom.IElement Press(IRenderedComponent<SessionDetail> cut, string text) => cut.FindAll("button").Last(b => b.TextContent.Trim() == text);
+
+    private IRenderedComponent<SessionDetail> OpenRefund()
+    {
+        var cut = RenderPage();
+        cut.WaitForAssertion(() => Assert.Contains("Corner Café", cut.Markup));
+        Press(cut, "Refund").Click();
+        return cut;
+    }
+
+    [Fact]
+    public void A_refund_is_sent_from_the_merchants_wallet_found_and_recorded()
+    {
+        refundOnChain = new string('b', 64);
+        var cut = OpenRefund();
+        Assert.Contains("You send", cut.Markup);
+        Assert.Contains("1 DGB", cut.Find("[role=dialog], [role=alertdialog], dialog").TextContent);
+
+        cut.Find("#refund-address").Input("bad");
+        Press(cut, "Next").Click();
+        cut.WaitForAssertion(() => Assert.Contains("isn't an address this refund can go to", cut.Find("[role=alert]").TextContent));
+
+        cut.Find("#refund-address").Input("dgb1qcustomer");
+        Press(cut, "Next").Click();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-refund-found]")));
+        Assert.Equal(refundOnChain, cut.Find("#refund-txid").GetAttribute("value"));
+
+        Press(cut, "Record refund").Click();
+        cut.WaitForAssertion(() => Assert.Contains(refundOnChain!, recordedRefund));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#refund-txid")));
+    }
+
+    [Fact]
+    public void While_the_refund_isnt_there_yet_the_code_to_scan_stays()
+    {
+        var cut = OpenRefund();
+        cut.Find("#refund-address").Input("dgb1qcustomer");
+        Press(cut, "Next").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-refund-looking]")));
+        Assert.StartsWith("digibyte:dgb1qcustomer?amount=1&", cut.Find(".refund-send a").GetAttribute("href"));
+        Press(cut, "I've sent it").Click();
+        Assert.NotNull(cut.Find("#refund-txid"));
+    }
+
+    [Fact]
+    public void A_refund_that_was_sent_already_is_recorded_straight_away()
+    {
+        var cut = OpenRefund();
+        Press(cut, "I've already sent it").Click();
+        Assert.NotNull(cut.Find("#refund-txid"));
+        Assert.True(Press(cut, "Record refund").HasAttribute("disabled"));
+    }
+
     private sealed class Stub(SessionDetailTests t) : HttpMessageHandler, IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(this, disposeHandler: false) { BaseAddress = new Uri("http://pay-api.test") };
@@ -199,6 +258,15 @@ public class SessionDetailTests : BunitContext
         {
             var path = request.RequestUri!.AbsolutePath;
             var method = request.Method.Method;
+            if (method == "GET" && path == "/v1/pay/sessions/ses_abc/refund-transaction")
+                return Task.FromResult(request.RequestUri.Query.Contains("address=bad")
+                    ? new HttpResponseMessage(HttpStatusCode.BadRequest)
+                    : Json(t.refundOnChain is null ? """{"txid":null}""" : $$"""{"txid":"{{t.refundOnChain}}"}"""));
+            if (method == "POST" && path == "/v1/pay/sessions/ses_abc/refund")
+            {
+                t.recordedRefund = request.Content!.ReadAsStringAsync(ct).GetAwaiter().GetResult();
+                return Task.FromResult(Json("{}"));
+            }
             if (method == "GET" && path == "/v1/pay/sessions/ses_abc")
                 return Task.FromResult(Json($$"""
                     {"session":{"id":"ses_abc","storeId":"sto_1","address":"dgb1qexample","amountSatoshis":200000000,"amount":2,

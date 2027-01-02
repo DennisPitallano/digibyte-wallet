@@ -154,6 +154,12 @@ test('merchant: connect a website in steps, and read back what was done', async 
     await expect(page.getByText(/^dgp_/).first()).toBeVisible();
     await expectNoSeriousA11yViolations(page);
 
+    // Once the key is put away, its step folds and the next one is named.
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('[data-done-step] summary')).toContainText('2. Create a key');
+    await expect(page.locator('[data-connect-next]')).toContainText('step 3');
+    await expectNoSeriousA11yViolations(page);
+
     // An address people guess opens the right page.
     await page.goto('/merchant/activity');
     const entry = page.locator('[data-action="key.create"]').filter({ hasText: 'You created the API key “E2E shop”' });

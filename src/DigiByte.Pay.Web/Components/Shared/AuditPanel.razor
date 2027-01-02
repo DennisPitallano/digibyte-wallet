@@ -19,7 +19,7 @@
     </button>
 </div>
 <p class="@Muted mb-4 slide-up-delay-1">Refunds, cancelled payments and changes to your account. Nothing here can be edited or removed.</p>
-<div class="segmented flex-wrap w-fit mb-4" role="group" aria-label="Show">
+<div class="segmented dash-filter w-fit max-w-full mb-4" role="group" aria-label="Show">
     @foreach (var (value, label) in Kinds)
     {
         <button type="button" class="segmented-item" data-kind="@value" aria-pressed="@(kind == value ? "true" : "false")" @onclick="() => ShowAsync(value)">@label</button>
