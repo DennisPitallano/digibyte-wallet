@@ -67,10 +67,12 @@ export function fadeAtEdge(map, source) {
     let waiting = null;
     const update = () => {
         waiting = null;
+        // The flat view has no edge.
+        const flat = map.getProjection()?.type === 'mercator';
         const { lng: lon, lat } = map.getCenter(), zoom = map.getZoom(), { clientHeight } = map.getContainer();
         for (const { properties, geometry } of map.querySourceFeatures(source, { filter: ['has', 'point_count'] })) {
             const [groupLon, groupLat] = geometry.coordinates, id = properties.cluster_id;
-            const clear = clearness({ lat, lon }, { lat: groupLat, lon: groupLon }, zoom, clientHeight);
+            const clear = flat ? 1 : clearness({ lat, lon }, { lat: groupLat, lon: groupLon }, zoom, clientHeight);
             if ((known.get(id) ?? 1) === clear) continue;
             known.set(id, clear);
             map.setFeatureState({ source, id }, { clear });

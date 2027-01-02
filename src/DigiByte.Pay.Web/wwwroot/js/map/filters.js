@@ -39,13 +39,13 @@ export function offered(places, on) {
 const MOST_SEARCHED = 60;
 
 /** Whether the part of an address after "#" is about a view of the map, and not, say, "#main". */
-export const isView = hash => /^#?(?:[^#]*&)?(?:q|cat|cur|open|paid|dp|at|id)=/.test(hash);
+export const isView = hash => /^#?(?:[^#]*&)?(?:q|cat|cur|open|paid|dp|view|at|id)=/.test(hash);
 
-/** @returns {{ q: string, on: Set<string>, at: { lat, lon, zoom } | null, id: string | null }}; what isn't known is left out */
+/** @returns {{ q: string, on: Set<string>, flat: boolean, at: { lat, lon, zoom } | null, id: string | null }}; what isn't known is left out */
 export function readLink(hash) {
     const parts = new URLSearchParams(hash.replace(/^#/, ''));
     const on = new Set(FILTERS.filter(f => (parts.get(f.key) ?? '').split(',').includes(f.value)).map(idOf));
-    return { q: (parts.get('q') ?? '').trim().slice(0, MOST_SEARCHED), on, at: readAt(parts.get('at')), id: parts.get('id') || null };
+    return { q: (parts.get('q') ?? '').trim().slice(0, MOST_SEARCHED), on, flat: parts.get('view') === 'flat', at: readAt(parts.get('at')), id: parts.get('id') || null };
 }
 
 export function readAt(text) {
@@ -59,13 +59,14 @@ export function readAt(text) {
 export const writeAt = ({ lat, lon, zoom }) => [+lat.toFixed(4), +lon.toFixed(4), +zoom.toFixed(1)].join();
 
 /** The link to a view, from "#" on; empty when there is nothing to say. */
-export function writeLink({ q = '', on = new Set(), at = null, id = null }) {
+export function writeLink({ q = '', on = new Set(), flat = false, at = null, id = null }) {
     const parts = [];
     if (q) parts.push(`q=${encodeURIComponent(q)}`);
     for (const key of ['cat', 'cur', 'open', 'paid', 'dp']) {
         const values = FILTERS.filter(f => f.key === key && on.has(idOf(f))).map(f => f.value);
         if (values.length) parts.push(`${key}=${values.join()}`);
     }
+    if (flat) parts.push('view=flat');
     if (at) parts.push(`at=${writeAt(at)}`);
     if (id) parts.push(`id=${encodeURIComponent(id)}`);
     return parts.length ? `#${parts.join('&')}` : '';

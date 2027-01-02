@@ -64,6 +64,7 @@
                         </div>
                         <div data-map-card hidden></div>
                         <p class="map-credits">
+                            Globe: <a href="https://science.nasa.gov/earth/earth-observatory/" target="_blank" rel="noopener noreferrer">NASA Earth Observatory</a>, with drawn clouds.
                             Map: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>,
                             <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
                             Streets: <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>,
@@ -75,7 +76,14 @@
                 </section>
                 <div class="map-stage">
                     <div class="map-canvas" data-map-canvas></div>
-                    <button type="button" class="btn-secondary map-surprise" data-map-surprise hidden>Surprise me</button>
+                    <div class="map-tools">
+                        <button type="button" class="btn-secondary map-surprise" data-map-surprise hidden>Surprise me</button>
+                        <div class="map-views" role="group" aria-label="View of the world" data-map-views>
+                            <button type="button" data-view="globe" aria-pressed="true">Globe</button>
+                            <button type="button" data-view="flat" aria-pressed="false">Flat</button>
+                        </div>
+                    </div>
+                    <ul class="map-legend" aria-label="Colours: places in a country" data-map-legend hidden></ul>
                     <p class="map-notice" role="status" data-map-partial hidden>Some of the map couldn't load. <button type="button" class="btn-ghost btn-sm" data-map-reload>Retry</button></p>
                     <p class="map-undrawn" data-map-undrawn hidden>This browser can't show the map. The list and the search still work.</p>
                 </div>

@@ -72,7 +72,8 @@ const diamondImage = category => draw(40, 40, 2, c => {
     symbol(c, category, 20, 20, 14);
 });
 
-export function addPins(map) {
+/** @param tint as in base-map.js: picks between a colour for the photo of Earth and one for the simple map */
+export function addPins(map, tint = (_, drawn) => drawn) {
     for (const category of Object.keys(SYMBOLS)) {
         map.addImage(`pin-${category}`, pinImage(category), { pixelRatio: 2 });
         map.addImage(`diamond-${category}`, diamondImage(category), { pixelRatio: 2 });
@@ -148,7 +149,7 @@ export function addPins(map) {
         recolour() {
             const c = colours();
             for (const [layer, property, value] of [
-                ['areas', 'fill-color', c.area], ['areas-edge', 'line-color', c.area], ['area-dots', 'circle-color', c.area], ['area-dots', 'circle-stroke-color', c.area],
+                ['areas', 'fill-color', c.area], ['areas-edge', 'line-color', c.area], ['area-dots', 'circle-color', tint('#9fd0ff', c.area)], ['area-dots', 'circle-stroke-color', tint('#d6ebff', c.area)],
                 ['stores', 'text-color', c.text], ['stores', 'text-halo-color', c.halo], ['area-names', 'text-color', c.text], ['area-names', 'text-halo-color', c.halo],
             ]) map.setPaintProperty(layer, property, value);
         },

@@ -1,9 +1,12 @@
 // The merchant map page (specs/048 contracts/ui.md): ties the map, the list, the search and the card together. Everything a visitor
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
+import { addCallouts, countries } from './callouts.js';
 import { buildCard, countryName, CATEGORIES } from './card.js';
+import { zoomFor } from './earth.js';
 import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
+import { COUNTRIES_UNTIL, legend } from './flat.js';
 import { isOpen } from './hours.js';
 import { addPins, LAST_GROUPED_ZOOM } from './pins.js';
 import { STREETS_FROM } from './streets.js';
@@ -20,6 +23,8 @@ const WORLD_ZOOM = 3;
 const SIZES = ['peek', 'half', 'full'];
 /** The sheet's height at "peek", as in digipay-map.css (11rem). */
 const PEEK = 176;
+/** Where the globe opens. */
+const OPENING = { lat: 25, lon: 10 };
 /** How long "Surprise me" flies, in milliseconds. */
 const FLIGHT = 3500;
 
@@ -46,7 +51,7 @@ export async function mount(root) {
     let places = [], byId = new Map();
     let filters = new Set(), shown = places;   // what is on, and the places that fit
     let token = null;      // an operator's, while the map is closed
-    let base = null, pins = null, showArea = null;
+    let base = null, pins = null, showArea = null, callouts = null;
     let from = null;       // { lat, lon, name }: distances are from here
     let picked = null;     // the places of a group that zooming can't separate
     let limit = PAGE_OF_ROWS;
@@ -57,6 +62,7 @@ export async function mount(root) {
     let aroundMe = false;
     const WHY_NO_STREETS = 'Move the map to see streets. Until then your position stays in this browser.';
     const rest = stillness(window, signal);
+    let flat = false;      // the flat view of whole countries instead of the globe
     let surprised = null;  // the last one "Surprise me" went to
 
     const phone = () => window.matchMedia('(max-width: 767px)').matches;
@@ -136,21 +142,77 @@ export async function mount(root) {
         return { west: b.getWest(), south, east: b.getEast(), north: b.getNorth() };
     }
 
+    /** The zoom at which the whole globe fits in what can be seen of the map, with its ring around it. */
+    function wholeGlobe() {
+        const { clientWidth, clientHeight } = part('canvas');
+        return Math.min(2.4, Math.max(0.5, zoomFor(0.37 * Math.min(clientWidth, clientHeight - covered()), OPENING.lat, clientHeight)));
+    }
+
+    /** The zoom at which the flat view shows the whole world from west to east; a phone shows half of it. */
+    const wholeWorld = () => Math.max(0.5, Math.min(WORLD_ZOOM - 0.2, Math.log2(part('canvas').clientWidth / 512)));
+
+    const showPlaces = () => {
+        pins?.set(shown);
+        if (!base) return;
+        const found = countries(shown);
+        callouts?.set(found);
+        base.countries.count(new Map(found.map(c => [c.cc, c.count])));
+    };
+
+    const views = part('views');
+    /** Shows the globe or the flat view. From further out than one country, all of the world again. */
+    function setFlat(value, whole = true) {
+        flat = value;
+        for (const choice of views.children) choice.setAttribute('aria-pressed', String((choice.dataset.view === 'flat') === flat));
+        part('legend').hidden = !flat || !base;
+        if (!base) return;
+        base.setFlat(flat);
+        const { map } = base;
+        if (whole && map.getZoom() < WORLD_ZOOM) map.jumpTo({ center: flat ? [OPENING.lon, OPENING.lat] : map.getCenter(), zoom: flat ? wholeWorld() : wholeGlobe() });
+        // So that what hangs on the map's moves follows, also when it didn't.
+        map.fire('move');
+        showLegend();
+    }
+    /** The colours are only there while the whole world is. */
+    const showLegend = () => { part('legend').hidden = !flat || base.map.getZoom() >= COUNTRIES_UNTIL; };
+    part('legend').append(...legend().map((text, i) => {
+        const item = make('li', '', text);
+        item.dataset.step = i;
+        return item;
+    }));
+    on(views, 'click', e => {
+        const choice = e.target.closest('[data-view]');
+        if (!choice) return;
+        rest.stop();
+        say('');
+        setFlat(choice.dataset.view === 'flat');
+        keep();
+    });
+
     async function startMap() {
         part('undrawn').hidden = true;
         const made = await createMap(part('canvas'), {
-            label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? (phone() ? 0.6 : 1.4), ...(at && { center: [at.lon, at.lat] }),
-            streets: true,
+            label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? (flat ? wholeWorld() : wholeGlobe()), center: at ? [at.lon, at.lat] : [OPENING.lon, OPENING.lat],
+            streets: true, photo: true,
             onPartial: () => { part('partial').hidden = false; },
             onTheme: () => { pins?.recolour(); if (base) recolourArea(base.map); },
         }).catch(() => null);
         if (signal.aborted) { made?.dispose(); return; }
         if (!made) { part('undrawn').hidden = false; return; }
-        const area = addArea(made.map), drawn = addPins(made.map);
+        const area = addArea(made.map), drawn = addPins(made.map, made.tint);
         [base, pins, showArea] = [made, drawn, area];
-        pins.set(shown);
         const { map } = base;
         makeRoom();
+        callouts = addCallouts(map, {
+            flat: () => flat,
+            // Clear of the buttons on the map. On a phone the cards would hide the globe.
+            room: () => phone() ? null : { top: 64, right: 16, bottom: flat ? 64 : 40, left: 16 },
+            onPoint: () => rest.stop(),
+            onChoose: goTogether,
+        });
+        setFlat(flat, false);
+        map.on('zoom', showLegend);
+        showPlaces();
         on(window, 'resize', makeRoom);
         base.streets.hold(aroundMe);
         map.on('moveend', e => {
@@ -165,6 +227,7 @@ export async function mount(root) {
             if (!picked && !opened) drawList();
         });
         // Zooming in on where "Near me" put the map would still give away where that is; moving away from it is a choice.
+        function goTogether(members) { away(); picked = null; closeCard(false); fit(members, 11); drawList(); }
         const away = () => { moved = true; atMe = aroundMe = false; holdStreets(); };
         map.on('dragstart', () => { away(); if (picked) { picked = null; drawList(); } });
         on(map.getCanvas(), 'keydown', e => { if (e.key.startsWith('Arrow')) away(); });
@@ -177,12 +240,19 @@ export async function mount(root) {
                 [moved, aroundMe] = [true, false];
                 goTo(map, lat, lon, Math.min(zoom, LAST_GROUPED_ZOOM + 1));
                 if (zoom > LAST_GROUPED_ZOOM) choose(ids);
+            } else {
+                const cc = base.countries.at(e.point);
+                if (!cc) return;
+                say('');
+                const members = shown.filter(p => p.cc === cc);
+                if (members.length) goTogether(members);
+                else say(`No ${filters.size ? 'matching ' : ''}places in ${countryName(cc)} yet.`);
             }
         });
         const preview = pinPreview(map, base.library, signal);
         map.on('mousemove', e => {
             const hit = pins.at(e.point);
-            map.getCanvas().style.cursor = hit ? 'pointer' : '';
+            map.getCanvas().style.cursor = hit || base.countries.at(e.point) ? 'pointer' : '';
             // Not for the one whose card is open.
             const pointed = map.isMoving() ? [] : (hit?.ids ?? []).filter(id => id !== opened).map(id => byId.get(id)).filter(Boolean);
             // Someone looks at this one, so it mustn't turn away.
@@ -191,7 +261,7 @@ export async function mount(root) {
         });
         drawList();
         // Only the opening view turns, not one that a link or a reload asked for.
-        if (!moved && !opened) turn(map, rest);
+        if (!moved && !opened && !flat) turn(map, rest);
     }
     on(part('reload'), 'click', () => { part('partial').hidden = true; base?.load(); });
 
@@ -291,7 +361,7 @@ export async function mount(root) {
     function filter() {
         const before = shown;
         shown = matching(places, filters);
-        if (shown.length !== before.length || shown.some((p, i) => p !== before[i])) pins?.set(shown);
+        if (shown.length !== before.length || shown.some((p, i) => p !== before[i])) showPlaces();
     }
 
     function setFilters(next) {
@@ -331,7 +401,7 @@ export async function mount(root) {
     function keep() {
         // The map may still move while another page is on its way.
         if (root.dataset.mapState !== 'ready' || !root.isConnected || !/^\/map\/?$/i.test(location.pathname)) return;
-        const link = writeLink({ q: searched(), on: filters, id: opened });
+        const link = writeLink({ q: searched(), on: filters, flat, id: opened });
         // Some browsers refuse too many changes in a short time.
         try { history.replaceState({ ...history.state, digipayMapAt: at ? writeAt(at) : undefined }, '', location.pathname + link); } catch { /* the next one will do */ }
     }
@@ -344,10 +414,11 @@ export async function mount(root) {
         }
         say(await window.digipayClipboard.copy(url) ? `Link copied.${note}` : `Copy this link: ${url}`);
     }
-    on(part('share'), 'click', () => share(writeLink({ q: searched(), on: filters, at }), 'Places that take DigiByte', atMe ? " It doesn't say where you are." : ''));
+    on(part('share'), 'click', () => share(writeLink({ q: searched(), on: filters, flat, at }), 'Places that take DigiByte', atMe ? " It doesn't say where you are." : ''));
 
     /** Shows the view a link asks for. */
-    function showView({ q, on: wanted, at: spot, id }) {
+    function showView({ q, on: wanted, flat: wantsFlat, at: spot, id }) {
+        if (wantsFlat !== flat) setFlat(wantsFlat, !spot && !id);
         if (spot) rest.stop();
         closeCard(false);
         from = picked = null;
@@ -543,6 +614,7 @@ export async function mount(root) {
     const state = value => { root.dataset.mapState = value; };
     let view = linkedView();
     // Without a link: a reload, or Back, to where the map was.
+    setFlat(!!view?.flat);
     at = view ? view.at : readAt(history.state?.digipayMapAt);
     moved = !!at;
 
@@ -553,7 +625,7 @@ export async function mount(root) {
         part('counts').textContent = !places.length ? ''
             : `${data.stores.toLocaleString('en')} ${data.stores === 1 ? 'place' : 'places'} in ${data.countries.toLocaleString('en')} ${data.countries === 1 ? 'country' : 'countries'}`;
         shown = matching(places, filters);
-        pins?.set(shown);
+        showPlaces();
         if (me) pins?.me(me);
         state('ready');
         part('share').hidden = part('surprise').hidden = !places.length;

@@ -38,6 +38,17 @@ export function readBorders({ scale, land, borders }) {
     };
 }
 
+/** The land of each country, with its two-letter code as `cc`. */
+export function readCountries({ scale, countries }) {
+    return {
+        type: 'FeatureCollection',
+        features: Object.entries(countries).map(([cc, land]) => ({ ...feature('MultiPolygon', land.map(rings => rings.map(flat => {
+            const ring = points(flat, scale);
+            return [...ring, ring[0]];
+        }))), properties: { cc } })),
+    };
+}
+
 /** Town labels, most important first; `size` runs from 1 (largest) to 6. */
 export function readTowns({ scale, names, lon, lat, size }) {
     return {

@@ -5,7 +5,7 @@
  */
 (function () {
     'use strict';
-    var VIEW = /[#&](q|cat|cur|open|paid|dp|at|id)=/;
+    var VIEW = /[#&](q|cat|cur|open|paid|dp|view|at|id)=/;
 
     var left = null;   // the map the visitor has gone away from; it stays on screen until the next page arrives
 
