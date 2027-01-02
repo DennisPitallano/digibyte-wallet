@@ -19,6 +19,16 @@ export function countryName(code) {
     try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code; } catch { return code ?? ''; }
 }
 
+/** A country's flag, or its two letters when there is no picture. Only decoration: its name always stands next to it. */
+export function flag(code) {
+    const box = make('span', 'map-flag'), picture = document.createElement('img');
+    Object.assign(picture, { src: `/images/flags/${encodeURIComponent(code.toLowerCase())}.webp`, alt: '', width: 40, height: 30, loading: 'lazy', draggable: false });
+    box.setAttribute('aria-hidden', 'true');
+    picture.addEventListener('error', () => { box.textContent = code; box.classList.add('is-code'); }, { once: true });
+    box.append(picture);
+    return box;
+}
+
 /** Only ordinary secure links are ever made clickable. */
 export function safeLink(address) {
     try {

@@ -1,7 +1,7 @@
 // node --test for what the merchant map shows (specs/048 US1).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { box, byName, directions, distance, distanceText, inView, nearest, rows, searchNames, toPoints } from '../../wwwroot/js/map/view.js';
+import { box, byName, directions, distance, distanceText, highlights, inView, nearest, rows, searchNames, toPoints } from '../../wwwroot/js/map/view.js';
 
 const place = (id, name, lat, lon, more) => ({ id, name, lat, lon, approx: false, ...more });
 const berlin = place('b', 'Café Berlin', 52.52, 13.405);
@@ -69,4 +69,19 @@ test('a box around points takes the short way round', () => {
     [2.352, 48.857, 13.405, 52.52].forEach((edge, i) => assert.ok(Math.abs(europe[i] - edge) < 1e-9));
     const [[west], [east]] = box([suva, apia]);
     assert.ok(east - west < 15);
+});
+
+test('the list of the whole world starts with a few new and recently paid places, each once', () => {
+    const some = Array.from({ length: 9 }, (_, i) => place(`x${i}`, `Shop ${i}`, 0, i, { new: i < 5, paid: i > 3 }));
+    for (const random of [() => 0, () => 0.999, Math.random]) {
+        const [fresh, paid, ...rest] = highlights(some, 3, random);
+        assert.deepEqual([fresh.title, paid.title, rest.length], ['New', 'Recently paid with DGB', 0]);
+        assert.deepEqual([fresh.places.length, paid.places.length], [3, 3]);
+        assert.ok(fresh.places.every(p => p.new) && paid.places.every(p => p.paid));
+        assert.equal(new Set([...fresh.places, ...paid.places]).size, 6);
+    }
+    // Chance decides, not the alphabet.
+    assert.notDeepEqual(highlights(some, 3, () => 0)[0].places, highlights(some, 3, () => 0.999)[0].places);
+    assert.deepEqual(highlights(all, 2).map(g => [g.title, g.places.length]), [['A few to start with', 2]]);
+    assert.deepEqual(highlights([]), []);
 });

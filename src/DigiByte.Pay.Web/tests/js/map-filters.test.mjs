@@ -69,12 +69,12 @@ test('only filters that make a difference are offered, and what is on stays', ()
 });
 
 test('a view is written after "#" and read back the same', () => {
-    const view = { q: 'Café & bar #1', on: new Set(['cat=food', 'cat=shopping', 'cur=dgb', 'cur=dd', 'open=1', 'paid=1', 'dp=1']), at: { lat: 52.5244, lon: -13.4105, zoom: 11.5 }, id: 'lst_abc' };
+    const view = { q: 'Café & bar #1', on: new Set(['cat=food', 'cat=shopping', 'cur=dgb', 'cur=dd', 'open=1', 'paid=1', 'dp=1']), flat: true, at: { lat: 52.5244, lon: -13.4105, zoom: 11.5 }, id: 'lst_abc' };
     const link = writeLink(view);
     const url = new URL(`https://example.org/map${link}`);
     assert.equal(url.search, '');
     assert.equal(url.pathname, '/map');
-    assert.match(link, /&cat=food,shopping&cur=dgb,dd&open=1&paid=1&dp=1&at=52\.5244,-13\.4105,11\.5&id=lst_abc$/);
+    assert.match(link, /&cat=food,shopping&cur=dgb,dd&open=1&paid=1&dp=1&view=flat&at=52\.5244,-13\.4105,11\.5&id=lst_abc$/);
     const read = readLink(url.hash);
     assert.deepEqual({ ...read, on: [...read.on].sort() }, { ...view, on: [...view.on].sort() });
     assert.equal(writeLink({}), '');
@@ -84,6 +84,7 @@ test('a view is written after "#" and read back the same', () => {
 test('what a link says that is not known is left out', () => {
     const read = readLink('#cat=food,<b>,nope&cur=btc&open=yes&paid=0&dp=1&at=91,0,3&new=1&q=%E0%A4%A');
     assert.deepEqual([...read.on], ['cat=food', 'dp=1']);
+    assert.equal(read.flat, false);
     assert.equal(read.at, null);
     assert.equal(read.id, null);
     assert.equal(readLink(`#q=${'x'.repeat(500)}`).q.length, 60);

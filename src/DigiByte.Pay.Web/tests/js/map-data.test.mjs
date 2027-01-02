@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { readBorders, readTowns } from '../../wwwroot/js/map/map-data.js';
+import { readBorders, readCountries, readTowns } from '../../wwwroot/js/map/map-data.js';
 
 const text = name => readFileSync(new URL(`../../wwwroot/data/map/${name}`, import.meta.url), 'utf8');
 const inRing = ([x, y], ring) => ring.reduce((inside, a, i) => {
@@ -39,6 +39,18 @@ for (const name of ['borders-small.json', 'borders.json']) {
         for (const point of [[-30, 40], [-150, 0], [80, -30], [179, 0], [-179, 45]]) assert.ok(!onLand(land, point), `${point}`);
     });
 }
+
+test('countries: each place is in its own country', () => {
+    const { features } = readCountries(JSON.parse(text('countries.json')));
+    assert.ok(features.length > 200);
+    const at = point => features.filter(land => onLand(land, point)).map(f => f.properties.cc);
+    for (const [cc, point] of Object.entries({ DE: [13.4, 52.5], FR: [2.35, 48.85], NO: [10.75, 59.95], US: [-98, 38.5], PH: [121, 15.5], RU: [-175, 66.5], ZA: [26, -29], LS: [28.3, -29.6], XK: [21, 42.6] }))
+        assert.deepEqual(at(point), [cc], cc);
+    for (const land of features) for (const line of land.geometry.coordinates.flat())
+        line.forEach(([x], i) => assert.ok(Math.abs(x) <= 180 && (!i || Math.abs(x - line[i - 1][0]) < 90 || land.properties.cc === 'AQ'), land.properties.cc));
+    // Loaded apart, by those who open the flat view.
+    assert.ok(gzipSync(text('countries.json'), { level: 9 }).length < 200 * 1024);
+});
 
 test('towns: large ones first, on the globe, with their own names', () => {
     const { features } = readTowns(JSON.parse(text('towns.json')));

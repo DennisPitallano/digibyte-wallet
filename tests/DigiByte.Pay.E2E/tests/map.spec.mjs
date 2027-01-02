@@ -280,12 +280,12 @@ test('groups open wherever they are on the globe', async ({ page }) => {
     }
 });
 
-/** Where a point is on the screen while the page shows its opening view: 25 north, 10 east, zoom 1.4. */
+/** Where a point is on the screen while the page shows its opening view: 25 north, 10 east, the globe 74% of the smaller side. */
 function onGlobe(box, lat, lon) {
     const rad = Math.PI / 180, [cLat, cLon] = [25 * rad, 10 * rad], [a, o] = [lat * rad, lon * rad];
-    const radius = (512 * 2 ** 1.4) / (2 * Math.PI) / Math.cos(cLat);
     // MapLibre looks from 1.5 screen heights away.
-    const away = 1.5 * box.height;
+    const away = 1.5 * box.height, seen = 0.37 * Math.min(box.width, box.height);
+    const radius = (seen ** 2 + seen * Math.hypot(seen, away)) / away;
     const x = Math.cos(a) * Math.sin(o - cLon);
     const y = Math.cos(cLat) * Math.sin(a) - Math.sin(cLat) * Math.cos(a) * Math.cos(o - cLon);
     const z = Math.sin(cLat) * Math.sin(a) + Math.cos(cLat) * Math.cos(a) * Math.cos(o - cLon);
@@ -630,6 +630,85 @@ test('a link after "Near me" does not say where you are, until you move the map'
     await context.close();
 });
 
+test('a long list starts with a few places and the countries, and list and map point at each other', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const many = list([
+        ...Array.from({ length: 12 }, (_, i) => ({ name: `Berlin ${i}`, lat: 52.5 + i / 50, lon: 13.4, cc: 'DE', new: i === 0, paid: i === 1 })),
+        { name: 'Lima Lunch', lat: -12.05, lon: -77.04, cc: 'PE' },
+        { name: 'Miami Mart', lat: 25.8, lon: -80.2, cc: 'US' }, { name: 'Anchorage Arts', lat: 61.2, lon: -149.9, cc: 'US' },
+    ]);
+    const open = async (on) => {
+        await on.route(DATA, (r) => r.fulfill({ json: many }));
+        await on.goto('/map');
+        await ready(on);
+        await drawn(on);
+    };
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page);
+    const starters = page.locator('[data-map-starters]'), countries = page.locator('[data-map-countries]');
+    await expect(title(page)).toHaveText('All 15 places');
+    await expect(starters.locator('h3')).toHaveText(['New', 'Recently paid with DGB']);
+    await expect(starters.locator('.map-row strong')).toHaveText(['Berlin 0', 'Berlin 1']);
+    // The heading says it already.
+    await expect(starters.locator('.map-row').first()).not.toContainText('New');
+    await expect(countries).toHaveAttribute('open', '');
+    await expect(rows(page)).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+
+    // Pointing at a row, or going there by keyboard, shows its pin, and leaving takes it away.
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    const before = await picture(page), row = starters.locator('.map-row').first();
+    const shows = async (pin) => expect(async () => {
+        const pixels = await changed(page, before, await picture(page));
+        expect(pin ? pixels > 300 : pixels < 100, `${pixels} pixels changed`).toBe(true);
+    }).toPass({ timeout: 10_000 });
+    await row.hover();
+    await shows(true);
+    await page.mouse.move(700, 20);
+    await shows(false);
+    await page.keyboard.press('Tab');
+    await row.focus();
+    await shows(true);
+
+    await page.getByRole('button', { name: 'Show all 15 places' }).click();
+    await expect(rows(page)).toHaveCount(15);
+    await expect(page.locator('[data-map-rows] .map-row').first()).toBeFocused();
+    await expect(starters).toBeEmpty();
+    await expect(countries).not.toHaveAttribute('open', '');
+
+    // Close up the list is that of the map, and a pin points at its row.
+    await countries.locator('summary').click();
+    await page.getByRole('button', { name: /^Peru/ }).click();
+    await expect(rows(page)).toHaveText(['Lima Lunch']);
+    await drawn(page);
+    const map = await page.locator('[data-map-canvas]').boundingBox();
+    const lima = page.locator('[data-map-rows] .map-row');
+    await expect(async () => {
+        await page.mouse.move(map.x + map.width / 2 + 40, map.y + map.height / 2 + 60);
+        await page.mouse.move(map.x + map.width / 2, map.y + map.height / 2 - 8);
+        await expect(lima).toHaveClass(/is-pointed/, { timeout: 1000 });
+    }).toPass();
+    if (shots) await page.screenshot({ path: `${shots}/map-pointed.png` });
+    await page.mouse.move(700, 20);
+    await expect(lima).not.toHaveClass(/is-pointed/);
+
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(15_000);
+    await open(phone);
+    // Without touching anything.
+    for (const name of ['Berlin 0', 'Berlin 1']) await expect(phone.locator('[data-map-starters] .map-row', { hasText: name })).toBeInViewport({ ratio: 1 });
+    if (shots) await phone.screenshot({ path: `${shots}/map-starters-phone.png` });
+    // This country is so wide that a phone shows it from as far away as the world.
+    await phone.getByRole('button', { name: /^United States/ }).tap();
+    await expect(title(phone)).toHaveText('United States: 2 places');
+    await expect(rows(phone)).toHaveText(['Anchorage Arts', 'Miami Mart']);
+    await phone.getByRole('button', { name: 'Show the other places too' }).tap();
+    await expect(title(phone)).toHaveText('All 15 places');
+    await context.close();
+});
+
 test('10,000 places filter and move at once', async ({ page }) => {
     test.setTimeout(90_000);
     const hours = VARIED[0].hours, zones = ['Europe/Berlin', 'Asia/Manila', 'America/New_York', 'Africa/Lagos'];
@@ -879,6 +958,8 @@ test('a merchant shows "Recently paid", confirms an old listing and puts a lapse
     await page.goto('/merchant');
     await page.locator('[data-map-notice="lapsed"] a').click();
     await expect(page.locator('[data-map-lapsed]')).toContainText('This listing left the map');
+    // Grey until the small map is there; halfway to its own colour it has too little contrast.
+    await expect(page.locator('[data-pin-middle]')).toBeEnabled();
     await expectNoSeriousA11yViolations(page);
     if (shots) await page.screenshot({ path: `${shots}/map-lapsed.png` });
     await page.locator('[data-put-back]').click();
@@ -1114,6 +1195,198 @@ const still = async (page, shoot = picture) => {
     await page.waitForTimeout(700);
     return await changed(page, before, await shoot(page)) < 20;
 };
+
+test('the globe is a photo of Earth with cards for countries, and goes on without the photo', async ({ page }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await showWorld(page);
+    const shoot = async (photos) => {
+        await page.goto('about:blank');
+        await page.goto('/map');
+        await ready(page);
+        await drawn(page);
+        if (photos) await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter((r) => /earth-(day|night)/.test(r.name) && r.responseEnd).length)).toBe(2);
+        // The pins and the names come last: until then the globe may look finished without them.
+        await expect(async () => {
+            await page.mouse.move(790, 480);
+            await page.mouse.move(795, 465);
+            await expect(page.locator('[data-map-canvas] canvas')).toHaveCSS('cursor', 'pointer', { timeout: 500 });
+        }).toPass({ timeout: 15_000 });
+        await page.mouse.move(700, 20);
+        await expect(async () => expect(await still(page)).toBe(true)).toPass();
+        return picture(page);
+    };
+    const photo = await shoot(true);
+    await expectNoSeriousA11yViolations(page);
+
+    // The browser may take the drawing memory away; the photo comes back with it.
+    const lose = () => page.evaluate(async () => {
+        const memory = document.querySelector('[data-map-canvas] canvas').getContext('webgl2').getExtension('WEBGL_lose_context');
+        memory.loseContext();
+        await new Promise((done) => setTimeout(done, 300));
+        memory.restoreContext();
+    });
+    await lose();
+    await expect(async () => expect(await changed(page, photo, await picture(page))).toBeLessThan(2000)).toPass({ timeout: 15_000 });
+
+    // A card beside the globe goes to its country.
+    const card = page.locator('.map-callout', { hasText: 'Nigeria' });
+    await expect(card).toContainText('1 place');
+    await card.click();
+    await expect(rows(page)).toHaveText(['Lagos Lounge']);
+    await expect(page.locator('.map-callout')).toHaveCount(0);
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    await page.route('**/earth-*.webp', (r) => r.abort());
+    const simple = await shoot(false);
+    expect(await changed(page, photo, simple)).toBeGreaterThan(20_000);
+    await expect(rows(page)).toHaveCount(4);
+    expect(seen.errors).toEqual([]);
+});
+
+test('the globe stops and turns by its button, countries are listed, and a phone shows one of them', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const stop = page.getByRole('button', { name: 'Stop the globe' }), go = page.getByRole('button', { name: 'Turn the globe' });
+    await expect(stop).toBeVisible();
+    await stop.click();
+    await expect(go).toBeVisible();
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    await go.click();
+    await expect(stop).toBeVisible();
+    expect(await still(page)).toBe(false);
+    // Anything else still stops it too.
+    await page.keyboard.press('Shift');
+    await expect(go).toBeVisible();
+    // Pressed twice before the map has faded: the last one counts.
+    const choice = (name) => page.getByRole('group', { name: 'View of the world' }).getByRole('button', { name });
+    await choice('Flat').click();
+    await choice('Globe').click();
+    await expect(choice('Globe')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-map-canvas]')).toHaveCSS('opacity', '1');
+    await expect(page).toHaveURL(/\/map$/);
+    await choice('Flat').click();
+    await expect(page.getByRole('list', { name: 'Colours: places per country' })).toBeVisible();
+    await expect(go).toBeHidden();
+    await choice('Globe').click();
+    await expect(go).toBeVisible();
+
+    // The countries by keyboard.
+    const summary = page.locator('[data-map-countries] summary');
+    await expect(summary).toHaveText('Countries (4)');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    const peru = page.getByRole('button', { name: /^Peru\s*1 place$/ });
+    await expect(peru).toBeVisible();
+    await expect.poll(() => peru.locator('img').evaluate((i) => i.naturalWidth)).toBe(80);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-countries.png` });
+    await peru.focus();
+    await page.keyboard.press('Enter');
+    await expect(rows(page)).toHaveText(['Lima Lunch']);
+    await expect(page.locator('[data-map-title]')).toBeFocused();
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    // Pressing the button asks for it, also on a device set to less motion. Without a flag there are letters.
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(15_000);
+    await showWorld(phone);
+    await phone.route('**/flags/de.webp', (r) => r.abort());
+    await phone.goto('/map');
+    await ready(phone);
+    await drawn(phone);
+    const card = phone.locator('.map-callout');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('Germany');
+    await expect(card.locator('.map-flag')).toHaveText('DE');
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoSeriousA11yViolations(phone);
+    await phone.getByRole('button', { name: 'Turn the globe' }).tap();
+    await expect(phone.getByRole('button', { name: 'Stop the globe' })).toBeVisible();
+    expect(await stillPhone(phone)).toBe(false);
+    await card.tap();
+    await expect(rows(phone)).toHaveText(['Berlin Bikes']);
+    await context.close();
+});
+
+for (const theme of ['light', 'dark']) test(`the flat view colours countries, and a link opens it (${theme})`, async ({ page }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page), shapes = [];
+    page.on('request', (r) => { if (/countries\.json/.test(r.url())) shapes.push(r.url()); });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript((t) => { if (location.protocol !== 'about:') localStorage.setItem('dp-theme', t); }, theme);
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const choice = (name) => page.getByRole('group', { name: 'View of the world' }).getByRole('button', { name });
+    const legend = page.getByRole('list', { name: 'Colours: places per country' });
+    await expect(choice('Globe')).toHaveAttribute('aria-pressed', 'true');
+    await expect(legend).toBeHidden();
+    // Only for those who want it.
+    expect(shapes).toEqual([]);
+    await choice('Flat').focus();
+    await page.keyboard.press('Enter');
+    await expect(choice('Flat')).toHaveAttribute('aria-pressed', 'true');
+    await expect(legend).toBeVisible();
+    await expect(legend.getByRole('listitem')).toHaveText(['None', '1–4', '5–19', '20–99', '100+']);
+    await expect.poll(() => shapes.length).toBe(1);
+    await expect(page).toHaveURL(/#view=flat$/);
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-flat-${theme}.png` });
+
+    // From west to east the whole world is there, so Brazil, where nothing is, can be worked out.
+    const box = await page.locator('[data-map-canvas] canvas').boundingBox();
+    const at = (lat, lon) => {
+        const world = box.width, y = (a) => (Math.PI - Math.log(Math.tan(Math.PI / 4 + (a * Math.PI) / 360))) / (2 * Math.PI) * world;
+        const middle = Math.min(world - box.height / 2, Math.max(box.height / 2, y(25)));
+        return { x: box.x + box.width / 2 + ((lon - 10) / 360) * world, y: box.y + box.height / 2 + y(lat) - middle };
+    };
+    const brazil = at(-10, -52);
+    await expect(async () => {
+        await page.mouse.click(brazil.x, brazil.y);
+        await expect(page.locator('[data-map-message]')).toHaveText('No places in Brazil yet.', { timeout: 1000 });
+    }).toPass({ timeout: 15_000 });
+    // Arequipa: below Lima's pin, which opens its card and covers most of a country this far out.
+    const peru = at(-16.4, -71.5);
+    await page.mouse.click(peru.x, peru.y);
+    await expect(rows(page)).toHaveText(['Lima Lunch']);
+    await expect(legend).toBeHidden();
+
+    // A link and a reload keep the view; going back to the globe takes it out of the address.
+    await page.goto('about:blank');
+    await page.goto('/map#view=flat');
+    await ready(page);
+    await expect(choice('Flat')).toHaveAttribute('aria-pressed', 'true');
+    await expect(legend).toBeVisible();
+    await choice('Globe').click();
+    await expect(legend).toBeHidden();
+    await expect(page).toHaveURL(/\/map$/);
+    await expect(rows(page)).toHaveCount(4);
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    // Without the shapes the rest goes on, and Retry brings them.
+    await page.route('**/countries.json', (r) => r.abort(), { times: 1 });
+    await page.goto('about:blank');
+    await page.goto('/map#view=flat');
+    await ready(page);
+    await expect(page.locator('[data-map-partial]')).toBeVisible();
+    const before = shapes.length;
+    await page.locator('[data-map-reload]').click();
+    await expect.poll(() => shapes.length).toBe(before + 1);
+    await expect(page.locator('[data-map-partial]')).toBeHidden();
+});
 
 test('the globe turns until someone does something, and "Surprise me" flies to another place each time', async ({ page }) => {
     test.setTimeout(120_000);

@@ -84,6 +84,26 @@ test('it rests with reduced motion, after one round and when the page is left', 
     assert.equal(left.moves.length, 0);
 });
 
+test('the button that stops the globe is no touch of its own, and hears once when it stops', () => {
+    const page = new EventTarget(), inside = new EventTarget();
+    let heard = 0;
+    const rest = stillness(page, new AbortController().signal, { except: { contains: t => t === inside }, onStop: () => heard++ });
+    const from = (type, key) => Object.defineProperties(new Event(type), { target: { value: inside }, key: { value: key } });
+    for (const own of [from('pointerdown'), from('click'), from('keydown', 'Enter'), from('keydown', ' ')]) page.dispatchEvent(own);
+    assert.deepEqual([rest.still, heard], [true, 0]);
+    // The button still has the focus, but this key isn't for it.
+    page.dispatchEvent(from('keydown', 'Shift'));
+    rest.stop();
+    assert.deepEqual([rest.still, heard], [false, 1]);
+
+    // After a whole round it has stopped too.
+    const g = globe(), round = stillness(new EventTarget(), new AbortController().signal, { onStop: () => heard++ });
+    turn(g.map, round, { frame: g.frame, reduced: () => false });
+    let now = 0;
+    while (g.waiting() && now < 1e6) g.at(now += 100);
+    assert.deepEqual([round.still, heard], [false, 2]);
+});
+
 test('groups fade towards the edge of the globe, and not when it has none', () => {
     const centre = { lat: 25, lon: 10 }, at = (lon, zoom = 1.4) => clearness(centre, { lat: 0, lon }, zoom, 720);
     assert.equal(at(10), 1);

@@ -16,14 +16,24 @@ export function surprise(places, last, random = Math.random) {
 
 /**
  * Watches for the first touch, scroll, key or typing anywhere on the page, also before there is a map to turn.
+ * @param options.except a part of the page where it doesn't count: the button that starts and stops the globe
+ * @param options.onStop called once, when it happens
  * Not for `scroll` events: a page also scrolls by itself, and a visitor's scrolling starts with one of these.
  */
-export function stillness(target, signal) {
+export function stillness(target, signal, { except, onStop } = {}) {
     let still = true;
     const end = new AbortController();
-    const stop = () => { still = false; end.abort(); };
+    const stop = () => {
+        if (!still) return;
+        still = false;
+        end.abort();
+        onStop?.();
+    };
+    // Of the keys only those that press the button: it keeps the focus afterwards, and any other key still counts.
+    const pressing = e => e.type !== 'keydown' || e.key === 'Enter' || e.key === ' ';
+    const touched = e => { if (!except?.contains(e.target) || !pressing(e)) stop(); };
     for (const type of ['pointerdown', 'touchstart', 'wheel', 'keydown', 'input', 'click'])
-        target.addEventListener(type, stop, { capture: true, passive: true, signal: AbortSignal.any([signal, end.signal]) });
+        target.addEventListener(type, touched, { capture: true, passive: true, signal: AbortSignal.any([signal, end.signal]) });
     signal.addEventListener('abort', stop, { once: true });
     return { get still() { return still; }, stop };
 }
@@ -35,7 +45,8 @@ export function stillness(target, signal) {
 export function turn(map, rest, { frame = requestAnimationFrame, reduced = reducedMotion } = {}) {
     let before = null, turned = 0;
     const step = now => {
-        if (!rest.still || reduced() || turned >= 360) return;
+        if (!rest.still) return;
+        if (reduced() || turned >= 360) { rest.stop(); return; }
         // After a pause it goes on from where it was.
         const degrees = before === null ? 0 : Math.min(now - before, 100) / 1000 * SPEED;
         before = now;
@@ -67,10 +78,12 @@ export function fadeAtEdge(map, source) {
     let waiting = null;
     const update = () => {
         waiting = null;
+        // The flat view has no edge.
+        const flat = map.getProjection()?.type === 'mercator';
         const { lng: lon, lat } = map.getCenter(), zoom = map.getZoom(), { clientHeight } = map.getContainer();
         for (const { properties, geometry } of map.querySourceFeatures(source, { filter: ['has', 'point_count'] })) {
             const [groupLon, groupLat] = geometry.coordinates, id = properties.cluster_id;
-            const clear = clearness({ lat, lon }, { lat: groupLat, lon: groupLon }, zoom, clientHeight);
+            const clear = flat ? 1 : clearness({ lat, lon }, { lat: groupLat, lon: groupLon }, zoom, clientHeight);
             if ((known.get(id) ?? 1) === clear) continue;
             known.set(id, clear);
             map.setFeatureState({ source, id }, { clear });

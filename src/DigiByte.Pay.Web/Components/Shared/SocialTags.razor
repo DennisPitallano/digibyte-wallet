@@ -1,13 +1,13 @@
 @inject NavigationManager Nav
 @* What search engines and shared links show for a public page. Put it inside the page's <HeadContent>. The pictures are drawn by
    tests/DigiByte.Pay.E2E/scripts/social-images.mjs. There is no og:url on purpose: some sites would open that address instead of
-   the shared one, and a shared map view (after "#") would be lost. *@
+   the shared one, and a shared map view (after "#") would be lost. The older .png files stay for links that were shared before. *@
 <meta name="description" content="@Description" />
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="DigiPay" />
 <meta property="og:title" content="@Title" />
 <meta property="og:description" content="@Description" />
-<meta property="og:image" content="@($"{Nav.BaseUri}images/{Picture}.png")" />
+<meta property="og:image" content="@($"{Nav.BaseUri}images/{Picture}.jpg")" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="@PictureText" />

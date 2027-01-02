@@ -7,7 +7,8 @@ three heights (peek, half, full); the map stays visible at peek and half.
 
 | Part | Behaviour |
 |---|---|
-| Opening | Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it for good; it rests after one round and while the tab is hidden. Reduced motion: still. Not when a link or reload asks for a position. Groups fade towards the globe's edge |
+| Globe / Flat | Two buttons on the map. Flat: Mercator, countries coloured by number of places that fit the filters (none, 1–4, 5–19, 20–99, 100+) with a legend, until zoom 3.8; picking a country shows its places, or says that it has none. `view=flat` in the link. The shapes (163 KB compressed) load only then |
+| Opening | Globe as a photo of Earth (day, night lights, clouds) that fades to the simple map from zoom 3.2 to 4.4; simple map with "save data" or when the photos fail. From 768 px up to three cards beside it with a flag, a country and its number of places; below that one card under the globe. They are a shortcut hidden from screen readers; "Countries" in the panel lists them all. A button stops the globe and turns it again, also with reduced motion, because then it was asked for. Globe turning slowly, "N places in M countries". Any touch, scroll, key or typing stops it for good; it rests after one round and while the tab is hidden. Reduced motion: still. Not when a link or reload asks for a position. Groups fade towards the globe's edge |
 | Search box | Store names first, then towns; arrow keys and Enter; Escape clears |
 | Near me | Asks for location only when pressed. Refused or failed: "Search for a town instead", focus moves to the search box |
 | Streets | From zoom 10.5, up to 17, by themselves. After "Near me" only once the map is moved: "Move the map to see streets. Until then your position stays in this browser." Not available: the simple map with "Some of the map couldn't load" and Retry |
@@ -18,8 +19,10 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Background | Country borders, and town names that appear as you zoom in; a scale bar. No streets |
 | Directions | Choice of Apple Maps, Google Maps or OpenStreetMap; opens in a new tab. Exact address: also Street View. Approximate: "Goes to the area, not the exact address" |
 | Surprise me | On the map itself, so it can be pressed again while a card is open. Flies to a random match in 3.5 seconds and opens its card; never the same twice in a row unless it is the only one. No match: a message. Reduced motion: jumps |
+| List of the whole world | With more than 12 places in more than one country, and no filter, search or "Near me": up to three new and three recently paid places, drawn by lot, then the countries and "Show all N places". Close up, the places in view. A country too wide to zoom in on lists its own places |
+| List and map together | Pointing at a row, or focusing it by keyboard, shows its pin on the map, also where a group stands for it. Pointing at a pin marks its row and scrolls to it |
 | New | On the card and in the list: a store published, or a place suggested, in the last 30 days |
-| Suggest a place | "Missing a place? Suggest it" above the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website, and if they like a pin: "Place a pin" opens a map at the town, "Use my location" puts it where they are. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
+| Suggest a place | "Missing a place? Suggest it" below the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website, and if they like a pin: "Place a pin" opens a map at the town, "Use my location" puts it where they are. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
 | Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners; it also works while the map is closed. Afterwards it says that DigiPay checks the business and can't reply |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the

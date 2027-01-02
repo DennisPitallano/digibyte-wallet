@@ -2,6 +2,8 @@
 // Streets close up come from another company (streets.js).
 // Loads the map library only when a page asks for a map.
 import { readBorders, readTowns } from './map-data.js';
+import { addEarth, between, either, PHOTO_UNTIL } from './earth.js';
+import { addCountries, SHADES } from './flat.js';
 import { addStreets } from './streets.js';
 
 const LIBRARY = '/vendor/maplibre/';
@@ -15,8 +17,12 @@ const COLOURS = {
     dark: { sea: '#001529', land: '#0a2a55', line: '#4577b8', text: '#dbe7f3', halo: '#0a2a55', area: '#80b3ff' },
 };
 
+/** On the photo of Earth, which looks the same in both themes. */
+const ON_PHOTO = { line: 'rgba(255, 255, 255, 0.38)', text: '#ffffff', halo: 'rgba(0, 21, 41, 0.75)' };
+
 const isDark = () => document.documentElement.classList.contains('dark');
-export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lessMotion;
+export const reducedMotion = () => (lessMotion ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
 
 /** The current theme's colours, for layers a page adds itself. */
 export const colours = () => COLOURS[isDark() ? 'dark' : 'light'];
@@ -66,23 +72,25 @@ function style() {
     };
 }
 
-function applyTheme(map) {
-    const c = colours();
-    map.setPaintProperty('sea', 'background-color', c.sea);
-    map.setPaintProperty('land', 'fill-color', c.land);
-    map.setPaintProperty('lines', 'line-color', c.line);
-    map.setPaintProperty('towns', 'text-color', c.text);
-    map.setPaintProperty('towns', 'text-halo-color', c.halo);
+/** @param tint gives the colour to use from one for the photo and one for the simple map */
+function applyTheme(map, tint, flat) {
+    const c = colours(), f = SHADES[isDark() ? 'dark' : 'light'];
+    map.setPaintProperty('sea', 'background-color', flat ? between(f.sea, c.sea) : c.sea);
+    map.setPaintProperty('land', 'fill-color', flat ? between(f.none, c.land) : c.land);
+    map.setPaintProperty('lines', 'line-color', flat ? between(f.line, c.line) : tint(ON_PHOTO.line, c.line));
+    map.setPaintProperty('towns', 'text-color', tint(ON_PHOTO.text, c.text, either));
+    map.setPaintProperty('towns', 'text-halo-color', tint(ON_PHOTO.halo, c.halo, either));
 }
 
 /**
  * Draws the map in `container`. Resolves once it can be used, before all borders have arrived.
  * @param options.label what screen readers call the map
  * @param options.streets whether to show streets close up, which the visitor's browser then gets from OpenFreeMap
+ * @param options.photo whether the globe is a photo of Earth while all of it is in view
  * @param options.onPartial called when some of the background couldn't load
- * @returns {{ map, library, load, streets, dispose }} or null; `load()` tries the background again when this browser can't draw it
+ * @returns {{ map, library, load, streets, countries, tint, setFlat, dispose }} or null; `load()` tries the background again when this browser can't draw it
  */
-export async function createMap(container, { center = [10, 25], zoom = 1.2, label = 'Map', streets = false, onPartial, onTheme } = {}) {
+export async function createMap(container, { center = [10, 25], zoom = 1.2, label = 'Map', streets = false, photo = false, onPartial, onTheme } = {}) {
     if (!canDraw()) return null;
     addStyles();
     const library = await import(`${LIBRARY}maplibre-gl.mjs`);
@@ -113,12 +121,47 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
     ])).catch(() => { if (!gone) onPartial?.(); });
     loadWorld();
     const close = streets ? addStreets(map, isDark, () => { if (!gone) onPartial?.(); }) : null;
-    const load = () => { loadWorld(); close?.retry(); };
+    const load = () => { loadWorld(); close?.retry(); countries?.retry(); };
 
-    const themes = new MutationObserver(() => { applyTheme(map); close?.recolour(); onTheme?.(); });
+    let onPhoto = false, flat = false, covered = false;
+    const tint = (bright, drawn, blend = between) => onPhoto && !flat ? blend(bright, drawn) : drawn;
+    const countries = photo ? addCountries(map, 'lines', { load: json, shades: () => SHADES[isDark() ? 'dark' : 'light'], onFail: () => { if (!gone) onPartial?.(); } }) : null;
+    /** Everything that differs between the photo, the flat view and the two themes. */
+    const paint = () => {
+        applyTheme(map, tint, flat);
+        countries?.recolour();
+        if (map.getLayer('earth')) map.setLayoutProperty('earth', 'visibility', flat ? 'none' : 'visible');
+        for (const [id, type] of [['sea', 'background'], ['land', 'fill']])
+            map.setPaintProperty(id, `${type}-opacity`, covered && !flat ? ['interpolate', ['linear'], ['zoom'], PHOTO_UNTIL - 0.3, 0, PHOTO_UNTIL, 1] : 1);
+        onTheme?.();
+    };
+    /** Changes between the globe and the flat view of whole countries. Close up both are the same map. */
+    const setFlat = value => {
+        if (flat === value) return Promise.resolve();
+        flat = value;
+        map.setProjection({ type: flat ? 'mercator' : 'globe' });
+        const there = countries?.show(flat);
+        paint();
+        return there;
+    };
+    if (photo) addEarth(map, 'lines', {
+        still: reducedMotion(), hidden: () => flat,
+        onReady(wait) {
+            onPhoto = true;
+            paint();
+            // Once the photo covers it, the simple globe goes, or its rough edge would stick out.
+            setTimeout(() => {
+                if (gone || !map.getLayer('earth')) return;
+                covered = true;
+                paint();
+            }, wait);
+        },
+    }).catch(error => console.error(error));
+
+    const themes = new MutationObserver(() => { paint(); close?.recolour(); });
     themes.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return {
-        map, library, load, streets: close,
+        map, library, load, streets: close, countries, tint, setFlat,
         dispose() {
             gone = true;
             themes.disconnect();
