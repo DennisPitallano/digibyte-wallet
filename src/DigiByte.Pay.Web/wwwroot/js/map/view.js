@@ -82,3 +82,19 @@ export function box(points) {
     const lons = points.map(({ lon }) => first + ((lon - first + 540) % 360) - 180);
     return [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]];
 }
+
+/**
+ * A few places to start with, for a list of the whole world: new ones and recently paid ones, each place once. Which of them is left to
+ * chance, so that it isn't always the first of the alphabet.
+ * @returns [{ title, places }]
+ */
+export function highlights(places, most = 3, random = Math.random) {
+    const some = from => {
+        const left = [...from], taken = [];
+        while (left.length && taken.length < most) taken.push(...left.splice(Math.floor(random() * left.length), 1));
+        return taken;
+    };
+    const fresh = some(places.filter(p => p.new));
+    const groups = [{ title: 'New', places: fresh }, { title: 'Recently paid with DGB', places: some(places.filter(p => p.paid && !fresh.includes(p))) }].filter(g => g.places.length);
+    return groups.length || !places.length ? groups : [{ title: 'A few to start with', places: some(places) }];
+}

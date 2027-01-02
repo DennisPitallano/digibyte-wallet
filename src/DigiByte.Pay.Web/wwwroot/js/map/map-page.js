@@ -14,10 +14,12 @@ import { pinPreview } from './preview.js';
 import { reportDialog } from './report-dialog.js';
 import { searchBox } from './search.js';
 import { suggestDialog } from './suggest-dialog.js';
-import { box, byName, directions, distanceText, nearest, rows, searchNames, streetView } from './view.js';
+import { box, byName, directions, distanceText, highlights, nearest, rows, searchNames, streetView } from './view.js';
 
 const DATA = '/map/data';
 const PAGE_OF_ROWS = 50;
+/** With more places than this, the list of the whole world opens with a few of them and the countries. */
+const SHORT_LIST = 12;
 /** Further out than this the whole world counts as in view. */
 const WORLD_ZOOM = 3;
 const SIZES = ['peek', 'half', 'full'];
@@ -55,7 +57,10 @@ export async function mount(root) {
     let token = null;      // an operator's, while the map is closed
     let base = null, pins = null, showArea = null, callouts = null;
     let from = null;       // { lat, lon, name }: distances are from here
-    let picked = null;     // the places of a group that zooming can't separate
+    let picked = null;     // the places of a group that zooming can't separate, or of a country (then with its `name`)
+    let starters = [];     // the few places the list of the whole world opens with
+    let brief = false, whole = false;   // whether it shows only those, and whether someone asked for all of them
+    let pointed = null;    // the place someone points at in the list
     let limit = PAGE_OF_ROWS;
     let opened = null, me = null;
     // Where the map is, for a link; null while it is where it started, or where "Near me" put it (FR-009).
@@ -134,10 +139,11 @@ export async function mount(root) {
     function fit(points, zoom) {
         if (!base) return;
         if (points.length === 1) { goTo(base.map, points[0].lat, points[0].lon, zoom); return; }
-        base.map.fitBounds(box(points), {
-            maxZoom: zoom, padding: { top: 60, right: 50, bottom: 40, left: 50 }, ...(reducedMotion() ? { duration: 0 } : { maxDuration: 2500 }),
-        });
+        base.map.fitBounds(box(points), { ...AROUND, maxZoom: zoom, ...(reducedMotion() ? { duration: 0 } : { maxDuration: 2500 }) });
     }
+    const AROUND = { padding: { top: 60, right: 50, bottom: 40, left: 50 } };
+    /** Whether the map still counts as showing the whole world when it shows these together, as with a large country on a phone. */
+    const staysFar = points => points.length > 1 && (base.map.cameraForBounds(box(points), AROUND)?.zoom ?? 0) < WORLD_ZOOM;
 
     function bounds() {
         if (!base || base.map.getZoom() < WORLD_ZOOM) return null;
@@ -164,10 +170,10 @@ export async function mount(root) {
         base.countries.count(new Map(found.map(c => [c.cc, c.count])));
     };
 
-    /** Goes to the places of a country; without a map the list shows them. */
+    /** Goes to the places of a country. The list follows the map, or shows them itself when the map can't. */
     function showCountry(members) {
         [moved, atMe, aroundMe] = [true, false, false];
-        picked = base ? null : members;
+        picked = base && !staysFar(members) ? null : Object.assign([...members], { name: countryName(members[0].cc) });
         closeCard(false);
         say('');
         if (base) { holdStreets(); fit(members, 11); }
@@ -296,6 +302,8 @@ export async function mount(root) {
                 at = { lat, lon, zoom: map.getZoom() };
                 keep();
             }
+            // Someone moves on from a country.
+            if (picked?.name && e.originalEvent) picked = null;
             if (!picked && !opened) drawList();
         });
         // Zooming in on where "Near me" put the map would still give away where that is; moving away from it is a choice.
@@ -325,11 +333,13 @@ export async function mount(root) {
             const hit = pins.at(e.point);
             map.getCanvas().style.cursor = hit || base.countries.at(e.point) ? 'pointer' : '';
             // Not for the one whose card is open.
-            const pointed = map.isMoving() ? [] : (hit?.ids ?? []).filter(id => id !== opened).map(id => byId.get(id)).filter(Boolean);
+            const here = map.isMoving() ? [] : (hit?.ids ?? []).filter(id => id !== opened).map(id => byId.get(id)).filter(Boolean);
             // Someone looks at this one, so it mustn't turn away.
-            if (pointed.length) rest.stop();
-            preview.show(pointed);
+            if (here.length) rest.stop();
+            preview.show(here);
+            markRows(here);
         });
+        map.on('mouseout', () => markRows([]));
         drawList();
         // Only the opening view turns, not one that a link or a reload asked for.
         if (!moved && !opened && !flat && rest.still && !reducedMotion()) startTurning(false);
@@ -348,26 +358,70 @@ export async function mount(root) {
         part('rows').querySelector('button')?.focus({ preventScroll: true });
     }
 
-    function row({ place, km }) {
+    /** @param under the heading it stands under, which needn't be said again */
+    function row({ place, km }, under) {
         const item = make('li'), open = isOpen(place.hours, place.tz);
         const go = button('map-row', undefined, () => openCard(place.id));
         go.dataset.id = place.id;
-        const facts = [place.new ? 'New' : '', place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
+        const facts = [place.new && under !== 'New' ? 'New' : '', place.kind === 'place' ? 'Community place' : '', CATEGORIES[place.cat] ?? CATEGORIES.other, countryName(place.cc), open === null ? '' : open ? 'Open now' : 'Closed now', place.approx ? 'Area only' : ''];
         go.append(make('strong', '', place.name), make('span', '', facts.filter(Boolean).join(' · ')));
         if (km !== undefined) go.append(make('span', 'map-row-far', distanceText(km, place.approx)));
         item.append(go);
         return item;
     }
 
-    const rowOf = id => [...part('rows').querySelectorAll('button')].find(b => b.dataset.id === id);
+    const rowOf = id => [...list.querySelectorAll('.map-row')].find(b => b.dataset.id === id);
+
+    /** Shows on the map which place someone points at in the list. */
+    function point(id) {
+        if (id === pointed) return;
+        pointed = id;
+        pins?.point(byId.get(id) ?? null);
+    }
+    const idAt = target => target.closest?.('.map-row')?.dataset.id ?? null;
+    // A finger opens the place at once.
+    on(list, 'pointerover', e => { if (e.pointerType !== 'touch') point(idAt(e.target)); });
+    on(list, 'pointerleave', () => point(idAt(document.activeElement)));
+    on(list, 'focusin', e => point(e.target.matches(':focus-visible') ? idAt(e.target) : null));
+    on(list, 'focusout', () => point(null));
+
+    /** And the other way round: the rows of the places someone points at on the map. */
+    let marked = '';
+    function markRows(here) {
+        const key = here.map(p => p.id).join();
+        if (key === marked) return;
+        marked = key;
+        list.querySelectorAll('.map-row.is-pointed').forEach(r => r.classList.remove('is-pointed'));
+        const found = here.map(p => rowOf(p.id)).filter(Boolean);
+        for (const one of found) one.classList.add('is-pointed');
+        found[0]?.scrollIntoView({ block: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    }
+
+    /** The start of a long list of the whole world: a few places, then the countries. */
+    function drawStarters() {
+        part('starters').replaceChildren(...!brief ? [] : starters.map(({ title, places: some }) => {
+            const group = make('section'), ul = make('ul', 'map-list');
+            ul.append(...some.map(place => row({ place }, title)));
+            group.append(make('h3', 'map-list-part', title), ul);
+            return group;
+        }));
+    }
 
     function drawList() {
         // The map may be ready, or move, while there is no list to show: a message stands there then.
         if (root.dataset.mapState !== 'ready') return;
-        const listed = picked ? rows(picked, null, from) : rows(shown, bounds(), from);
+        const all = part('countries'), area = bounds();
+        const far = !picked && !area && !from && !filters.size && shown.length > SHORT_LIST && !all.hidden;
+        whole &&= far;
+        if (brief !== (far && !whole)) {
+            brief = !brief;
+            all.open = brief;
+        }
+        const listed = picked ? rows(picked, null, from) : rows(shown, area, from);
         const title = part('title'), hint = part('hint'), count = listed.length.toLocaleString('en');
         const many = `${filters.size && !picked ? 'matching ' : ''}${listed.length === 1 ? 'place' : 'places'}`;
         const text = !places.length ? 'No places are on the map yet'
+            : picked?.name ? `${picked.name}: ${count} ${many}`
             : picked ? `${count} ${many} here`
             : !shown.length ? 'No places match'
             : !listed.length ? `No ${filters.size ? 'matching ' : ''}places in this part of the map`
@@ -389,17 +443,24 @@ export async function mount(root) {
             hint.append(button('btn-secondary', `Go to the closest: ${closest.place.name}, ${distanceText(closest.km, closest.place.approx)} away`, () => openCard(closest.place.id)));
         }
         if (places.length && !listed.length && filters.size) hint.append(button('btn-secondary', 'Clear the filters', () => clearFilters()));
-        const more = listed.length > limit
-            ? [make('li')] : [];
-        more[0]?.append(button('btn-ghost map-more', `Show ${Math.min(PAGE_OF_ROWS, listed.length - limit)} more`, () => {
+        const more = brief || listed.length > limit ? [make('li')] : [];
+        if (brief) more[0].append(button('btn-secondary map-more', `Show all ${count} places`, () => {
+            whole = true;
+            drawList();
+            part('rows').querySelector('button')?.focus();
+        }));
+        else more[0]?.append(button('btn-ghost map-more', `Show ${Math.min(PAGE_OF_ROWS, listed.length - limit)} more`, () => {
             const next = limit;
             limit += PAGE_OF_ROWS;
             drawList();
             part('rows').children[next]?.querySelector('button')?.focus();
         }));
         // The map may come to rest while someone is on a row: they stay there.
-        const focused = part('rows').contains(document.activeElement) ? document.activeElement.dataset.id : null;
-        part('rows').replaceChildren(...listed.slice(0, limit).map(row), ...more);
+        const focused = list.contains(document.activeElement) ? idAt(document.activeElement) : null;
+        point(null);
+        marked = '';
+        drawStarters();
+        part('rows').replaceChildren(...brief ? [] : listed.slice(0, limit).map(one => row(one)), ...more);
         if (focused) (rowOf(focused) ?? title).focus({ preventScroll: true });
     }
 
@@ -565,6 +626,7 @@ export async function mount(root) {
         if (!place) return;
         rest.stop();
         opened = id;
+        point(null);
         say('');
         keep();
         list.hidden = true;
@@ -694,6 +756,7 @@ export async function mount(root) {
         const data = await read('/listings');
         places = byName(data.items);
         byId = new Map(places.map(p => [p.id, p]));
+        starters = highlights(places);
         part('counts').textContent = !places.length ? ''
             : `${data.stores.toLocaleString('en')} ${data.stores === 1 ? 'place' : 'places'} in ${data.countries.toLocaleString('en')} ${data.countries === 1 ? 'country' : 'countries'}`;
         shown = matching(places, filters);

@@ -79,7 +79,7 @@ export function addPins(map, tint = (_, drawn) => drawn) {
         map.addImage(`diamond-${category}`, diamondImage(category), { pixelRatio: 2 });
     }
     map.addSource('places', { type: 'geojson', data: none, cluster: true, clusterRadius: 44, clusterMaxZoom: LAST_GROUPED_ZOOM });
-    for (const id of ['areas', 'chosen', 'me']) map.addSource(id, { type: 'geojson', data: none });
+    for (const id of ['areas', 'chosen', 'pointed', 'me']) map.addSource(id, { type: 'geojson', data: none });
 
     const area = { 'fill-color': colours().area, 'fill-opacity': 0.25 };
     const single = ['!', ['has', 'point_count']];
@@ -111,6 +111,12 @@ export function addPins(map, tint = (_, drawn) => drawn) {
     });
     fadeAtEdge(map, 'places');
     map.addLayer({ id: 'chosen', type: 'symbol', source: 'chosen', layout: { ...pin, 'icon-size': 1.25 } });
+    // A place someone points at in the list: its own pin, also where a group stands for it.
+    map.addLayer({
+        id: 'pointed-spot', type: 'circle', source: 'pointed',
+        paint: { 'circle-radius': 15, 'circle-color': '#ffb020', 'circle-opacity': 0.45, 'circle-stroke-color': '#ffb020', 'circle-stroke-width': 2.5 },
+    });
+    map.addLayer({ id: 'pointed', type: 'symbol', source: 'pointed', filter: ['!', ['get', 'approx']], layout: { ...pin, 'icon-size': 1.25 } });
     map.addLayer({
         id: 'me', type: 'circle', source: 'me', paint: { 'circle-radius': 7, 'circle-color': '#c2410c', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 3 },
     });
@@ -129,6 +135,7 @@ export function addPins(map, tint = (_, drawn) => drawn) {
             });
         },
         choose(place) { map.getSource('chosen').setData(place && !place.approx ? toPoints([place]) : none); },
+        point(place) { map.getSource('pointed').setData(place ? toPoints([place]) : none); },
         me(spot) { map.getSource('me').setData(spot ? toPoints([{ id: 'me', name: '', approx: false, ...spot }]) : none); },
         /** What is at a point of the screen: `{ group }`, `{ ids }`, or null. */
         at(point) {
