@@ -110,3 +110,83 @@ test('online and offline are reported, and unbinding removes every listener', ()
     assert.equal(t.listenerCount('keydown'), 0);
     assert.equal(t.listenerCount('pointerdown'), 0);
 });
+
+// ----- Staying awake and installing -----
+
+/** A window with the browser features the till uses, and the locks it was given. */
+function screen({ standalone = false, userAgent = 'Chrome', touch = 0, refuse = false } = {}) {
+    const doc = {}, win = {}, locks = [];
+    const state = { refuse };
+    const document = { visibilityState: 'visible', querySelector: () => null, addEventListener: (t, fn) => { (doc[t] ||= []).push(fn); }, removeEventListener: () => { } };
+    const window = {
+        navigator: {
+            userAgent, maxTouchPoints: touch,
+            wakeLock: {
+                request: async () => {
+                    if (state.refuse) throw new Error('refused');
+                    const ended = [];
+                    const lock = { released: false, addEventListener: (_, fn) => ended.push(fn), release: async () => { lock.released = true; ended.forEach(fn => fn()); } };
+                    locks.push(lock);
+                    return lock;
+                },
+            },
+        },
+        matchMedia: () => ({ matches: standalone }),
+        addEventListener: (t, fn) => { (win[t] ||= []).push(fn); },
+        removeEventListener: () => { },
+    };
+    vm.runInNewContext(source, { window, document, localStorage: {}, setTimeout, crypto: globalThis.crypto, TextEncoder });
+    const settle = () => new Promise(r => setTimeout(r, 0));
+    return {
+        api: window.digipayPos, locks, state, document, settle,
+        doc: async t => { (doc[t] || []).forEach(fn => fn({})); await settle(); },
+        win: async (t, e = {}) => { (win[t] || []).forEach(fn => fn(e)); await settle(); },
+    };
+}
+
+test('the screen is kept on, asked for again when the browser let go, and released when turned off', async () => {
+    const t = screen();
+    await t.api.keepAwake(true);
+    await t.doc('pointerdown');
+    assert.equal(t.locks.length, 1);
+
+    await t.locks[0].release(); // the browser, as the page is hidden
+    t.document.visibilityState = 'hidden';
+    await t.doc('visibilitychange');
+    assert.equal(t.locks.length, 1);
+    t.document.visibilityState = 'visible';
+    await t.doc('visibilitychange');
+    assert.equal(t.locks.length, 2);
+
+    t.api.keepAwake(false);
+    await t.settle();
+    assert.equal(t.locks[1].released, true);
+    await t.doc('pointerdown');
+    assert.equal(t.locks.length, 2);
+});
+
+test('a refused lock is asked for at the next touch', async () => {
+    const t = screen({ refuse: true });
+    await t.api.keepAwake(true);
+    assert.equal(t.locks.length, 0);
+    t.state.refuse = false;
+    await t.doc('pointerdown');
+    assert.equal(t.locks.length, 1);
+});
+
+test('installing is offered when the browser can, and by its Share menu on an iPad', async () => {
+    assert.equal(screen().api.watchInstall({}), 'none');
+    assert.equal(screen({ standalone: true }).api.watchInstall({}), 'installed');
+    assert.equal(screen({ userAgent: 'Macintosh', touch: 5 }).api.watchInstall({}), 'ios');
+
+    const t = screen(), told = [];
+    let asked = 0;
+    t.api.watchInstall({ invokeMethodAsync: async (_, state) => { told.push(state); } });
+    await t.win('beforeinstallprompt', { preventDefault: () => { }, prompt: () => { asked++; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
+    assert.deepEqual(told, ['ready']);
+    await t.api.install();
+    await t.api.install(); // the browser allows one question per offer
+    assert.equal(asked, 1);
+    await t.win('appinstalled');
+    assert.equal(told.at(-1), 'installed');
+});

@@ -53,6 +53,8 @@ public class PosTillTests : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pos-settings-dialog")));
     }
 
+    private static void Group(IRenderedComponent<Pos> cut, string key) => cut.Find($"[data-settings='{key}']").Click();
+
     private static void Choose(IRenderedComponent<Pos> cut, string group, string value) =>
         cut.Find($"[aria-labelledby='{group}'] button[data-value='{value}']").Click();
 
@@ -185,7 +187,7 @@ public class PosTillTests : BunitContext
 
         var charge = cut.Find("button.dp-pos-charge");
         Assert.Equal("Charge ₱1,250.00", charge.QuerySelector(".dp-pos-charge-main")!.TextContent.Trim());
-        Assert.Equal("≈ 2500 DGB", charge.QuerySelector(".dp-pos-charge-sub")!.TextContent.Trim());
+        Assert.Equal("≈ 2,500 DGB", charge.QuerySelector(".dp-pos-charge-sub")!.TextContent.Trim());
         Assert.DoesNotContain("via USD", cut.Markup);
     }
 
@@ -269,6 +271,7 @@ public class PosTillTests : BunitContext
         Assert.Equal("1", cut.FindAll("button.dp-pos-key")[0].TextContent.Trim());
 
         OpenSettings(cut);
+        Group(cut, "screen");
         Choose(cut, "pos-set-layout", "split");
         Choose(cut, "pos-set-keypad", "calculator");
         Choose(cut, "pos-set-side", "left");
@@ -369,29 +372,55 @@ public class PosTillTests : BunitContext
     }
 
     [Fact]
-    public void Items_are_added_and_removed_in_settings()
+    public void The_stores_items_replace_the_tablets_own()
     {
-        var cut = RenderTill("EUR");
+        api.Price = new("EUR", 0.01m, "coingecko");
+        api.StoreItems = """{"EUR":[{"name":"Espresso","price":2.8}]}""";
+        var cut = RenderTill("EUR", Cafe());
+
+        cut.WaitForAssertion(() => Assert.Equal("Espresso", Assert.Single(cut.FindAll("button.dp-pos-item strong")).TextContent));
         OpenSettings(cut);
-        void Add(string name, string price)
-        {
-            cut.Find("#pos-item-name").Input(name);
-            cut.Find("#pos-item-price").Input(price);
-            cut.FindAll("[data-set-items] button").First(b => b.TextContent.Trim() == "Add").Click();
-        }
+        Assert.Contains("the same on all your tablets", cut.Find("[data-set-items]").TextContent);
+        Assert.Empty(cut.FindAll("[data-set-items] button"));
+    }
 
-        Add("Coffee", "");
-        Assert.Contains("Enter a price", cut.Find("[data-set-items] [role=alert]").TextContent);
-        Add("Coffee", "3,50");
-        Add("coffee", "4");
-        Assert.Contains("already there", cut.Find("[data-set-items] [role=alert]").TextContent);
-
-        var saved = Assert.IsType<PosPrefs>(JSInterop.Invocations["digipayPos.savePrefs"][^1].Arguments[0]);
-        Assert.Equal([new PosItem("Coffee", 3.5m)], saved.ItemsFor("EUR"));
-        Assert.Single(cut.FindAll("button.dp-pos-item"));
+    [Fact]
+    public void Items_saved_on_the_tablet_earlier_stay_until_the_store_has_some()
+    {
+        var cut = RenderTill("EUR", Cafe());
+        OpenSettings(cut);
+        Assert.Contains("only on this tablet", cut.Find("[data-set-items]").TextContent);
 
         cut.Find("button[aria-label='Remove Coffee']").Click();
-        Assert.Empty(cut.FindAll("button.dp-pos-item"));
+        Assert.Equal("Cake", Assert.Single(cut.FindAll("button.dp-pos-item strong")).TextContent);
+    }
+
+    [Fact]
+    public void The_screen_stays_on_unless_the_tablet_is_set_otherwise()
+    {
+        var cut = RenderTill();
+        Assert.Equal(true, JSInterop.Invocations["digipayPos.keepAwake"][^1].Arguments[0]);
+
+        OpenSettings(cut);
+        Group(cut, "screen");
+        cut.Find("[data-stay-awake]").Change(false);
+        Assert.Equal(false, JSInterop.Invocations["digipayPos.keepAwake"][^1].Arguments[0]);
+        Assert.False(Assert.IsType<PosPrefs>(JSInterop.Invocations["digipayPos.savePrefs"][^1].Arguments[0]).StayAwake);
+    }
+
+    [Theory]
+    [InlineData("ready", "Install the till as an app")]
+    [InlineData("ios", "Add to Home Screen")]
+    [InlineData("installed", null)]
+    [InlineData("none", null)]
+    public void Installing_is_offered_where_it_can_be_done(string state, string? text)
+    {
+        JSInterop.Setup<string?>("digipayPos.watchInstall", _ => true).SetResult(state);
+        var cut = RenderTill();
+        OpenSettings(cut);
+        Group(cut, "screen");
+        if (text is null) Assert.Empty(cut.FindAll("[data-install]"));
+        else Assert.Contains(text, cut.Find("[data-install]").TextContent);
     }
 
     [Fact]
@@ -469,9 +498,9 @@ public class PosTillTests : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Collected", cut.Find("#pos-shift-dialog").TextContent));
         var text = cut.Find("#pos-shift-dialog").TextContent;
-        Assert.Contains(Fiat.Format(1250.5m, "PHP") + " PHP", text);
-        Assert.Contains("¥1,200 JPY", text);
-        Assert.Contains(Fiat.Format(3m, "USD") + " USD", text);
+        Assert.Contains(Fiat.Format(1250.5m, "PHP"), text);
+        Assert.Contains("¥1,200", text);
+        Assert.Contains(Fiat.Format(3m, "USD"), text);
         Assert.Contains("123.45 DGB", text.Replace("\n", " ").Replace("  ", " "));
     }
 
@@ -706,6 +735,7 @@ public class PosTillTests : BunitContext
         public List<string> Charges { get; } = new();
         /// <summary>The store's defaultCurrency on GET /v1/pay/stores/sto_1.</summary>
         public string? StoreDefault { get; set; }
+        public string StoreItems { get; set; } = "{}";
         public List<string> StoreReads { get; } = new();
         /// <summary>GET /v1/pay/me: the server's DD surfaces switch and whether the store has DigiDollar on.</summary>
         public bool DdSurfaces { get; set; }
@@ -804,7 +834,7 @@ public class PosTillTests : BunitContext
                 {
                     json = $$"""
                         {"id":"mer_1","displayName":"Demo Merchant","ddSurfacesEnabled":{{(api.DdSurfaces ? "true" : "false")}},
-                         "stores":[{"id":"sto_1","name":"Corner Shop","defaultCurrency":{{(api.StoreDefault is null ? "null" : $"\"{api.StoreDefault}\"")}},
+                         "stores":[{"id":"sto_1","name":"Corner Shop","posItems":{{api.StoreItems}},"defaultCurrency":{{(api.StoreDefault is null ? "null" : $"\"{api.StoreDefault}\"")}},
                                     "defaultCurrencyEffective":{{(api.StoreDefault is null ? "null" : $"\"{api.StoreEffectiveDefault}\"")}},
                                     "digiDollarEnabled":{{(api.DigiDollarEnabled ? "true" : "false")}}}]}
                         """;

@@ -201,6 +201,14 @@ public static class StoresEndpoints
                 changed.Add("buyer_choice");
                 store!.BuyerChoiceEnabled = choice;
             }
+            if (body.PosItems is not null)
+            {
+                // The whole list at once; {} clears it.
+                if (!PosItems.TryWrite(body.PosItems, out var posItems, out var itemsError))
+                    return Results.BadRequest(new { error = itemsError });
+                if (store!.PosItems != posItems) changed.Add("posItems");
+                store!.PosItems = posItems;
+            }
             // Absent = leave as is; null or "" = clear; otherwise DGB, a fiat code, or DD while the store can offer
             // DigiDollar (specs/033 FR-008). Turning DD off later keeps a saved "DD": readers treat it as USD.
             if (body.DefaultCurrency.ValueKind != JsonValueKind.Undefined)
@@ -775,7 +783,8 @@ public record UpdateStoreRequest(
     int? DefaultSessionExpiryMinutes,
     bool? DigiDollarEnabled,
     bool? BuyerChoiceEnabled = null,
-    bool? PayPageEnabled = null)
+    bool? PayPageEnabled = null,
+    Dictionary<string, List<PosItem>>? PosItems = null)
 {
     /// <summary>"DGB" or a fiat code; null or "" clears it. A JsonElement so an explicit null (clear)
     /// differs from a missing field (keep).</summary>

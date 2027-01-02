@@ -124,7 +124,7 @@
     private static string Amount(Sale s) =>
         s.Currency == "DD" ? PosEntry.FormatDdCents(s.AmountCentsDd ?? 0)
         : s.FiatAmount is { } fiat && !string.IsNullOrEmpty(s.FiatCurrency) ? Fiat.FormatWithCode(fiat, s.FiatCurrency)
-        : $"{PosEntry.FormatDgb(s.AmountSatoshis)} DGB";
+        : Dgb.Text(s.AmountSatoshis);
 
     private string ReceiptUrl(Sale s) => $"{Nav.BaseUri.TrimEnd('/')}/pay/{Uri.EscapeDataString(s.Id)}/receipt";
 }

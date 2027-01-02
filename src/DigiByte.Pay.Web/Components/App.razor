@@ -14,6 +14,15 @@
     <link rel="icon" type="image/svg+xml" href="@Assets["digipay-logo.svg"]" />
     <link rel="icon" type="image/png" href="@Assets["digipay-logo-192.png"]" />
     <link rel="apple-touch-icon" href="@Assets["digipay-logo-192.png"]" />
+    @if (HttpContext?.Request.Path.Value?.TrimEnd('/').Equals("/pos", StringComparison.OrdinalIgnoreCase) == true)
+    {
+        @* Only the till can be installed; it then opens without the browser around it. *@
+        <link rel="manifest" href="/till.webmanifest" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Till" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    }
     <ResourcePreloader />
     <link rel="stylesheet" href="@Assets["css/tailwind.css"]" />
     @* Shared style layer from DigiByte.UI (spec 032): the wallet's fonts, tokens and components.

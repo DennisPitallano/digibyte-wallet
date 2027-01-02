@@ -59,6 +59,12 @@ public class PayStore
     public string? DefaultCurrency { get; set; }
 
     /// <summary>
+    /// What the store sells often, shown as buttons on its tills: JSON of currency code to a list of names and prices
+    /// (<see cref="DigiByte.Pay.Api.Services.PosItems"/>). Null = none.
+    /// </summary>
+    public string? PosItems { get; set; }
+
+    /// <summary>
     /// Whether anyone with the store's link may start a payment on its pay page (specs/045). Off by default and only
     /// possible while the store receives on an <see cref="Xpub"/>.
     /// </summary>

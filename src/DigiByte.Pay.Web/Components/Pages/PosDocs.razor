@@ -53,7 +53,7 @@
                         <li>Click <strong>Get a code</strong>. A 6-character code appears with a countdown. It's valid for 10 minutes, can be used once, and stays on screen if you open another section and come back.</li>
                         <li>On the tablet, browse to <code class="font-mono text-xs px-1 py-0.5 bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 rounded">pay.dgbwallet.app/pos</code>.</li>
                         <li>Scan the code with the tablet's camera, or type it, and press <strong>Connect this device</strong>. The dashboard switches to <em>Tablet paired</em>, and the tablet remembers itself from then on, with no sign-in at opening time.</li>
-                        <li>Add the page to the home screen. On Safari: <em>Share → Add to Home Screen</em>. On Chrome: <em>⋮ → Install app</em>. It launches full-screen like a native app.</li>
+                        <li>Install it, so it opens full screen from its own icon: in the till's menu, <strong>Tablet settings → Screen → Install the till as an app</strong>. On an iPad or iPhone use <em>Share → Add to Home Screen</em> in Safari <strong>before</strong> you connect it: the installed till starts unconnected there.</li>
                     </ol>
 
                     <figure class="mb-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-dgb-800 bg-white dark:bg-dgb-900 shadow-sm">
@@ -107,7 +107,7 @@
                     <p class="leading-relaxed text-slate-700 dark:text-slate-300 mb-3">On the paired tablet:</p>
                     <ol class="space-y-2 leading-relaxed text-slate-700 dark:text-slate-300 list-decimal pl-5 mb-4">
                         <li>Pick the till currency with the currency button (DGB or any of about 80 currencies, searchable by name or country; your last few stay at the top). A newly paired tablet starts in the store's <strong>default currency</strong> (dashboard → Settings), or DGB if none is set; once a currency is picked on the tablet, it keeps that one.</li>
-                        <li>Tap the amount, or a quick amount if you've set some. Optionally pick a tip: no tip, 10, 15 or 20 %. The DGB equivalent and the live rate show under the amount.</li>
+                        <li>Tap the amount, or a quick amount if you've set some. If you've saved items, tap them to add up the sale. Optionally pick a tip. The DGB equivalent and the live rate show under the amount.</li>
                         <li>Tap <strong>Charge</strong>. The tablet creates the payment and shows the amount due and a QR code, with the DGB amount fixed at the current rate.</li>
                         <li>The customer scans with any DigiByte wallet (or taps <em>Open in wallet</em> on their phone).</li>
                         <li>Once the payment is detected the QR code is replaced by the confirmation progress (6 blocks, about 90 seconds). When it's confirmed the result screen shows and the till returns to the keypad after 5 seconds. <strong>Charge again</strong> keeps the amount if a sale expired or was underpaid.</li>
@@ -182,6 +182,9 @@
                         <li><strong>Layout</strong>: Auto (side by side on a wide landscape screen, stacked otherwise), Split, Stacked, or Compact for small phones.</li>
                         <li><strong>Keypad</strong>: phone order (1-2-3 on top) or calculator order (7-8-9 on top), and which side the keypad sits on in Split.</li>
                         <li><strong>Customer display</strong>: Standard, or Full-screen QR so the customer sees just the amount and the code.</li>
+                        <li><strong>Items</strong>: what you sell often, as buttons. Set them in the dashboard, under POS tablets; all your tablets show the same ones.</li>
+                        <li><strong>Tips</strong>: your own percentages, or none.</li>
+                        <li><strong>Keep the screen on</strong>: on unless you turn it off.</li>
                         <li><strong>Quick amounts</strong>: up to 6 preset amounts per currency. Optional <strong>00 key</strong> and a vibration on each key press.</li>
                         <li><strong>Theme</strong>: Dark, Light or match the device.</li>
                         <li><strong>Manager PIN</strong>: a 4–8 digit PIN that's asked before the tablet can be unpaired. Changing or removing it asks for the current PIN.</li>

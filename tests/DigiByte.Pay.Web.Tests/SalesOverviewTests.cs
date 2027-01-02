@@ -171,7 +171,7 @@ public class SalesOverviewTests : BunitContext
     {
         api.Price = 2m; // 1 DGB = €2
         var cut = RenderSales(currency: "EUR");
-        cut.WaitForAssertion(() => Assert.Contains("≈ €25.00 EUR at today's rate", cut.FindAll(".sales-kpi")[0].TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("≈ €25.00 at today's rate", cut.FindAll(".sales-kpi")[0].TextContent));
 
         Assert.Contains(api.Requests, r => r == "GET /v1/pay/public/price?currency=eur");
         // The table gets a fiat column and the tooltip the fiat value.
@@ -179,7 +179,7 @@ public class SalesOverviewTests : BunitContext
         var plot = cut.Find(".dchart-area .dchart-plot");
         plot.Focus();
         cut.WaitForAssertion(() => Assert.Contains("€", cut.Find(".dchart-area .dchart-tip").TextContent));
-        Assert.Contains("2.5 DGB · ≈ €5.00 EUR", cut.Find(".dchart-area .dchart-tip").TextContent);
+        Assert.Contains("2.5 DGB · ≈ €5.00", cut.Find(".dchart-area .dchart-tip").TextContent);
     }
 
     [Fact]

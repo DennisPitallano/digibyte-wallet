@@ -356,6 +356,7 @@ using (var scope = app.Services.CreateScope())
         "ALTER TABLE \"Sessions\" ADD COLUMN \"Source\" VARCHAR(32) NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"ShopperNote\" VARCHAR(60) NULL",
         "ALTER TABLE \"Stores\" ADD COLUMN \"PayPageEnabled\" INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE \"Stores\" ADD COLUMN \"PosItems\" TEXT NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundTxid\" VARCHAR(128) NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundedAt\" TIMESTAMP NULL",
         "ALTER TABLE \"Sessions\" ADD COLUMN \"RefundNote\" VARCHAR(512) NULL",

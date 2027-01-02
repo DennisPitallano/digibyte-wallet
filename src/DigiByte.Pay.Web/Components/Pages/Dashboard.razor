@@ -308,21 +308,36 @@ else
             }
             else if (activeTab == "sessions")
             {
-                <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
+                @* Not animated in: that would trap the menu below it behind the search box. *@
+                <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1">
                     <h1 class="@H1">Payments</h1>
                     <div class="flex gap-2 flex-wrap">
                         <PaidAlertsSwitch Compact="true" />
                         @* Bookkeeping export — same filter scope as the visible
                            list (this store, current activeStoreId), capped at
                            10 000 rows server-side. *@
-                        <button class="@BtnGhost btn-sm" @onclick="ExportSessionsCsvAsync" disabled="@exportingCsv"
+                        <button class="@BtnGhost btn-sm dash-wide-only" @onclick="ExportSessionsCsvAsync" disabled="@exportingCsv"
                                 aria-busy="@(exportingCsv ? "true" : null)" title="Download as CSV">
                             @(exportingCsv ? "Exporting…" : "Export CSV")
                         </button>
-                        <button class="@BtnGhost btn-sm" @onclick="LoadSessionsAsync" disabled="@loadingSessions"
+                        <button class="@BtnGhost btn-sm dash-wide-only" @onclick="LoadSessionsAsync" disabled="@loadingSessions"
                                 aria-busy="@(loadingSessions ? "true" : null)">
                             <Icon Name="refresh" Class="w-4 h-4" /><span>Refresh</span>
                         </button>
+                        @* Phones: the same two behind one button, so the payments start higher up. *@
+                        <div class="dash-more" @onkeydown='e => { if (e.Key == "Escape") paymentsMenu = false; }'>
+                            <button type="button" class="icon-btn" aria-label="More" aria-expanded="@(paymentsMenu ? "true" : "false")" aria-controls="payments-more" data-payments-more @onclick="() => paymentsMenu = !paymentsMenu">
+                                <Icon Name="more" Class="w-5 h-5" />
+                            </button>
+                            @if (paymentsMenu)
+                            {
+                                <div class="dash-more-away" aria-hidden="true" @onclick="() => paymentsMenu = false"></div>
+                                <div id="payments-more" class="dash-more-list">
+                                    <button type="button" @onclick="() => { paymentsMenu = false; return LoadSessionsAsync(); }" disabled="@loadingSessions"><Icon Name="refresh" Class="w-4 h-4" /><span>Refresh list</span></button>
+                                    <button type="button" @onclick="() => { paymentsMenu = false; return ExportSessionsCsvAsync(); }" disabled="@exportingCsv"><Icon Name="download" Class="w-4 h-4" /><span>Download as CSV</span></button>
+                                </div>
+                            }
+                        </div>
                     </div>
                 </div>
                 <p class="@Muted mb-4 slide-up-delay-1">
@@ -391,11 +406,11 @@ else
                                                     {
                                                         @* The price as the merchant set it first, then what was paid in. *@
                                                         <span>@FormatFiat(fiat, s.FiatCurrency)</span>
-                                                        <span class="dash-fiat">@RowAmount(s)</span>
+                                                        <span class="dash-fiat" title="@ExactAmount(s)">@RowAmount(s)</span>
                                                     }
                                                     else
                                                     {
-                                                        @RowAmount(s)
+                                                        <span title="@ExactAmount(s)">@RowAmount(s)</span>
                                                     }
                                                     @if (s.Extra is { } extra)
                                                     {
@@ -1032,9 +1047,12 @@ else
 
                 <section class="@Card scale-in-delay-1">
                     <h2 class="@H2">Use this device</h2>
-                    <p class="@Muted m-0">Opens the till in this browser. Add it to your home screen to use it full screen.</p>
+                    <p class="@Muted m-0">Opens the till in this browser. Its menu can install it, so it opens full screen from its own icon.</p>
                     <a class="@Btn self-start no-underline text-white" href="/pos" target="_blank" rel="noopener">Open the till <span class="sr-only">(opens in a new tab)</span></a>
                 </section>
+
+                <PosItemsCard @key="activeStoreId" Items="@activeStore?.PosItems" DefaultCurrency="@(activeStore?.DefaultCurrencyEffective ?? activeStore?.DefaultCurrency ?? SuggestedCurrency)"
+                              DdOffered="@DdOffered" Save="SavePosItemsAsync" />
 
                 <section class="@Card mt-4 scale-in-delay-2">
                     <h2 class="@H2">Connect a tablet</h2>
@@ -1542,7 +1560,7 @@ else
         var dgb = paid.Where(s => s.Currency != "DD").Sum(s => s.Amount);
         var dd = paid.Where(s => s.Currency == "DD").Sum(s => s.AmountCentsDd ?? 0) / 100m;
         var parts = new List<string>();
-        if (dgb > 0) parts.Add($"{dgb.ToString("#,0.########", System.Globalization.CultureInfo.InvariantCulture)} DGB");
+        if (dgb > 0) parts.Add(Dgb.Text(dgb));
         if (dd > 0) parts.Add($"{dd.ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture)} DD");
         return parts.Count == 0 ? null : string.Join(" + ", parts);
     }
@@ -1891,8 +1909,11 @@ else
 
     // A session's amount with its unit: DigiDollar in dollars, DGB as before.
     private static string RowAmount(SessionRow s) =>
-        s.Currency == "DD" ? $"{(s.AmountCentsDd ?? 0) / 100m:#,0.00} DD" : $"{s.Amount.ToString("0.########")} DGB";
+        s.Currency == "DD" ? $"{(s.AmountCentsDd ?? 0) / 100m:#,0.00} DD" : Dgb.Text(s.Amount);
+    /// <summary>Every digit, for pointing at the short amount.</summary>
+    private static string? ExactAmount(SessionRow s) => s.Currency == "DD" ? null : Dgb.Exact(s.Amount);
     private bool linkPickerOpen;
+    private bool paymentsMenu;
     private string? linkPriceSource;
     private string LinkFiatStep => Fiat.Decimals(linkFiatCurrency) == 0 ? "1" : "0." + new string('0', Fiat.Decimals(linkFiatCurrency) - 1) + "1";
     private string LinkFiatPlaceholder => Fiat.Plain(0m, linkFiatCurrency);
@@ -1943,6 +1964,20 @@ else
         : Fiat.Name(code);
 
     /// <summary>Saves the store's default currency (null clears it) and restarts the link form from it.</summary>
+    /// <summary>Saves the store's items for every tablet; returns a plain error, or null when it worked.</summary>
+    private async Task<string?> SavePosItemsAsync(Dictionary<string, List<PosItem>> items)
+    {
+        try
+        {
+            var (ok, error, _) = await PatchStoreAsync(new { posItems = items });
+            if (!ok) return error;
+            await RefreshStoreAsync();
+            return null;
+        }
+        catch (Exception ex) { return Plain(ex, "save the till's items"); }
+        finally { StateHasChanged(); }
+    }
+
     private async Task SaveDefaultCurrencyAsync(string? code)
     {
         defaultCurrencyPickerOpen = false;
@@ -3274,7 +3309,7 @@ else
         bool DigiDollarEnabled = false, string? DefaultCurrency = null,
         string? DefaultCurrencyEffective = null, bool BuyerChoiceEnabled = true, string? DdDonationAddress = null,
         DigiByte.Pay.Web.Components.Shared.DdKeyCard.DdKeyView? DdKey = null,
-        bool PayPageEnabled = false);
+        bool PayPageEnabled = false, Dictionary<string, List<PosItem>>? PosItems = null);
 
     /// <summary>What PATCH /stores/{id} returns that the page needs: the secret, the first time one is made.</summary>
     private record StoreUpdateDto(string Id, string? WebhookSecret = null);

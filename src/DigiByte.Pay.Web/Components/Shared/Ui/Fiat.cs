@@ -34,9 +34,16 @@ public static class Fiat
         return raw + Number(amount, code);
     }
 
-    /// <summary>"₱1,250.00 PHP", for places where two currencies share a symbol ($, kr, Rs).</summary>
-    public static string FormatWithCode(decimal amount, string? code) =>
-        $"{Format(amount, code)} {(code ?? "").Trim().ToUpperInvariant()}";
+    /// <summary>"kr 1,250.00 SEK" where several currencies share the symbol, "€1,250.00" where none do.</summary>
+    public static string FormatWithCode(decimal amount, string? code) => Shared(code)
+        ? $"{Format(amount, code)} {(code ?? "").Trim().ToUpperInvariant()}"
+        : Format(amount, code);
+
+    private static bool Shared(string? code)
+    {
+        var symbol = Symbol(code);
+        return FiatCurrencies.All.Count(c => c.Symbol.Trim() == symbol) > 1;
+    }
 
     /// <summary>The plain number a person or a copy button would type: no grouping, the currency's decimals.</summary>
     public static string Plain(decimal amount, string? code) =>
