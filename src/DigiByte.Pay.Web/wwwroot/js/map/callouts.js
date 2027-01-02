@@ -35,6 +35,17 @@ export function countries(places) {
     }).sort((a, b) => b.count - a.count || (a.cc < b.cc ? -1 : 1));
 }
 
+/**
+ * Where the globe opens: as usual, or turned to the country with the most places when nothing could be seen from there. That country
+ * is then a little to the east, so that there is room for its card, and the turning globe brings it closer first.
+ * @param all as `countries` gives them @param usual { lat, lon }
+ */
+export function facing(all, usual) {
+    if (!all.length || all.some(c => dot(c.vector, vector(usual)) > 0.35)) return usual;
+    const [{ lat, lon }] = all;
+    return { lat: Math.min(45, Math.max(-35, lat)), lon: (lon - 25 + 540) % 360 - 180 };
+}
+
 /** Whether two boxes { x, y, width, height } come closer than the gap. */
 export const overlap = (a, b) => a.x < b.x + b.width + GAP && b.x < a.x + a.width + GAP && a.y < b.y + b.height + GAP && b.y < a.y + a.height + GAP;
 

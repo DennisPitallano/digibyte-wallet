@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { radiusOnScreen, sunFor, zoomFor } from '../../wwwroot/js/map/earth.js';
-import { cardBox, countries, overlap, single } from '../../wwwroot/js/map/callouts.js';
+import { cardBox, countries, facing, overlap, single } from '../../wwwroot/js/map/callouts.js';
 
 test('the opening zoom gives the globe the size that was asked for', () => {
     for (const [pixels, lat, height] of [[270, 25, 730], [144, 25, 780], [400, -60, 1100]])
@@ -31,6 +31,18 @@ test('countries come with the most places first, at one of their places', () => 
     const fiji = countries([place('a', 'FJ', -17, 179), place('b', 'FJ', -17, -179), place('c', 'FJ', -17, 179.5)])[0];
     assert.ok(Math.abs(fiji.lon) > 178);
     assert.deepEqual(countries([]), []);
+});
+
+test('the globe opens facing a country with places when none could be seen', () => {
+    const usual = { lat: 25, lon: 10 }, at = (cc, lat, lon) => ({ cc, lat, lon });
+    const manila = at('PH', 14.6, 121), fiji = at('FJ', -18, -179), svalbard = at('SJ', 78, 15);
+    assert.deepEqual(facing(countries([manila]), usual), { lat: 14.6, lon: 96 });
+    // One that can be seen is enough.
+    for (const seen of [at('DE', 52, 13), at('ZA', -26, 28), svalbard]) assert.equal(facing(countries([manila, manila, seen]), usual), usual);
+    assert.equal(facing([], usual), usual);
+    // The one with the most places, over the date line, and never from above a pole.
+    assert.deepEqual(facing(countries([manila, fiji, fiji]), usual), { lat: -18, lon: 156 });
+    assert.deepEqual(facing(countries([at('NZ', -45, 170)]), usual), { lat: -35, lon: 145 });
 });
 
 test('a phone shows one country, and keeps it while it is well in view', () => {

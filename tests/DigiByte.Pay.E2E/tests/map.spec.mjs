@@ -1246,6 +1246,42 @@ test('the globe is a photo of Earth with cards for countries, and goes on withou
     expect(seen.errors).toEqual([]);
 });
 
+test('the globe opens facing the only places there are, also when they arrive after the map', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const only = list([{ name: 'Manila Mart', lat: 14.6, lon: 120.98, cc: 'PH', cat: 'shopping' }]);
+    for (const [viewport, late] of [[{ width: 1280, height: 800 }, false], [{ width: 390, height: 844 }, true]]) {
+        const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
+        const page = await context.newPage();
+        page.setDefaultTimeout(15_000);
+        let arrive;
+        const there = late ? new Promise((done) => { arrive = done; }) : null;
+        await page.route(DATA, async (r) => { await there; await r.fulfill({ json: only }); });
+        await page.goto('/map');
+        if (late) {
+            await expect(page.locator('[data-map-play]')).toBeVisible();
+            arrive();
+        }
+        await ready(page);
+        await drawn(page);
+        const card = page.locator('.map-callout');
+        await expect(card).toContainText('Philippines');
+        // It isn't a view someone chose, so a reload doesn't keep it.
+        expect(await page.evaluate(() => history.state?.digipayMapAt ?? null)).toBeNull();
+        // There and back again.
+        const views = page.getByRole('group', { name: 'View of the world' });
+        await views.getByRole('button', { name: 'Flat' }).click();
+        await expect(page.locator('[data-map-legend]')).toBeVisible();
+        if (late) await expect(card).toHaveCount(0); else await expect(card).toContainText('Philippines');
+        if (shots) await page.screenshot({ path: `${shots}/map-facing-flat-${viewport.width}.png` });
+        await views.getByRole('button', { name: 'Globe' }).click();
+        await expect(page.locator('[data-map-legend]')).toBeHidden();
+        await expect(card).toContainText('Philippines');
+        await expect(async () => expect(await still(page)).toBe(true)).toPass();
+        if (shots) await page.screenshot({ path: `${shots}/map-facing-${viewport.width}.png` });
+        await context.close();
+    }
+});
+
 test('the globe stops and turns by its button, countries are listed, and a phone shows one of them', async ({ page, browser }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(15_000);

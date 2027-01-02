@@ -1,7 +1,7 @@
 // The merchant map page (specs/048 contracts/ui.md): ties the map, the list, the search and the card together. Everything a visitor
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
-import { addCallouts, countries } from './callouts.js';
+import { addCallouts, countries, facing } from './callouts.js';
 import { buildCard, countryName, flag, CATEGORIES } from './card.js';
 import { zoomFor } from './earth.js';
 import { stillness, surprise, turn } from './discover.js';
@@ -25,7 +25,7 @@ const WORLD_ZOOM = 3;
 const SIZES = ['peek', 'half', 'full'];
 /** The sheet's height at "peek", as in digipay-map.css (11rem). */
 const PEEK = 176;
-/** Where the globe opens. */
+/** Where the globe opens, unless there is nothing to see from there. */
 const OPENING = { lat: 25, lon: 10 };
 /** How long the map takes to fade when the view changes, in milliseconds, as in digipay-map.css. */
 const FADE = 180;
@@ -60,6 +60,7 @@ export async function mount(root) {
     let picked = null;     // the places of a group that zooming can't separate, or of a country (then with its `name`)
     let starters = [];     // the few places the list of the whole world opens with
     let brief = false, whole = false;   // whether it shows only those, and whether someone asked for all of them
+    let front = OPENING;   // where the globe opens with the places there are
     let pointed = null;    // the place someone points at in the list
     let limit = PAGE_OF_ROWS;
     let opened = null, me = null;
@@ -153,13 +154,17 @@ export async function mount(root) {
     }
 
     /** The zoom at which the whole globe fits in what can be seen of the map, with its ring around it. */
-    function wholeGlobe() {
+    function wholeGlobe(lat = front.lat) {
         const { clientWidth, clientHeight } = part('canvas');
-        return Math.min(2.4, Math.max(0.5, zoomFor(0.37 * Math.min(clientWidth, clientHeight - covered()), OPENING.lat, clientHeight)));
+        return Math.min(2.4, Math.max(0.5, zoomFor(0.37 * Math.min(clientWidth, clientHeight - covered()), lat, clientHeight)));
     }
 
     /** The zoom at which the flat view shows the whole world from west to east; a phone shows half of it. */
     const wholeWorld = () => Math.max(0.5, Math.min(WORLD_ZOOM - 0.2, Math.log2(part('canvas').clientWidth / 512)));
+
+    /** The middle of the flat view of the world. Only a phone, which shows half of it, goes to where the places are. */
+    const flatMiddle = () => [phone() ? front.lon : OPENING.lon, OPENING.lat];
+    const opening = () => flat ? { center: flatMiddle(), zoom: wholeWorld() } : { center: [front.lon, front.lat], zoom: wholeGlobe() };
 
     const showPlaces = () => {
         pins?.set(shown);
@@ -228,7 +233,12 @@ export async function mount(root) {
         part('legend').hidden = !flat || !base;
         if (!base) return;
         const there = base.setFlat(flat), { map } = base;
-        if (whole && map.getZoom() < WORLD_ZOOM) map.jumpTo({ center: flat ? [OPENING.lon, OPENING.lat] : map.getCenter(), zoom: flat ? wholeWorld() : wholeGlobe() });
+        if (whole && map.getZoom() < WORLD_ZOOM) {
+            // Back to the globe where the flat view was moved to, or as it opens.
+            const middle = map.getCenter().wrap(), [lon, lat] = flatMiddle();
+            const untouched = Math.abs(middle.lng - lon) < 1 && Math.abs(middle.lat - lat) < 1;
+            map.jumpTo(flat || untouched ? opening() : { center: middle, zoom: wholeGlobe(middle.lat) });
+        }
         // So that what hangs on the map's moves follows, also when it didn't.
         map.fire('move');
         showLegend();
@@ -269,8 +279,9 @@ export async function mount(root) {
 
     async function startMap() {
         part('undrawn').hidden = true;
+        const first = front, start = opening();
         const made = await createMap(part('canvas'), {
-            label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? (flat ? wholeWorld() : wholeGlobe()), center: at ? [at.lon, at.lat] : [OPENING.lon, OPENING.lat],
+            label: 'Map of places that take DigiByte. The list has the same places.', zoom: at?.zoom ?? start.zoom, center: at ? [at.lon, at.lat] : start.center,
             streets: true, photo: true,
             onPartial: () => { part('partial').hidden = false; },
             onTheme: () => { pins?.recolour(); if (base) recolourArea(base.map); },
@@ -289,6 +300,8 @@ export async function mount(root) {
             onChoose: showCountry,
         });
         setFlat(flat, false);
+        // The places arrived while the map was being made.
+        if (front !== first && !moved && !opened) map.jumpTo(opening());
         map.on('zoom', () => { showLegend(); showPlay(); });
         showPlaces();
         on(window, 'resize', makeRoom);
@@ -760,6 +773,10 @@ export async function mount(root) {
         part('counts').textContent = !places.length ? ''
             : `${data.stores.toLocaleString('en')} ${data.stores === 1 ? 'place' : 'places'} in ${data.countries.toLocaleString('en')} ${data.countries === 1 ? 'country' : 'countries'}`;
         shown = matching(places, filters);
+        const before = front;
+        front = facing(countries(places), OPENING);
+        // The map was there first. Not when someone has already touched it.
+        if (base && front !== before && !moved && !opened && rest.still) base.map.jumpTo(opening());
         showPlaces();
         if (me) pins?.me(me);
         state('ready');
