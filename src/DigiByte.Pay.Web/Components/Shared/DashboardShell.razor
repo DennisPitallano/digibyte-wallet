@@ -222,7 +222,7 @@
 
     private StoreOption? ActiveStore => Stores.FirstOrDefault(s => s.Id == ActiveStoreId);
 
-    private bool IsCurrent(DashboardSection sec) => ActiveKey is not null && sec.Key == ActiveKey;
+    private bool IsCurrent(DashboardSection sec) => ActiveKey is not null && (sec.Key == ActiveKey || DashboardSections.ForKey(ActiveKey).Under == sec.Key);
 
     /// <summary>The section's address, keeping the chosen store when the merchant has several.</summary>
     private string HrefFor(DashboardSection sec) =>

@@ -54,16 +54,33 @@ public class StorefrontPanelTests : BunitContext
     }
 
     [Fact]
-    public void While_the_page_is_off_the_sign_previews_but_cannot_be_printed_or_saved()
+    public void While_the_page_is_off_the_sign_previews_and_only_turning_it_on_is_offered()
     {
         var cut = Show(on: false);
 
         foreach (var button in new[] { "[data-print]", "[data-save-pdf]", "[data-download-png]" })
-            Assert.True(cut.Find(button).HasAttribute("disabled"), button);
+            Assert.Empty(cut.FindAll(button));
         Assert.Empty(cut.FindAll(".storefront-print"));
+        Assert.Empty(cut.FindAll("[data-nfc-card]"));
 
         cut.Find("[data-pay-page-off] button").Click();
         Assert.Equal([true], switched);
+
+        // The store comes back with the page on: the sign is ready.
+        cut.Render(p => p.Add(x => x.PayPageEnabled, true));
+        Assert.Contains("Your sign is ready", cut.Find("[data-sign-ready]").TextContent);
+        Assert.NotNull(cut.Find("[data-print]"));
+    }
+
+    [Fact]
+    public void The_format_is_up_front_and_the_rest_of_the_design_folded_away()
+    {
+        var cut = Show();
+
+        Assert.Empty(cut.FindAll("[data-design] [data-format-option]"));
+        Assert.False(cut.Find("[data-design]").HasAttribute("open"));
+        foreach (var option in new[] { "[data-style-option]", "[data-border-option]", "#sf-headline", "#sf-logo", "#sf-paper", "[data-reset]" })
+            Assert.NotEmpty(cut.FindAll($"[data-design] {option}"));
     }
 
     [Fact]
@@ -92,13 +109,11 @@ public class StorefrontPanelTests : BunitContext
     }
 
     [Fact]
-    public void The_nfc_tag_gets_the_same_link_as_the_sign_and_waits_for_the_pay_page()
+    public void The_nfc_tag_gets_the_same_link_as_the_sign()
     {
         var cut = Show();
         Assert.Equal(cut.Find("[data-qr]").GetAttribute("data-url"), cut.FindComponent<StorefrontNfc>().Instance.Url);
         Assert.Empty(cut.FindAll(".storefront-print [data-nfc-card]"));
-
-        Assert.Contains("Turn on the pay page first", Show(on: false).Find("[data-nfc-card]").TextContent);
     }
 
     [Fact]

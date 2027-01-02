@@ -59,6 +59,10 @@
             </p>
             <CodeBlock Lang="html" Label="Copy the themed embed example">@("<button data-digipay-checkout data-session-id=\"ses_...\" data-theme=\"light\">Pay with DigiByte</button>\n<script>DigiPay.checkout({ sessionId: 'ses_...', theme: 'dark' });</script>\n<!-- or redirect to: https://pay.dgbwallet.app/pay/ses_...?theme=light -->")</CodeBlock>
             <p class="@P">
+                <strong>If the price moves.</strong> The DGB amount is fixed when the payment is created. When the price has moved by more than 3% since then, the
+                checkout tells the shopper before they pay.
+            </p>
+            <p class="@P">
                 <strong>Know when it's paid.</strong> Give <InlineCode>DigiPay.checkout()</InlineCode> an <InlineCode>onStatus</InlineCode> callback to follow
                 every status change, and <InlineCode>onSuccess</InlineCode> to act once the payment is confirmed. The modal stays open for
                 <InlineCode>closeDelay</InlineCode> milliseconds (2500 by default) so the buyer sees "Payment confirmed", then closes:

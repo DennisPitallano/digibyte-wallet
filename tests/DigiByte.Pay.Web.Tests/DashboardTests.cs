@@ -588,6 +588,47 @@ public class DashboardTests : BunitContext
         Assert.NotNull(cut.Find(".dp-rail a[href='/merchant/sessions']"));
     }
 
+    // ----- Connect a website -----
+
+    [Fact]
+    public void Connecting_a_website_asks_what_it_is_and_then_shows_the_steps()
+    {
+        api.WebhookUrl = null;
+        api.HasSecret = false;
+        var cut = RenderSection("connect");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-use]")));
+        Assert.Empty(cut.FindAll("#webhook-url"));
+
+        cut.Find("[data-use=woocommerce]").Click();
+        Assert.Equal(["1. Install the plugin", "2. Create a key", "3. Let your website hear about payments", "Signing secret", "4. Try it"],
+            cut.FindAll("h2").Select(h => h.TextContent.Trim()).SkipWhile(h => !h.StartsWith("1.")).ToArray());
+        Assert.NotNull(cut.Find("#new-key-label"));
+        Assert.NotNull(cut.Find("#webhook-url"));
+
+        cut.Find("[data-use=code]").Click();
+        Assert.Contains("1. Read how it works", cut.Markup);
+    }
+
+    [Fact]
+    public void Someone_with_a_key_sees_the_steps_and_their_keys_at_once()
+    {
+        api.ApiKeys = 1;
+        var cut = RenderSection("connect");
+        cut.WaitForAssertion(() => Assert.Contains("Your keys", cut.Markup));
+        Assert.Equal("true", cut.Find("[data-use=code]").GetAttribute("aria-pressed"));
+    }
+
+    [Fact]
+    public void The_donation_amount_starts_empty()
+    {
+        var cut = RenderSection("donation");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#don-amount")));
+        Assert.True(string.IsNullOrEmpty(cut.Find("#don-amount").GetAttribute("value")));
+        Assert.DoesNotContain("amount=", cut.Find("pre").TextContent);
+        cut.Find("#don-amount").Input("5");
+        Assert.Contains("amount=5", cut.Find("pre").TextContent);
+    }
+
     // ----- 3. Webhook signing secret -----
 
     [Fact]

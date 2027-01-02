@@ -398,7 +398,10 @@
                                 <Icon Name="clock" Class="w-4 h-4" />
                                 <span>Expires in <span class="tabular-nums" data-digipay-expires="@session.ExpiresAt.ToString("o", CultureInfo.InvariantCulture)">—</span></span>
                             </p>
-                            <p class="dp-pos-address font-mono">@session.Address</p>
+                            <details class="dp-pos-manual">
+                                <summary>Can't scan? Show the address</summary>
+                                <p class="dp-pos-address font-mono">@session.Address</p>
+                            </details>
                         </div>
                     }
                 </section>
@@ -542,6 +545,12 @@
             </div>
             <ul class="dp-pos-menu-list">
                 <li>
+                    <button type="button" class="dp-pos-menu-item" @onclick="() => { showMenu = false; showSales = true; }">
+                        <Icon Name="list" Class="w-5 h-5" />
+                        <span><strong>Recent sales</strong><small>See if a payment arrived, and show a receipt</small></span>
+                    </button>
+                </li>
+                <li>
                     <button type="button" class="dp-pos-menu-item" @onclick="OpenSettingsFromMenu">
                         <Icon Name="@(hasPin ? "shield" : "settings")" Class="w-5 h-5" />
                         <span><strong>Tablet settings</strong><small>Display, keypad, theme and manager PIN</small></span>
@@ -595,9 +604,13 @@
 
 @* Shift close / end-of-day summary. The "since" timestamp is kept in localStorage per tablet, so starting a new
    shift only affects this till, not the merchant's dashboard numbers. *@
+@if (showSales && device is not null)
+{
+    <PosRecentSales Device="@device" Clock="@clock" OnClose="() => showSales = false" />
+}
 @if (showShiftReport)
 {
-    <PosShiftReport Report="@shiftReport" Error="@shiftReportError"
+    <PosShiftReport Clock="@clock" Report="@shiftReport" Error="@shiftReportError"
                     OnClose="() => showShiftReport = false" OnStartNewShift="StartNewShiftAsync" />
 }
 
@@ -837,6 +850,8 @@
 
     // Shift report: null while loading. The shift start is per tablet (pos-store.js).
     private bool showShiftReport;
+    private bool showSales;
+    private readonly LocalClock clock = new();
     private ShiftReport? shiftReport;
     private string? shiftReportError;
 
@@ -1126,6 +1141,7 @@
                 : showSettings ? "pos-settings-dialog"
                 : showCurrencyPicker ? "pos-currency-dialog"
                 : showShiftReport ? "pos-shift-dialog"
+                : showSales ? "pos-sales-dialog"
                 : scannedWhilePaired ? "pos-scanned-dialog"
                 : showUnpair ? "pos-unpair-dialog"
                 : showMenu ? "pos-menu-dialog"
@@ -1150,6 +1166,7 @@
         else if (showSettings) CloseSettings();
         else if (showCurrencyPicker) CloseCurrencyPicker();
         else if (showShiftReport) showShiftReport = false;
+        else if (showSales) showSales = false;
         else if (scannedWhilePaired) scannedWhilePaired = false;
         else if (showUnpair) showUnpair = false;
         else if (showMenu) showMenu = false;
@@ -1157,7 +1174,7 @@
     });
 
     private bool AnyDialogOpen =>
-        showPinChallenge || showSettings || showCurrencyPicker || showShiftReport || showUnpair || scannedWhilePaired || showMenu
+        showPinChallenge || showSettings || showCurrencyPicker || showShiftReport || showSales || showUnpair || scannedWhilePaired || showMenu
         || confirmCancelSeen || pendingCurrency is not null;
 
     /// <summary>
@@ -2080,6 +2097,7 @@
         shiftReportError = null;
         showShiftReport = true;
         StateHasChanged();
+        await clock.InitAsync(JS);
 
         try
         {
@@ -2267,7 +2285,7 @@
 
     // ----- Helpers ------------------------------------------------------------------------
 
-    private static string GenerateQr(string content)
+    internal static string GenerateQr(string content)
     {
         using var gen = new QRCoder.QRCodeGenerator();
         using var data = gen.CreateQrCode(content, QRCoder.QRCodeGenerator.ECCLevel.H);

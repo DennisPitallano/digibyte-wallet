@@ -110,7 +110,7 @@ public class StorePayTests : BunitContext
 
         var cut = Show();
 
-        Assert.Contains("isn't taking payments this way", cut.Markup.Replace("&#x27;", "'"));
+        Assert.Contains("isn't taking payments here right now", cut.Markup.Replace("&#x27;", "'"));
         Assert.Empty(cut.FindAll("form"));
     }
 
@@ -121,8 +121,8 @@ public class StorePayTests : BunitContext
 
         var cut = Show();
 
-        Assert.Contains("This store isn't on DigiPay", cut.Find("h1").TextContent);
-        Assert.Contains("Don't send money", cut.Find("main").TextContent);
+        Assert.Contains("We can't find this shop", cut.Find("h1").TextContent);
+        Assert.Contains("don't send money", cut.Find("main").TextContent);
         Assert.Empty(cut.FindAll("form"));
     }
 

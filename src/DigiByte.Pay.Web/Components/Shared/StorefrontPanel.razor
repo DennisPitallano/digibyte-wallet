@@ -28,8 +28,15 @@ else
     @if (!PayPageEnabled)
     {
         <div class="ui-banner ui-banner-info mb-4 flex-col items-start" role="status" data-pay-page-off>
-            <p>The pay page is off. Turn it on and anyone with the sign can start a payment to this store. You can turn it off again at any time.</p>
-            <button type="button" class="btn-primary btn-sm" @onclick="() => SetAsync(true)" disabled="@saving">Turn on pay page</button>
+            <p>Your sign needs a page where shoppers pay. Turn it on, and anyone with the sign can start a payment to this store. You can turn it off again at any time.</p>
+            <button type="button" class="btn-primary" @onclick="() => SetAsync(true)" disabled="@saving" aria-busy="@(saving ? "true" : null)">@(saving ? "One moment…" : "Turn on and get my sign")</button>
+        </div>
+    }
+    else if (justOn)
+    {
+        <div class="ui-banner ui-banner-info mb-4" role="status" data-sign-ready>
+            <Icon Name="check-circle" Class="" />
+            <p>Your sign is ready. Print it and put it where shoppers can see it.</p>
         </div>
     }
     @if (failure is not null)
@@ -43,15 +50,22 @@ else
             @* Only a sign that works is printable: while the page is off, printing this screen prints it as usual. *@
             <StorefrontSign Design="design" StoreName="@StoreName" Url="@PayUrl" IsTest="@(Network != "mainnet")"
                             Class="@(PayPageEnabled ? "storefront-print" : "")" />
+            @if (!PayPageEnabled)
+            {
+                <p class="field-hint text-center">This is how it will look.</p>
+            }
+            else
+            {
             <div class="flex gap-2 flex-wrap justify-center">
-                <button type="button" class="btn-primary" @onclick="PrintAsync" disabled="@(!PayPageEnabled)" data-print>
+                <button type="button" class="btn-primary" @onclick="PrintAsync" data-print>
                     <Icon Name="printer" Class="w-4 h-4" /><span>Print</span>
                 </button>
-                <button type="button" class="btn-secondary" @onclick="SavePdfAsync" disabled="@(!PayPageEnabled)" data-save-pdf>Save as PDF</button>
-                <button type="button" class="btn-secondary" @onclick="DownloadPngAsync" disabled="@(!PayPageEnabled)" data-download-png>
+                <button type="button" class="btn-secondary" @onclick="SavePdfAsync" data-save-pdf>Save as PDF</button>
+                <button type="button" class="btn-secondary" @onclick="DownloadPngAsync" data-download-png>
                     <Icon Name="download" Class="w-4 h-4" /><span>Download PNG</span>
                 </button>
             </div>
+            }
             @if (pdfHint)
             {
                 <p class="text-sm text-center" role="status" data-pdf-hint>In the print window, choose <strong>Save as PDF</strong> as the printer.</p>
@@ -65,7 +79,10 @@ else
                 </div>
             }
         </section>
+        @if (PayPageEnabled)
+        {
         <StorefrontNfc Url="@PayUrl" StoreName="@StoreName" Network="@Network" PayPageEnabled="@PayPageEnabled" />
+        }
         </div>
 
         <section class="card p-4 storefront-options" aria-label="Sign options">
@@ -80,6 +97,9 @@ else
                 </div>
                 <p class="field-hint">@FormatHint</p>
             </fieldset>
+            <details class="dash-more" data-design>
+                <summary>Change the design</summary>
+                <div class="storefront-more">
             <fieldset class="field">
                 <legend class="field-label">Style</legend>
                 <div class="segmented flex-wrap">
@@ -120,9 +140,13 @@ else
                 }
             </div>
             <div class="field">
-                <label class="field-label" for="sf-logo">Your logo</label>
-                <input id="sf-logo" type="file" accept="image/png,image/jpeg,image/webp" @ref="logoInput" @onchange="LogoChosenAsync" class="text-sm" />
-                <p class="field-hint">PNG, JPEG or WebP up to 5 MB. It stays in this browser.</p>
+                <span class="field-label" id="sf-logo-name">Your logo</span>
+                <div class="dash-file">
+                    <input id="sf-logo" type="file" accept="image/png,image/jpeg,image/webp" @ref="logoInput" @onchange="LogoChosenAsync" class="sr-only"
+                           aria-labelledby="sf-logo-name sf-logo-pick" aria-describedby="sf-logo-hint" />
+                    <label for="sf-logo" id="sf-logo-pick" class="btn-secondary btn-sm">@(design.Logo is null ? "Choose a logo" : "Choose another logo")</label>
+                </div>
+                <p id="sf-logo-hint" class="field-hint">PNG, JPEG or WebP up to 5 MB. It stays in this browser.</p>
                 @if (logoError is not null)
                 {
                     <p class="field-error" role="alert">@logoError</p>
@@ -154,6 +178,8 @@ else
                 </select>
             </div>
             <button type="button" class="btn-ghost btn-sm self-start" @onclick="ResetAsync" data-reset>Reset to defaults</button>
+                </div>
+            </details>
         </section>
     </div>
 
@@ -191,6 +217,7 @@ else
     private string? failure;
     private string? logoError;
     private bool saving;
+    private bool justOn;
     private bool confirmingOff;
     private bool pdfHint;
     private ElementReference logoInput;
@@ -213,7 +240,7 @@ else
             design = null;
             designStore = null;
             failure = logoError = null;
-            confirmingOff = pdfHint = false;
+            confirmingOff = pdfHint = justOn = false;
         }
     }
 
@@ -311,7 +338,11 @@ else
     {
         saving = true;
         failure = null;
-        try { failure = await SetPayPage(on); }
+        try
+        {
+            failure = await SetPayPage(on);
+            justOn = on && failure is null;
+        }
         finally
         {
             saving = false;

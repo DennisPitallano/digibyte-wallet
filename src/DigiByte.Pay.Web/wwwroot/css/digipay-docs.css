@@ -247,11 +247,16 @@
 .dp-footer-credit { max-width: 72rem; margin: 2rem auto 0; padding: 1.25rem 0.5rem 0; border-top: 1px solid var(--ui-border); font-size: 0.75rem; }
 
 /* ----- Roadmap (Features) and the home page's "recently shipped" strip ----- */
-.dp-roadmap-group + .dp-roadmap-group { margin-top: 2rem; }
+.dp-roadmap-more { margin-top: 1rem; }
+.dp-roadmap-more > summary { min-height: 44px; width: fit-content; display: list-item; padding-top: 0.625rem; color: var(--ui-ghost-text); font-weight: 600; cursor: pointer; }
+.dp-job { min-height: 44px; padding: 0.5rem 1rem; border: 1px solid var(--ui-border); border-radius: 999px; background: var(--ui-surface); color: var(--ui-text); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.dp-job:hover { background: var(--ui-ghost-hover); }
+.dp-job[aria-pressed="true"] { border-color: var(--ui-ghost-text); background: var(--ui-ghost-hover); color: var(--ui-ghost-text); }
+.dp-job:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .dp-roadmap-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .dp-roadmap-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .dp-roadmap-item { padding: 1rem 1.125rem; }
-.dp-roadmap-item h4 { margin: 0 0 0.25rem; font-size: 0.9375rem; font-weight: 700; color: var(--ui-text); }
+.dp-roadmap-item h3 { margin: 0 0 0.25rem; font-size: 0.9375rem; font-weight: 700; color: var(--ui-text); }
 .dp-roadmap-item p { margin: 0; font-size: 0.875rem; line-height: 1.5; color: var(--ui-text-muted); }
 .dp-shipped-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
 @media (min-width: 640px) { .dp-shipped-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

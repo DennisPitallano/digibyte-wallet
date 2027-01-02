@@ -1,7 +1,5 @@
-@* Merchant-scoped audit log panel. Lists recent sensitive actions
-   (void / refund / store & key mutations) with actor, IP, target, and
-   an expandable metadata blob. Cursor-paginated on CreatedAt — pressing
-   "Load older" fetches the next page. *@
+@* "Activity": what was changed or refunded, by whom and when, as sentences (ActivityText) grouped by day. The record itself
+   (action, IP, metadata) is under Details. Cursor-paginated on CreatedAt: "Show older" fetches the next page. *@
 @inject IHttpClientFactory HttpFactory
 @inject IJSRuntime JS
 @inject ILogger<AuditPanel> Log
@@ -15,15 +13,18 @@
 }
 
 <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
-    <h1 class="page-title">Audit log</h1>
+    <h1 class="page-title">Activity</h1>
     <button type="button" class="@BtnGhost" @onclick="RefreshAsync" disabled="@loading" aria-busy="@(loading ? "true" : null)">
         <Icon Name="refresh" Class="w-4 h-4" /><span>Refresh</span>
     </button>
 </div>
-<p class="@Muted mb-6 slide-up-delay-1">
-    Every void, refund, store edit, and API key change across your account — with actor, IP, and timestamp.
-    Append-only. Shown newest first.
-</p>
+<p class="@Muted mb-4 slide-up-delay-1">Refunds, cancelled payments and changes to your account. Nothing here can be edited or removed.</p>
+<div class="segmented flex-wrap w-fit mb-4" role="group" aria-label="Show">
+    @foreach (var (value, label) in Kinds)
+    {
+        <button type="button" class="segmented-item" data-kind="@value" aria-pressed="@(kind == value ? "true" : "false")" @onclick="() => ShowAsync(value)">@label</button>
+    }
+</div>
 
 @if (error is not null)
 {
@@ -35,105 +36,58 @@
 else if (items is null)
 {
     <section class="@Card" aria-busy="true">
-        <span class="sr-only">Loading audit log</span>
+        <span class="sr-only">Loading activity</span>
         <Skeleton Shape="row" Count="4" />
     </section>
 }
 else if (items.Count == 0)
 {
     <section class="@Card">
-        <EmptyState Title="Nothing recorded yet"
-                    Text="Sensitive actions such as voids, refunds and store changes are recorded here."
+        <EmptyState Title="@(kind is null ? "Nothing here yet" : "Nothing of this kind yet")"
+                    Text="Refunds, cancelled payments and changes to your stores show up here."
                     BakuPose="thinking" Class="border-0 shadow-none p-0" />
     </section>
 }
 else
 {
-    <section class="@Card p-0 overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-sm border-collapse dp-stack-table">
-                <thead class="bg-slate-50 dark:bg-dgb-950 text-[0.6875rem] uppercase tracking-widest font-bold text-slate-500 dark:text-slate-400">
-                    <tr>
-                        <th class="text-left px-4 py-2.5 font-bold">When</th>
-                        <th class="text-left px-4 py-2.5 font-bold">Action</th>
-                        <th class="text-left px-4 py-2.5 font-bold">Target</th>
-                        <th class="text-left px-4 py-2.5 font-bold">Actor</th>
-                        <th class="text-left px-4 py-2.5 font-bold">IP</th>
-                        <th class="text-left px-4 py-2.5 font-bold"></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var ev in items)
-                    {
-                        var expanded = expandedId == ev.Id;
-                        <tr class="border-t border-slate-100 dark:border-dgb-800 align-top">
-                            <td data-label="When" class="px-4 py-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                                <div class="font-mono text-xs">@clock.Show(ev.CreatedAt)</div>
-                                <div class="text-[0.6875rem] text-slate-400">@Relative(ev.CreatedAt)</div>
-                            </td>
-                            <td data-label="Action" class="px-4 py-3">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold @ActionBadgeClass(ev.Action)">
-                                    @ev.Action
-                                </span>
-                                @if (!string.IsNullOrEmpty(ev.Summary))
-                                {
-                                    <div class="@Muted mt-1 dash-audit-summary" title="@ev.Summary">@ev.Summary</div>
-                                }
-                            </td>
-                            <td data-label="Target" class="px-4 py-3 font-mono text-xs text-slate-600 dark:text-slate-300">
-                                <div>@ev.TargetType</div>
-                                <div class="text-[0.6875rem] text-slate-400 truncate max-w-[14rem]" title="@ev.TargetId">@ev.TargetId</div>
-                            </td>
-                            <td data-label="Actor" class="px-4 py-3 text-xs text-slate-600 dark:text-slate-300">
-                                <div class="font-semibold">@ev.ActorType</div>
-                                @if (!string.IsNullOrEmpty(ev.ActorId))
-                                {
-                                    <div class="text-[0.6875rem] font-mono text-slate-400 truncate max-w-[10rem]" title="@ev.ActorId">@ev.ActorId</div>
-                                }
-                            </td>
-                            <td data-label="IP" class="px-4 py-3 text-xs font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                                @if (ev.ActorIp is not null)
-                                {
-                                    @ev.ActorIp
-                                }
-                                else if (ev.ActorType == "System")
-                                {
-                                    <text>—</text>
-                                }
-                                else
-                                {
-                                    <span title="DigiPay couldn't tell which address this came from">Unknown</span>
-                                }
-                            </td>
-                            <td data-label="" class="px-4 py-3 text-right">
+    foreach (var day in items.GroupBy(ev => clock.ToLocal(ev.CreatedAt).Date))
+    {
+        <section class="@Card mb-4">
+            <h2 class="block-title">@DayName(day.Key)</h2>
+            <ul class="dash-activity">
+                @foreach (var ev in day)
+                {
+                    <li data-action="@ev.Action">
+                        <Icon Name="@ActivityText.Icon(ev.Action)" Class="w-5 h-5" />
+                        <div>
+                            <p class="m-0 font-semibold">@ActivityText.For(ev.Action, ev.ActorType, ev.Summary, ev.Metadata)</p>
+                            <p class="@Muted m-0">@clock.ToLocal(ev.CreatedAt).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture)@(clock.IsUtc ? " UTC" : "")@if (ev.TargetType == "Session") { <text> · </text><a href="/merchant/sessions/@ev.TargetId">See the payment</a> }</p>
+                            <details>
+                                <summary>Details</summary>
+                                <dl>
+                                    <dt>Action</dt><dd class="font-mono">@ev.Action</dd>
+                                    <dt>Made by</dt><dd>@ev.ActorType<span class="font-mono">@(string.IsNullOrEmpty(ev.ActorId) ? "" : $" {ev.ActorId}")</span></dd>
+                                    <dt>IP address</dt><dd data-ip>@(ev.ActorIp ?? (ev.ActorType == "System" ? "—" : "Unknown"))</dd>
+                                    <dt>On</dt><dd>@ev.TargetType <span class="font-mono">@ev.TargetId</span></dd>
+                                    @if (!string.IsNullOrEmpty(ev.Summary)) { <dt>Record</dt><dd>@ev.Summary</dd> }
+                                </dl>
                                 @if (!string.IsNullOrEmpty(ev.Metadata))
                                 {
-                                    <button class="@BtnGhost"
-                                            @onclick="() => Toggle(ev.Id)">
-                                        @(expanded ? "Hide" : "Details")
-                                    </button>
-                                }
-                            </td>
-                        </tr>
-                        @if (expanded && !string.IsNullOrEmpty(ev.Metadata))
-                        {
-                            <tr class="border-t border-slate-100 dark:border-dgb-800 bg-slate-50 dark:bg-dgb-950">
-                                <td colspan="6" class="px-4 py-3">
                                     <pre class="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono overflow-x-auto whitespace-pre-wrap break-all m-0 leading-relaxed">@PrettyJson(ev.Metadata)</pre>
-                                </td>
-                            </tr>
-                        }
-                    }
-                </tbody>
-            </table>
-        </div>
-    </section>
+                                }
+                            </details>
+                        </div>
+                    </li>
+                }
+            </ul>
+        </section>
+    }
 
     @if (nextCursor is not null)
     {
         <div class="flex justify-center mt-4">
             <button class="@BtnGhost" @onclick="LoadMoreAsync" disabled="@loading">
-                @(loading ? "Loading…" : "Load older")
+                @(loading ? "Loading…" : "Show older")
             </button>
         </div>
     }
@@ -151,7 +105,23 @@ else
     private string? nextCursor;
     private string? error;
     private bool loading;
-    private string? expandedId;
+    private string? kind;
+
+    /// <summary>The API's own groups (GET /v1/pay/me/audit?kind=).</summary>
+    private static readonly (string? Value, string Label)[] Kinds =
+        [(null, "All"), ("payments", "Payments"), ("stores", "Stores"), ("keys", "API keys"), ("map", "Map")];
+
+    private Task ShowAsync(string? wanted)
+    {
+        kind = wanted;
+        return LoadAsync(reset: true);
+    }
+
+    private string DayName(DateTime day)
+    {
+        var today = clock.ToLocal(DateTime.UtcNow).Date;
+        return day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday" : day.ToString(LocalClock.DateFormat, System.Globalization.CultureInfo.InvariantCulture);
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -180,11 +150,13 @@ else
         if (string.IsNullOrEmpty(Token)) return;
         loading = true;
         error = null;
-        if (reset) { items = null; nextCursor = null; expandedId = null; }
+        if (reset) { items = null; nextCursor = null; }
+        var asked = kind;
         try
         {
             var http = HttpFactory.CreateClient("PayApi");
             var url = $"/v1/pay/me/audit?limit=50";
+            if (kind is not null) url += $"&kind={kind}";
             if (!reset && nextCursor is not null)
                 url += $"&cursor={Uri.EscapeDataString(nextCursor)}";
             var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -192,11 +164,12 @@ else
             var response = await http.SendAsync(req);
             if (!response.IsSuccessStatusCode)
             {
-                error = $"The audit log couldn't be loaded. {await ApiError.ReadAsync(response)}";
+                error = $"Your activity couldn't be loaded. {await ApiError.ReadAsync(response)}";
                 return;
             }
             var page = await response.Content.ReadFromJsonAsync<AuditPage>();
-            if (page is null) { error = "The audit log couldn't be loaded. Try again in a moment."; return; }
+            if (page is null) { error = "Your activity couldn't be loaded. Try again in a moment."; return; }
+            if (asked != kind) return; // another group was picked meanwhile; its own answer comes
             if (reset || items is null)
                 items = page.Items.ToList();
             else
@@ -206,42 +179,13 @@ else
         catch (Exception ex)
         {
             Log.LogWarning(ex, "Audit log: load failed");
-            error = "The audit log couldn't be loaded. Check your connection and try again.";
+            error = "Your activity couldn't be loaded. Check your connection and try again.";
         }
         finally
         {
-            loading = false;
+            if (asked == kind) loading = false;
         }
     }
-
-    private void Toggle(string id)
-    {
-        expandedId = expandedId == id ? null : id;
-    }
-
-    private static string Relative(DateTime utc)
-    {
-        var delta = DateTime.UtcNow - DateTime.SpecifyKind(utc, DateTimeKind.Utc);
-        if (delta.TotalSeconds < 60) return "just now";
-        if (delta.TotalMinutes < 60) return $"{(int)delta.TotalMinutes}m ago";
-        if (delta.TotalHours < 24) return $"{(int)delta.TotalHours}h ago";
-        if (delta.TotalDays < 30) return $"{(int)delta.TotalDays}d ago";
-        return "";
-    }
-
-    private static string ActionBadgeClass(string action) => action switch
-    {
-        "session.refund" => "bg-indigo-500/10 text-indigo-500",
-        "session.void"   => "bg-slate-500/15 text-slate-500",
-        "store.delete"   => "bg-red-500/10 text-red-500",
-        "store.create"   => "bg-emerald-500/10 text-emerald-500",
-        "store.update"   => "bg-amber-500/10 text-amber-600 dark:text-amber-400",
-        "map.publish"    => "bg-emerald-500/10 text-emerald-500",
-        "map.remove"     => "bg-red-500/10 text-red-500",
-        "key.create"     => "bg-emerald-500/10 text-emerald-500",
-        "key.revoke"     => "bg-red-500/10 text-red-500",
-        _                => "bg-slate-500/15 text-slate-500",
-    };
 
     private static string PrettyJson(string raw)
     {

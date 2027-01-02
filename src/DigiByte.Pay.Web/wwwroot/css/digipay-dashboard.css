@@ -568,3 +568,29 @@
     .dash-settings { grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; }
     .dash-jump { position: sticky; top: 1.5rem; align-self: start; flex-direction: column; flex-wrap: nowrap; }
 }
+
+/* Storefront QR: the choices that few people need */
+.storefront-more { display: flex; flex-direction: column; gap: 0.75rem; padding-top: 0.5rem; }
+/* A file field that looks like the other buttons; the field itself keeps the focus and its name. */
+.dash-file { position: relative; }
+.dash-file label { cursor: pointer; }
+.dash-file input:focus-visible + label { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+
+/* Connect a website */
+.dash-choices { display: grid; gap: 0.625rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.dash-choice { min-height: 44px; display: flex; flex-direction: column; gap: 0.125rem; padding: 0.875rem 1rem; text-align: left; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); color: var(--ui-text); text-decoration: none; cursor: pointer; }
+.dash-choice:hover { background: var(--ui-ghost-hover); }
+.dash-choice[aria-pressed="true"] { border-color: var(--ui-ghost-text); box-shadow: inset 0 0 0 1px var(--ui-ghost-text); }
+.dash-choice:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+.dash-choice span { color: var(--ui-text-muted); font-size: 0.8125rem; }
+
+/* Activity */
+.dash-activity { list-style: none; margin: 0; padding: 0; }
+.dash-activity > li { display: flex; gap: 0.75rem; padding: 0.875rem 0; border-top: 1px solid var(--ui-border); }
+.dash-activity > li:first-child { border-top: 0; }
+.dash-activity > li > svg { flex-shrink: 0; margin-top: 0.125rem; color: var(--ui-text-muted); }
+.dash-activity > li > div { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.dash-activity details > summary { min-height: 2.75rem; width: fit-content; display: flex; align-items: center; color: var(--ui-ghost-text); font-size: 0.8125rem; cursor: pointer; }
+.dash-activity dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.25rem 0.75rem; margin: 0 0 0.5rem; font-size: 0.8125rem; }
+.dash-activity dt { color: var(--ui-text-muted); }
+.dash-activity dd { margin: 0; overflow-wrap: anywhere; }

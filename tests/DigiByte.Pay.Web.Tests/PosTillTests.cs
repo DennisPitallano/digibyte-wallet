@@ -323,6 +323,51 @@ public class PosTillTests : BunitContext
         Assert.Equal(3, cut.FindAll("button.dp-pos-quick-btn").Count);
     }
 
+    // ----- Recent sales ------------------------------------------------------------------
+
+    [Fact]
+    public void Recent_sales_shows_this_tills_sales_and_a_receipt_for_paid_ones()
+    {
+        api.Sales = """
+            {"total":4,"sessions":[
+              {"id":"ses_a","status":"pending","createdAt":"2026-11-26T12:00:00Z","amountSatoshis":1200000000,"currency":"DGB","source":"pos:Till 1","label":"Table 4"},
+              {"id":"ses_b","status":"confirmed","createdAt":"2026-11-26T11:00:00Z","amountSatoshis":500000000,"fiatCurrency":"EUR","fiatAmount":3.5,"currency":"DGB","source":"pos:Till 1"},
+              {"id":"ses_c","status":"paid","createdAt":"2026-11-26T10:00:00Z","amountSatoshis":900000000,"currency":"DGB","source":"pos:Till 2"},
+              {"id":"ses_d","status":"paid","createdAt":"2026-11-26T09:00:00Z","amountSatoshis":900000000,"currency":"DGB","source":"storefront"}]}
+            """;
+        var cut = RenderTill();
+        cut.Find("button[aria-label='Till menu']").Click();
+        cut.FindAll(".dp-pos-menu-item").First(b => b.TextContent.Contains("Recent sales")).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(["ses_a", "ses_b"], cut.FindAll("[data-sale]").Select(s => s.GetAttribute("data-sale")!)));
+        Assert.Contains("12 DGB", cut.Find("[data-sale=ses_a]").TextContent);
+        Assert.Contains("Table 4", cut.Find("[data-sale=ses_a]").TextContent);
+        Assert.Empty(cut.FindAll("[data-sale=ses_a] button"));
+        Assert.Contains("€3.50", cut.Find("[data-sale=ses_b]").TextContent);
+
+        cut.Find("[data-sale=ses_b] button").Click();
+        Assert.NotNull(cut.Find("[data-sale=ses_b] img[alt='QR code for the receipt']"));
+    }
+
+    [Fact]
+    public void Recent_sales_says_so_when_they_cant_be_loaded()
+    {
+        var cut = RenderTill();
+        cut.Find("button[aria-label='Till menu']").Click();
+        cut.FindAll(".dp-pos-menu-item").First(b => b.TextContent.Contains("Recent sales")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("couldn't be loaded", cut.Find("#pos-sales-dialog [role=alert]").TextContent));
+        Assert.Contains("Try again", cut.Find("#pos-sales-dialog").TextContent);
+    }
+
+    [Theory]
+    [InlineData("POS — Till 1", "pos:Till 1")]
+    [InlineData("POS device — 2027-01-02", "pos")]
+    [InlineData("Manual pairing", null)]
+    [InlineData("POS — A very long name for one single till", "pos:A very long name for one si")]
+    public void A_tills_sales_are_found_by_what_the_api_writes_on_them(string label, string? source) =>
+        Assert.Equal(source, PosRecentSales.SourceOf(label));
+
     // ----- Shift report ------------------------------------------------------------------
 
     [Fact]
@@ -579,6 +624,8 @@ public class PosTillTests : BunitContext
         public bool DdNodeDown { get; set; }
         public List<string?> IdempotencyKeys { get; } = new();
         public int OptionPosts;
+        /// <summary>GET /v1/pay/sessions; null answers 404.</summary>
+        public string? Sales { get; set; }
 
         private string StoreEffectiveDefault =>
             StoreDefault == "DD" && !(DdSurfaces && DigiDollarEnabled) ? "USD" : StoreDefault ?? "";
@@ -672,6 +719,8 @@ public class PosTillTests : BunitContext
                                     "digiDollarEnabled":{{(api.DigiDollarEnabled ? "true" : "false")}}}]}
                         """;
                 }
+                else if (request.Method == HttpMethod.Get && path == "/v1/pay/sessions" && api.Sales is not null)
+                    json = api.Sales;
                 else if (request.Method == HttpMethod.Get && path == "/v1/pay/sessions/ses_pos")
                     json = $$"""{"session":{{api.lastSession ?? api.Session(null, null, 12)}},"merchantName":"Demo Merchant"}""";
                 else if (request.Method == HttpMethod.Get && path == "/v1/pay/pos/shift-report")

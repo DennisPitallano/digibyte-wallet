@@ -68,7 +68,7 @@ test('delete account: blocked by an open payment → download → type the name 
     // What a shopper with an old sign, link or receipt sees.
     const shopper = await (await browser.newContext({ viewport: { width: 360, height: 640 } })).newPage();
     for (const [url, heading] of [
-        [`/pay/store/${shop.storeId}`, "This store isn't on DigiPay"],
+        [`/pay/store/${shop.storeId}`, "We can't find this shop"],
         [`/pay/${payment.id}`, "This payment isn't on DigiPay"],
         [`/pay/${payment.id}/receipt`, "This receipt isn't on DigiPay"],
     ]) {

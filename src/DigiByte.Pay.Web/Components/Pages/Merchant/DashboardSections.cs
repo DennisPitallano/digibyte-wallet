@@ -7,7 +7,8 @@ namespace DigiByte.Pay.Web.Components.Pages.Merchant;
 /// <param name="Raised">The bottom menu's raised main button.</param>
 /// <param name="Narrow">Forms and single-item pages use the wallet's narrow column (clarification, second pass).</param>
 /// <param name="Group">The heading the section is listed under in the rail and the More sheet.</param>
-public sealed record DashboardSection(string Key, string Slug, string Label, string Icon, int BottomSlot, bool Raised, bool Narrow, string Group)
+/// <param name="Under">The key of the section this one belongs to. It keeps its address but isn't in the menu itself.</param>
+public sealed record DashboardSection(string Key, string Slug, string Label, string Icon, int BottomSlot, bool Raised, bool Narrow, string Group, string? Under = null)
 {
     public string Href => Key == "overview" ? "/merchant" : $"/merchant/{Slug}";
 }
@@ -37,11 +38,12 @@ public static class DashboardSections
         new("pos",       "pos",       "POS tablets",     "zap",       0, false, false, Payments),
         new("donation",  "donation",  "Donation button", "gift",      0, false, false, Payments),
         new("analytics", "analytics", "Analytics",       "chart",     0, false, false, Insights),
-        new("apikeys",   "api-keys",  "API keys",        "key",       0, false, false, Developers),
-        new("webhook",   "webhook",   "Webhooks",        "bell",      0, false, false, Developers),
+        new("connect",   "connect",   "Connect a website", "code",    0, false, false, Developers),
+        new("apikeys",   "api-keys",  "API keys",        "key",       0, false, false, Developers, "connect"),
+        new("webhook",   "webhook",   "Webhooks",        "bell",      0, false, false, Developers, "connect"),
         new("stores",    "stores",    "Stores",          "store",     0, false, false, Account),
         new("settings",  "settings",  "Settings",        "settings",  0, false, false, Account),
-        new("audit",     "audit",     "Audit log",       "history",   0, false, false, Account),
+        new("audit",     "audit",     "Activity",        "history",   0, false, false, Account),
     ];
 
     /// <summary>The phone bottom menu, left to right: Overview, Payments, New payment (raised), Storefront QR. "More" follows.</summary>
@@ -49,24 +51,39 @@ public static class DashboardSections
         All.Where(s => s.BottomSlot > 0).OrderBy(s => s.BottomSlot).ToArray();
 
     /// <summary>Sections listed in the More sheet.</summary>
-    public static IReadOnlyList<DashboardSection> More { get; } = All.Where(s => s.BottomSlot == 0).ToArray();
+    public static IReadOnlyList<DashboardSection> More { get; } = All.Where(s => s.BottomSlot == 0 && s.Under is null).ToArray();
 
     /// <summary>The given sections under their headings, in menu order; empty groups are left out.</summary>
     public static IReadOnlyList<(string Group, IReadOnlyList<DashboardSection> Sections)> Grouped(IEnumerable<DashboardSection> sections)
     {
-        var list = sections.ToList();
+        var list = sections.Where(s => s.Under is null).ToList();
         return GroupNames
             .Select(g => (g, (IReadOnlyList<DashboardSection>)list.Where(s => s.Group == g).ToArray()))
             .Where(x => x.Item2.Count > 0)
             .ToArray();
     }
 
+    /// <summary>Old addresses, and the ones people guess from a page's name.</summary>
+    private static readonly Dictionary<string, string> AlsoCalled = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["links"] = "new", // Payment links had a page of their own
+        ["payments"] = "sessions",
+        ["storefront"] = "storefront",
+        ["tablets"] = "pos",
+        ["donations"] = "donation",
+        ["website"] = "connect",
+        ["keys"] = "apikeys",
+        ["apikeys"] = "apikeys",
+        ["webhooks"] = "webhook",
+        ["activity"] = "audit",
+        ["audit-log"] = "audit",
+    };
+
     /// <summary>The section for a URL segment; null (or empty) segment is Overview; unknown is null.</summary>
     public static DashboardSection? ForSlug(string? slug)
     {
         if (string.IsNullOrEmpty(slug)) return All[0];
-        // Payment links had a page of their own, which is now New payment.
-        if (slug.Equals("links", StringComparison.OrdinalIgnoreCase)) return ForKey("new");
+        if (AlsoCalled.TryGetValue(slug, out var key)) return ForKey(key);
         return All.FirstOrDefault(s => s.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
     }
 
