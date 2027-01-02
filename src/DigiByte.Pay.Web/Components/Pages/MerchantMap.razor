@@ -37,8 +37,13 @@
                 <section class="map-panel" data-map-panel data-size="half" aria-labelledby="map-title">
                     <button type="button" class="map-handle" data-map-handle aria-label="Make the list bigger"><span></span></button>
                     <div class="map-panel-head">
-                        <h1 id="map-title">Places that take DigiByte</h1>
-                        <p class="map-counts" data-map-counts>@Counts(view)</p>
+                        <div class="map-panel-title">
+                            <img src="/digibyte-logo.svg" alt="" width="44" height="44" />
+                            <div>
+                                <h1 id="map-title">Places that take DigiByte</h1>
+                                <p class="map-counts" data-map-counts>@Counts(view)</p>
+                            </div>
+                        </div>
                         <p class="ui-banner ui-banner-warning" data-map-operator hidden>Only operators can see this. The map is closed to visitors.</p>
                         <div class="map-search">
                             <div class="map-search-box">
@@ -71,27 +76,32 @@
                                 <p class="map-invite-text">Put it on the map for others. It's free, and you don't need an account.</p>
                                 <button type="button" class="btn-ghost btn-sm" data-map-suggest-open>Suggest it</button>
                                 <a href="/add-your-business" class="btn-ghost btn-sm">Add your own business</a>
+                                <p class="map-invite-own">Already use DigiPay? <a href="/merchant/map">Put your store on the map</a></p>
                             </div>
                         </div>
                         <div data-map-card hidden></div>
-                        <p class="map-credits">
+                        <details class="map-credits">
+                            <summary>Map data and credits</summary>
+                            <p>
                             Globe: <a href="https://science.nasa.gov/earth/earth-observatory/" target="_blank" rel="noopener noreferrer">NASA Earth Observatory</a>, with drawn clouds. Flags: <a href="https://github.com/lipis/flag-icons" target="_blank" rel="noopener noreferrer">flag-icons</a>.
                             Map: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a>,
                             <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>).
                             Streets: <a href="https://openfreemap.org" target="_blank" rel="noopener noreferrer">OpenFreeMap</a>,
                             <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">© OpenMapTiles</a>.
                             Streets and some addresses: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap</a>.
-                            <a href="/merchant/map">Put your store on the map</a>
-                        </p>
+                            </p>
+                        </details>
                     </div>
                 </section>
                 <div class="map-stage">
                     <div class="map-canvas" data-map-canvas></div>
                     <div class="map-tools">
-                        <button type="button" class="btn-secondary map-surprise" data-map-surprise hidden>Surprise me</button>
+                        <button type="button" class="map-surprise" data-map-surprise hidden>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.6L19.5 10.5l-5.6 1.9L12 18l-1.9-5.6L4.5 10.5l5.6-1.9zM19 16v5M16.5 18.5h5" /></svg>Surprise me
+                        </button>
                         <div class="map-views" role="group" aria-label="View of the world" data-map-views>
-                            <button type="button" data-view="globe" aria-pressed="true">Globe</button>
-                            <button type="button" data-view="flat" aria-pressed="false">Flat</button>
+                            <button type="button" data-view="globe" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM3 12h18M12 3c2.5 2.7 3.7 5.7 3.7 9s-1.2 6.3-3.7 9c-2.5-2.7-3.7-5.7-3.7-9s1.2-6.3 3.7-9z" /></svg>Globe</button>
+                            <button type="button" data-view="flat" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3 6.5v13.5l6-2.5 6 2.5 6-2.5V4l-6 2.5zM9 4v13.5M15 6.5V20" /></svg>Flat</button>
                         </div>
                         <button type="button" class="map-play" data-map-play hidden>
                             <svg viewBox="0 0 24 24" aria-hidden="true"><path class="map-play-stop" d="M8 5v14M16 5v14" /><path class="map-play-go" d="M8 5.5v13l10.5-6.5z" /></svg>

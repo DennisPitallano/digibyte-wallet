@@ -27,7 +27,8 @@ Five new tables, one migration (`AddMerchantMap`). No existing table changes. Al
 | LapsedAt | set by the daily job; cleared only by the merchant |
 | HiddenAt, HiddenReason | set by an operator; reason up to 280, shown to the merchant |
 | ReviewRequestedAt | merchant asked for another look; one open request at a time; cleared when an operator restores it or keeps it hidden |
-| ReviewedAt | null = waiting in the operator queue; cleared on first publish and on a change of name or location |
+| ReviewedAt | null = waiting in the operator queue; cleared on first publish, on a change of name or location, and by a new picture |
+| PicturesRefused | why an operator took the pictures off; shown to the merchant, cleared by the next picture |
 | ReplacesPlaceId | community place the merchant says is the same one |
 | Version | changes on every write; operator actions must send it back |
 
@@ -35,6 +36,16 @@ Five new tables, one migration (`AddMerchantMap`). No existing table changes. Al
 receiving key or address. Demo stores never qualify.
 
 **Not stored**: accepted currencies and the pay page link are read from the store each time the snapshot is built.
+
+### MapPicture (at most one logo and one photo per listing)
+
+| Field | Rules |
+|---|---|
+| Id | `pic_` + random; a new picture has a new one |
+| ListingId, Kind | `logo` (256 x 256) or `photo` (800 x 450); unique together; deleted with the listing |
+| Jpeg | the cleaned file, up to 40 kB (logo) or 120 kB (photo) |
+| CreatedAt | |
+| ApprovedAt | null = an operator hasn't looked at it, so it isn't public |
 
 ### States
 

@@ -56,6 +56,9 @@ public class MapListing
     /// <summary>Null = waiting to be looked over by an operator.</summary>
     public DateTime? ReviewedAt { get; set; }
 
+    /// <summary>Why an operator took the listing's pictures off. Cleared by the next one the merchant adds.</summary>
+    public string? PicturesRefused { get; set; }
+
     /// <summary>The community place the merchant says is this store.</summary>
     public string? ReplacesPlaceId { get; set; }
 

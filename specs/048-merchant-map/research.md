@@ -430,3 +430,13 @@ would need a Google key and tell Google about every visitor who opens a card. No
 - [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/),
   [Nominatim hosting needs](https://www.geoapify.com/nominatim-geocoder/)
 - [GeoNames downloads](https://geonames.org/export/)
+
+## R23. Logos and photos (2027-01-02)
+
+**Decision**: pictures are made small in the browser, sent as a JPEG of one fixed size per kind, cleaned by the API and kept in the database.
+
+- **No picture library on the server.** The API reads only the parts of the file, leaves out everything but the picture (place, time, device,
+  notes, anything after the end) and refuses other formats and sizes. It never decodes a picture, so a harmful one can't attack a decoder there.
+- **In the database**, at most 160 kB per listing: no storage service, no recurring cost, and deleting a listing or account takes its
+  pictures along. Worth another look at a few thousand listings with pictures.
+- **Looked over before they are public**, unlike the text of a listing, because one bad picture does more harm than a bad sentence.

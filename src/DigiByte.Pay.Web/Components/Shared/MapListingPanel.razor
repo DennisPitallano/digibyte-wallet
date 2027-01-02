@@ -248,6 +248,15 @@ else
                 </select>
                 <div id="map-category-note">@FieldError("category")</div>
             </div>
+            <div class="flex flex-col gap-4" @ref="picturesElement" data-pictures>
+                @if (state.PicturesRefused is { } refused)
+                {
+                    <p class="ui-banner ui-banner-warning" role="status" data-pictures-refused>DigiPay took your pictures off. Reason: @refused You can add others.</p>
+                }
+                @PictureField("logo", "Logo (optional)", "Shown whole, on a white square.", state.Logo)
+                @PictureField("photo", "Photo of the store (optional)", "A wide photo works best; the edges may be cut off. No faces or private things, please: everyone can see it.", state.Photo)
+                <p class="field-hint">Pictures are saved as soon as you add them, without where a photo was taken. Visitors see them once DigiPay has looked at them.</p>
+            </div>
             <div class="field">
                 <label class="field-label" for="map-description">Description (optional)</label>
                 <textarea id="map-description" class="input" rows="3" maxlength="280" @bind="description" @bind:event="oninput" @bind:after="ChangedAsync"
@@ -373,7 +382,7 @@ else
 }
 
 <ConfirmDialog Open="removing" Title="@($"{RemoveLabel}?")" ConfirmLabel="@RemoveLabel" Busy="busy" OnCancel="() => removing = false" OnConfirm="RemoveAsync">
-    <p>Everything you entered here is deleted@(Published ? " and visitors no longer see it" : ""). You can fill it in again later.</p>
+    <p>Everything you entered here is deleted, your pictures too@(Published ? " and visitors no longer see it" : ""). You can fill it in again later.</p>
 </ConfirmDialog>
 
 @code {
@@ -418,6 +427,13 @@ else
     private NearDto? near;
     private List<Result> results = [];
 
+    /// <summary>The largest picture the API takes.</summary>
+    private const int MaxPicture = 120_000;
+    private string? pictureBusy;
+    private (string Kind, string Text)? pictureProblem;
+    private ElementReference picturesElement;
+    private readonly Dictionary<string, ElementReference> pictureInputs = [];
+    private IJSObjectReference? pictureModule;
     private ElementReference mapElement, cardElement;
     private int mapKey, mountedKey = -1, nearCall;
     private bool? mapDrawn;
@@ -440,6 +456,103 @@ else
     private static string Coordinate(double? value) => value?.ToString("0.#####", CultureInfo.InvariantCulture) ?? "";
     private string? Invalid(string field) => badField == field ? "true" : null;
     private RenderFragment FieldError(string field) => @<text>@if (badField == field) { <p class="field-error">@Problems[field]</p> }</text>;
+
+    private RenderFragment PictureField(string kind, string label, string hint, PictureDto? now) => @<div class="field" data-picture="@kind">
+        <span class="field-label" id="map-@kind-label">@label</span>
+        <div class="map-picture">
+            <div class="map-picture-box @(kind == "photo" ? "is-photo" : null)">
+                @if (now is not null)
+                {
+                    <img src="data:image/jpeg;base64,@now.Jpeg" alt="@($"Your {kind}")" />
+                }
+                else
+                {
+                    <span class="text-sm" aria-hidden="true">None yet</span>
+                }
+            </div>
+            <div class="flex flex-col gap-2 items-start">
+                <input type="file" class="sr-only" id="map-@kind" accept="image/*" tabindex="-1" aria-labelledby="map-@kind-label" aria-describedby="map-@kind-note"
+                       @ref="pictureInputs[kind]" @onchange="() => AddPictureAsync(kind)" disabled="@(pictureBusy is not null)" />
+                <div class="flex gap-2 flex-wrap">
+                    <button type="button" class="btn-secondary btn-sm" data-picture-pick disabled="@(pictureBusy is not null)" aria-describedby="map-@kind-note" @onclick="() => PickPictureAsync(kind)">@(pictureBusy == kind ? "Working…" : now is null ? $"Add a {kind}" : $"Change the {kind}")</button>
+                    @if (now is not null)
+                    {
+                        <button type="button" class="btn-ghost btn-sm" data-picture-remove disabled="@(pictureBusy is not null)" @onclick="() => SendPictureAsync(kind, null)">Remove the @kind</button>
+                    }
+                </div>
+                <p class="text-sm" role="status" data-picture-state>@(now is null ? null : now.Waiting ? "Waiting for DigiPay to look at it." : "Visitors can see it.")</p>
+            </div>
+        </div>
+        <div id="map-@kind-note">
+            @if (pictureProblem is { } problem && problem.Kind == kind) { <p class="field-error" role="alert">@problem.Text</p> }
+            <p class="field-hint">@hint</p>
+        </div>
+    </div>;
+
+    private async Task PickPictureAsync(string kind)
+    {
+        try
+        {
+            pictureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/picture-maker.js");
+            await pictureModule.InvokeVoidAsync("pick", pictureInputs[kind]);
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or TaskCanceledException) { pictureProblem = (kind, "Your files couldn't be opened. Refresh the page and try again."); }
+    }
+
+    /// <summary>The browser makes it small first, so a photo of many megabytes is never sent.</summary>
+    private async Task AddPictureAsync(string kind)
+    {
+        if (pictureBusy is not null) return;
+        pictureBusy = kind;
+        pictureProblem = null;
+        StateHasChanged();
+        byte[] jpeg;
+        try
+        {
+            pictureModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/picture-maker.js");
+            await using var made = await pictureModule.InvokeAsync<IJSStreamReference>("make", pictureInputs[kind], kind);
+            await using var stream = await made.OpenReadStreamAsync(MaxPicture);
+            using var copy = new MemoryStream();
+            await stream.CopyToAsync(copy);
+            jpeg = copy.ToArray();
+        }
+        catch (JSDisconnectedException) { return; }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException or InvalidOperationException or IOException or ArgumentOutOfRangeException)
+        {
+            pictureProblem = (kind, ex.Message.Contains("too_large") ? "That file is larger than 30 MB. Choose a smaller one." : "That file can't be read as a picture here. Choose a JPG, PNG or WebP.");
+            pictureBusy = null;
+            return;
+        }
+        pictureBusy = null;
+        await SendPictureAsync(kind, jpeg);
+    }
+
+    /// <summary>Saves or, without one, removes a picture. Everything typed in the form stays.</summary>
+    private async Task SendPictureAsync(string kind, byte[]? jpeg)
+    {
+        if (pictureBusy is not null) return;
+        pictureBusy = kind;
+        pictureProblem = null;
+        try
+        {
+            using var response = await Send(jpeg is null ? HttpMethod.Delete : HttpMethod.Put, $"{Path}/pictures/{kind}", jpeg is null ? null : new { jpeg });
+            if (response.IsSuccessStatusCode)
+            {
+                state = await response.Content.ReadFromJsonAsync<StateDto>();
+                cardStale = true;
+                Toasts.Success(jpeg is null ? $"The {kind} is removed." : $"Your {kind} is saved. Visitors see it once DigiPay has looked at it.");
+            }
+            else
+                pictureProblem = (kind, response.StatusCode switch
+                {
+                    HttpStatusCode.Conflict => "This listing was changed somewhere else. Refresh the page and try again.",
+                    HttpStatusCode.BadRequest => "That picture can't be used. Try another one.",
+                    _ => await ApiError.ReadAsync(response),
+                });
+        }
+        catch (Exception ex) when (IsTransport(ex)) { pictureProblem = (kind, ApiError.Network); }
+        finally { pictureBusy = null; }
+    }
 
     /// <summary>Under the box that was searched: what was found, or that nothing was.</summary>
     private RenderFragment SearchResults(bool forAddress) => @<text>
@@ -741,7 +854,7 @@ else
         try
         {
             cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
-            await cardModule.InvokeVoidAsync("show", cardElement, place);
+            await cardModule.InvokeVoidAsync("show", cardElement, place, picturesElement);
         }
         catch (JSDisconnectedException) { }
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
@@ -878,7 +991,7 @@ else
     {
         disposed = true;
         await DisposePickerAsync();
-        foreach (var module in new[] { pickerModule, cardModule })
+        foreach (var module in new[] { pickerModule, cardModule, pictureModule })
             if (module is not null) try { await module.DisposeAsync(); } catch { /* the page is already gone */ }
         self?.Dispose();
     }
@@ -904,7 +1017,9 @@ else
     private sealed record TownDto(string Name, string? Region, string? Cc, double Lat, double Lon, bool IsCountry);
     private sealed record NearDto(string Country, string TimeZone, List<string> TimeZones, string Area, double AreaLat, double AreaLon);
     private sealed record ProblemDto(string? Error, string? Field);
-    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, List<SamePlaceDto>? SamePlaces, ListingDto Listing);
+    private sealed record StateDto(string State, string? HiddenReason, bool ReviewRequested, bool ConfirmDue, bool MapOpen, List<string> Blockers, bool AddressLookup, bool Dgb, bool Dd, List<SamePlaceDto>? SamePlaces, ListingDto Listing,
+        PictureDto? Logo = null, PictureDto? Photo = null, string? PicturesRefused = null);
+    private sealed record PictureDto(string Jpeg, bool Waiting);
     private sealed record SamePlaceDto(string Id, string Name, string? Address, bool Chosen);
     private sealed record ListingDto(string? Id, string? Name, string? Category, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
         string? TimeZone, string? Country, string? Address, double? Lat, double? Lon, bool Approximate, bool ShowRecentlyPaid, bool RecentlyPaid);

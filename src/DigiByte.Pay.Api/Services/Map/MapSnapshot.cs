@@ -8,7 +8,7 @@ namespace DigiByte.Pay.Api.Services.Map;
 
 /// <summary>One place on the public map, as every visitor gets it (specs/048 contracts/api.md). Only published fields belong here.</summary>
 public sealed record MapItem(string Id, string Kind, string Name, string Cat, double Lat, double Lon, bool Approx, string Cc, bool Dgb, bool Dd, bool Paid, bool New,
-    Dictionary<string, string[]?>? Hours, string? Tz);
+    Dictionary<string, string[]?>? Hours, string? Tz, string? Logo = null, string? Photo = null);
 
 public sealed record MapList(byte[] Json, string ETag);
 
@@ -57,7 +57,8 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
                           orderby l.Id
                           select new { Listing = l, Store = s }).ToListAsync(ct);
         var places = await MapVisibility.Places(db, now, asOperator).OrderBy(p => p.Id).ToListAsync(ct);
-        List<MapItem> items = [.. rows.Select(r => ToItem(r.Listing, r.Store, dd, now)), .. places.Select(p => ToItem(p, now))];
+        var pictures = await MapPictureRules.ApprovedAsync(db, null, ct);
+        List<MapItem> items = [.. rows.Select(r => ToItem(r.Listing, r.Store, dd, now, pictures.GetValueOrDefault(r.Listing.Id))), .. places.Select(p => ToItem(p, now))];
         var content = JsonSerializer.SerializeToUtf8Bytes(items, JsonSerializerOptions.Web);
         return new(JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -68,7 +69,7 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
         }, JsonSerializerOptions.Web), $"\"{Convert.ToHexStringLower(SHA256.HashData(content))[..32]}\"");
     }
 
-    public MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd) => ToItem(l, store, dd, _clock.GetUtcNow().UtcDateTime);
+    public MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, PictureIds? pictures) => ToItem(l, store, dd, _clock.GetUtcNow().UtcDateTime, pictures);
 
     public MapItem ToItem(MapPlace place) => ToItem(place, _clock.GetUtcNow().UtcDateTime);
 
@@ -76,8 +77,8 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
     private static MapItem ToItem(MapPlace p, DateTime now) => new(
         p.Id, "place", p.Name, p.Category, p.Lat!.Value, p.Lon!.Value, false, p.Country, p.AcceptsDgb, p.AcceptsDd, Paid: false, p.CreatedAt > now - NewFor, null, null);
 
-    private static MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, DateTime now) => new(
+    private static MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, DateTime now, PictureIds? pictures) => new(
         l.Id, "store", l.Name, l.Category, l.PublicLat!.Value, l.PublicLon!.Value, l.Approximate, l.Country,
         MapListingEndpoints.AcceptsDgb(store), MapListingEndpoints.AcceptsDd(store, dd), l is { ShowRecentlyPaid: true, RecentlyPaid: true },
-        l.PublishedAt > now - NewFor, MapListingRules.ParseHours(l.Hours), l.TimeZone);
+        l.PublishedAt > now - NewFor, MapListingRules.ParseHours(l.Hours), l.TimeZone, pictures?.Logo, pictures?.Photo);
 }

@@ -263,6 +263,10 @@ namespace DigiByte.Pay.Api.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<string>("PicturesRefused")
+                        .HasMaxLength(280)
+                        .HasColumnType("character varying(280)");
+
                     b.Property<string>("PublicAddress")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
@@ -361,6 +365,40 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasIndex("TargetMerchantId");
 
                     b.ToTable("MapOperatorActions", (string)null);
+                });
+
+            modelBuilder.Entity("DigiByte.Pay.Api.Data.MapPicture", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<DateTime?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("ListingId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ListingId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("MapPictures", (string)null);
                 });
 
             modelBuilder.Entity("DigiByte.Pay.Api.Data.MapPlace", b =>
@@ -1039,6 +1077,15 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasOne("DigiByte.Pay.Api.Data.PayStore", null)
                         .WithOne()
                         .HasForeignKey("DigiByte.Pay.Api.Data.MapListing", "StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DigiByte.Pay.Api.Data.MapPicture", b =>
+                {
+                    b.HasOne("DigiByte.Pay.Api.Data.MapListing", null)
+                        .WithMany()
+                        .HasForeignKey("ListingId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

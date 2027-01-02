@@ -184,6 +184,8 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("checkout-option", ctx => PerIp(ctx, 30, TimeSpan.FromMinutes(1)));
     // The public merchant map (specs/048). Pay.Web keeps the list for a minute, so visitors mostly count for opened cards.
     options.AddPolicy(MapPublicEndpoints.ReadLimit,   ctx => PerIp(ctx, 120, TimeSpan.FromMinutes(1)));
+    // A list can show many logos at once.
+    options.AddPolicy(MapPublicEndpoints.PictureLimit, ctx => PerIp(ctx, 600, TimeSpan.FromMinutes(1)));
     options.AddPolicy(MapPublicEndpoints.SearchLimit, ctx => PerIp(ctx, 60, TimeSpan.FromMinutes(1)));
     options.AddPolicy("authenticated", ctx => PerToken(ctx, 120, TimeSpan.FromMinutes(1)));
 });
@@ -431,6 +433,25 @@ using (var scope = app.Services.CreateScope())
             )
             """);
         await db.Database.ExecuteSqlRawAsync("CREATE INDEX IF NOT EXISTS \"IX_PaySessionOptions_Address\" ON \"PaySessionOptions\" (\"Address\")");
+
+        // ...and before AddMapPictures (specs/048): the logos and photos on the merchant map.
+        try { await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"MapListings\" ADD COLUMN \"PicturesRefused\" VARCHAR(280) NULL"); } catch { }
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "MapPictures" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_MapPictures" PRIMARY KEY,
+                    "ListingId" TEXT NOT NULL,
+                    "Kind" TEXT NOT NULL,
+                    "Jpeg" BLOB NOT NULL,
+                    "CreatedAt" TEXT NOT NULL,
+                    "ApprovedAt" TEXT NULL,
+                    CONSTRAINT "FK_MapPictures_MapListings_ListingId" FOREIGN KEY ("ListingId") REFERENCES "MapListings" ("Id") ON DELETE CASCADE
+                )
+                """);
+            await db.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MapPictures_ListingId_Kind\" ON \"MapPictures\" (\"ListingId\", \"Kind\")");
+        }
+        catch { }
 
         // ...and before AddDdMerchantKeys (specs/035): the store's DD key and the shared address sequences. A dev DB from
         // the unreleased spec 034 branch has a DdAddresses table of another shape; drop it (it held nothing real).

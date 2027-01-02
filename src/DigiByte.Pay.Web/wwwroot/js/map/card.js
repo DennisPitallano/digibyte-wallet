@@ -6,6 +6,16 @@ export const CATEGORIES = {
     food: 'Food and drink', shopping: 'Shopping', services: 'Services', travel: 'Travel and stays',
     health: 'Health and beauty', entertainment: 'Entertainment', other: 'Other',
 };
+/** What kind of business it is, as lines on a 24 by 24 grid. */
+export const SYMBOLS = {
+    food: 'M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 21V3c-2.5 1.5-3 5-3 9h3',
+    shopping: 'M5 8h14l1 13H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
+    services: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z',
+    travel: 'M3 5v15M3 17h18M21 20v-6a3 3 0 0 0-3-3h-7v6M7 13.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
+    health: 'M12 20.5C5.5 15.5 3 12.5 3 9a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 3.5-2.5 6.5-9 11.5z',
+    entertainment: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+    other: 'M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z',
+};
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 function make(tag, className, text) {
@@ -30,6 +40,65 @@ export function flag(code) {
     box.setAttribute('aria-hidden', 'true');
     picture.addEventListener('error', () => { box.textContent = code; box.classList.add('is-code'); }, { once: true });
     box.append(picture);
+    return box;
+}
+
+/** A place's picture by its id. The dashboard and the operators' page have the picture itself. Without it there is simply nothing. */
+export function picture(source, className, [width, height]) {
+    const img = make('img', className);
+    Object.assign(img, { alt: '', width, height, decoding: 'async', draggable: false });
+    img.addEventListener('error', () => img.remove(), { once: true });
+    img.src = source.startsWith('data:image/jpeg;base64,') ? source : `/map/data/pictures/${encodeURIComponent(source)}`;
+    return img;
+}
+export const LOGO = [256, 256];
+const PHOTO = [800, 450];
+
+/** The kind and name, with the logo beside them. */
+function headOf(place, ...lines) {
+    const head = make('div', 'map-card-head'), words = make('div', 'map-card-words');
+    words.append(...lines);
+    if (place.logo) head.append(picture(place.logo, 'map-card-logo', LOGO));
+    head.append(words);
+    return head;
+}
+
+const COINS = { dgb: '/digibyte-logo.svg', dd: '/images/digidollar-logo-64.png' };
+function coinLogo(which, size) {
+    const logo = make('img');
+    Object.assign(logo, { src: COINS[which], alt: '', width: size, height: size, draggable: false });
+    return logo;
+}
+function coin(which, text) {
+    const mark = make('li', 'has-coin');
+    mark.append(coinLogo(which, 16), text);
+    return mark;
+}
+
+/** The logos of what a place takes, for a row of the list, with the words for those who can't see them. */
+export function coins({ dgb, dd }) {
+    const box = make('span', 'map-row-coins');
+    if (dgb) box.append(coinLogo('dgb', 20));
+    if (dd) box.append(coinLogo('dd', 20));
+    if (dgb || dd) box.append(make('span', 'sr-only', `Takes ${[dgb && 'DGB', dd && 'DigiDollar'].filter(Boolean).join(' and ')}`));
+    return box;
+}
+
+/** What stands in front of a row: the store's logo, or the sign for its kind of business that its pin has too. */
+export function tile(place) {
+    const box = make('span', `map-row-tile${place.kind === 'place' ? ' is-community' : ''}`);
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), line = document.createElementNS(svg.namespaceURI, 'path');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    line.setAttribute('d', SYMBOLS[place.cat] ?? SYMBOLS.other);
+    svg.append(line);
+    box.append(svg);
+    if (place.logo) {
+        // Over the sign, which shows again when the logo can't be loaded.
+        const logo = picture(place.logo, 'map-row-logo', LOGO);
+        logo.loading = 'lazy';
+        box.append(logo);
+    }
     return box;
 }
 
@@ -64,8 +133,8 @@ const kindOf = place => `${place.kind === 'place' ? 'Community place' : 'DigiPay
 function marksOf(place, now) {
     const marks = make('ul', 'map-card-marks');
     if (place.new) marks.append(make('li', 'is-new', 'New'));
-    if (place.dgb) marks.append(make('li', '', 'Takes DGB'));
-    if (place.dd) marks.append(make('li', '', 'Takes DigiDollar'));
+    if (place.dgb) marks.append(coin('dgb', 'Takes DGB'));
+    if (place.dd) marks.append(coin('dd', 'Takes DigiDollar'));
     const open = isOpen(place.hours, place.tz, now);
     if (open !== null) marks.append(make('li', open ? 'is-open' : 'is-closed', open ? 'Open now' : 'Closed now'));
     // Never an amount, a number or a date: only the merchant knows those.
@@ -80,7 +149,8 @@ export function buildPreview(places, now = new Date()) {
     const preview = make('div', 'map-preview-text');
     if (places.length === 1) {
         const [place] = places, marks = marksOf(place, now);
-        preview.append(make('p', 'map-card-kind', kindOf(place)), make('p', 'map-preview-name', place.name));
+        if (place.photo) preview.append(picture(place.photo, 'map-card-photo', PHOTO));
+        preview.append(headOf(place, make('p', 'map-card-kind', kindOf(place)), make('p', 'map-preview-name', place.name)));
         if (place.approx) preview.append(make('p', 'map-card-muted', 'Area only'));
         if (marks) preview.append(marks);
     } else {
@@ -90,10 +160,11 @@ export function buildPreview(places, now = new Date()) {
     return preview;
 }
 
-/** @param place an item as the API gives it: kind ("place" for a community one), checkedAt, name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone */
+/** @param place an item as the API gives it: kind ("place" for a community one), checkedAt, name, cat, address, cc, approx, dgb, dd, paid, hours, tz, description, website, phone, logo, photo */
 export function buildCard(place, now = new Date()) {
     const card = make('article', 'map-card');
-    card.append(make('p', 'map-card-kind', kindOf(place)), make('h3', 'map-card-name', place.name));
+    if (place.photo) card.append(picture(place.photo, 'map-card-photo', PHOTO));
+    card.append(headOf(place, make('p', 'map-card-kind', kindOf(place)), make('h3', 'map-card-name', place.name)));
 
     const where = [place.address, countryName(place.cc)].filter(Boolean).join(', ');
     card.append(make('p', 'map-card-address', where));
@@ -126,8 +197,12 @@ export function buildCard(place, now = new Date()) {
     return card;
 }
 
-/** Puts a place's card into an element, replacing what was there. */
-export function show(container, place) {
+/**
+ * Puts a place's card into an element, replacing what was there.
+ * @param form in the dashboard: where the merchant's own pictures are, so that they needn't be sent again for every letter typed
+ */
+export function show(container, place, form) {
+    if (form) for (const kind of ['logo', 'photo']) place[kind] = form.querySelector(`[data-picture="${kind}"] img`)?.src;
     container?.replaceChildren(buildCard(place));
 }
 

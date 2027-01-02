@@ -1,7 +1,7 @@
 // The places on the merchant map (specs/048 contracts/ui.md, "Pins"): groups with a count, filled drops for DigiPay stores, outlined
 // diamonds for community places, both with a symbol for the kind of business, and soft circles for approximate ones, which never get a point.
 import { areaCircle, colours } from './base-map.js';
-import { CATEGORIES } from './card.js';
+import { CATEGORIES, SYMBOLS } from './card.js';
 import { fadeAtEdge } from './discover.js';
 import { toPoints } from './view.js';
 
@@ -13,17 +13,6 @@ const AREAS_FROM = 10;
 const DROP = 'M16 1C8 1 2 7 2 15c0 10 14 24 14 24s14-14 14-24C30 7 24 1 16 1z';
 
 const none = { type: 'FeatureCollection', features: [] };
-
-/** What kind of business it is, as lines on a 24 by 24 grid. */
-const SYMBOLS = {
-    food: 'M7 3v7a2.5 2.5 0 0 0 5 0V3M9.5 3v18M17 21V3c-2.5 1.5-3 5-3 9h3',
-    shopping: 'M5 8h14l1 13H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5',
-    services: 'M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-8 8l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 8-8z',
-    travel: 'M3 5v15M3 17h18M21 20v-6a3 3 0 0 0-3-3h-7v6M7 13.5a1 1 0 1 0 0-2 1 1 0 0 0 0 2z',
-    health: 'M12 20.5C5.5 15.5 3 12.5 3 9a4.7 4.7 0 0 1 9-2 4.7 4.7 0 0 1 9 2c0 3.5-2.5 6.5-9 11.5z',
-    entertainment: 'M9 18V5l11-2v13M9 18a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM20 16a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
-    other: 'M12 3l2.7 5.7 6.3.8-4.6 4.3 1.2 6.2L12 17l-5.6 3 1.2-6.2L3 9.5l6.3-.8z',
-};
 
 /** A picture in twice the size it is shown in, drawn in the units of its own shape. */
 function draw(width, height, scale, paint) {
