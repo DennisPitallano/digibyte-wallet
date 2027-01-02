@@ -1,7 +1,7 @@
 // node --test for js/map/discover.js (specs/048 US6). What the page does with it is in map.spec.mjs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clearness, stillness, surprise, turn } from '../../wwwroot/js/map/discover.js';
+import { clearness, nameClearness, stillness, surprise, turn } from '../../wwwroot/js/map/discover.js';
 import { matching } from '../../wwwroot/js/map/filters.js';
 
 const place = (id, cat = 'food') => ({ id, cat, kind: 'store', dgb: true, dd: false });
@@ -82,6 +82,14 @@ test('it rests with reduced motion, after one round and when the page is left', 
     life.abort();
     left.at(0);
     assert.equal(left.moves.length, 0);
+});
+
+test('town names are gone at the edge of the globe and whole well before it', () => {
+    const at = lon => nameClearness({ lat: 0, lon: 0 }, { lat: 0, lon }, 1.4, 720);
+    assert.deepEqual([at(0), at(40), at(89), at(180)], [1, 1, 0, 0]);
+    const steps = Array.from({ length: 90 }, (_, lon) => at(lon));
+    assert.ok(steps.every((s, i) => !i || s <= steps[i - 1]) && steps.some(s => s > 0 && s < 1));
+    assert.equal(nameClearness({ lat: 0, lon: 0 }, { lat: 0, lon: 89 }, 6, 720), 1);
 });
 
 test('the button that stops the globe is no touch of its own, and hears once when it stops', () => {

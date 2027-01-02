@@ -1,11 +1,11 @@
 // Something to discover on the merchant map (specs/048 US6): the globe that turns until someone does something, "Surprise me",
-// and groups that fade towards the edge of the globe, where they would crowd together.
+// and groups and town names that fade towards the edge of the globe, where they would crowd together or hang over it.
 import { reducedMotion } from './base-map.js';
 
 /** Degrees a second. */
 const SPEED = 3;
 /** From here on the edge of the globe is out of sight. */
-const FLAT_ZOOM = 5;
+export const FLAT_ZOOM = 5;
 const RADIANS = Math.PI / 180;
 
 /** Any of the places but the last one, unless there is no other. Null when there are none. */
@@ -65,29 +65,50 @@ export function turn(map, rest, { frame = requestAnimationFrame, reduced = reduc
  */
 export function clearness(centre, spot, zoom, height) {
     if (zoom >= FLAT_ZOOM) return 1;
+    const { edge, cosine } = seen(centre, spot, zoom, height);
+    return Math.round(Math.min(1, Math.max(0.2, (cosine - edge) / (1 - edge) / 0.2)) * 10) / 10;
+}
+
+/** The cosine of the angle between a point and the middle of the globe, and that of the edge of what can be seen. */
+function seen(centre, spot, zoom, height) {
     const radius = 512 * 2 ** zoom / (2 * Math.PI) / Math.cos(centre.lat * RADIANS);
     const edge = radius / (radius + 1.5 * height);
     const cosine = Math.sin(centre.lat * RADIANS) * Math.sin(spot.lat * RADIANS)
         + Math.cos(centre.lat * RADIANS) * Math.cos(spot.lat * RADIANS) * Math.cos((spot.lon - centre.lon) * RADIANS);
-    return Math.round(Math.min(1, Math.max(0.2, (cosine - edge) / (1 - edge) / 0.2)) * 10) / 10;
+    return { edge, cosine };
 }
 
-/** Keeps the groups of a source faded near the edge. The layers read it from the feature state `clear`. */
-export function fadeAtEdge(map, source) {
+const groupsOf = (map, source) => map.querySourceFeatures(source, { filter: ['has', 'point_count'] })
+    .map(({ properties, geometry: { coordinates: [lon, lat] } }) => ({ id: properties.cluster_id, lat, lon }));
+
+/** The same for a name, which is wider than its place: gone before it would hang over the edge. */
+export function nameClearness(centre, spot, zoom, height) {
+    if (zoom >= FLAT_ZOOM) return 1;
+    const { edge, cosine } = seen(centre, spot, zoom, height);
+    if (cosine <= edge) return 0;
+    // How far from the middle it is on the screen, as a share of the globe's radius there.
+    const out = Math.sqrt(1 - cosine ** 2) / (1 / edge - cosine) * Math.sqrt(1 / edge ** 2 - 1);
+    return Math.round(Math.min(1, Math.max(0, (0.92 - out) / 0.1)) * 10) / 10;
+}
+
+/**
+ * Keeps the groups of a source, or other points, faded near the edge. The layers read it from the feature state `clear`.
+ * @param options.spots gives the points in question at a zoom, as [{ id, lat, lon }]
+ */
+export function fadeAtEdge(map, source, { spots = () => groupsOf(map, source), clearAt = clearness } = {}) {
     const known = new Map();
     let waiting = null;
     const update = () => {
         waiting = null;
         // The flat view has no edge.
-        const flat = map.getProjection()?.type === 'mercator';
         const { lng: lon, lat } = map.getCenter(), zoom = map.getZoom(), { clientHeight } = map.getContainer();
-        for (const { properties, geometry } of map.querySourceFeatures(source, { filter: ['has', 'point_count'] })) {
-            const [groupLon, groupLat] = geometry.coordinates, id = properties.cluster_id;
-            const clear = flat ? 1 : clearness({ lat, lon }, { lat: groupLat, lon: groupLon }, zoom, clientHeight);
-            if ((known.get(id) ?? 1) === clear) continue;
+        const set = (id, clear) => {
+            if ((known.get(id) ?? 1) === clear) return;
             known.set(id, clear);
             map.setFeatureState({ source, id }, { clear });
-        }
+        };
+        if (zoom >= FLAT_ZOOM || map.getProjection()?.type === 'mercator') for (const id of known.keys()) set(id, 1);
+        else for (const spot of spots(zoom)) set(spot.id, clearAt({ lat, lon }, spot, zoom, clientHeight));
     };
     // A few times a second is enough, also while it turns.
     const soon = () => { waiting ??= setTimeout(update, 120); };

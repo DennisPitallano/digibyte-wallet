@@ -323,6 +323,37 @@ public class MapListingPanelTests : BunitContext
         Assert.Equal(shown, System.Text.Json.JsonSerializer.SerializeToNode(card.Invocations["show"][^1].Arguments[1])!["paid"]!.GetValue<bool>());
     }
 
+    [Fact]
+    public void A_live_listing_has_a_link_and_a_window_sign_to_the_map()
+    {
+        var loaded = State("published", filled: true, open: true);
+        loaded["listing"]!["id"] = "lst_a1";
+        var cut = Show(loaded);
+        // Drawn only when asked for: printing the page prints it as usual until then.
+        Assert.Empty(cut.FindAll(".storefront-print"));
+        cut.Find("[data-sign-open]").Click();
+        Assert.Equal("http://localhost/map#id=lst_a1", cut.Find("[data-qr]").GetAttribute("data-url"));
+        var sign = cut.Find(".storefront-print").TextContent;
+        Assert.Contains("Find us on the DigiByte map", sign);
+        Assert.Contains("Scan to see us on the map", sign);
+        // It isn't the sign to pay with.
+        Assert.DoesNotContain("amount", sign, StringComparison.OrdinalIgnoreCase);
+        cut.Find("[data-sign-format=stickers]").Click();
+        Assert.Equal(12, cut.FindAll("[data-qr]").Count);
+        Assert.DoesNotContain("pay", cut.Find(".storefront-print").TextContent, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("draft", true)]
+    [InlineData("published", false)]
+    [InlineData("lapsed", true)]
+    public void A_listing_nobody_can_see_has_no_window_sign(string name, bool open)
+    {
+        var loaded = State(name, filled: true, open: open);
+        loaded["listing"]!["id"] = "lst_a1";
+        Assert.Empty(Show(loaded).FindAll("[data-map-tell]"));
+    }
+
     [Theory]
     [InlineData("published", true, "[data-map-confirm]", "[data-confirm-listing]")]
     [InlineData("lapsed", false, "[data-map-lapsed]", "[data-put-back]")]

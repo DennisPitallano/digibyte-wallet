@@ -1,0 +1,72 @@
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+
+@* "Tell your customers" in the dashboard's Merchant map section (specs/048 contracts/ui.md): a link to the store on the map and a sign
+   for its window. The sign is the one of "Storefront QR" (specs/045) with another code, so it prints and downloads the same way. *@
+<section class="card p-4 mb-4 flex flex-col gap-3" aria-labelledby="map-tell" data-map-tell>
+    <h2 class="block-title" id="map-tell">Tell your customers</h2>
+    <p class="text-sm">Share your place on the map, or put a sign with a QR code in your window.</p>
+    <div class="flex gap-2 flex-wrap">
+        <CopyButton Value="@Url" Label="Copy link to your place on the map" Text="Copy link" />
+        <button type="button" class="btn-secondary btn-sm" aria-expanded="@(open ? "true" : "false")" aria-controls="map-sign" data-sign-open @onclick="() => open = !open">@(open ? "Hide the window sign" : "Make a window sign")</button>
+    </div>
+    <div id="map-sign" class="storefront-preview" hidden="@(!open)">
+        @if (open)
+        {
+            <fieldset class="field">
+                <legend class="field-label">Format</legend>
+                <div class="segmented flex-wrap">
+                    @foreach (var (value, label) in Formats)
+                    {
+                        <button type="button" class="segmented-item" data-sign-format="@value" aria-pressed="@(design.Format == value ? "true" : "false")" @onclick="() => design = design with { Format = value }">@label</button>
+                    }
+                </div>
+            </fieldset>
+            <div class="field">
+                <label class="field-label" for="map-sign-paper">Paper</label>
+                <select id="map-sign-paper" class="input" value="@design.Paper" @onchange="ChoosePaper">
+                    <option value="a4">A4</option>
+                    <option value="letter">US Letter</option>
+                </select>
+            </div>
+            <StorefrontSign Design="design" StoreName="@StoreName" Url="@Url" Steps="Scan to see us on the map" Class="storefront-print" />
+            <div class="flex gap-2 flex-wrap justify-center">
+                <button type="button" class="btn-primary" data-sign-print @onclick="PrintAsync"><Icon Name="printer" Class="w-4 h-4" /><span>Print</span></button>
+                <button type="button" class="btn-secondary" data-sign-png @onclick="DownloadAsync"><Icon Name="download" Class="w-4 h-4" /><span>Download PNG</span></button>
+            </div>
+            @if (failed)
+            {
+                <p class="field-error" role="alert">The image couldn't be made in this browser. Print it instead.</p>
+            }
+            <style>
+                @@media print {
+                    @@page { size: @(design.Paper == "letter" ? "letter" : "A4") portrait; margin: 0; }
+                    :root { --storefront-margin: @(design.Paper == "letter" ? "10mm" : "19mm"); }
+                }
+            </style>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public string ListingId { get; set; } = "";
+    [Parameter, EditorRequired] public string StoreName { get; set; } = "";
+
+    private static readonly (string Value, string Label)[] Formats = [("poster", "Poster"), ("card", "Small card"), ("stickers", "Stickers")];
+
+    private StorefrontDesign design = new() { Format = "card", Style = "bold", Headline = "Find us on the DigiByte map" };
+    private bool open, failed;
+
+    private string Url => $"{Nav.BaseUri.TrimEnd('/')}/map#id={Uri.EscapeDataString(ListingId)}";
+
+    private void ChoosePaper(ChangeEventArgs e) => design = design with { Paper = e.Value?.ToString() == "letter" ? "letter" : "a4" };
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("digipayStorefront.print");
+
+    private async Task DownloadAsync()
+    {
+        failed = false;
+        try { await JS.InvokeVoidAsync("digipayStorefront.downloadPng", StoreName, $"map-{design.Format}"); }
+        catch (JSException) { failed = true; }
+    }
+}

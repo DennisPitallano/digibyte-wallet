@@ -3,6 +3,7 @@
 // Loads the map library only when a page asks for a map.
 import { readBorders, readTowns } from './map-data.js';
 import { addEarth, between, either, PHOTO_UNTIL } from './earth.js';
+import { fadeAtEdge, FLAT_ZOOM, nameClearness } from './discover.js';
 import { addCountries, SHADES } from './flat.js';
 import { addStreets } from './streets.js';
 
@@ -48,26 +49,31 @@ async function json(name) {
 
 const empty = { type: 'FeatureCollection', features: [] };
 
+/** @param c the theme's colours */
+const names = c => ({
+    type: 'symbol',
+    // Smaller towns appear while zooming in.
+    filter: ['<=', ['get', 'size'], ['step', ['zoom'], 1, 3, 2, 4, 3, 5, 4, 6, 5, 7, 6]],
+    // No "glyphs" address in this style: the names are drawn with the device's own fonts.
+    layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'symbol-sort-key': ['get', 'order'], 'text-padding': 6,
+        // Close up, next to a pin or group that is in the way. Further out that would be in another country.
+        'text-variable-anchor': ['step', ['zoom'], ['literal', ['center']], 9, ['literal', ['center', 'bottom', 'top', 'left', 'right']]], 'text-radial-offset': 1.8 },
+    paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.2, 'text-opacity': ['coalesce', ['feature-state', 'clear'], 1] },
+});
+
 function style() {
     const c = colours();
     return {
         version: 8,
         projection: { type: 'globe' },
-        sources: Object.fromEntries(['land', 'lines', 'towns'].map(id => [id, { type: 'geojson', data: empty }])),
+        sources: Object.fromEntries(['land', 'lines', 'cities', 'towns'].map(id => [id, { type: 'geojson', data: empty }])),
         layers: [
             { id: 'sea', type: 'background', paint: { 'background-color': c.sea } },
             { id: 'land', type: 'fill', source: 'land', paint: { 'fill-color': c.land, 'fill-antialias': false } },
             { id: 'lines', type: 'line', source: 'lines', paint: { 'line-color': c.line, 'line-width': 0.8 } },
-            {
-                id: 'towns', type: 'symbol', source: 'towns',
-                // Smaller towns appear while zooming in.
-                filter: ['<=', ['get', 'size'], ['step', ['zoom'], 1, 3, 2, 4, 3, 5, 4, 6, 5, 7, 6]],
-                // No "glyphs" address in this style: the names are drawn with the device's own fonts.
-                layout: { 'text-field': ['get', 'name'], 'text-size': 12, 'symbol-sort-key': ['get', 'order'], 'text-padding': 6,
-                    // Close up, next to a pin or group that is in the way. Further out that would be in another country.
-                    'text-variable-anchor': ['step', ['zoom'], ['literal', ['center']], 9, ['literal', ['center', 'bottom', 'top', 'left', 'right']]], 'text-radial-offset': 1.8 },
-                paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.2 },
-            },
+            // The largest ones, as long as the globe has an edge: few enough to fade there without slowing a phone down.
+            { ...names(c), id: 'cities', source: 'cities', maxzoom: FLAT_ZOOM },
+            { ...names(c), id: 'towns', source: 'towns', minzoom: FLAT_ZOOM },
         ],
     };
 }
@@ -78,8 +84,10 @@ function applyTheme(map, tint, flat) {
     map.setPaintProperty('sea', 'background-color', flat ? between(f.sea, c.sea) : c.sea);
     map.setPaintProperty('land', 'fill-color', flat ? between(f.none, c.land) : c.land);
     map.setPaintProperty('lines', 'line-color', flat ? between(f.line, c.line) : tint(ON_PHOTO.line, c.line));
-    map.setPaintProperty('towns', 'text-color', tint(ON_PHOTO.text, c.text, either));
-    map.setPaintProperty('towns', 'text-halo-color', tint(ON_PHOTO.halo, c.halo, either));
+    for (const layer of ['cities', 'towns']) {
+        map.setPaintProperty(layer, 'text-color', tint(ON_PHOTO.text, c.text, either));
+        map.setPaintProperty(layer, 'text-halo-color', tint(ON_PHOTO.halo, c.halo, either));
+    }
 }
 
 /**
@@ -107,7 +115,8 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
     map.addControl(new library.ScaleControl({}), 'bottom-left');
     await new Promise(done => map.once('style.load', done));
 
-    let gone = false;
+    let gone = false, big = [];
+    if (photo) fadeAtEdge(map, 'cities', { spots: zoom => big.filter(t => t.size <= (zoom < 3 ? 1 : zoom < 4 ? 2 : 3)), clearAt: nameClearness });
     const show = data => {
         if (gone) return;
         const { land, lines } = readBorders(data);
@@ -117,7 +126,15 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
     // The rough outline first, so something shows quickly.
     const loadWorld = () => json('borders-small.json').then(show, () => {}).then(() => Promise.all([
         json('borders.json').then(show),
-        json('towns.json').then(data => { if (!gone) map.getSource('towns').setData(readTowns(data)); }),
+        json('towns.json').then(data => {
+            if (gone) return;
+            const towns = readTowns(data);
+            // As many as the filter of their layer shows that far out.
+            const cities = towns.features.filter(t => t.properties.size <= 3);
+            big = cities.map(({ id, properties: { size }, geometry: { coordinates: [lon, lat] } }) => ({ id, size, lat, lon }));
+            map.getSource('cities').setData({ ...towns, features: cities });
+            map.getSource('towns').setData(towns);
+        }),
     ])).catch(() => { if (!gone) onPartial?.(); });
     loadWorld();
     const close = streets ? addStreets(map, isDark, () => { if (!gone) onPartial?.(); }) : null;

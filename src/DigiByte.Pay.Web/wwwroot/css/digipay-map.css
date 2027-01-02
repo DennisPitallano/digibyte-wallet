@@ -113,8 +113,8 @@ span.map-pin { cursor: default; }
 .map-legend { position: absolute; left: 50%; bottom: 0.75rem; z-index: 2; translate: -50% 0; display: flex; gap: 0.875rem; margin: 0; padding: 0.5rem 0.875rem; list-style: none; border: 1px solid var(--ui-border); border-radius: 0.875rem; background: var(--ui-surface); color: var(--ui-text); font-size: 0.8125rem; white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 21, 41, 0.2); }
 .map-legend li { display: flex; align-items: center; gap: 0.375rem; }
 .map-legend li::before { content: ""; width: 0.75rem; height: 0.75rem; border-radius: 0.1875rem; background: var(--step); }
-.map-legend [data-step="0"] { --step: #d3dbe6; } .map-legend [data-step="1"] { --step: #a9cdf2; } .map-legend [data-step="2"] { --step: #63a3e3; } .map-legend [data-step="3"] { --step: #2673c4; } .map-legend [data-step="4"] { --step: #0b458a; }
-.dark .map-legend [data-step="0"] { --step: #1d3656; } .dark .map-legend [data-step="1"] { --step: #1f5a96; } .dark .map-legend [data-step="2"] { --step: #2f7fcc; } .dark .map-legend [data-step="3"] { --step: #5ba6ee; } .dark .map-legend [data-step="4"] { --step: #a9d4ff; }
+.map-legend [data-step="0"] { --step: #d3dbe6; } .map-legend [data-step="1"] { --step: #8ec2f7; } .map-legend [data-step="2"] { --step: #4f97e0; } .map-legend [data-step="3"] { --step: #1f69ba; } .map-legend [data-step="4"] { --step: #0b458a; }
+.dark .map-legend [data-step="0"] { --step: #1d3656; } .dark .map-legend [data-step="1"] { --step: #2a6fb5; } .dark .map-legend [data-step="2"] { --step: #4391dc; } .dark .map-legend [data-step="3"] { --step: #74b6f4; } .dark .map-legend [data-step="4"] { --step: #b5daff; }
 .map-notice { position: absolute; top: 4rem; left: 0.75rem; right: 3.5rem; z-index: 2; width: fit-content; margin: 0; padding: 0.375rem 0.75rem; border-radius: var(--ui-radius-sm); background: var(--ui-surface); border: 1px solid var(--ui-border); font-size: 0.875rem; }
 .map-undrawn { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 2rem; text-align: center; background: var(--ui-surface); }
 
@@ -171,6 +171,8 @@ span.map-pin { cursor: default; }
 .map-more { width: 100%; justify-content: center; }
 [data-map-card] { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; }
 [data-map-card] .map-card { width: 100%; max-width: none; }
+.map-card-main { display: flex; flex-wrap: wrap; gap: 0.5rem; padding-block: 0.25rem; }
+.map-card-main a { flex: 1 1 8rem; min-height: 2.75rem; justify-content: center; text-align: center; }
 .map-card-go { display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem; padding-top: 0.5rem; border-top: 1px solid var(--ui-border); }
 .map-card-go h4 { font-size: 0.9375rem; font-weight: 700; }
 .map-card-go-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
@@ -182,7 +184,13 @@ span.map-pin { cursor: default; }
 .map-report-reason input:focus-visible { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
 .map-report .field-error:empty, .map-form .field-error:empty { display: none; }
 .map-report .ui-dialog-actions { margin-top: 0; }
-.map-suggest-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; margin: 0; padding-top: 0.75rem; font-size: 0.875rem; }
+.map-invite { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.25rem; padding-top: 0.75rem; font-size: 0.875rem; }
+.map-invite:not(.is-big) .map-invite-text { display: none; }
+.map-invite.is-big { gap: 0.5rem; margin-top: 1rem; padding: 1rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-ghost-hover); }
+.is-big .map-invite-title { width: 100%; font-size: 1rem; font-weight: 700; }
+.is-big .map-invite-text { width: 100%; }
+.is-big > :is(a, button) { flex: 1 1 auto; justify-content: center; }
+[data-map-offer] { padding-bottom: 0.25rem; }
 .map-suggest-town { position: relative; }
 /* "Add your business": the same form on a page of its own. */
 .map-add { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem 3rem; overflow-wrap: anywhere; }
@@ -209,6 +217,8 @@ span.map-pin { cursor: default; }
     .map-panel-head { padding-top: 0; padding-bottom: 0.25rem; }
     .map-panel-body { padding-top: 0; }
     .map-row { padding-block: 0.5rem; }
+    /* Stays in reach while the details scroll. */
+    .map-card-main { position: sticky; top: 0; z-index: 1; margin-inline: -1rem; padding: 0.5rem 1rem; background: var(--ui-surface); }
     .map-tools { gap: 0.375rem; right: 3.25rem; }
     .map-tools .map-surprise { padding-inline: 0.75rem; }
     .map-views button { padding: 0 0.625rem; }
