@@ -65,7 +65,6 @@ else
                                 @if (!IsMainnet) { <span> · @store.Network</span> }
                             </p>
                         }
-                        <div class="@Mono text-slate-500 dark:text-slate-400 mt-1">@session.Id</div>
                     </div>
                     <div class="shrink-0 flex items-center gap-2 flex-wrap">
                         @if (session.Source is not null && session.Source.StartsWith("pos", StringComparison.OrdinalIgnoreCase))
@@ -100,32 +99,27 @@ else
 
             @* Primary details *@
             <section class="@Card">
-                <h2 class="@H2">Payment</h2>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <div class="@Eyebrow">Amount</div>
-                        <div class="text-2xl font-bold tabular-nums">@Amount(ExpectedAmount)</div>
-                        @if (session.FiatAmount is decimal fa && !string.IsNullOrEmpty(session.FiatCurrency))
+                <div data-amount>
+                    @if (session.FiatAmount is decimal fa && !string.IsNullOrEmpty(session.FiatCurrency))
+                    {
+                        <div class="dash-lead">@Fiat.FormatWithCode(fa, session.FiatCurrency)</div>
+                        <div class="@Muted">@Amount(ExpectedAmount), at the price when the payment was made</div>
+                    }
+                    else
+                    {
+                        <div class="dash-lead">@Amount(ExpectedAmount)</div>
+                    }
+                    <div class="@Muted mt-1">
+                        Received @Amount(session.ReceivedSatoshis)
+                        @if (session.Confirmations > 0)
                         {
-                            <div class="@Muted">≈ @fa.ToString("0.00", CultureInfo.InvariantCulture) @session.FiatCurrency.ToUpperInvariant() (when the payment was made)</div>
-                        }
-                        <div class="@Muted mt-1">
-                            Received @Amount(session.ReceivedSatoshis)
-                            @if (session.Confirmations > 0)
-                            {
-                                <span> · @(Math.Min(session.Confirmations, ConfirmationsRequired)) of @ConfirmationsRequired confirmations</span>
-                            }
-                        </div>
-                        @if (Shortfall > 0)
-                        {
-                            <div class="dash-shortfall mt-1">@Amount(Shortfall) short</div>
+                            <span> · @(Math.Min(session.Confirmations, ConfirmationsRequired)) of @ConfirmationsRequired confirmations</span>
                         }
                     </div>
-                    <div>
-                        <div class="@Eyebrow">Address</div>
-                        <div id="pay-address" class="@Mono">@session.Address</div>
-                        <CopyButton Value="@(session.Address)" Label="Copy address" Text="Copy" TargetId="pay-address" Class="self-start" />
-                    </div>
+                    @if (Shortfall > 0)
+                    {
+                        <div class="dash-shortfall mt-1">@Amount(Shortfall) short</div>
+                    }
                 </div>
                 @if (session.BuyerChoice)
                 {
@@ -181,146 +175,8 @@ else
                 }
             </section>
 
-            @* Timeline — a reached step means the transition actually happened; unreached
-               steps still show so merchants can see what's pending / skipped. Expiry only
-               renders as "reached" if we actually hit that terminal state. The API records
-               when a payment was seen and paid, not when it reached full confirmation, so the
-               confirmed step shows no time rather than a wrong one. *@
-            <section class="@Card">
-                <h2 class="@H2">Timeline</h2>
-                <ul class="list-none p-0 m-0 flex flex-col gap-2">
-                    @{
-                        var expired = session.Status == "expired";
-                        RenderFragment timelineRow(bool reached, string label, DateTime? at, bool isTerminalNegative = false) =>
-                            @<li class="flex items-start gap-3">
-                                <span class="shrink-0 mt-0.5 w-2.5 h-2.5 rounded-full @(reached ? (isTerminalNegative ? "bg-red-500" : "bg-emerald-500") : "bg-slate-300 dark:bg-dgb-800")"></span>
-                                <div class="min-w-0 flex-1">
-                                    <div class="text-sm @(reached ? "text-slate-900 dark:text-white font-medium" : "text-slate-500 dark:text-slate-400")">@label</div>
-                                    @if (at is DateTime t)
-                                    {
-                                        <div class="@Muted">@clock.Show(t)</div>
-                                    }
-                                    else if (!reached)
-                                    {
-                                        <div class="@Muted">Not yet</div>
-                                    }
-                                </div>
-                            </li>;
-                    }
-                    @timelineRow(true, "Created", session.CreatedAt)
-                    @timelineRow(session.SeenAt is not null, "Detected on the network", session.SeenAt)
-                    @timelineRow(session.PaidAt is not null, "Paid (1 confirmation)", session.PaidAt)
-                    @timelineRow(session.Confirmations >= ConfirmationsRequired, $"Confirmed ({ConfirmationsRequired} confirmations)", null)
-                    @timelineRow(expired, expired ? "Expired" : $"Expires {clock.Show(session.ExpiresAt)}", expired ? session.ExpiresAt : null, isTerminalNegative: true)
-                </ul>
-            </section>
-
-            @* Paid tx details — only when a txid exists *@
-            @if (!string.IsNullOrEmpty(session.PaidTxid))
-            {
-                <section class="@Card">
-                    <h2 class="@H2">Transaction</h2>
-                    <div id="pay-txid" class="@Mono">@session.PaidTxid</div>
-                    <div class="flex gap-2 flex-wrap">
-                        <CopyButton Value="@(session.PaidTxid!)" Label="Copy transaction ID" Text="Copy txid" TargetId="pay-txid" Class="self-start" />
-                        @if (ExplorerUrl(session.PaidTxid) is string url)
-                        {
-                            <a href="@url" target="_blank" rel="noopener" class="@BtnGhost btn-sm">View on Blockchair <span class="sr-only">(opens in a new tab)</span></a>
-                        }
-                    </div>
-                </section>
-            }
-
-            @* Links — BIP21 URI + checkout URL *@
-            <section class="@Card">
-                <h2 class="@H2">Links</h2>
-                <div>
-                    <div class="@Eyebrow">Checkout URL <span class="@Muted">(public, safe to share)</span></div>
-                    <div class="@Mono">@session.CheckoutUrl</div>
-                    <div class="flex gap-2 flex-wrap mt-1">
-                        <CopyButton Value="@(session.CheckoutUrl)" Label="Copy checkout link" Text="Copy" Class="self-start" />
-                        <a href="@session.CheckoutUrl" target="_blank" rel="noopener" class="@BtnGhost btn-sm">Open <span class="sr-only">(opens in a new tab)</span></a>
-                    </div>
-                </div>
-                <div>
-                    <div class="@Eyebrow">BIP21 URI</div>
-                    <div class="@Mono">@session.Uri</div>
-                    <CopyButton Value="@(session.Uri)" Label="Copy payment URI" Text="Copy" Class="self-start" />
-                </div>
-                @if (!string.IsNullOrWhiteSpace(session.ReturnUrl))
-                {
-                    @* Where the buyer is sent back to once payment confirms. Shown
-                       on the merchant detail view so support can verify the right
-                       integration delivered the session — useful when one DigiPay
-                       account fronts multiple shops. *@
-                    <div>
-                        <div class="@Eyebrow">Return URL <span class="@Muted">(buyer is redirected here on success)</span></div>
-                        <div class="@Mono">@session.ReturnUrl</div>
-                        <div class="flex gap-2 flex-wrap mt-1">
-                            <CopyButton Value="@(session.ReturnUrl!)" Label="Copy return URL" Text="Copy" Class="self-start" />
-                            <a href="@session.ReturnUrl" target="_blank" rel="noopener" class="@BtnGhost btn-sm">Open <span class="sr-only">(opens in a new tab)</span></a>
-                        </div>
-                    </div>
-                }
-            </section>
-
-            @* Webhook deliveries filtered to this session *@
-            <section class="@Card">
-                <div class="flex items-baseline justify-between flex-wrap gap-2">
-                    <h2 class="@H2">Webhook deliveries</h2>
-                    <button class="@BtnGhost btn-sm" @onclick="LoadDeliveriesAsync" disabled="@loadingDeliveries" aria-busy="@(loadingDeliveries ? "true" : null)">
-                        <Icon Name="refresh" Class="w-4 h-4" /><span>Refresh</span>
-                    </button>
-                </div>
-                <p class="@Muted m-0">Every delivery attempt for this payment. A replay sends the event again and adds a row with the next attempt number.</p>
-                @if (deliveries is null)
-                {
-                    <div aria-busy="true"><span class="sr-only">Loading webhook deliveries</span><Skeleton Shape="row" Count="2" /></div>
-                }
-                else if (deliveries.Count == 0)
-                {
-                    <p class="@Muted m-0">No webhook deliveries for this payment yet: either the store has no webhook, or nothing has changed since one was set.</p>
-                }
-                else
-                {
-                    <ul class="list-none p-0 m-0 flex flex-col gap-2">
-                        @foreach (var d in deliveries)
-                        {
-                            var pillBg = d.Success
-                                ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
-                                : (d.StatusCode is null
-                                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
-                                    : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300");
-                            <li class="p-3 border border-slate-200 dark:border-dgb-800 rounded-lg">
-                                <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                                    <div class="min-w-0 flex-1">
-                                        <div class="flex items-center gap-2 flex-wrap">
-                                            <span class="text-xs font-semibold px-2 py-0.5 rounded-full @pillBg">@(d.StatusCode?.ToString() ?? "network err")</span>
-                                            <span class="font-semibold text-sm text-slate-900 dark:text-white">@d.EventName</span>
-                                            @if (d.Attempt > 1) { <span class="@Muted">· attempt @d.Attempt</span> }
-                                        </div>
-                                        <div class="@Muted mt-1">
-                                            @clock.Show(d.CreatedAt)
-                                            @(d.DurationMs is null ? "" : $" · {d.DurationMs}ms")
-                                        </div>
-                                        @if (!string.IsNullOrEmpty(d.ErrorMessage))
-                                        {
-                                            <div class="@Mono text-red-500 dark:text-red-400 mt-1">@d.ErrorMessage</div>
-                                        }
-                                        else if (!string.IsNullOrEmpty(d.ResponseSnippet))
-                                        {
-                                            <div class="@Mono text-slate-500 dark:text-slate-400 mt-1 max-w-xl">@(d.ResponseSnippet.Length > 160 ? d.ResponseSnippet[..160] + "…" : d.ResponseSnippet)</div>
-                                        }
-                                    </div>
-                                    <button class="@BtnGhost btn-sm shrink-0" @onclick="() => ReplayDeliveryAsync(d.Id)" disabled="@(replayingId == d.Id)">
-                                        @(replayingId == d.Id ? "Replaying…" : "Replay")
-                                    </button>
-                                </div>
-                            </li>
-                        }
-                    </ul>
-                }
-            </section>
+            @* Still to be paid: getting it to the customer comes before cancelling it. *@
+            @if (session.Status == "pending") { @CustomerPage }
 
             @* Merchant actions — refund (Paid/Confirmed), void (Pending/Seen), and what to do
                about an underpaid or expired payment. Refunded/voided sessions show the recorded
@@ -361,7 +217,7 @@ else
                 }
                 else if (session.Status is "paid" or "confirmed")
                 {
-                    <p class="@Muted m-0">Refunds aren't automatic — send DGB back to the customer from your wallet, then paste the txid here to keep the dashboard + webhooks in sync.</p>
+                    <p class="@Muted m-0">To give money back, send it to the customer from your own wallet. Then record it here with its transaction ID, so your numbers stay right.</p>
                     <button class="@BtnGhost btn-sm self-start" @onclick="OpenRefundDialog">Record refund</button>
                 }
                 else if (session.Status is "pending" or "seen")
@@ -392,6 +248,156 @@ else
                     <p class="@Muted m-0">Nothing to do for this payment.</p>
                 }
             </section>
+
+            @* Timeline — a reached step means the transition actually happened; unreached
+               steps show only while they can still happen. The API records
+               when a payment was seen and paid, not when it reached full confirmation, so the
+               confirmed step shows no time rather than a wrong one. *@
+            <section class="@Card">
+                <h2 class="@H2">Timeline</h2>
+                <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                    @{
+                        var expired = session.Status == "expired";
+                        RenderFragment timelineRow(bool reached, string label, DateTime? at, bool isTerminalNegative = false) =>
+                            @<li class="flex items-start gap-3">
+                                <span class="shrink-0 mt-0.5 w-2.5 h-2.5 rounded-full @(reached ? (isTerminalNegative ? "bg-red-500" : "bg-emerald-500") : "bg-slate-300 dark:bg-slate-500")"></span>
+                                <div class="min-w-0 flex-1">
+                                    <div class="text-sm @(reached ? "text-slate-900 dark:text-white font-medium" : "text-slate-500 dark:text-slate-400")">@label</div>
+                                    @if (at is DateTime t)
+                                    {
+                                        <div class="@Muted">@clock.Show(t)</div>
+                                    }
+                                    else if (!reached && !label.StartsWith("Expires", StringComparison.Ordinal))
+                                    {
+                                        <div class="@Muted">Not yet</div>
+                                    }
+                                </div>
+                            </li>;
+                    }
+                    @timelineRow(true, "Created", session.CreatedAt)
+                    @* A step that can no longer happen isn't shown. *@
+                    @if (session.SeenAt is not null || !state.IsFinal) { @timelineRow(session.SeenAt is not null, "Detected on the network", session.SeenAt) }
+                    @if (session.PaidAt is not null || !state.IsFinal) { @timelineRow(session.PaidAt is not null, "Paid (1 confirmation)", session.PaidAt) }
+                    @if (session.Confirmations >= ConfirmationsRequired || !state.IsFinal) { @timelineRow(session.Confirmations >= ConfirmationsRequired, $"Confirmed ({ConfirmationsRequired} confirmations)", null) }
+                    @if (expired) { @timelineRow(true, "Expired", session.ExpiresAt, isTerminalNegative: true) }
+                    else if (session.Status == "pending") { @timelineRow(false, $"Expires {clock.Show(session.ExpiresAt)}", null) }
+                    else if (session.Status == "refunded") { @timelineRow(true, "Refunded", session.RefundedAt) }
+                    else if (session.Status == "voided") { @timelineRow(true, "Cancelled", session.RefundedAt, isTerminalNegative: true) }
+                </ul>
+            </section>
+
+            @if (session.Status != "pending") { @CustomerPage }
+
+            @* For support and developers: everything with a long code in it. *@
+            <details class="dash-more" data-technical>
+                <summary>Technical details@(DeliveryFailed ? ": the last webhook failed" : "")</summary>
+                <section class="@Card">
+                    <div>
+                        <div class="@Eyebrow">Payment reference</div>
+                        <div id="pay-id" class="@Mono">@session.Id</div>
+                        <CopyButton Value="@(session.Id)" Label="Copy payment reference" Text="Copy" TargetId="pay-id" />
+                    </div>
+                    <div>
+                        <div class="@Eyebrow">Address</div>
+                        <div id="pay-address" class="@Mono">@session.Address</div>
+                        <CopyButton Value="@(session.Address)" Label="Copy address" Text="Copy" TargetId="pay-address" Class="self-start" />
+                    </div>
+                    <div>
+                        <div class="@Eyebrow">Payment request (BIP21)</div>
+                        <div class="@Mono">@session.Uri</div>
+                        <CopyButton Value="@(session.Uri)" Label="Copy payment URI" Text="Copy" Class="self-start" />
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(session.ReturnUrl))
+                    {
+                        @* Where the buyer is sent back to once payment confirms. Shown
+                           on the merchant detail view so support can verify the right
+                           integration delivered the session — useful when one DigiPay
+                           account fronts multiple shops. *@
+                        <div>
+                            <div class="@Eyebrow">Return URL <span class="@Muted">(buyer is redirected here on success)</span></div>
+                            <div class="@Mono">@session.ReturnUrl</div>
+                            <div class="flex gap-2 flex-wrap mt-1">
+                                <CopyButton Value="@(session.ReturnUrl!)" Label="Copy return URL" Text="Copy" Class="self-start" />
+                                <a href="@session.ReturnUrl" target="_blank" rel="noopener" class="@BtnGhost btn-sm">Open <span class="sr-only">(opens in a new tab)</span></a>
+                            </div>
+                        </div>
+                    }
+                </section>
+
+                @* Paid tx details — only when a txid exists *@
+                @if (!string.IsNullOrEmpty(session.PaidTxid))
+                {
+                    <section class="@Card">
+                        <h2 class="@H2">Transaction</h2>
+                        <div id="pay-txid" class="@Mono">@session.PaidTxid</div>
+                        <div class="flex gap-2 flex-wrap">
+                            <CopyButton Value="@(session.PaidTxid!)" Label="Copy transaction ID" Text="Copy" TargetId="pay-txid" Class="self-start" />
+                            @if (ExplorerUrl(session.PaidTxid) is string url)
+                            {
+                                <a href="@url" target="_blank" rel="noopener" class="@BtnGhost btn-sm">View on Blockchair <span class="sr-only">(opens in a new tab)</span></a>
+                            }
+                        </div>
+                    </section>
+                }
+
+                @* Webhook deliveries filtered to this session *@
+                <section class="@Card">
+                    <div class="flex items-baseline justify-between flex-wrap gap-2">
+                        <h2 class="@H2">Webhook deliveries</h2>
+                        <button class="@BtnGhost btn-sm" @onclick="LoadDeliveriesAsync" disabled="@loadingDeliveries" aria-busy="@(loadingDeliveries ? "true" : null)">
+                            <Icon Name="refresh" Class="w-4 h-4" /><span>Refresh</span>
+                        </button>
+                    </div>
+                    <p class="@Muted m-0">Every delivery attempt for this payment. A replay sends the event again and adds a row with the next attempt number.</p>
+                    @if (deliveries is null)
+                    {
+                        <div aria-busy="true"><span class="sr-only">Loading webhook deliveries</span><Skeleton Shape="row" Count="2" /></div>
+                    }
+                    else if (deliveries.Count == 0)
+                    {
+                        <p class="@Muted m-0">No webhook deliveries for this payment yet: either the store has no webhook, or nothing has changed since one was set.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                            @foreach (var d in deliveries)
+                            {
+                                var pillBg = d.Success
+                                    ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300"
+                                    : (d.StatusCode is null
+                                        ? "bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300"
+                                        : "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300");
+                                <li class="p-3 border border-slate-200 dark:border-dgb-800 rounded-lg">
+                                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                                        <div class="min-w-0 flex-1">
+                                            <div class="flex items-center gap-2 flex-wrap">
+                                                <span class="text-xs font-semibold px-2 py-0.5 rounded-full @pillBg">@(d.StatusCode?.ToString() ?? "network err")</span>
+                                                <span class="font-semibold text-sm text-slate-900 dark:text-white">@d.EventName</span>
+                                                @if (d.Attempt > 1) { <span class="@Muted">· attempt @d.Attempt</span> }
+                                            </div>
+                                            <div class="@Muted mt-1">
+                                                @clock.Show(d.CreatedAt)
+                                                @(d.DurationMs is null ? "" : $" · {d.DurationMs}ms")
+                                            </div>
+                                            @if (!string.IsNullOrEmpty(d.ErrorMessage))
+                                            {
+                                                <div class="@Mono text-red-500 dark:text-red-400 mt-1">@d.ErrorMessage</div>
+                                            }
+                                            else if (!string.IsNullOrEmpty(d.ResponseSnippet))
+                                            {
+                                                <div class="@Mono text-slate-500 dark:text-slate-400 mt-1 max-w-xl">@(d.ResponseSnippet.Length > 160 ? d.ResponseSnippet[..160] + "…" : d.ResponseSnippet)</div>
+                                            }
+                                        </div>
+                                        <button class="@BtnGhost btn-sm shrink-0" @onclick="() => ReplayDeliveryAsync(d.Id)" disabled="@(replayingId == d.Id)">
+                                            @(replayingId == d.Id ? "Replaying…" : "Replay")
+                                        </button>
+                                    </div>
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+            </details>
         </div>
     }
         </ChildContent>
@@ -496,6 +502,20 @@ else
     private void OnStoreSwitched(string storeId) =>
         Nav.NavigateTo($"/merchant/sessions?store={Uri.EscapeDataString(storeId)}");
 
+    /// <summary>What the customer sees: the way to pay, or afterwards how it went.</summary>
+    private RenderFragment CustomerPage => __builder =>
+    {
+        <section class="card p-5 sm:p-6 flex flex-col gap-3">
+            <h2 class="block-title">Your customer's page</h2>
+            <p class="dp-muted m-0">@(session!.Status == "pending" ? "Send this link to your customer, or open it and let them scan the code." : "Your customer can look up this payment here. It's safe to share.")</p>
+            <div class="font-mono text-sm break-all">@session!.CheckoutUrl</div>
+            <div class="flex gap-2 flex-wrap">
+                <CopyButton Value="@(session!.CheckoutUrl)" Label="Copy link to the checkout" Text="Copy link" />
+                <a href="@session!.CheckoutUrl" target="_blank" rel="noopener" class="btn-secondary btn-sm">Open <span class="sr-only">(opens in a new tab)</span></a>
+            </div>
+        </section>
+    };
+
     private RenderFragment CouldNotLoad => __builder =>
     {
         <div class="card p-5 sm:p-6 flex flex-col gap-3 text-center max-w-md">
@@ -504,6 +524,9 @@ else
             <a href="@BackHref" class="btn-primary btn-sm">Back to payments</a>
         </div>
     };
+
+    /// <summary>The newest webhook for this payment didn't arrive.</summary>
+    private bool DeliveryFailed => deliveries is { Count: > 0 } && !deliveries.MaxBy(d => d.CreatedAt)!.Success;
 
     private long Shortfall => session is null || session.Status is not "underpaid"
         ? 0

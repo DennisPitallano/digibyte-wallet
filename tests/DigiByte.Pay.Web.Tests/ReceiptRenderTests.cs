@@ -6,8 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace DigiByte.Pay.Web.Tests;
 
-// The shopper's receipt: outcome, the facts slip, the transaction proof and a Blockchair PDF
-// receipt like the wallet's.
+// The shopper's receipt: outcome, the facts slip, the transaction proof, and printing it or saving it as a PDF.
 public class ReceiptRenderTests : BunitContext
 {
     private const string Txid = "518485f7939bdbb8bb1332a30712c9ddb48e2f56b0e84e513aecde7fbf4b8d35";
@@ -34,13 +33,17 @@ public class ReceiptRenderTests : BunitContext
     }
 
     [Fact]
-    public void A_confirmed_receipt_links_to_the_blockchair_pdf_like_the_wallet()
+    public void A_confirmed_receipt_is_printed_or_saved_here_and_can_be_checked_on_blockchair()
     {
         UseSession("confirmed", 6);
         var cut = Render<Receipt>(p => p.Add(x => x.SessionId, "ses_4jarxgkthx5hk86s"));
         cut.WaitForAssertion(() => Assert.Contains("Payment confirmed", cut.Markup));
 
-        Assert.NotNull(cut.Find($"a[href='https://blockchair.com/digibyte/transaction/{Txid}.pdf']"));
+        Assert.DoesNotContain(".pdf", cut.Markup);
+        var save = cut.Find(".ui-receipt-actions .btn-primary");
+        Assert.Equal("Print or save as PDF", save.TextContent.Trim());
+        save.Click();
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier == "window.print");
         Assert.NotNull(cut.Find($"a[href='https://blockchair.com/digibyte/transaction/{Txid}']"));
         Assert.DoesNotContain("digiexplorer", cut.Markup);
         Assert.Equal(6, cut.FindAll(".ui-receipt-dots .is-done").Count);

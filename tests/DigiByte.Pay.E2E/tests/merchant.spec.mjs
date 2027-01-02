@@ -1,6 +1,6 @@
 // Journey: a merchant signs in, creates a payment, and follows it from waiting to a receipt.
 import { test, expect } from '@playwright/test';
-import { apiContext, advance } from './helpers.mjs';
+import { apiContext, advance, devSignin, createSession } from './helpers.mjs';
 
 test('merchant: dev sign-in → new payment → live updates → checkout → receipt', async ({ page }) => {
     const api = await apiContext();
@@ -50,13 +50,33 @@ test('merchant: dev sign-in → new payment → live updates → checkout → re
     await advance(api, token, sessionId, { to: 'confirmed' });
     await expect(page.getByRole('heading', { name: 'Payment confirmed' })).toBeVisible({ timeout: 30_000 });
 
-    // Receipt with the Blockchair PDF.
+    // The receipt is the store's own, to print or to save as a PDF.
     await page.getByRole('link', { name: 'View receipt' }).click();
     await expect(page).toHaveURL(new RegExp(`/pay/${sessionId}/receipt`));
     await expect(page.locator('#receipt-heading')).toBeVisible();
-    const pdf = page.getByRole('link', { name: /Download PDF receipt/ });
-    await expect(pdf).toBeVisible();
-    await expect(pdf).toHaveAttribute('href', /^https:\/\/blockchair\.com\/digibyte\/transaction\/.+\.pdf$/);
+    await expect(page.getByRole('button', { name: 'Print or save as PDF' })).toBeVisible();
 
+    await api.dispose();
+});
+
+test('a phone pays with its own wallet first, and can still show the code', async ({ browser }) => {
+    const api = await apiContext();
+    const { token } = await devSignin(api);
+    const session = await createSession(api, token, { amount: 5, label: 'E2E phone' });
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const page = await phone.newPage();
+
+    await page.goto(`/pay/${encodeURIComponent(session.id)}`);
+    await expect(page.getByRole('link', { name: 'Open in wallet' })).toBeInViewport();
+    const code = page.getByRole('img', { name: 'Scan to pay' });
+    await expect(code).toBeHidden();
+    await page.getByText('Show the code for another phone').tap();
+    await expect(code).toBeVisible();
+
+    await page.goto('/merchant/signin');
+    await expect(page.getByRole('link', { name: 'Open my wallet app' })).toHaveAttribute('href', /^digiid:/);
+    await expect(page.getByRole('img', { name: 'Scan with your DigiByte wallet' })).toBeHidden();
+
+    await phone.close();
     await api.dispose();
 });

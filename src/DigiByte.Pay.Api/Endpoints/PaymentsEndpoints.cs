@@ -342,7 +342,8 @@ public static class PaymentsEndpoints
         }).AllowPosKey();
 
         // GET /v1/pay/sessions — list sessions for the authenticated merchant.
-        // Filters: ?status=pending|seen|paid|confirmed|expired|underpaid
+        // Filters: ?status=pending|seen|paid|confirmed|expired|underpaid|refunded|voided (several with commas), and
+        // ?q= for a label, note, reference, transaction or amount (SessionSearch).
         // Pagination: ?take (1-100, default 25), ?skip (default 0).
         // Bookkeeping export: ?format=csv overrides pagination (caps at 10 000
         // rows for memory safety) and returns a downloadable spreadsheet.
@@ -353,7 +354,8 @@ public static class PaymentsEndpoints
             string? storeId = null,
             int? take = null,
             int skip = 0,
-            string? format = null) =>
+            string? format = null,
+            string? q = null) =>
         {
             var caller = await MerchantAuthenticator.GetCallerAsync(http, db);
             if (caller is null) return Results.Unauthorized();
@@ -373,13 +375,14 @@ public static class PaymentsEndpoints
             var query = db.Sessions.AsNoTracking().Where(s => s.MerchantId == merchant.Id);
             if (!string.IsNullOrWhiteSpace(storeId))
                 query = query.Where(s => s.StoreId == storeId);
-            if (!string.IsNullOrWhiteSpace(status)
-                && Enum.TryParse<PaySessionStatus>(status, ignoreCase: true, out var parsedStatus))
-            {
-                query = query.Where(s => s.Status == parsedStatus);
-            }
+            // An unknown status is skipped; with none left there is no filter.
+            var wanted = (status ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(s => Enum.TryParse<PaySessionStatus>(s, ignoreCase: true, out _))
+                .Select(s => Enum.Parse<PaySessionStatus>(s, ignoreCase: true)).Distinct().ToList();
+            if (wanted.Count > 0) query = query.Where(s => wanted.Contains(s.Status));
+            if (SessionSearch.For(q) is { } matches) query = query.Where(matches);
             // specs/045 FR-018: abandoned storefront checkouts are noise; the "expired" filter still shows them.
-            if (!string.Equals(status, "expired", StringComparison.OrdinalIgnoreCase))
+            if (!wanted.Contains(PaySessionStatus.Expired))
                 query = query.Where(StorefrontCheckoutService.Listed);
 
             if (wantsCsv)
@@ -462,8 +465,8 @@ public static class PaymentsEndpoints
             var hasPrivateNote = session.ShopperNote is not null || session.RefundNote is not null;
             var caller = !hasPrivateNote ? null : await MerchantAuthenticator.GetCallerAsync(http, db);
             var owns = caller is not null && caller.Merchant.Id == session.MerchantId && caller.CanUseStore(session.StoreId);
-            // A shopper who scanned a store's sign is told the store's name, not the merchant account's.
-            var merchantName = session.Source == StorefrontCheckoutService.Source ? store?.Name : merchant?.DisplayName;
+            var merchantName = StoreForShoppers.NameOf(store, merchant);
+            var merchantLogo = await StoreForShoppers.LogoAsync(db, session.StoreId);
 
             if (!session.BuyerChoice)
             {
@@ -471,6 +474,7 @@ public static class PaymentsEndpoints
                 {
                     Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}", forMerchant: owns),
                     MerchantName = merchantName,
+                    MerchantLogo = merchantLogo,
                 });
             }
 
@@ -484,6 +488,7 @@ public static class PaymentsEndpoints
             {
                 Session = ToDto(session, $"{checkoutBase}/pay/{session.Id}", sessionOptions, forMerchant: owns),
                 MerchantName = merchantName,
+                MerchantLogo = merchantLogo,
                 DdAvailable = ddReason is null,
                 DdReason = ddReason,
             });

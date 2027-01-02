@@ -192,4 +192,27 @@ public class MapPictureTests
         else await host.Factory.WithDb(db => Services.AccountDeletion.EraseAsync(db, shop.Id, [shop.StoreId], default));
         await host.Factory.WithDb(async db => Assert.Empty(await db.MapPictures.ToListAsync()));
     }
+
+    [Fact]
+    public async Task A_shopper_sees_the_logo_at_the_checkout_only_while_it_is_on_the_map()
+    {
+        var (host, shop) = await Published();
+        await using var _ = host;
+        await host.Factory.WithDb(async db =>
+        {
+            db.Sessions.Add(new PaySession { Id = "ses_logo", MerchantId = shop.Id, StoreId = shop.StoreId, Address = "dgb1qlogo", AddressIndex = 0, AmountSatoshis = 1, ExpiresAt = DateTime.UtcNow.AddHours(1) });
+            await db.SaveChangesAsync();
+        });
+        async Task<string?> Shown() => (await host.Send(HttpMethod.Get, "/v1/pay/sessions/ses_logo", null)).Body.GetProperty("merchantLogo").GetString();
+
+        await Add(host, shop, "logo", Jpeg());
+        Assert.Null(await Shown());
+        await host.Act(shop, "reviewed");
+        var logo = await Shown();
+        Assert.Equal($"/v1/pay/public/map/pictures/{await IdOf(host, "logo")}", logo);
+        Assert.Equal(HttpStatusCode.OK, (await host.Send(HttpMethod.Get, logo!, null)).Status);
+
+        await host.Act(shop, "hide", "test");
+        Assert.Null(await Shown());
+    }
 }

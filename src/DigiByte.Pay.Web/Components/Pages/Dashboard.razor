@@ -140,10 +140,10 @@ else
                     <div class="dash-stats mb-6">
                         <Stat Label="All payments" Value="@CountText(allTotal)" Href="@PaymentsHref(null)" />
                         <Stat Label="Paid" Value="@CountText(Sum("paid", "confirmed"))" Hint="Received or confirmed" />
-                        <Stat Label="Waiting" Value="@CountText(Sum("pending", "seen"))" Href="@PaymentsHref("pending")" Hint="Not paid yet" />
+                        <Stat Label="Waiting" Value="@CountText(Sum("pending", "seen"))" Href="@PaymentsHref("waiting")" Hint="Not paid yet" />
                         <Stat Label="Underpaid" Value="@CountText(Sum("underpaid"))" Href="@PaymentsHref("underpaid")"
                               Attention="@(Sum("underpaid") > 0)" Hint="@(Sum("underpaid") > 0 ? "Needs your action" : "Nothing to sort out")" />
-                        <Stat Label="Expired" Value="@CountText(Sum("expired"))" Href="@PaymentsHref("expired")" Hint="Closed unpaid" />
+                        <Stat Label="Closed" Value="@CountText(Sum("expired", "refunded", "voided"))" Href="@PaymentsHref("closed")" Hint="Expired, cancelled or refunded" />
                     </div>
                 }
             }
@@ -269,20 +269,28 @@ else
 
                 @* Status filter: uses the API's ?status= and lives in the address (?status=underpaid),
                    so the Overview tiles can link straight to a filtered list. *@
-                <div class="segmented dash-filter mb-4" role="group" aria-label="Show payments">
+                <div class="dash-find mb-4">
+                <div class="dash-search">
+                    <Icon Name="search" Class="w-4 h-4" />
+                    <label class="sr-only" for="pay-search">Search payments</label>
+                    <input id="pay-search" type="search" class="@Input" maxlength="100" autocomplete="off" spellcheck="false" placeholder="Label, reference or amount"
+                           value="@searchText" @oninput="OnSearchAsync" />
+                </div>
+                <div class="segmented dash-filter" role="group" aria-label="Show payments">
                     @foreach (var (value, label) in StatusFilters)
                     {
                         <button type="button" class="segmented-item" aria-pressed="@(statusFilter == value ? "true" : "false")"
-                                @onclick="() => Nav.NavigateTo(PaymentsHref(value))">@label</button>
+                                @onclick="() => Nav.NavigateTo(PaymentsHref(value, search))">@label</button>
                     }
+                </div>
                 </div>
 
                 <section class="@Card scale-in-delay-1">
                     @if (sessions == null) { <Skeleton Shape="row" Count="4" /> }
-                    else if (sessions.Count == 0 && statusFilter is not null)
+                    else if (sessions.Count == 0 && (statusFilter is not null || search is not null))
                     {
-                        <EmptyState Title="@($"No {FilterLabel(statusFilter).ToLowerInvariant()} payments")"
-                                    Text="Nothing in this store matches this filter."
+                        <EmptyState Title="@(search is not null ? "No payments found" : $"No {FilterLabel(statusFilter).ToLowerInvariant()} payments")"
+                                    Text="@(search is not null ? $"Nothing{(statusFilter is null ? "" : $" under {FilterLabel(statusFilter)}")} matches “{search}”. Search for a label, a reference or the exact amount." : "Nothing in this store matches this filter.")"
                                     ActionLabel="Show all payments" ActionHref="@PaymentsHref(null)"
                                     BakuPose="thinking" Class="border-0 shadow-none p-0" />
                     }
@@ -295,73 +303,91 @@ else
                     }
                     else
                     {
-                        <p class="@Muted m-0" aria-live="polite">Showing @sessions.Count of @sessionsTotal</p>
-                        <ul class="list-none p-0 m-0 flex flex-col gap-2">
-                            @foreach (var s in sessions)
-                            {
-                                @* Click opens the merchant detail page (timeline, address, webhook log). *@
-                                <li>
-                                    <a href="@SessionHref(s.Id)"
-                                       class="dash-row-link flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3 p-3 border border-slate-200 dark:border-dgb-800 rounded-lg text-inherit hover:bg-slate-50 dark:hover:bg-dgb-800 transition-colors">
-                                        <div class="min-w-0">
-                                            <div class="font-bold text-[0.9375rem] tabular-nums flex items-center gap-1.5 flex-wrap">
-                                                @RowAmount(s)
-                                                @if (s.Extra is { } extra)
-                                                {
-                                                    <span class="ui-badge ui-badge-refund" data-extra-flag>Extra @extra.Currency received, refund the buyer</span>
-                                                }
-                                                @if (s.FiatAmount is decimal fiat && !string.IsNullOrWhiteSpace(s.FiatCurrency))
-                                                {
-                                                    <span class="dash-fiat">@FormatFiat(fiat, s.FiatCurrency)</span>
-                                                }
-                                                @if (s.Source is not null && s.Source.StartsWith("pos", StringComparison.OrdinalIgnoreCase))
-                                                {
-                                                    @* Countertop-origin marker — kept subtle so it reads as
-                                                       a context chip, not a status. Source is "pos" or
-                                                       "pos:DeviceName"; show the device name in the tooltip. *@
-                                                    var deviceName = s.Source.Length > 4 && s.Source[3] == ':'
-                                                        ? s.Source[4..]
-                                                        : null;
-                                                    var tooltip = string.IsNullOrEmpty(deviceName)
-                                                        ? "Created from POS tablet"
-                                                        : $"Created from POS tablet — {deviceName}";
-                                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-dgb-500/10 text-dgb-500" title="@tooltip">
-                                                        <Icon Name="zap" Class="w-2.5 h-2.5" />POS
-                                                    </span>
-                                                }
-                                                @if (s.Source == "storefront")
-                                                {
-                                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-dgb-500/10 text-dgb-500" title="Started by a shopper from your storefront QR sign" data-storefront-chip>
-                                                        Storefront
-                                                    </span>
-                                                }
-                                                @if (!string.IsNullOrWhiteSpace(s.ReturnUrl))
-                                                {
-                                                    @* Buyer is sent back to the merchant's site after payment
-                                                       confirms. Show the host so a merchant glancing at the
-                                                       list can spot which integration the session came from
-                                                       (handy on a multi-shop store with one DigiPay account). *@
-                                                    var host = "merchant";
-                                                    if (System.Uri.TryCreate(s.ReturnUrl, System.UriKind.Absolute, out var ru))
+                        <p class="@Muted m-0" aria-live="polite">@(sessions.Count < sessionsTotal ? $"Showing {sessions.Count} of {sessionsTotal}" : sessionsTotal == 1 ? "1 payment" : $"{sessionsTotal} payments")</p>
+                        var days = sessions.GroupBy(s => clock.ToLocal(s.CreatedAt).Date).ToList();
+                        @foreach (var day in days)
+                        {
+                            <section class="flex flex-col gap-2" aria-labelledby="@($"day-{day.Key:yyyyMMdd}")" data-day>
+                                <div class="dash-day">
+                                    <h2 id="@($"day-{day.Key:yyyyMMdd}")">@DayName(day.Key)</h2>
+                                    @* The last day may go on below "Load more"; half a total would be a wrong one. *@
+                                    @if (DayTotal(day) is { } dayTotal && (day != days[^1] || sessions.Count >= sessionsTotal))
+                                    {
+                                        <span class="tabular-nums" data-day-total>@dayTotal paid</span>
+                                    }
+                                </div>
+                                <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                                    @foreach (var s in day)
+                                    {
+                                    <li>
+                                        <a href="@SessionHref(s.Id)"
+                                           class="dash-row-link flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 sm:gap-3 p-3 border border-slate-200 dark:border-dgb-800 rounded-lg text-inherit hover:bg-slate-50 dark:hover:bg-dgb-800 transition-colors">
+                                            <div class="min-w-0">
+                                                <div class="font-bold text-[0.9375rem] tabular-nums flex items-center gap-1.5 flex-wrap">
+                                                    @if (s.FiatAmount is decimal fiat && !string.IsNullOrWhiteSpace(s.FiatCurrency))
                                                     {
-                                                        host = ru.Host;
+                                                        @* The price as the merchant set it first, then what was paid in. *@
+                                                        <span>@FormatFiat(fiat, s.FiatCurrency)</span>
+                                                        <span class="dash-fiat">@RowAmount(s)</span>
                                                     }
-                                                    <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" title="@($"Returns buyer to {s.ReturnUrl}")">
-                                                        <Icon Name="external-link" Class="w-2.5 h-2.5" />@host
-                                                    </span>
-                                                }
+                                                    else
+                                                    {
+                                                        @RowAmount(s)
+                                                    }
+                                                    @if (s.Extra is { } extra)
+                                                    {
+                                                        <span class="ui-badge ui-badge-refund" data-extra-flag>Extra @extra.Currency received, refund the buyer</span>
+                                                    }
+                                                    @if (s.Source is not null && s.Source.StartsWith("pos", StringComparison.OrdinalIgnoreCase))
+                                                    {
+                                                        @* Countertop-origin marker — kept subtle so it reads as
+                                                           a context chip, not a status. Source is "pos" or
+                                                           "pos:DeviceName"; show the device name in the tooltip. *@
+                                                        var deviceName = s.Source.Length > 4 && s.Source[3] == ':'
+                                                            ? s.Source[4..]
+                                                            : null;
+                                                        var tooltip = string.IsNullOrEmpty(deviceName)
+                                                            ? "Created from POS tablet"
+                                                            : $"Created from POS tablet — {deviceName}";
+                                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-dgb-500/10 text-dgb-500" title="@tooltip">
+                                                            <Icon Name="zap" Class="w-2.5 h-2.5" />POS
+                                                        </span>
+                                                    }
+                                                    @if (s.Source == "storefront")
+                                                    {
+                                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-dgb-500/10 text-dgb-500" title="Started by a shopper from your storefront QR sign" data-storefront-chip>
+                                                            Storefront
+                                                        </span>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(s.ReturnUrl))
+                                                    {
+                                                        @* Buyer is sent back to the merchant's site after payment
+                                                           confirms. Show the host so a merchant glancing at the
+                                                           list can spot which integration the session came from
+                                                           (handy on a multi-shop store with one DigiPay account). *@
+                                                        var host = "merchant";
+                                                        if (System.Uri.TryCreate(s.ReturnUrl, System.UriKind.Absolute, out var ru))
+                                                        {
+                                                            host = ru.Host;
+                                                        }
+                                                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.625rem] font-semibold uppercase tracking-wider bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" title="@($"Returns buyer to {s.ReturnUrl}")">
+                                                            <Icon Name="external-link" Class="w-2.5 h-2.5" />@host
+                                                        </span>
+                                                    }
+                                                </div>
+                                                @if (!string.IsNullOrEmpty(s.Label)) { <div class="@Muted">@s.Label</div> }
+                                                @if (!string.IsNullOrEmpty(s.ShopperNote)) { <div class="@Muted" data-shopper-note>Note: @s.ShopperNote</div> }
                                             </div>
-                                            @if (!string.IsNullOrEmpty(s.Label)) { <div class="@Muted">@s.Label</div> }
-                                            @if (!string.IsNullOrEmpty(s.ShopperNote)) { <div class="@Muted" data-shopper-note>Note: @s.ShopperNote</div> }
-                                        </div>
-                                        <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
-                                            <StatusBadge Status="@s.Status" />
-                                            <div class="@Muted">@clock.Show(s.CreatedAt)</div>
-                                        </div>
-                                    </a>
-                                </li>
-                            }
-                        </ul>
+                                            <div class="flex sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1.5 shrink-0">
+                                                <StatusBadge Status="@s.Status" />
+                                                <time class="@Muted tabular-nums" title="@clock.Show(s.CreatedAt)">@TimeOf(s.CreatedAt)</time>
+                                            </div>
+                                        </a>
+                                    </li>
+                                    }
+                                </ul>
+                            </section>
+                        }
                         @if (sessions.Count < sessionsTotal)
                         {
                             <button type="button" class="btn-secondary btn-sm self-center" @onclick="LoadMoreSessionsAsync"
@@ -563,7 +589,7 @@ else
                     <h1 class="@H1">Donation button</h1>
                     <span class="@Muted">Store: <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong></span>
                 </div>
-                <p class="@Muted mb-6 slide-up-delay-1">A permanent, session-less tip button for your site. Reuses this store's donation address — any DigiByte wallet can pay.</p>
+                <p class="@Muted mb-6 slide-up-delay-1">A button for your website that takes tips. It keeps working for good, and any DigiByte wallet can pay.</p>
 
                 @if (!activeStore.HasReceive)
                 {
@@ -590,131 +616,129 @@ else
                 }
                 else
                 {
-                    <section class="@Card">
-                        <h2 class="@H2">Configure</h2>
-                        <div class="@Eyebrow">Donation address <span class="@Muted">(from this store)</span></div>
-                        <div class="font-mono text-[0.6875rem] px-3 py-2 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg break-all">@donationAddress</div>
-                        @if (DdOffered)
-                        {
-                            @* specs/033 US4: the tip page can also take DigiDollar, from the store's fixed DD donation address. *@
-                            <label class="inline-flex items-center gap-2 cursor-pointer mt-2">
-                                <input type="checkbox" id="don-accept-dd" checked="@donAcceptDd" disabled="@donDdBusy" @onchange="ToggleDonationDdAsync" class="w-5 h-5 accent-dgb-500" />
-                                <span class="text-sm ui-dd-label"><DdLogo Size="18" />Accept DigiDollar too</span>
-                            </label>
-                            @if (donDdError != null) { <p class="field-error" role="alert">@donDdError</p> }
-                            @if (donAcceptDd && ddDonationAddress is not null)
+                    <div class="dash-split">
+                        <section class="@Card">
+                            <h2 class="@H2">What it says</h2>
+                            @if (DdOffered)
                             {
-                                <div class="@Eyebrow mt-2">DigiDollar donation address</div>
-                                <div id="don-dd-address" class="font-mono text-[0.6875rem] px-3 py-2 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg break-all">@ddDonationAddress</div>
-                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                                    <div class="field">
-                                        <label class="field-label" for="don-open-on">Tip page opens on</label>
-                                        <select id="don-open-on" @bind="donOpenOn" class="@Input">
-                                            <option value="DGB">DGB</option>
-                                            <option value="DD">DigiDollar</option>
-                                        </select>
+                                @* specs/033 US4: the tip page can also take DigiDollar, from the store's fixed DD donation address. *@
+                                <label class="inline-flex items-center gap-2 cursor-pointer mt-2">
+                                    <input type="checkbox" id="don-accept-dd" checked="@donAcceptDd" disabled="@donDdBusy" @onchange="ToggleDonationDdAsync" class="w-5 h-5 accent-dgb-500" />
+                                    <span class="text-sm ui-dd-label"><DdLogo Size="18" />Accept DigiDollar too</span>
+                                </label>
+                                @if (donDdError != null) { <p class="field-error" role="alert">@donDdError</p> }
+                                @if (donAcceptDd && ddDonationAddress is not null)
+                                {
+                                    <div class="@Eyebrow mt-2">DigiDollar donation address</div>
+                                    <div id="don-dd-address" class="font-mono text-[0.6875rem] px-3 py-2 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg break-all">@ddDonationAddress</div>
+                                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
+                                        <div class="field">
+                                            <label class="field-label" for="don-open-on">Tip page opens on</label>
+                                            <select id="don-open-on" @bind="donOpenOn" class="@Input">
+                                                <option value="DGB">DGB</option>
+                                                <option value="DD">DigiDollar</option>
+                                            </select>
+                                        </div>
+                                        <div class="field">
+                                            <label class="field-label" for="don-dd-amount">DigiDollar amount <span class="font-normal opacity-70">(US dollars, optional)</span></label>
+                                            <input id="don-dd-amount" @bind="donDdAmount" @bind:event="oninput" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" class="@Input" />
+                                        </div>
                                     </div>
-                                    <div class="field">
-                                        <label class="field-label" for="don-dd-amount">DigiDollar amount <span class="font-normal opacity-70">(US dollars, optional)</span></label>
-                                        <input id="don-dd-amount" @bind="donDdAmount" @bind:event="oninput" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00" class="@Input" />
-                                    </div>
-                                </div>
-                                <p class="@Muted m-0">The button opens your tip page, which offers DGB and DigiDollar and drops DigiDollar if you turn it off later. DD tips go straight to your wallet.</p>
+                                    <p class="@Muted m-0">The button opens your tip page, which offers DGB and DigiDollar and drops DigiDollar if you turn it off later. DD tips go straight to your wallet.</p>
+                                }
                             }
-                        }
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
-                            <div class="field">
-                                <label class="field-label" for="don-amount">Amount <span class="font-normal opacity-70">(DGB, optional)</span></label>
-                                <input id="don-amount" @bind="donAmount" @bind:event="oninput" type="number" inputmode="decimal" step="0.00000001" min="0" placeholder="0" class="@Input" />
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="don-name">Your name <span class="font-normal opacity-70">(optional)</span></label>
-                                <input id="don-name" @bind="donName" @bind:event="oninput" placeholder="e.g. Acme Coffee" class="@Input" maxlength="80" />
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="don-label">Message <span class="font-normal opacity-70">(optional)</span></label>
-                                <input id="don-label" @bind="donLabel" @bind:event="oninput" placeholder="e.g. Thanks for the tip!" class="@Input" maxlength="120" />
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="don-button">Button text</label>
-                                <input id="don-button" @bind="donButtonText" @bind:event="oninput" placeholder="Tip DGB" class="@Input" maxlength="40" />
-                            </div>
-                            <div class="field">
-                                <label class="field-label" for="don-logo">Logo <span class="font-normal opacity-70">(optional)</span></label>
-                                <select id="don-logo" @bind="donLogo" class="@Input">
-                                    <option value="none">None</option>
-                                    <option value="dgb">DigiByte logo</option>
-                                    <option value="custom">Custom image URL</option>
-                                </select>
-                            </div>
-                            @if (donLogo == "custom")
-                            {
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
                                 <div class="field">
-                                    <label class="field-label" for="don-logo-url">Image URL</label>
-                                    <input id="don-logo-url" @bind="donLogoUrl" @bind:event="oninput" type="url" inputmode="url" placeholder="https://example.com/logo.png" class="@Input" maxlength="500"
-                                           aria-describedby="don-logo-url-hint" aria-invalid="@(DonationLogoUrlInvalid ? "true" : "false")" />
-                                    <p id="don-logo-url-hint" class="@Muted m-0 mt-1 text-xs">@(DonationLogoUrlInvalid ? "Use a full https:// image link." : "A square image works best; it's shown at 20×20.")</p>
+                                    <label class="field-label" for="don-amount">Amount <span class="font-normal opacity-70">(DGB, optional)</span></label>
+                                    <input id="don-amount" @bind="donAmount" @bind:event="oninput" type="number" inputmode="decimal" step="0.00000001" min="0" placeholder="0" class="@Input" />
                                 </div>
-                            }
-                        </div>
-                    </section>
-
-                    @* Variant 1 — hosted button page (zero-JS, universal) *@
-                    <section class="@Card mt-4">
-                        <div class="flex items-start justify-between gap-2 flex-wrap">
-                            <div>
-                                <h2 class="@H2">Hosted button page</h2>
-                                <p class="@Muted m-0">Links to a DigiPay-hosted page with a QR + "Open in wallet" button. Works anywhere HTML works — email, static sites, CMS blocks. No JavaScript needed.</p>
+                                <div class="field">
+                                    <label class="field-label" for="don-name">Your name <span class="font-normal opacity-70">(optional)</span></label>
+                                    <input id="don-name" @bind="donName" @bind:event="oninput" placeholder="e.g. Acme Coffee" class="@Input" maxlength="80" />
+                                </div>
+                                <div class="field">
+                                    <label class="field-label" for="don-label">Message <span class="font-normal opacity-70">(optional)</span></label>
+                                    <input id="don-label" @bind="donLabel" @bind:event="oninput" placeholder="e.g. Thanks for the tip!" class="@Input" maxlength="120" />
+                                </div>
+                                <div class="field">
+                                    <label class="field-label" for="don-button">Button text</label>
+                                    <input id="don-button" @bind="donButtonText" @bind:event="oninput" placeholder="Tip DGB" class="@Input" maxlength="40" />
+                                </div>
+                                <div class="field">
+                                    <label class="field-label" for="don-logo">Logo <span class="font-normal opacity-70">(optional)</span></label>
+                                    <select id="don-logo" @bind="donLogo" class="@Input">
+                                        <option value="none">None</option>
+                                        <option value="dgb">DigiByte logo</option>
+                                        <option value="custom">Custom image URL</option>
+                                    </select>
+                                </div>
+                                @if (donLogo == "custom")
+                                {
+                                    <div class="field">
+                                        <label class="field-label" for="don-logo-url">Image URL</label>
+                                        <input id="don-logo-url" @bind="donLogoUrl" @bind:event="oninput" type="url" inputmode="url" placeholder="https://example.com/logo.png" class="@Input" maxlength="500"
+                                               aria-describedby="don-logo-url-hint" aria-invalid="@(DonationLogoUrlInvalid ? "true" : "false")" />
+                                        <p id="don-logo-url-hint" class="@Muted m-0 mt-1 text-xs">@(DonationLogoUrlInvalid ? "Use a full https:// image link." : "A square image works best; it's shown at 20×20.")</p>
+                                    </div>
+                                }
                             </div>
-                            <span class="text-[0.625rem] font-semibold tracking-widest uppercase px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300 shrink-0">Recommended</span>
-                        </div>
-                        <div class="@Eyebrow mt-1">Preview</div>
-                        <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
-                            <a href="@DonationHostedUrl" target="_blank" rel="noopener"
-                               class="inline-flex items-center gap-2 px-4 py-2 bg-dgb-500 hover:bg-dgb-600 text-white font-semibold rounded-lg no-underline text-sm">
-                                @if (DonationLogoUrl is { } hostedLogo) { <img src="@hostedLogo" alt="" width="20" height="20" class="w-5 h-5 object-contain rounded-full shrink-0" /> }
-                                @DonationButtonLabel
-                            </a>
-                        </div>
-                        <div class="@Eyebrow">HTML snippet</div>
-                        <pre class="@Pre">@DonationHostedSnippet</pre>
-                        <button class="@BtnGhost" @onclick='() => CopySnippetAsync("hosted", DonationHostedSnippet)'>Copy snippet</button>
-                    </section>
+                            <div class="@Eyebrow mt-2">Tips go to <span class="@Muted">(this store's own address)</span></div>
+                            <div class="font-mono text-[0.6875rem] px-3 py-2 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg break-all">@donationAddress</div>
+                        </section>
+                        @* Variant 1 — hosted button page (zero-JS, universal) *@
+                        <section class="@Card dash-split-side">
+                            <h2 class="@H2">Your button</h2>
+                            <p class="@Muted m-0">It opens a page on DigiPay with a code to scan and a button to pay. Works on any website and in email.</p>
+                            <div class="@Eyebrow mt-1">Preview</div>
+                            <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
+                                <a href="@DonationHostedUrl" target="_blank" rel="noopener"
+                                   class="inline-flex items-center gap-2 px-4 py-2 bg-dgb-500 hover:bg-dgb-600 text-white font-semibold rounded-lg no-underline text-sm">
+                                    @if (DonationLogoUrl is { } hostedLogo) { <img src="@hostedLogo" alt="" width="20" height="20" class="w-5 h-5 object-contain rounded-full shrink-0" /> }
+                                    @DonationButtonLabel
+                                </a>
+                            </div>
+                            <div class="@Eyebrow">Code for your website</div>
+                            <pre class="@Pre">@DonationHostedSnippet</pre>
+                            <button class="@Btn" @onclick='() => CopySnippetAsync("hosted", DonationHostedSnippet)'>Copy the code</button>
+                        </section>
+                    </div>
 
-                    @* Variant 2 — embed widget (JS-rendered, drop-in styling) *@
-                    <section class="@Card mt-4">
-                        <h2 class="@H2">Embed widget</h2>
-                        <p class="@Muted m-0">Include <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">digipay.js</code> once and drop a <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">data-digipay-button</code> element anywhere — the widget swaps it for a pre-styled button that opens the hosted page in a new tab.</p>
-                        <div class="@Eyebrow mt-1">Preview</div>
-                        <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
-                            @* The widget's real output uses inline styles — match them so preview = reality. *@
-                            <a href="@DonationHostedUrl" target="_blank" rel="noopener"
-                               style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;background:#0066ff;color:#fff;border-radius:10px;text-decoration:none;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;">
-                                @if (DonationLogoUrl is { } widgetLogo) { <img src="@widgetLogo" alt="" width="20" height="20" style="width:20px;height:20px;object-fit:contain;border-radius:50%;flex-shrink:0;" /> }
-                                @DonationButtonLabel
-                            </a>
-                        </div>
-                        <div class="@Eyebrow">HTML snippet</div>
-                        <pre class="@Pre">@DonationWidgetSnippet</pre>
-                        <button class="@BtnGhost" @onclick='() => CopySnippetAsync("widget", DonationWidgetSnippet)'>Copy snippet</button>
-                    </section>
-
-                    @* Variant 3 — raw BIP21 (direct OS wallet handoff) *@
-                    <section class="@Card mt-4">
-                        <h2 class="@H2">Raw BIP21 link</h2>
-                        <p class="@Muted m-0">Direct <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">digibyte:</code> protocol URI. Clicking on mobile opens the default DGB wallet immediately — no intermediate page. Desktop behavior depends on installed protocol handlers.</p>
-                        <div class="@Eyebrow mt-1">Preview</div>
-                        <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
-                            <a href="@DonationBip21Uri"
-                               class="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-dgb-800 text-slate-900 dark:text-white font-semibold rounded-lg no-underline text-sm border border-slate-200 dark:border-dgb-800">
-                                @if (DonationLogoUrl is { } bip21Logo) { <img src="@bip21Logo" alt="" width="20" height="20" class="w-5 h-5 object-contain rounded-full shrink-0" /> }
-                                @DonationButtonLabel
-                            </a>
-                        </div>
-                        <div class="@Eyebrow">HTML snippet</div>
-                        <pre class="@Pre">@DonationBip21Snippet</pre>
-                        <button class="@BtnGhost" @onclick='() => CopySnippetAsync("bip21", DonationBip21Snippet)'>Copy snippet</button>
-                    </section>
+                    <details class="dash-more mt-4">
+                        <summary>Other ways to add it, for developers</summary>
+                        @* Variant 2 — embed widget (JS-rendered, drop-in styling) *@
+                        <section class="@Card mt-4">
+                            <h2 class="@H2">Button from a script</h2>
+                            <p class="@Muted m-0">Include <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">digipay.js</code> once and drop a <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">data-digipay-button</code> element anywhere — the widget swaps it for a pre-styled button that opens the hosted page in a new tab.</p>
+                            <div class="@Eyebrow mt-1">Preview</div>
+                            <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
+                                @* The widget's real output uses inline styles — match them so preview = reality. *@
+                                <a href="@DonationHostedUrl" target="_blank" rel="noopener"
+                                   style="display:inline-flex;align-items:center;gap:8px;padding:10px 18px;background:#0066ff;color:#fff;border-radius:10px;text-decoration:none;font:600 14px system-ui,-apple-system,Segoe UI,sans-serif;">
+                                    @if (DonationLogoUrl is { } widgetLogo) { <img src="@widgetLogo" alt="" width="20" height="20" style="width:20px;height:20px;object-fit:contain;border-radius:50%;flex-shrink:0;" /> }
+                                    @DonationButtonLabel
+                                </a>
+                            </div>
+                            <div class="@Eyebrow">HTML snippet</div>
+                            <pre class="@Pre">@DonationWidgetSnippet</pre>
+                            <button class="@BtnGhost" @onclick='() => CopySnippetAsync("widget", DonationWidgetSnippet)'>Copy snippet</button>
+                        </section>
+                        @* Variant 3 — raw BIP21 (direct OS wallet handoff) *@
+                        <section class="@Card mt-4">
+                            <h2 class="@H2">Direct wallet link</h2>
+                            <p class="@Muted m-0">Direct <code class="px-1 bg-slate-100 dark:bg-dgb-800 rounded text-[0.6875rem]">digibyte:</code> protocol URI. Clicking on mobile opens the default DGB wallet immediately — no intermediate page. Desktop behavior depends on installed protocol handlers.</p>
+                            <div class="@Eyebrow mt-1">Preview</div>
+                            <div class="p-4 bg-slate-50 dark:bg-dgb-950 border border-slate-200 dark:border-dgb-800 rounded-lg text-center">
+                                <a href="@DonationBip21Uri"
+                                   class="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-dgb-800 text-slate-900 dark:text-white font-semibold rounded-lg no-underline text-sm border border-slate-200 dark:border-dgb-800">
+                                    @if (DonationLogoUrl is { } bip21Logo) { <img src="@bip21Logo" alt="" width="20" height="20" class="w-5 h-5 object-contain rounded-full shrink-0" /> }
+                                    @DonationButtonLabel
+                                </a>
+                            </div>
+                            <div class="@Eyebrow">HTML snippet</div>
+                            <pre class="@Pre">@DonationBip21Snippet</pre>
+                            <button class="@BtnGhost" @onclick='() => CopySnippetAsync("bip21", DonationBip21Snippet)'>Copy snippet</button>
+                        </section>
+                    </details>
                 }
             }
             else if (activeTab == "webhook")
@@ -1015,25 +1039,25 @@ else
                     <span class="@Muted">Store: <strong class="text-slate-900 dark:text-white">@activeStore?.Name</strong></span>
                 </div>
                 <p class="@Muted mb-6 slide-up-delay-1">
-                    Turn any tablet into a countertop checkout for <strong class="text-slate-900 dark:text-white">@activeStore?.Name</strong>.
-                    Pair it once with a short code (below) and the tablet remembers itself — no sign-in needed at opening time.
+                    Take payments at the counter of <strong class="text-slate-900 dark:text-white">@activeStore?.Name</strong> with any tablet or phone.
+                    Connect it once with a short code; after that it just opens, without signing in.
                 </p>
 
                 <section class="@Card scale-in-delay-1">
-                    <h2 class="@H2">Launch on this device</h2>
-                    <p class="@Muted m-0">Opens the POS kiosk on this browser. Add it to your home screen for a full-screen experience.</p>
-                    <a class="@Btn self-start no-underline text-white" href="/pos" target="_blank" rel="noopener">Open POS page ↗</a>
+                    <h2 class="@H2">Use this device</h2>
+                    <p class="@Muted m-0">Opens the till in this browser. Add it to your home screen to use it full screen.</p>
+                    <a class="@Btn self-start no-underline text-white" href="/pos" target="_blank" rel="noopener">Open the till <span class="sr-only">(opens in a new tab)</span></a>
                 </section>
 
                 <section class="@Card mt-4 scale-in-delay-2">
-                    <h2 class="@H2">Pair a new tablet</h2>
-                    <p class="@Muted m-0">Generate a one-time code. On the tablet, go to <code class="font-mono text-xs">/pos</code> and type the code to pair. Codes expire after 10 minutes and can only be used once.</p>
+                    <h2 class="@H2">Connect a tablet</h2>
+                    <p class="@Muted m-0">Get a code here. On the tablet, open <strong class="break-all">@(new Uri(Nav.BaseUri).Authority)/pos</strong> and type it. A code works once, for 10 minutes.</p>
                     <label class="field-label" for="pos-device-label">Tablet name <span class="font-normal opacity-70">(optional)</span></label>
                     <div class="flex flex-col sm:flex-row gap-2">
                         <input id="pos-device-label" @bind="newPosDeviceLabel" placeholder="e.g. Front counter"
                                class="@Input flex-1" maxlength="60" />
                         <button class="@Btn sm:shrink-0" @onclick="CreatePosPairingAsync" disabled="@posPairingBusy" aria-busy="@(posPairingBusy ? "true" : null)">
-                            @(posPairingBusy ? "Generating…" : "Generate code")
+                            @(posPairingBusy ? "Getting a code…" : "Get a code")
                         </button>
                     </div>
                     @if (posPairingError != null) { <p class="field-error" role="alert">@posPairingError</p> }
@@ -1069,7 +1093,7 @@ else
                                 <p class="dash-pair-code" aria-label="@string.Join(" ", posPairing.Code.ToCharArray())">@posPairing.Code</p>
                                 <div class="dash-pair-meter" aria-hidden="true"><span style="width: @(PairingProgress)%"></span></div>
                                 <p class="@Muted m-0 tabular-nums">Expires in @($"{left / 60}:{left % 60:00}") · @posPairing.DeviceLabel</p>
-                                <p class="dash-pair-wait"><span class="dash-pair-dot" aria-hidden="true"></span>Waiting for the tablet. On it, open <code class="font-mono text-xs">/pos</code> and type this code.</p>
+                                <p class="dash-pair-wait"><span class="dash-pair-dot" aria-hidden="true"></span>Waiting for the tablet. On it, open <strong class="break-all">@(new Uri(Nav.BaseUri).Authority)/pos</strong> and type this code.</p>
                                 <div class="dash-pair-actions">
                                     <button type="button" class="btn-secondary btn-sm" @onclick="CopyPairingCodeAsync">
                                         <Icon Name="@(pairingCopied ? "check" : "copy")" Class="w-4 h-4" /><span>@(pairingCopied ? "Copied" : "Copy code")</span>
@@ -1082,7 +1106,7 @@ else
                 </section>
 
                 <section class="@Card mt-4 scale-in-delay-3">
-                    <h2 class="@H2">Paired devices</h2>
+                    <h2 class="@H2">Your tablets</h2>
                     @if (posDevices is null)
                     {
                         <Skeleton Shape="row" Count="2" />
@@ -1090,7 +1114,7 @@ else
                     else if (posDevices.Count == 0)
                     {
                         <EmptyState Title="No paired tablets"
-                                    Text="Generate a pairing code above, then enter it on the tablet to take payments at the counter."
+                                    Text="Get a code above and type it on the tablet to take payments at the counter."
                                     BakuPose="idea" Class="border-0 shadow-none p-0" />
                     }
                     else
@@ -1135,7 +1159,7 @@ else
                             }
                         </ul>
                     }
-                    <p class="@Muted text-[0.6875rem] m-0 mt-1">Unpairing revokes the tablet's key. The tablet asks to be paired again on its next sale.</p>
+                    <p class="@Muted text-[0.6875rem] m-0 mt-1">An unpaired tablet can't take payments until you connect it again.</p>
                 </section>
             }
             else if (activeTab == "settings")
@@ -1181,7 +1205,7 @@ else
                     <div class="field">
                         <label class="field-label" for="store-name">Store name</label>
                         <input id="store-name" value="@(storeNameInput ?? activeStore.Name)" @oninput="e => storeNameInput = e.Value?.ToString()" @onkeydown="SaveOnEnterAsync" class="@Input" maxlength="120" aria-invalid="@(storeNameError is null ? null : "true")" />
-                        <p class="field-hint">Customers see it on this store's own pay page. It also shows on its POS tablets.</p>
+                        <p class="field-hint">Customers see it when they pay and on their receipt. It also shows on your POS tablets.</p>
                         @if (storeNameError != null) { <p class="field-error" role="alert">@storeNameError</p> }
                     </div>
                     <div class="field">
@@ -1259,7 +1283,7 @@ else
                     <div class="field">
                         <label class="field-label" for="account-name">Your name or business</label>
                         <input id="account-name" value="@(nameInput ?? account.DisplayName)" @oninput="e => nameInput = e.Value?.ToString()" @onkeydown="SaveOnEnterAsync" class="@Input" maxlength="120" aria-invalid="@(nameError is null ? null : "true")" />
-                        <p class="field-hint">Customers see it on the checkout and receipt of payments you create. Use your business name if you like.</p>
+                        <p class="field-hint">For you and your POS tablets. Customers see it only while a store is still called “Default Store”.</p>
                         @if (nameError != null) { <p class="field-error" role="alert">@nameError</p> }
                     </div>
                 </section>
@@ -1303,6 +1327,9 @@ else
     /// <summary>?status= : the Payments list filter (an API status), so tiles and bookmarks can link to it.</summary>
     [SupplyParameterFromQuery(Name = "status")] public string? StatusParam { get; set; }
 
+    /// <summary>?q= : what the Payments list is searched for, so that going back to it finds the same payments.</summary>
+    [SupplyParameterFromQuery(Name = "q")] public string? SearchParam { get; set; }
+
     /// <summary>Shows API times in the browser's time zone (asked for once, at bootstrap).</summary>
     private readonly LocalClock clock = new();
 
@@ -1332,6 +1359,10 @@ else
         var filter = NormalizeStatus(StatusParam);
         var filterChanged = filter != statusFilter;
         statusFilter = filter;
+        var q = activeTab == "sessions" ? NormalizeSearch(SearchParam) : null;
+        filterChanged |= q != search;
+        search = q;
+        if (q != searchedFor) { typing?.Cancel(); searchedFor = q; searchText = q ?? ""; }
         if (account is null) return; // bootstrap applies the section and store once loaded
         // POS: reload the paired devices on each visit so revoked ones fall off.
         if (changed && sec.Key == "pos") { _ = LoadPosDevicesAsync(); _ = RestorePairingAsync(); }
@@ -1343,11 +1374,11 @@ else
         UpdatePolling();
     }
 
-    /// <summary>The filter for a ?status= value: a known API status, or null for all payments.</summary>
+    /// <summary>The filter for a ?status= value: a filter's own name or an API status in it (older links), or null for all payments.</summary>
     private static string? NormalizeStatus(string? status)
     {
         var s = status?.Trim().ToLowerInvariant();
-        return s is not null && StatusFilters.Any(f => f.Value == s) ? s : null;
+        return s is null ? null : StatusFilters.FirstOrDefault(f => f.Value == s || StatusesOf(f.Value)?.Split(',').Contains(s) == true).Value;
     }
 
     /// <summary>Uses the store named in the address (bookmarks, shared links). True when it switched stores.</summary>
@@ -1423,34 +1454,82 @@ else
 
     // ----- Payments list helpers -----
 
-    /// <summary>The Payments filter: API status values with merchant-facing labels. Null is all.</summary>
+    /// <summary>The Payments filter: what a merchant looks for, and the API statuses behind it. Null is all.</summary>
     private static readonly (string? Value, string Label)[] StatusFilters =
     [
         (null, "All"),
-        ("pending", "Waiting"),
-        ("seen", "Detected"),
-        ("paid", "Received"),
-        ("confirmed", "Confirmed"),
+        ("waiting", "Waiting"),
+        ("paid", "Paid"),
         ("underpaid", "Underpaid"),
-        ("expired", "Expired"),
-        ("refunded", "Refunded"),
-        ("voided", "Cancelled"),
+        ("closed", "Closed"),
     ];
+
+    private static string? StatusesOf(string? filter) => filter switch
+    {
+        "waiting" => "pending,seen",
+        "paid" => "paid,confirmed",
+        "closed" => "expired,refunded,voided",
+        _ => filter,
+    };
 
     private static string FilterLabel(string? value) => StatusFilters.FirstOrDefault(f => f.Value == value).Label ?? "All";
 
-    /// <summary>The Payments list address, keeping the store and adding ?status= when filtered.</summary>
-    private string PaymentsHref(string? status)
+    /// <summary>The Payments list address, keeping the store and adding ?status= when filtered and ?q= when searched.</summary>
+    private string PaymentsHref(string? status, string? q = null)
     {
         var href = HrefFor(DashboardSections.ForKey("sessions"));
-        if (status is null) return href;
-        return href + (href.Contains('?') ? "&" : "?") + "status=" + Uri.EscapeDataString(status);
+        if (status is not null) href += (href.Contains('?') ? "&" : "?") + "status=" + Uri.EscapeDataString(status);
+        if (q is not null) href += (href.Contains('?') ? "&" : "?") + "q=" + Uri.EscapeDataString(q);
+        return href;
+    }
+
+    /// <summary>What the list is searched for, from the address. Null is no search.</summary>
+    private string? search;
+    private string searchText = "";
+    private string? searchedFor; // what the box itself asked for last, so that an answer never undoes newer typing
+    private CancellationTokenSource? typing;
+
+    private async Task OnSearchAsync(ChangeEventArgs e)
+    {
+        searchText = e.Value?.ToString() ?? "";
+        typing?.Cancel();
+        var mine = typing = new CancellationTokenSource();
+        try { await Task.Delay(300, mine.Token); }
+        catch (OperationCanceledException) { return; }
+        if (activeTab != "sessions") return;
+        searchedFor = NormalizeSearch(searchText);
+        if (searchedFor != search) Nav.NavigateTo(PaymentsHref(statusFilter, searchedFor), replace: true);
+    }
+
+    private static string? NormalizeSearch(string? q) => string.IsNullOrWhiteSpace(q) ? null : q.Trim();
+
+    /// <summary>"Today", "Yesterday" or "Fri 2 Jan 2027", on the merchant's own calendar.</summary>
+    private string DayName(DateTime day)
+    {
+        var today = clock.ToLocal(DateTime.UtcNow).Date;
+        return day == today ? "Today" : day == today.AddDays(-1) ? "Yesterday"
+            : day.ToString("ddd d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    private string TimeOf(DateTime utc) =>
+        clock.ToLocal(utc).ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture) + (clock.IsUtc ? " UTC" : "");
+
+    /// <summary>What was paid among these rows, counted as the Overview counts revenue; null when nothing was.</summary>
+    private static string? DayTotal(IEnumerable<SessionRow> rows)
+    {
+        var paid = rows.Where(s => s.Status is "paid" or "confirmed").ToList();
+        var dgb = paid.Where(s => s.Currency != "DD").Sum(s => s.Amount);
+        var dd = paid.Where(s => s.Currency == "DD").Sum(s => s.AmountCentsDd ?? 0) / 100m;
+        var parts = new List<string>();
+        if (dgb > 0) parts.Add($"{dgb.ToString("#,0.########", System.Globalization.CultureInfo.InvariantCulture)} DGB");
+        if (dd > 0) parts.Add($"{dd.ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture)} DD");
+        return parts.Count == 0 ? null : string.Join(" + ", parts);
     }
 
     /// <summary>A payment's detail page, with the way back to the list it was opened from.</summary>
     private string SessionHref(string sessionId)
     {
-        var back = activeTab == "sessions" ? PaymentsHref(statusFilter) : HrefFor(CurrentSection);
+        var back = activeTab == "sessions" ? PaymentsHref(statusFilter, search) : HrefFor(CurrentSection);
         return $"/merchant/sessions/{Uri.EscapeDataString(sessionId)}?back={Uri.EscapeDataString(back)}";
     }
 
@@ -1481,6 +1560,7 @@ else
     public ValueTask DisposeAsync()
     {
         sessionPoller?.Dispose();
+        typing?.Cancel();
         sessionPoller = null;
         StopPairingWatch();
         return ValueTask.CompletedTask;
@@ -2142,10 +2222,10 @@ else
         $"/v1/pay/sessions?take={take}&skip={skip}&storeId={Uri.EscapeDataString(activeStoreId)}"
         + (status is null ? "" : $"&status={Uri.EscapeDataString(status)}");
 
-    private async Task<SessionList?> FetchSessionsAsync(int skip, int take, string? status)
+    private async Task<SessionList?> FetchSessionsAsync(int skip, int take, string? status, string? q = null)
     {
         var http = HttpFactory.CreateClient("PayApi");
-        var response = await http.SendAsync(AuthedRequest(HttpMethod.Get, SessionsPath(skip, take, status)));
+        var response = await http.SendAsync(AuthedRequest(HttpMethod.Get, SessionsPath(skip, take, status) + (q is null ? "" : "&q=" + Uri.EscapeDataString(q))));
         return response.IsSuccessStatusCode ? await response.Content.ReadFromJsonAsync<SessionList>() : null;
     }
 
@@ -2157,7 +2237,10 @@ else
         try
         {
             var take = Math.Clamp(sessions?.Count ?? PageSize, PageSize, 100);
-            var payload = await FetchSessionsAsync(0, take, statusFilter);
+            var asked = (activeStoreId, statusFilter, search);
+            var payload = await FetchSessionsAsync(0, take, StatusesOf(statusFilter), search);
+            // A slow answer to an earlier question never replaces a newer one.
+            if (asked != (activeStoreId, statusFilter, search)) return;
             if (payload != null)
             {
                 sessions = payload.Sessions;
@@ -2176,7 +2259,7 @@ else
         loadingMore = true; StateHasChanged();
         try
         {
-            var payload = await FetchSessionsAsync(sessions.Count, PageSize, statusFilter);
+            var payload = await FetchSessionsAsync(sessions.Count, PageSize, StatusesOf(statusFilter), search);
             if (payload is null) { Toasts.Error("More payments couldn't be loaded. Try again."); return; }
             var known = sessions.Select(s => s.Id).ToHashSet();
             sessions.AddRange(payload.Sessions.Where(s => !known.Contains(s.Id)));
@@ -2196,7 +2279,7 @@ else
         var store = activeStoreId;
         try
         {
-            string[] statuses = ["pending", "seen", "paid", "confirmed", "underpaid", "expired"];
+            string[] statuses = ["pending", "seen", "paid", "confirmed", "underpaid", "expired", "refunded", "voided"];
             var all = FetchSessionsAsync(0, 1, null);
             var each = statuses.Select(s => FetchSessionsAsync(0, 1, s)).ToArray();
             await Task.WhenAll(each.Append(all));
@@ -2242,9 +2325,9 @@ else
             // A tab nobody is looking at asks nothing.
             if (activeStore.PayPageEnabled && !await PageVisibleAsync()) return;
             var store = activeStore.Id;
-            var filter = statusFilter;
-            var payload = await FetchSessionsAsync(0, Math.Clamp(sessions?.Count ?? PageSize, PageSize, 100), filter);
-            if (payload is null || activeStore?.Id != store || statusFilter != filter || loadingSessions) return;
+            var (filter, q) = (statusFilter, search);
+            var payload = await FetchSessionsAsync(0, Math.Clamp(sessions?.Count ?? PageSize, PageSize, 100), StatusesOf(filter), q);
+            if (payload is null || activeStore?.Id != store || statusFilter != filter || search != q || loadingSessions) return;
             var changed = payload.Total != sessionsTotal
                 || !payload.Sessions.Select(s => (s.Id, s.Status)).SequenceEqual((sessions ?? new()).Select(s => (s.Id, s.Status)));
             sessions = payload.Sessions;

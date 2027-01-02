@@ -218,7 +218,7 @@ public class DashboardTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(30, cut.FindAll("a.dash-row-link").Count));
         Assert.Contains(api.Requests, r => r.Contains("skip=25"));
         Assert.Empty(Buttons(cut, "Load more"));
-        Assert.Contains("Showing 30 of 30", cut.Markup);
+        Assert.Contains("30 payments", cut.Markup);
     }
 
     [Fact]
@@ -226,7 +226,8 @@ public class DashboardTests : BunitContext
     {
         api.Total = 130;
         api.StatusTotals["underpaid"] = 2;
-        api.StatusTotals["expired"] = 7;
+        api.StatusTotals["expired"] = 5;
+        api.StatusTotals["voided"] = 2;
         var cut = RenderSection(null);
         cut.WaitForAssertion(() => Assert.Contains("130", cut.Markup));
 
@@ -234,7 +235,7 @@ public class DashboardTests : BunitContext
         Assert.Contains("2", underpaid.TextContent);
         Assert.Contains("Needs your action", underpaid.TextContent);
         Assert.EndsWith("/merchant/sessions?status=underpaid", underpaid.GetAttribute("href"));
-        var expired = cut.FindAll("a.dash-stat").Single(a => a.TextContent.Contains("Expired"));
+        var expired = cut.FindAll("a.dash-stat").Single(a => a.TextContent.Contains("Closed"));
         Assert.Contains("7", expired.TextContent);
     }
 
@@ -246,6 +247,60 @@ public class DashboardTests : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/sessions?take=25") && r.Contains("status=underpaid")));
         var pressed = cut.FindAll(".dash-filter .segmented-item").Single(b => b.GetAttribute("aria-pressed") == "true");
         Assert.Equal("Underpaid", pressed.TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData("seen", "Waiting", "pending,seen")] // an API status, as older links have it
+    [InlineData("confirmed", "Paid", "paid,confirmed")]
+    [InlineData("closed", "Closed", "expired,refunded,voided")]
+    public void A_filter_covers_every_status_it_stands_for(string inAddress, string label, string statuses)
+    {
+        var cut = RenderSection("sessions", $"?status={inAddress}");
+        cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.Contains("status=" + Uri.EscapeDataString(statuses))));
+        Assert.Equal(label, cut.FindAll(".dash-filter .segmented-item").Single(b => b.GetAttribute("aria-pressed") == "true").TextContent.Trim());
+        Assert.Equal(5, cut.FindAll(".dash-filter .segmented-item").Count);
+    }
+
+    [Fact]
+    public void A_search_asks_the_api_and_is_still_there_on_the_way_back_from_a_payment()
+    {
+        api.Total = 3;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("a.dash-row-link")));
+
+        cut.Find("#pay-search").Input("  table 4 ");
+
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        cut.WaitForAssertion(() => Assert.EndsWith("/merchant/sessions?q=table%204", nav.Uri), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void A_searched_address_finds_the_same_payments_and_rows_lead_back_to_it()
+    {
+        api.Total = 2;
+        var cut = RenderSection("sessions", "?q=table%204");
+        cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/sessions?take=25") && r.EndsWith("&q=table%204")));
+        Assert.Equal("table 4", cut.Find("#pay-search").GetAttribute("value"));
+        cut.WaitForAssertion(() => Assert.EndsWith("?back=" + Uri.EscapeDataString("/merchant/sessions?q=table%204"), cut.Find("a.dash-row-link").GetAttribute("href")));
+    }
+
+    [Fact]
+    public void Payments_stand_under_their_day_with_what_was_paid_that_day()
+    {
+        api.Total = 3;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-day]")));
+        Assert.Equal(3, cut.FindAll("[data-day] a.dash-row-link").Count);
+        Assert.EndsWith(" DGB paid", cut.FindAll("[data-day-total]")[0].TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_day_that_goes_on_below_load_more_has_no_total_yet()
+    {
+        api.Total = 30;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.Contains("Showing 25 of 30", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-day]").Last().QuerySelectorAll("[data-day-total]"));
     }
 
     // ----- 13. Getting started -----
@@ -520,9 +575,9 @@ public class DashboardTests : BunitContext
     public void A_new_pairing_code_shows_with_copy_and_countdown_then_turns_into_paired()
     {
         var cut = RenderSection("pos");
-        cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Generate code")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Get a code")));
 
-        Buttons(cut, "Generate code").Single().Click();
+        Buttons(cut, "Get a code").Single().Click();
 
         cut.WaitForAssertion(() => Assert.Equal("ABC234", cut.Find(".dash-pair-code").TextContent.Trim()));
         Assert.NotEmpty(Buttons(cut, "Copy code"));
