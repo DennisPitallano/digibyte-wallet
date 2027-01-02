@@ -670,3 +670,9 @@ html:not(.dark) .dp-pos .text-slate-500 { color: #64748b; }
     .dp-pos-items ~ .dp-pos-keys { grid-auto-rows: minmax(3.125rem, 1fr); gap: 0.5rem; }
     .dp-pos-items ~ .dp-pos-keys .dp-pos-key { min-height: 3.125rem; }
 }
+.dp-pos-set-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dp-pos-install { padding: 0.75rem 0; }
+.dp-pos-install .field-hint { margin-bottom: 0; }
+/* Alone, Cancel sale takes the whole row, so it is easy to hit. */
+.dp-pos .dp-pos-cashier > .dp-pos-cancel:only-child { flex: 1 1 auto; }
+@media (max-width: 479px) { .dp-pos-set-field .segmented-item { padding-inline: 0.5rem; } }

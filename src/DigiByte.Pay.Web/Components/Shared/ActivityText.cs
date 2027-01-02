@@ -77,6 +77,7 @@ public static class ActivityText
         "webhookSecret" => "the signing secret",
         "defaultCurrency" => "the currency",
         "pay_page" => "the pay page",
+        "posItems" => "the items on the till",
         "digidollar" => "DigiDollar",
         "buyer_choice" => "how customers can pay",
         "expiry" => "the time to pay",

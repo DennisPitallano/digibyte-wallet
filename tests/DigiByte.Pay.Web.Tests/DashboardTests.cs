@@ -588,6 +588,48 @@ public class DashboardTests : BunitContext
         Assert.NotNull(cut.Find(".dp-rail a[href='/merchant/sessions']"));
     }
 
+    // ----- Items on the till -----
+
+    [Fact]
+    public void Items_are_added_repriced_and_removed_for_every_tablet()
+    {
+        api.DefaultCurrency = "EUR";
+        var cut = RenderSection("pos");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#item-name")));
+        void Submit(string name, string price)
+        {
+            cut.Find("#item-name").Input(name);
+            cut.Find("#item-price").Input(price);
+            cut.Find("[data-pos-items] form").Submit();
+        }
+
+        Submit("Coffee", "");
+        Assert.Contains("Enter a price", cut.Find("[data-pos-items] [role=alert]").TextContent);
+        Assert.Null(api.LastPatch);
+
+        Submit("Coffee", "3,50");
+        cut.WaitForAssertion(() => Assert.Contains("€3.50", cut.Find("[data-pos-items] ul").TextContent));
+        Submit("coffee", "4");
+        cut.WaitForAssertion(() => Assert.Contains("€4.00", cut.Find("[data-pos-items] ul").TextContent));
+        Assert.Single(cut.FindAll("[data-pos-items] li"));
+        Assert.Equal("""{"EUR":[{"name":"coffee","price":4}]}""", api.LastPatch!["posItems"]!.ToJsonString());
+
+        cut.Find("[data-pos-items] li button").Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-pos-items] li")));
+    }
+
+    [Fact]
+    public void On_a_phone_refresh_and_export_wait_behind_one_button()
+    {
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-payments-more]")));
+        Assert.Empty(cut.FindAll("#payments-more"));
+        cut.Find("[data-payments-more]").Click();
+        Assert.Equal(["Refresh list", "Download as CSV"], cut.FindAll("#payments-more button").Select(b => b.TextContent.Trim()));
+        cut.FindAll("#payments-more button")[0].Click();
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("#payments-more")));
+    }
+
     // ----- Connect a website -----
 
     [Fact]
@@ -1260,6 +1302,7 @@ public class DashboardTests : BunitContext
         public Dictionary<string, int> StatusTotals { get; } = new();
         public decimal? Price { get; set; } = 0.01m;
         public int ApiKeys { get; set; }
+        private JsonNode? posItems;
         /// <summary>How the store's website answered the last message; null when nothing was sent.</summary>
         public bool? DeliveryOk { get; set; }
         /// <summary>The store's state on the merchant map; null answers 404.</summary>
@@ -1340,6 +1383,7 @@ public class DashboardTests : BunitContext
                 if (PatchError is { } pe) return new HttpResponseMessage(pe.Status) { Content = new StringContent(pe.Body, Encoding.UTF8, "application/json") };
                 if (body["name"] is JsonNode sn) storeName = sn.GetValue<string>();
                 if (body.ContainsKey("defaultSessionExpiryMinutes")) expiry = body["defaultSessionExpiryMinutes"]?.GetValue<int>();
+                if (body["posItems"] is JsonNode items) posItems = items.DeepClone();
                 if (body.ContainsKey("payPageEnabled")) PayPageEnabled = body["payPageEnabled"]!.GetValue<bool>();
                 if (body.ContainsKey("defaultCurrency"))
                 {
@@ -1410,6 +1454,7 @@ public class DashboardTests : BunitContext
             defaultSessionExpiryMinutes = expiry, createdAt = DateTime.UtcNow, digiDollarEnabled = DigiDollarEnabled,
             defaultCurrency = DefaultCurrency,
             buyerChoiceEnabled = BuyerChoiceEnabled,
+            posItems,
             ddKey = HasDdKey ? new { set = true, network = "mainnet", fingerprint = "a1b2c3d4", firstAddress = "DDfirst1", setAt = DateTime.UtcNow, unpaidRun = 0, unpaidRunWarning = false } : null,
         };
 

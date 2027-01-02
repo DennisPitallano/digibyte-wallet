@@ -152,9 +152,9 @@ public class PosRenderTests : BunitContext
     {
         api.Status = "seen";
         var cut = Charge(RenderKeypad());
-        cut.WaitForAssertion(() => Assert.Equal("Payment detected", cut.Find(".dp-pos-status").TextContent.Trim()), TimeSpan.FromSeconds(10));
+        cut.WaitForAssertion(() => Assert.Contains("Payment on its way", cut.Find(".dp-pos-onway").TextContent), TimeSpan.FromSeconds(10));
         // Detected but not yet in a block: still cancellable, and the waiting view is the confirming one.
-        Assert.Contains("Payment on its way", cut.Find(".dp-pos-onway").TextContent);
+        Assert.Empty(cut.FindAll(".dp-pos-status")); // said once
         Assert.Empty(cut.FindAll(".qr-frame"));
 
         cut.Find("button.dp-pos-cancel").Click();

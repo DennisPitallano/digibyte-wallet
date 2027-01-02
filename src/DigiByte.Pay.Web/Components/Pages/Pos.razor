@@ -85,9 +85,7 @@
                     @(pairMode == "code" ? "Use an API key instead" : "Use a code from the dashboard")
                 </button>
 
-                <p class="dp-pos-muted dp-pos-small text-center mt-2">
-                    Tip: add this page to your home screen for a full-screen experience.
-                </p>
+                <PosInstall />
             </div>
         </div>
     }
@@ -189,7 +187,7 @@
                             {
                                 @if (DgbEquivalent is decimal d)
                                 {
-                                    <div class="dp-pos-equiv tabular-nums">≈ @PosEntry.FormatDgb(d) <span class="dp-pos-unit">DGB</span></div>
+                                    <div class="dp-pos-equiv tabular-nums">≈ @Dgb.Short(d) <span class="dp-pos-unit">DGB</span></div>
                                 }
                                 <div class="dp-pos-rate">
                                     <span class="tabular-nums">1 DGB = @Fiat.Rate(q.DgbPrice, currency)</span>
@@ -251,7 +249,7 @@
                         </div>
                     }
 
-                    @if (prefs.ItemsFor(currency) is { Count: > 0 } items)
+                    @if (Items is { Count: > 0 } items)
                     {
                         <div class="dp-pos-items" role="group" aria-label="Items">
                             @foreach (var item in items)
@@ -312,7 +310,7 @@
                         <span class="dp-pos-charge-main tabular-nums">@ChargeLabel</span>
                         @if (!busy && IsFiat && HasAmount && DgbEquivalent is decimal dgbSub)
                         {
-                            <span class="dp-pos-charge-sub tabular-nums">≈ @PosEntry.FormatDgb(dgbSub) DGB</span>
+                            <span class="dp-pos-charge-sub tabular-nums">≈ @Dgb.Short(dgbSub) DGB</span>
                         }
                     </button>
                     @if (chargeError != null)
@@ -354,7 +352,7 @@
                             @* Fiat-quoted sale: the number the cashier rang up, with the DGB the wallet will show under it. *@
                             var fiatText = Fiat.Format(session.FiatAmount!.Value, session.FiatCurrency);
                             <div class="dp-pos-amount dp-pos-amount-due tabular-nums @PosEntry.SizeClass(fiatText)">@fiatText</div>
-                            <div class="dp-pos-equiv tabular-nums">≈ @PosEntry.FormatDgb(session.AmountSatoshis) <span class="dp-pos-unit">DGB</span></div>
+                            <div class="dp-pos-equiv tabular-nums">≈ @Dgb.Short(session.AmountSatoshis / 100_000_000m) <span class="dp-pos-unit">DGB</span></div>
                         }
                         else if (IsDdSession(session))
                         {
@@ -395,7 +393,7 @@
                         @if (confirming)
                         {
                             @* On its way: the customer is done, so there is no code to scan any more. *@
-                            <div class="dp-pos-onway">
+                            <div class="dp-pos-onway" role="status">
                                 <Icon Name="radar" Class="w-16 h-16" />
                                 <p class="dp-pos-scan-hint">Payment on its way</p>
                                 <p class="dp-pos-muted m-0">This usually takes about 15 seconds.</p>
@@ -423,6 +421,7 @@
                             <details class="dp-pos-manual">
                                 <summary>Can't scan? Show the address</summary>
                                 <p class="dp-pos-address font-mono">@session.Address</p>
+                                <p class="dp-pos-muted dp-pos-small m-0">Send exactly <strong class="tabular-nums" data-exact>@SessionAmount(session, ExpectedAmount(session))</strong>.</p>
                             </details>
                         </div>
                     }
@@ -437,12 +436,16 @@
                             <p>Reconnecting… payment is still being watched.</p>
                         </div>
                     }
-                    <StatusBadge Status="@session.Status" Class="dp-pos-status" />
+                    @* Once the payment is on its way the customer's panel says so; twice would only make people wonder. *@
+                    @if (!confirming)
+                    {
+                        <StatusBadge Status="@session.Status" Class="dp-pos-status" />
+                    }
                     @* Cancelling voids the session on the server, so the customer can no longer pay it.
                        Not offered once the payment is in a block. *@
                     @if (CanCancelSale)
                     {
-                        <button type="button" class="btn-secondary btn-sm dp-pos-cancel" aria-busy="@(cancelling ? "true" : null)"
+                        <button type="button" class="btn-secondary dp-pos-cancel" aria-busy="@(cancelling ? "true" : null)"
                                 @onclick="RequestCancelSale" disabled="@cancelling">
                             @(cancelling ? "Cancelling…" : "Cancel sale")
                         </button>
@@ -524,7 +527,7 @@
                 <li>
                     <button type="button" class="dp-pos-menu-item" @onclick="OpenSettingsFromMenu">
                         <Icon Name="@(hasPin ? "shield" : "settings")" Class="w-5 h-5" />
-                        <span><strong>Tablet settings</strong><small>Items, tips, display, theme and manager PIN</small></span>
+                        <span><strong>Tablet settings</strong><small>Tips, screen, install and manager PIN</small></span>
                     </button>
                 </li>
                 <li>
@@ -596,133 +599,140 @@
                 <button type="button" class="icon-btn dp-pos-dialog-close" @onclick="CloseSettings" aria-label="Close settings"><Icon Name="close" Class="w-5 h-5" /></button>
             </div>
 
-            <section class="dp-pos-set-section" aria-labelledby="pos-set-display">
-                <h3 id="pos-set-display" class="section-label">Display</h3>
+            <div class="segmented dp-pos-set-tabs" role="group" aria-label="Settings">
+                @foreach (var (key, text) in SettingsGroups)
+                {
+                    <button type="button" class="segmented-item" data-settings="@key" aria-pressed="@(settingsGroup == key ? "true" : "false")" @onclick="() => settingsGroup = key">@text</button>
+                }
+            </div>
 
-                @Choice("pos-set-layout", "Layout", "Auto splits the screen on a wide landscape tablet and stacks it otherwise.",
-                        prefs.Layout, [("auto", "Auto"), ("split", "Split"), ("stacked", "Stacked"), ("compact", "Compact")], v => prefs.Layout = v)
-                @Choice("pos-set-keypad", "Keypad order", null,
-                        prefs.Keypad, [("phone", "Phone 1-2-3"), ("calculator", "Calculator 7-8-9")], v => prefs.Keypad = v)
-                @Choice("pos-set-side", "Keypad side (split layout)", null,
-                        prefs.Side, [("right", "Right"), ("left", "Left")], v => prefs.Side = v)
-                @Choice("pos-set-waiting", "Customer display while waiting", "Full-screen QR fills the screen with the amount and the code; Cancel stays in a small bar.",
-                        prefs.Waiting, [("standard", "Standard"), ("fullscreen", "Full-screen QR")], v => prefs.Waiting = v)
-
-                <label class="dp-pos-switch">
-                    <span class="dp-pos-switch-text"><strong>"00" key</strong><small>For currencies with cents; replaces "." for currencies with none.</small></span>
-                    <input type="checkbox" role="switch" checked="@prefs.DoubleZero" @onchange="e => SetPrefAsync(() => prefs.DoubleZero = e.Value is true)" />
-                </label>
-                <label class="dp-pos-switch">
-                    <span class="dp-pos-switch-text"><strong>Vibrate on key press</strong><small>A short tick, on devices that support it.</small></span>
-                    <input type="checkbox" role="switch" checked="@prefs.Haptics" @onchange="e => SetPrefAsync(() => prefs.Haptics = e.Value is true)" />
-                </label>
-
-                <div class="field dp-pos-set-field">
-                    <label class="field-label" for="pos-set-quick">Quick amounts for @currency</label>
-                    <input id="pos-set-quick" class="input tabular-nums" inputmode="decimal" autocomplete="off" spellcheck="false"
-                           placeholder="@(IsFiat ? "e.g. 100, 200, 500" : "e.g. 10, 50, 100")" aria-describedby="pos-set-quick-hint"
-                           value="@quickAmountsText" @onchange="SaveQuickAmountsAsync" />
-                    <p id="pos-set-quick-hint" class="field-hint">Up to six, separated by commas. Tapping one on the keypad fills the amount. Each currency keeps its own list.</p>
-                </div>
-
-                <div class="dp-pos-set-field" data-set-items>
-                    <p class="field-label" id="pos-set-items">Items you sell often, in @currency</p>
-                    <p class="field-hint">They become buttons on the keypad. Tap them to add up a sale, such as a coffee and a cake.</p>
-                    @if (prefs.ItemsFor(currency) is { Count: > 0 } saved)
-                    {
-                        <ul class="dp-pos-set-items" aria-labelledby="pos-set-items">
-                            @foreach (var item in saved)
-                            {
-                                <li>
-                                    <span><strong>@item.Name</strong> <span class="tabular-nums">@PosEntry.Money(item.Price, currency)</span></span>
-                                    <button type="button" class="btn-ghost btn-sm" aria-label="@($"Remove {item.Name}")" @onclick="() => RemoveItemAsync(item)">Remove</button>
-                                </li>
-                            }
-                        </ul>
-                    }
-                    @if (prefs.ItemsFor(currency).Count < PosPrefs.MaxItems)
-                    {
-                        <div class="dp-pos-set-additem">
-                            <div class="field"><label class="field-label" for="pos-item-name">Name</label>
-                                <input id="pos-item-name" class="input" maxlength="@PosPrefs.MaxItemName" autocomplete="off" placeholder="Coffee" @bind="itemName" @bind:event="oninput" /></div>
-                            <div class="field"><label class="field-label" for="pos-item-price">Price</label>
-                                <input id="pos-item-price" class="input tabular-nums" inputmode="decimal" autocomplete="off" placeholder="@PosEntry.Placeholder(currency)" @bind="itemPrice" @bind:event="oninput" /></div>
-                            <button type="button" class="btn-secondary" @onclick="AddSavedItemAsync">Add</button>
-                        </div>
-                        @if (itemError is not null)
+            @if (settingsGroup == "selling")
+            {
+                <section class="dp-pos-set-section" aria-label="Selling">
+                    <div class="dp-pos-set-field" data-set-items>
+                        <p class="field-label" id="pos-set-items">Items you sell often, in @currency</p>
+                        @if (Items.Count > 0)
                         {
-                            <p class="dp-pos-error" role="alert">@itemError</p>
+                            <ul class="dp-pos-set-items" aria-labelledby="pos-set-items">
+                                @foreach (var item in Items)
+                                {
+                                    <li>
+                                        <span><strong>@item.Name</strong> <span class="tabular-nums">@PosEntry.Money(item.Price, currency)</span></span>
+                                        @if (!ItemsFromStore)
+                                        {
+                                            <button type="button" class="btn-ghost btn-sm" aria-label="@($"Remove {item.Name}")" @onclick="() => RemoveItemAsync(item)">Remove</button>
+                                        }
+                                    </li>
+                                }
+                            </ul>
                         }
+                        <p class="field-hint">@(!ItemsFromStore && Items.Count > 0
+                            ? "These are only on this tablet. Add items in your dashboard, under POS tablets, and every tablet shows those instead."
+                            : "They are the same on all your tablets. Change them in your dashboard, under POS tablets.")</p>
+                    </div>
+
+                    <div class="field dp-pos-set-field">
+                        <label class="field-label" for="pos-set-quick">Quick amounts for @currency</label>
+                        <input id="pos-set-quick" class="input tabular-nums" inputmode="decimal" autocomplete="off" spellcheck="false"
+                               placeholder="@(IsFiat ? "e.g. 100, 200, 500" : "e.g. 10, 50, 100")" aria-describedby="pos-set-quick-hint"
+                               value="@quickAmountsText" @onchange="SaveQuickAmountsAsync" />
+                        <p id="pos-set-quick-hint" class="field-hint">Up to six, separated by commas. Tapping one on the keypad fills the amount. Each currency keeps its own list.</p>
+                    </div>
+
+                    <label class="dp-pos-switch">
+                        <span class="dp-pos-switch-text"><strong>Ask for a tip</strong><small>Shows the tip buttons once there is an amount.</small></span>
+                        <input type="checkbox" role="switch" data-tips-on checked="@(prefs.Tips.Count > 0)" @onchange="e => SetTipsAsync(e.Value is true ? PosPrefs.DefaultTips : [])" />
+                    </label>
+                    @if (prefs.Tips.Count > 0)
+                    {
+                        <div class="field dp-pos-set-field">
+                            <label class="field-label" for="pos-set-tips">Tip choices, in percent</label>
+                            <input id="pos-set-tips" class="input tabular-nums" inputmode="decimal" autocomplete="off" aria-describedby="pos-set-tips-hint"
+                                   value="@string.Join(", ", prefs.Tips)" @onchange="e => SetTipsAsync(PosPrefs.ParseTips(e.Value?.ToString()))" />
+                            <p id="pos-set-tips-hint" class="field-hint">Up to four whole numbers, separated by commas.</p>
+                        </div>
+                    }
+                </section>
+            }
+            else if (settingsGroup == "screen")
+            {
+                <section class="dp-pos-set-section" aria-label="Screen">
+                    <label class="dp-pos-switch">
+                        <span class="dp-pos-switch-text"><strong>Keep the screen on</strong><small>The tablet doesn't go to sleep while the till is open.</small></span>
+                        <input type="checkbox" role="switch" data-stay-awake checked="@prefs.StayAwake" @onchange="e => SetStayAwakeAsync(e.Value is true)" />
+                    </label>
+
+                    @Choice("pos-set-layout", "Layout", "Auto splits the screen on a wide landscape tablet and stacks it otherwise.",
+                            prefs.Layout, [("auto", "Auto"), ("split", "Split"), ("stacked", "Stacked"), ("compact", "Compact")], v => prefs.Layout = v)
+                    @Choice("pos-set-keypad", "Keypad order", null,
+                            prefs.Keypad, [("phone", "Phone 1-2-3"), ("calculator", "Calculator 7-8-9")], v => prefs.Keypad = v)
+                    @Choice("pos-set-side", "Keypad side (split layout)", null,
+                            prefs.Side, [("right", "Right"), ("left", "Left")], v => prefs.Side = v)
+                    @Choice("pos-set-waiting", "Customer display while waiting", "Full-screen QR fills the screen with the amount and the code; Cancel stays in a small bar.",
+                            prefs.Waiting, [("standard", "Standard"), ("fullscreen", "Full-screen QR")], v => prefs.Waiting = v)
+
+                    <div class="dp-pos-set-field">
+                        <p class="field-label">Screen theme</p>
+                        <ThemePicker />
+                    </div>
+
+                    <label class="dp-pos-switch">
+                        <span class="dp-pos-switch-text"><strong>"00" key</strong><small>For currencies with cents; replaces "." for currencies with none.</small></span>
+                        <input type="checkbox" role="switch" checked="@prefs.DoubleZero" @onchange="e => SetPrefAsync(() => prefs.DoubleZero = e.Value is true)" />
+                    </label>
+                    <label class="dp-pos-switch">
+                        <span class="dp-pos-switch-text"><strong>Vibrate on key press</strong><small>A short tick, on devices that support it.</small></span>
+                        <input type="checkbox" role="switch" checked="@prefs.Haptics" @onchange="e => SetPrefAsync(() => prefs.Haptics = e.Value is true)" />
+                    </label>
+                    <PosInstall Paired="@(device is not null)" />
+                </section>
+            }
+            else
+            {
+                <section class="dp-pos-set-section" aria-labelledby="pos-set-security">
+                    <h3 id="pos-set-security" class="section-label">Manager PIN</h3>
+                    <p class="dp-pos-muted dp-pos-small">
+                        @(hasPin ? "A PIN is set." : "No PIN set.") A 4–8 digit PIN gates destructive actions on this tablet (right now: unpairing).
+                        The PIN never leaves the browser.
+                    </p>
+                    @if (pinFormOpen)
+                    {
+                        <div class="dp-pos-pin-form">
+                            <div class="field">
+                                <label for="pos-pin-new" class="field-label">New PIN</label>
+                                <input id="pos-pin-new" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password"
+                                       maxlength="8" class="input dp-pos-pin-input" @bind="pinNew" @bind:event="oninput" />
+                            </div>
+                            <div class="field">
+                                <label for="pos-pin-confirm" class="field-label">Confirm PIN</label>
+                                <input id="pos-pin-confirm" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password"
+                                       maxlength="8" class="input dp-pos-pin-input" @bind="pinConfirm" @bind:event="oninput" />
+                            </div>
+                            @if (!string.IsNullOrEmpty(pinSettingsError))
+                            {
+                                <p class="dp-pos-error" role="alert">@pinSettingsError</p>
+                            }
+                            <div class="dp-pos-dialog-actions">
+                                <button type="button" class="btn-secondary btn-sm" @onclick="ClosePinForm">Cancel</button>
+                                <button type="button" class="btn-primary btn-sm" @onclick="SavePinAsync" disabled="@(!CanSavePin)">Save PIN</button>
+                            </div>
+                        </div>
                     }
                     else
                     {
-                        <p class="field-hint">That's the most this till can show. Remove one to add another.</p>
+                        <div class="dp-pos-dialog-actions is-start">
+                            <button type="button" class="btn-secondary btn-sm" @onclick="OpenPinForm">
+                                <Icon Name="shield" Class="w-4 h-4" />
+                                <span>@(hasPin ? "Change PIN" : "Set a manager PIN")</span>
+                            </button>
+                            @if (hasPin)
+                            {
+                                <button type="button" class="btn-ghost btn-sm dp-pos-remove-pin" @onclick="RequestRemovePin">Remove PIN</button>
+                            }
+                        </div>
                     }
-                </div>
-
-                <label class="dp-pos-switch">
-                    <span class="dp-pos-switch-text"><strong>Ask for a tip</strong><small>Shows the tip buttons once there is an amount.</small></span>
-                    <input type="checkbox" role="switch" data-tips-on checked="@(prefs.Tips.Count > 0)" @onchange="e => SetTipsAsync(e.Value is true ? PosPrefs.DefaultTips : [])" />
-                </label>
-                @if (prefs.Tips.Count > 0)
-                {
-                    <div class="field dp-pos-set-field">
-                        <label class="field-label" for="pos-set-tips">Tip choices, in percent</label>
-                        <input id="pos-set-tips" class="input tabular-nums" inputmode="decimal" autocomplete="off" aria-describedby="pos-set-tips-hint"
-                               value="@string.Join(", ", prefs.Tips)" @onchange="e => SetTipsAsync(PosPrefs.ParseTips(e.Value?.ToString()))" />
-                        <p id="pos-set-tips-hint" class="field-hint">Up to four whole numbers, separated by commas.</p>
-                    </div>
-                }
-
-                <div class="dp-pos-set-field">
-                    <p class="field-label">Screen theme</p>
-                    <ThemePicker />
-                </div>
-            </section>
-
-            <section class="dp-pos-set-section" aria-labelledby="pos-set-security">
-                <h3 id="pos-set-security" class="section-label">Manager PIN</h3>
-                <p class="dp-pos-muted dp-pos-small">
-                    @(hasPin ? "A PIN is set." : "No PIN set.") A 4–8 digit PIN gates destructive actions on this tablet (right now: unpairing).
-                    The PIN never leaves the browser.
-                </p>
-                @if (pinFormOpen)
-                {
-                    <div class="dp-pos-pin-form">
-                        <div class="field">
-                            <label for="pos-pin-new" class="field-label">New PIN</label>
-                            <input id="pos-pin-new" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password"
-                                   maxlength="8" class="input dp-pos-pin-input" @bind="pinNew" @bind:event="oninput" />
-                        </div>
-                        <div class="field">
-                            <label for="pos-pin-confirm" class="field-label">Confirm PIN</label>
-                            <input id="pos-pin-confirm" type="password" inputmode="numeric" pattern="[0-9]*" autocomplete="new-password"
-                                   maxlength="8" class="input dp-pos-pin-input" @bind="pinConfirm" @bind:event="oninput" />
-                        </div>
-                        @if (!string.IsNullOrEmpty(pinSettingsError))
-                        {
-                            <p class="dp-pos-error" role="alert">@pinSettingsError</p>
-                        }
-                        <div class="dp-pos-dialog-actions">
-                            <button type="button" class="btn-secondary btn-sm" @onclick="ClosePinForm">Cancel</button>
-                            <button type="button" class="btn-primary btn-sm" @onclick="SavePinAsync" disabled="@(!CanSavePin)">Save PIN</button>
-                        </div>
-                    </div>
-                }
-                else
-                {
-                    <div class="dp-pos-dialog-actions is-start">
-                        <button type="button" class="btn-secondary btn-sm" @onclick="OpenPinForm">
-                            <Icon Name="shield" Class="w-4 h-4" />
-                            <span>@(hasPin ? "Change PIN" : "Set a manager PIN")</span>
-                        </button>
-                        @if (hasPin)
-                        {
-                            <button type="button" class="btn-ghost btn-sm dp-pos-remove-pin" @onclick="RequestRemovePin">Remove PIN</button>
-                        }
-                    </div>
-                }
-            </section>
+                </section>
+            }
         </div>
     </div>
 }
@@ -1007,6 +1017,8 @@
             var me = await resp.Content.ReadFromJsonAsync<MeResponse>(lifetime.Token);
             if (me is null) return;
             var store = me.Stores.FirstOrDefault(s => s.Id == device.StoreId);
+            if (store is not null) storeItems = store.PosItems ?? [];
+            lastStoreCheck = DateTime.UtcNow;
             ddAvailable = me.DdSurfacesEnabled && store is { DigiDollarEnabled: true };
             if (!ddAvailable && IsDd)
             {
@@ -1146,6 +1158,7 @@
         currency = savedCurrency ?? PosEntry.Dgb;
         recentCurrencies = PosEntry.NormalizeRecent(await SafeLoadAsync<string[]>("digipayPos.loadRecent"));
         prefs = PosPrefs.Normalize(await SafeLoadAsync<PosPrefs>("digipayPos.loadPrefs"));
+        await KeepAwakeAsync();
         StartTicker();
         if (IsFiat) _ = RefreshPriceAsync();
         // No currency picked on this tablet yet: start in the store's default currency.
@@ -1455,12 +1468,18 @@
 
     // One timer for the page: refreshes the quote every minute while in fiat (and retries a missing one), and
     // re-renders now and then so "updated 12s ago" stays true.
+    private static readonly TimeSpan StoreCheckEvery = TimeSpan.FromMinutes(3);
+    private DateTime lastStoreCheck;
+
     private void StartTicker()
     {
         tickTimer ??= new System.Threading.Timer(_ => _ = InvokeAsync(async () =>
         {
-            if (lifetime.IsCancellationRequested || screen != Screen.Keypad || !IsFiat) return;
+            if (lifetime.IsCancellationRequested || screen != Screen.Keypad) return;
             var now = DateTime.UtcNow;
+            // What the dashboard changed since, such as an item's price; not in the middle of a sale.
+            if (IsIdle && now - lastStoreCheck >= StoreCheckEvery) { lastStoreCheck = now; await LoadDdAvailabilityAsync(); }
+            if (!IsFiat) return;
             var due = quote is null ? now - lastPriceAttempt >= QuoteRefreshEvery : now - quoteLoadedAt >= QuoteRefreshEvery;
             if (due) await RefreshPriceAsync();
             else StateHasChanged();
@@ -2226,18 +2245,26 @@
         catch (JSException) { }
     }
 
-    private string itemName = "", itemPrice = "";
-    private string? itemError;
+    private static readonly (string Key, string Text)[] SettingsGroups = [("selling", "Selling"), ("screen", "Screen"), ("security", "Security")];
+    private string settingsGroup = "selling";
 
-    private async Task AddSavedItemAsync()
+    /// <summary>The store's items, kept in the dashboard and the same on all its tablets; null until they are known.</summary>
+    private Dictionary<string, List<PosItem>>? storeItems;
+    private bool ItemsFromStore => storeItems is { Count: > 0 };
+
+    /// <summary>The buttons in this currency. Items saved on the tablet, from before the store had any, only count without those.</summary>
+    private IReadOnlyList<PosItem> Items => ItemsFromStore ? storeItems!.GetValueOrDefault(currency) ?? [] : prefs.ItemsFor(currency);
+
+    private async Task SetStayAwakeAsync(bool on)
     {
-        var name = itemName.Trim();
-        itemError = null;
-        if (name.Length == 0) { itemError = "Give the item a name."; return; }
-        if (PosEntry.Parse(itemPrice.Trim().Replace(',', '.')) is not { } price || PosEntry.Round(price, currency) <= 0) { itemError = "Enter a price, such as 3.50."; return; }
-        if (prefs.ItemsFor(currency).Any(i => i.Name.Equals(name, StringComparison.OrdinalIgnoreCase))) { itemError = $"{name} is already there. Remove it first to change its price."; return; }
-        await SetPrefAsync(() => prefs.Items[currency] = [.. prefs.ItemsFor(currency), new PosItem(name, price)]);
-        itemName = itemPrice = "";
+        await SetPrefAsync(() => prefs.StayAwake = on);
+        await KeepAwakeAsync();
+    }
+
+    private async Task KeepAwakeAsync()
+    {
+        try { await JS.InvokeVoidAsync("digipayPos.keepAwake", prefs.StayAwake); }
+        catch (JSException) { } catch (JSDisconnectedException) { }
     }
 
     private Task RemoveItemAsync(PosItem item) =>
@@ -2412,7 +2439,8 @@
         string StoreId, string StoreName, string DeviceLabel);
 
     public record MeStoreDto(string Id, string Name, string? DefaultCurrency = null,
-        bool DigiDollarEnabled = false, string? DefaultCurrencyEffective = null, bool BuyerChoiceEnabled = true);
+        bool DigiDollarEnabled = false, string? DefaultCurrencyEffective = null, bool BuyerChoiceEnabled = true,
+        Dictionary<string, List<PosItem>>? PosItems = null);
 
     // GET /v1/pay/stores/{id}: only what the till needs from the store.
     private sealed record StoreDefaultsDto(string Id, string? DefaultCurrency = null,

@@ -91,7 +91,7 @@ public sealed class PaidAlerts(IHttpClientFactory http, IJSRuntime js, ToastServ
         var p = news[0];
         var amount = p.Currency == "DD" ? $"{((p.AmountCentsDd ?? 0) / 100m).ToString("#,0.00", System.Globalization.CultureInfo.InvariantCulture)} DD"
             : p.FiatAmount is { } fiat && !string.IsNullOrEmpty(p.FiatCurrency) ? Fiat.Format(fiat, p.FiatCurrency)
-            : $"{((p.ReceivedSatoshis > 0 ? p.ReceivedSatoshis : p.AmountSatoshis) / 100_000_000m).ToString("#,0.########", System.Globalization.CultureInfo.InvariantCulture)} DGB";
+            : Dgb.Text(p.ReceivedSatoshis > 0 ? p.ReceivedSatoshis : p.AmountSatoshis);
         return $"{amount} received{(string.IsNullOrWhiteSpace(p.Label) ? "" : $" · {p.Label}")}";
     }
 

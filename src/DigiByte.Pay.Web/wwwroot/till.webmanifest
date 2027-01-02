@@ -1,0 +1,15 @@
+{
+  "id": "/pos",
+  "name": "DigiPay till",
+  "short_name": "Till",
+  "description": "Take DigiByte payments at the counter.",
+  "start_url": "/pos",
+  "scope": "/pos",
+  "display": "standalone",
+  "background_color": "#020b1f",
+  "theme_color": "#020b1f",
+  "icons": [
+    { "src": "/digipay-logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/digipay-logo-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

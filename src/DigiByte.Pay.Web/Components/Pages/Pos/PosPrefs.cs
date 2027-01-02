@@ -41,6 +41,9 @@ public sealed class PosPrefs
     /// <summary>Things the shop sells often, per currency code, at most <see cref="MaxItems"/> each.</summary>
     [JsonPropertyName("items")] public Dictionary<string, List<PosItem>> Items { get; set; } = new();
 
+    /// <summary>Keep the screen from going to sleep while the till is open.</summary>
+    [JsonPropertyName("stayAwake")] public bool StayAwake { get; set; } = true;
+
     /// <summary>The tip buttons in percent, lowest first; none means that the till doesn't ask.</summary>
     [JsonPropertyName("tips")] public List<int> Tips { get; set; } = [.. DefaultTips];
 
@@ -68,6 +71,7 @@ public sealed class PosPrefs
                 .Where(i => i.Price > 0).DistinctBy(i => i.Name, StringComparer.OrdinalIgnoreCase).Take(MaxItems).ToList();
             if (clean.Count > 0) n.Items[c] = clean;
         }
+        n.StayAwake = p.StayAwake;
         n.Tips = CleanTips(p.Tips ?? [.. DefaultTips]);
         return n;
     }

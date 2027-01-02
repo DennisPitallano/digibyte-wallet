@@ -1,0 +1,56 @@
+@namespace DigiByte.Pay.Web.Components.Pages
+@implements IDisposable
+@inject IJSRuntime JS
+@* Puts the till on the home screen, without the browser around it. Shown only where that can be done from here: where the
+   browser offers it, or on an iPhone or iPad, where its own Share menu does. Nothing once the till runs installed. *@
+@if (state is "ready" or "ios")
+{
+    <div class="dp-pos-install" data-install="@state">
+        @if (state == "ready")
+        {
+            <button type="button" class="btn-secondary btn-sm" @onclick="InstallAsync"><Icon Name="download" Class="w-4 h-4" /><span>Install the till as an app</span></button>
+            <p class="field-hint">It gets its own icon and opens full screen.</p>
+        }
+        else
+        {
+            <p class="m-0"><strong>Use it as an app</strong></p>
+            <p class="field-hint">In Safari, tap Share, then Add to Home Screen, and open the till from its new icon.@(Paired ? " It starts unconnected there, so you'll need a new code from your dashboard." : " Do that first, then connect it there.")</p>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public bool Paired { get; set; }
+
+    private string? state;
+    private DotNetObjectReference<PosInstall>? self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            self = DotNetObjectReference.Create(this);
+            state = await JS.InvokeAsync<string?>("digipayPos.watchInstall", self);
+            StateHasChanged();
+        }
+        catch (JSException) { } catch (JSDisconnectedException) { } catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task OnInstallState(string value) => InvokeAsync(() => { state = value; StateHasChanged(); });
+
+    private async Task InstallAsync()
+    {
+        try { await JS.InvokeVoidAsync("digipayPos.install"); }
+        catch (JSException) { }
+    }
+
+    public void Dispose()
+    {
+        _ = StopAsync();
+        self?.Dispose();
+    }
+
+    private async Task StopAsync() { try { await JS.InvokeVoidAsync("digipayPos.watchInstall", (object?)null); } catch { } }
+}

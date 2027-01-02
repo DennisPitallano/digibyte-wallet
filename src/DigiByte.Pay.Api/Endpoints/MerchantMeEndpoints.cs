@@ -208,6 +208,7 @@ public static class MerchantMeEndpoints
             ? "USD" : s.DefaultCurrency,
         s.BuyerChoiceEnabled,
         s.PayPageEnabled,
+        PosItems = DigiByte.Pay.Api.Services.PosItems.Read(s.PosItems),
         s.DdDonationAddress,
         // specs/035 contract S4: the key itself is never returned, only enough to check it against the wallet.
         DdKey = DdKeyDto(s, ddUnpaidRun),

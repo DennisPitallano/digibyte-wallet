@@ -20,7 +20,7 @@
         {
             @* The number the cashier rang up first, the DGB that arrived under it. *@
             <div class="dp-pos-result-amount tabular-nums">@Fiat.Format(fiat, Session.FiatCurrency)</div>
-            <div class="dp-pos-equiv tabular-nums">@PosEntry.FormatDgb(Received) DGB</div>
+            <div class="dp-pos-equiv tabular-nums">@Dgb.Text(Received)</div>
         }
         else
         {

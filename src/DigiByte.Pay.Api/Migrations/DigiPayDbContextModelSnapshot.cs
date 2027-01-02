@@ -1007,6 +1007,9 @@ namespace DigiByte.Pay.Api.Migrations
                     b.Property<bool>("PayPageEnabled")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("PosItems")
+                        .HasColumnType("text");
+
                     b.Property<string>("ReceiveAddress")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)");

@@ -207,6 +207,38 @@
                 window.addEventListener('offline', offlineHandler);
             }
         },
+        // Keeps the screen on while the till is open. The browser lets go of it whenever the page is hidden, and may
+        // refuse (a nearly empty battery), so it is asked for again when the page shows and at the next touch.
+        keepAwake: function (on) {
+            awakeWanted = !!on;
+            if (awakeWanted) {
+                if (!awakeBound) {
+                    awakeBound = true;
+                    document.addEventListener('visibilitychange', stayAwake);
+                    document.addEventListener('pointerdown', stayAwake);
+                }
+                return stayAwake();
+            }
+            const held = awakeLock;
+            awakeLock = null;
+            if (held) held.release().catch(function () { });
+        },
+
+        // Installing: 'installed', 'ready' (the browser can ask), 'ios' (Share menu) or 'none'. Later changes are told to
+        // the component that asked; null stops that.
+        watchInstall: function (dotnetRef) {
+            installWatcher = dotnetRef;
+            return dotnetRef ? installState() : null;
+        },
+        install: async function () {
+            const offer = installOffer;
+            if (!offer) return;
+            installOffer = null;
+            offer.prompt();
+            await offer.userChoice.catch(function () { });
+            tellInstall();
+        },
+
         unbindKeys: function () {
             if (keyHandler) document.removeEventListener('keydown', keyHandler);
             if (pointerHandler) document.removeEventListener('pointerdown', pointerHandler);
@@ -217,6 +249,37 @@
             keyHandler = pointerHandler = onlineHandler = offlineHandler = null;
         },
     };
+
+    let awakeWanted = false, awakeBound = false, awakeLock = null, awakeAsking = false;
+    async function stayAwake() {
+        const nav = window.navigator;
+        if (!awakeWanted || awakeLock || awakeAsking || !nav || !nav.wakeLock || document.visibilityState === 'hidden') return;
+        awakeAsking = true;
+        try {
+            const lock = await nav.wakeLock.request('screen');
+            if (!awakeWanted) { lock.release().catch(function () { }); return; }
+            awakeLock = lock;
+            lock.addEventListener('release', function () { if (awakeLock === lock) awakeLock = null; });
+        } catch { /* refused: the next touch asks again */ }
+        finally { awakeAsking = false; }
+    }
+
+    let installOffer = null, installWatcher = null;
+    function installState() {
+        const nav = window.navigator || {};
+        const standalone = nav.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        if (standalone) return 'installed';
+        if (installOffer) return 'ready';
+        const ua = nav.userAgent || '';
+        return /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1) ? 'ios' : 'none';
+    }
+    function tellInstall(state) {
+        if (installWatcher) installWatcher.invokeMethodAsync('OnInstallState', state || installState()).catch(function () { });
+    }
+    if (window.addEventListener) {
+        window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); installOffer = e; tellInstall(); });
+        window.addEventListener('appinstalled', function () { installOffer = null; tellInstall('installed'); });
+    }
 
     let keyHandler = null;
     let pointerHandler = null;

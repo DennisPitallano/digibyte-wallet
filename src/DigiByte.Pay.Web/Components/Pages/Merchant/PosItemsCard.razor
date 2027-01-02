@@ -1,0 +1,86 @@
+@namespace DigiByte.Pay.Web.Components.Pages.Merchant
+@* What the shop sells often: buttons on every tablet of the store. Saved as soon as something changes. *@
+<section class="card p-5 flex flex-col gap-3 mt-4" id="items" tabindex="-1" data-pos-items>
+    <h2 class="text-base font-semibold m-0 text-slate-900 dark:text-white">Items on the till</h2>
+    <p class="text-sm text-slate-500 dark:text-slate-400 m-0">What you sell often, such as a coffee. Each one is a button on all your tablets; tap a few to add up a sale.</p>
+    <div>
+        <button type="button" class="btn-secondary btn-sm" aria-haspopup="dialog" aria-label="@($"Prices in {currency}, change")" @onclick="() => picking = true">
+            <CurrencyFlag Code="@currency" /><span>Prices in @currency</span><Icon Name="chevron-down" Class="w-4 h-4" />
+        </button>
+        <CurrencyPicker Id="items-currency-picker" IsOpen="picking" Selected="@currency" IncludeDgb="true" IncludeDd="@DdOffered"
+                        Title="Prices in" Hint="A tablet shows the items priced in the currency it is set to."
+                        OnSelected="Pick" OnClosed="() => picking = false" />
+    </div>
+    @if (List.Count > 0)
+    {
+        <ul class="list-none p-0 m-0" aria-label="@($"Items in {currency}")">
+            @foreach (var item in List)
+            {
+                <li class="flex items-center justify-between gap-2 min-h-[2.75rem] border-t border-slate-200 dark:border-dgb-800" @key="item.Name">
+                    <span class="min-w-0 break-words text-sm text-slate-900 dark:text-white"><strong>@item.Name</strong> <span class="tabular-nums">@PosEntry.Money(item.Price, currency)</span></span>
+                    <button type="button" class="btn-ghost btn-sm shrink-0" aria-label="@($"Remove {item.Name}")" disabled="@busy" @onclick="() => RemoveAsync(item)">Remove</button>
+                </li>
+            }
+        </ul>
+    }
+    @if (List.Count < PosPrefs.MaxItems || Existing is not null)
+    {
+        <form class="grid grid-cols-[minmax(0,1fr)_7rem] sm:grid-cols-[minmax(0,1fr)_8rem_auto] gap-2 items-end" @onsubmit="AddAsync">
+            <div class="field"><label class="field-label" for="item-name">Name</label>
+                <input id="item-name" class="input" maxlength="@PosPrefs.MaxItemName" autocomplete="off" placeholder="Coffee" @bind="name" @bind:event="oninput" /></div>
+            <div class="field"><label class="field-label" for="item-price">Price</label>
+                <input id="item-price" class="input tabular-nums" inputmode="decimal" autocomplete="off" placeholder="@PosEntry.Placeholder(currency)" @bind="price" @bind:event="oninput" /></div>
+            <button type="submit" class="btn-secondary col-span-2 sm:col-span-1" disabled="@busy" aria-busy="@(busy ? "true" : null)">@(busy ? "Saving…" : Existing is null ? "Add" : "Change price")</button>
+        </form>
+    }
+    else
+    {
+        <p class="field-hint">That's the most a tablet can show. Remove one to add another.</p>
+    }
+    @if (error is not null)
+    {
+        <p class="field-error" role="alert">@error</p>
+    }
+    <p class="field-hint m-0">Open tablets pick up changes within a few minutes.</p>
+</section>
+
+@code {
+    [Parameter] public Dictionary<string, List<PosItem>>? Items { get; set; }
+    [Parameter] public string DefaultCurrency { get; set; } = "USD";
+    [Parameter] public bool DdOffered { get; set; }
+    /// <summary>Saves the whole list; returns a plain error, or null when it worked.</summary>
+    [Parameter, EditorRequired] public Func<Dictionary<string, List<PosItem>>, Task<string?>> Save { get; set; } = default!;
+
+    private string? picked;
+    private string currency => picked ?? (Items is { Count: > 0 } && !Items.ContainsKey(DefaultCurrency) ? Items.Keys.First() : DefaultCurrency);
+    private bool picking, busy;
+    private string name = "", price = "";
+    private string? error;
+
+    private List<PosItem> List => Items?.GetValueOrDefault(currency) ?? [];
+    private PosItem? Existing => List.FirstOrDefault(i => i.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private void Pick(string code) => (picked, picking, error) = (code, false, null);
+
+    private async Task AddAsync()
+    {
+        error = null;
+        if (name.Trim().Length == 0) { error = "Give the item a name."; return; }
+        if (PosEntry.Parse(price.Trim().Replace(',', '.')) is not { } value || PosEntry.Round(value, currency) <= 0) { error = "Enter a price, such as 3.50."; return; }
+        var item = new PosItem(name.Trim(), PosEntry.Round(value, currency));
+        var old = Existing;
+        if (await SaveAsync(old is null ? [.. List, item] : List.Select(i => i == old ? item : i).ToList())) name = price = "";
+    }
+
+    private Task RemoveAsync(PosItem item) => SaveAsync(List.Where(i => i != item).ToList());
+
+    private async Task<bool> SaveAsync(List<PosItem> list)
+    {
+        busy = true;
+        picked = currency; // stays here when the last one goes
+        var all = new Dictionary<string, List<PosItem>>(Items ?? []) { [currency] = list };
+        error = await Save(all);
+        busy = false;
+        return error is null;
+    }
+}
