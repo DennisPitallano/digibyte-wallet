@@ -24,6 +24,7 @@ public class DigiPayDbContext : DbContext
     public DbSet<MapListing> MapListings => Set<MapListing>();
     public DbSet<MapPicture> MapPictures => Set<MapPicture>();
     public DbSet<MapPlace> MapPlaces => Set<MapPlace>();
+    public DbSet<MapPlacePicture> MapPlacePictures => Set<MapPlacePicture>();
     public DbSet<MapReport> MapReports => Set<MapReport>();
     public DbSet<MapOperatorAction> MapOperatorActions => Set<MapOperatorAction>();
     public DbSet<MapSettings> MapSettings => Set<MapSettings>();
@@ -252,6 +253,18 @@ public class DigiPayDbContext : DbContext
             e.Property(p => p.Kind).HasMaxLength(10).IsRequired();
             e.Property(p => p.Jpeg).IsRequired();
             e.HasOne<MapListing>().WithMany().HasForeignKey(p => p.ListingId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<MapPlacePicture>(e =>
+        {
+            e.ToTable("MapPlacePictures");
+            e.HasKey(p => p.Id);
+            e.HasIndex(p => new { p.PlaceId, p.Kind }).IsUnique();
+            e.Property(p => p.Id).HasMaxLength(32);
+            e.Property(p => p.PlaceId).HasMaxLength(32).IsRequired();
+            e.Property(p => p.Kind).HasMaxLength(10).IsRequired();
+            e.Property(p => p.Jpeg).IsRequired();
+            e.HasOne<MapPlace>().WithMany().HasForeignKey(p => p.PlaceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<MapPlace>(e =>

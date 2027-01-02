@@ -484,6 +484,34 @@ namespace DigiByte.Pay.Api.Migrations
                     b.ToTable("MapPlaces", (string)null);
                 });
 
+            modelBuilder.Entity("DigiByte.Pay.Api.Data.MapPlacePicture", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<byte[]>("Jpeg")
+                        .IsRequired()
+                        .HasColumnType("bytea");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("PlaceId")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlaceId", "Kind")
+                        .IsUnique();
+
+                    b.ToTable("MapPlacePictures", (string)null);
+                });
+
             modelBuilder.Entity("DigiByte.Pay.Api.Data.MapReport", b =>
                 {
                     b.Property<string>("Id")
@@ -1086,6 +1114,15 @@ namespace DigiByte.Pay.Api.Migrations
                     b.HasOne("DigiByte.Pay.Api.Data.MapListing", null)
                         .WithMany()
                         .HasForeignKey("ListingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("DigiByte.Pay.Api.Data.MapPlacePicture", b =>
+                {
+                    b.HasOne("DigiByte.Pay.Api.Data.MapPlace", null)
+                        .WithMany()
+                        .HasForeignKey("PlaceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

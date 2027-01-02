@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiByte.Pay.Api.Services.Map;
 
 /// <summary>What a visitor sends to suggest a business (specs/048 contracts/api.md).</summary>
-public sealed record MapSuggestionInput(string? Name, string? Category, string? Address, MapSuggestionTown? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, MapSuggestionPin? Pin = null);
+public sealed record MapSuggestionInput(string? Name, string? Category, string? Address, MapSuggestionTown? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, MapSuggestionPin? Pin = null, byte[]? Logo = null, byte[]? Photo = null);
 /// <summary>Where the visitor says it is. Only a help for the operator, who confirms or moves it.</summary>
 public sealed record MapSuggestionPin(double? Lat, double? Lon);
 public sealed record MapSuggestionTown(string? Name, string? Cc, double? Lat, double? Lon);
@@ -20,6 +20,8 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
     public const int PerVisitor = 5;
     public const int MaxWaiting = 200;
     public const int MaxProof = 500;
+    /// <summary>The fields with a logo and a photo in them, which take a third more as text. Pay.Web has the same limit.</summary>
+    public const int MaxRequest = 230_000;
     /// <summary>A pin further than this from the chosen town is a mistake.</summary>
     public const double MaxPinKm = 50;
 
@@ -49,8 +51,21 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
         }, null);
     }
 
+    /// <summary>The cleaned pictures sent along, or which of them can't be accepted.</summary>
+    public static (List<MapPlacePicture> Pictures, string? Field) CheckPictures(MapSuggestionInput input, string placeId)
+    {
+        var pictures = new List<MapPlacePicture>();
+        foreach (var (kind, file) in new[] { (MapPicture.Logo, input.Logo), (MapPicture.Photo, input.Photo) })
+        {
+            if (file is null) continue;
+            if (MapPictureRules.Clean(file, kind) is not { } jpeg) return ([], kind);
+            pictures.Add(new() { Id = $"pic_{RandomId.New(16)}", PlaceId = placeId, Kind = kind, Jpeg = jpeg });
+        }
+        return (pictures, null);
+    }
+
     /// <summary>Stores a suggestion that was already checked. A refused one doesn't count towards the visitor's limit.</summary>
-    public async Task<(MapSuggestionResult Result, TimeSpan RetryAfter)> AddAsync(string visitor, MapPlace place, CancellationToken ct)
+    public async Task<(MapSuggestionResult Result, TimeSpan RetryAfter)> AddAsync(string visitor, MapPlace place, IReadOnlyList<MapPlacePicture> pictures, CancellationToken ct)
     {
         await _storing.WaitAsync(ct);
         try
@@ -61,6 +76,7 @@ public sealed class MapSuggestionIntake(IServiceScopeFactory scopes, TimeProvide
             var db = scope.ServiceProvider.GetRequiredService<DigiPayDbContext>();
             if (await db.MapPlaces.CountAsync(p => p.Status == MapPlaceStatus.Waiting, ct) >= MaxWaiting) return (MapSuggestionResult.QueueFull, TimeSpan.Zero);
             db.MapPlaces.Add(place);
+            db.MapPlacePictures.AddRange(pictures);
             await db.SaveChangesAsync(ct);
             _limit.Count(visitor, now);
             return (MapSuggestionResult.Stored, TimeSpan.Zero);

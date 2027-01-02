@@ -55,7 +55,7 @@
     <meta name="digipay-build" content="@DigiByte.Pay.Web.BuildInfo.Id" />
     <link rel="stylesheet" href="@Assets["DigiByte.Pay.Web.styles.css"]" />
     <ImportMap />
-    <HeadOutlet @rendermode="InteractiveServer"/>
+    <HeadOutlet @rendermode="HeadRenderMode"/>
     @* Theme boot script: runs synchronously in <head> and sets the `dark` class on <html>
        before first paint, so no page flashes the wrong theme (FR-027). *@
     <script src="@Assets["theme.js"]"></script>
@@ -94,7 +94,7 @@
        the first HTML, then become interactive for live updates (spec 032, FR-013a, research R8).
        The public website (/, /features, /about, /sdks, /docs/...) is prerendered the same way.
        The dashboard and POS keep prerendering off: they read the browser's storage before they can
-       draw anything. *@
+       draw anything. A page marked [ExcludeFromInteractiveRouting] stays as it arrived; there only the site menu is live (SiteLayout). *@
     <Routes @rendermode="PageRenderMode" />
     <ReconnectModal />
     <script src="@Assets["_framework/blazor.web.js"]" defer></script>
@@ -110,7 +110,11 @@
 
     private bool Prerendered => UsesPrerendering(HttpContext?.Request.Path.Value);
 
-    private IComponentRenderMode PageRenderMode => Prerendered ? ShopperMode : AppMode;
+    /// <summary>A page that stays as it arrived. Its title must then not be redrawn either, as nothing live knows it.</summary>
+    private bool Still => HttpContext?.AcceptsInteractiveRouting() == false;
+
+    private IComponentRenderMode? PageRenderMode => Still ? null : Prerendered ? ShopperMode : AppMode;
+    private IComponentRenderMode? HeadRenderMode => Still ? null : RenderMode.InteractiveServer;
 
     /// <summary>Shopper pages and the public website arrive as full HTML; the dashboard and POS don't.</summary>
     public static bool UsesPrerendering(string? path) => IsShopperPage(path) || IsPublicPage(path);

@@ -98,7 +98,12 @@ export async function expectNoSeriousA11yViolations(page, { disableRules = [], e
         .exclude('[id^="mc-widget"]');
     for (const sel of exclude) builder = builder.exclude(sel);
     if (disableRules.length) builder = builder.disableRules(disableRules);
-    const results = await builder.analyze();
+    let results = await builder.analyze();
+    // Blazor takes the title away for a few hundredths of a second as a page goes live. Look again once it is back; without one this fails.
+    if (results.violations.some((v) => v.id === 'document-title')) {
+        await expect(page).toHaveTitle(/\S/);
+        results = await builder.analyze();
+    }
     const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
     const report = serious
         .map((v) => `${v.impact} ${v.id}: ${v.help}\n${v.nodes.slice(0, 5).map((n) => `   ${n.target.join(' ')}  ${n.failureSummary?.split('\n').slice(1, 2).join('')}`).join('\n')}`)

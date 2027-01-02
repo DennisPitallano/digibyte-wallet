@@ -229,11 +229,65 @@ span.map-pin { cursor: default; }
 [data-map-offer] { padding-bottom: 0.25rem; }
 .map-suggest-town { position: relative; }
 /* "Add your business": the same form on a page of its own. */
-.map-add { max-width: 40rem; margin: 0 auto; padding: 2rem 1rem 3rem; overflow-wrap: anywhere; }
-.map-add > div { display: flex; flex-direction: column; gap: 1rem; }
-.map-add > .map-add-sent { align-items: flex-start; }
+.map-add { max-width: 66rem; margin: 0 auto; padding: 2rem 1rem 3rem; overflow-wrap: anywhere; }
+.map-add > [data-add-form] { display: flex; flex-direction: column; gap: 1rem; }
+.map-add .dp-docs-lead { max-width: 44rem; margin-bottom: 0.5rem; }
+/* Read in this order on a phone. On a desktop the preview stays in view beside the steps. */
+.map-add-grid, .map-add-sent { display: grid; gap: 1.25rem; align-items: start; }
+.map-add-grid > *, .map-add-sent > * { min-width: 0; }
+.map-add-steps, .map-step, .map-add-end, .map-add-preview, .map-add-own, .map-add-thanks { display: flex; flex-direction: column; gap: 1rem; }
+.map-add-preview, .map-add-own { gap: 0.5rem; }
+.map-step { padding: 1.25rem; }
+.map-step > h2 { display: flex; align-items: center; gap: 0.625rem; }
+.map-step-number { flex: none; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--ui-ghost-hover); color: var(--ui-ghost-text); font-size: 0.875rem; }
+.map-add-preview .map-card { max-width: none; }
+.map-add-own { padding: 1.25rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+.map-add-own p, .map-add-thanks p { margin: 0; }
+.map-add-end > button { width: 100%; justify-content: center; }
+.map-add-next { display: flex; flex-direction: column; gap: 0.5rem; margin: 0; padding-left: 1.25rem; list-style: decimal; }
+@media (min-width: 60rem) {
+    .map-add-grid, .map-add-sent { grid-template-columns: minmax(0, 1fr) 21rem; gap: 1.5rem; }
+    .map-add-grid > .map-add-preview { position: sticky; top: 5.5rem; }
+    .map-add .map-choices { grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); }
+}
 .map-add a:not([class]) { color: var(--ui-ghost-text); text-decoration: underline; }
-.map-form > fieldset > button { width: 100%; justify-content: center; }
+/* The merchant's own page: steps with the preview beside them where there is room, which the dashboard's menu decides too. */
+.map-edit-room { container-type: inline-size; }
+.map-edit { display: grid; gap: 1rem; align-items: start; }
+.map-edit > * { min-width: 0; }
+.map-edit-steps, .map-edit-preview, .map-edit-save { display: flex; flex-direction: column; gap: 1rem; }
+.map-edit-preview, .map-edit-save { gap: 0.5rem; }
+.map-edit-preview p, .map-edit-save p { margin: 0; }
+.map-edit-preview .map-card { max-width: none; }
+.map-edit-save { padding: 0.75rem 1rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); }
+/* Changes that wait stay in reach, above the phone's menu at the bottom. */
+.map-edit-save.is-waiting { position: sticky; bottom: 1rem; z-index: 5; box-shadow: var(--ui-shadow-raised); }
+.map-edit-remove { justify-self: start; }
+@media (max-width: 1023px) { .map-edit-save.is-waiting { bottom: calc(6rem + env(safe-area-inset-bottom)); } }
+@container (min-width: 50rem) {
+    .map-edit { grid-template-columns: minmax(0, 1fr) 20rem; }
+    .map-edit-preview { grid-column: 2; grid-row: 1 / span 3; position: sticky; top: 1rem; }
+    .map-edit-save, .map-edit-remove { grid-column: 1; }
+}
+.map-state { padding: 0.1875rem 0.625rem; border-radius: 999px; background: var(--ui-ghost-hover); color: var(--ui-text); font-size: 0.8125rem; font-weight: 600; }
+.map-state.is-on { background: #047857; color: #ffffff; }
+.map-pin-state { display: flex; align-items: center; gap: 0.375rem; margin: 0; font-size: 0.875rem; }
+.map-pin-state.is-set { font-weight: 600; }
+.map-pin-state svg { flex: none; }
+/* Choices as large as a finger, each with its sign or logo. The field itself lies over all of it, unseen. */
+.map-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.25rem, 1fr)); gap: 0.5rem; }
+.map-choice { position: relative; display: flex; align-items: center; gap: 0.5rem; min-height: 3rem; padding: 0.5rem 0.75rem; border: 1px solid var(--ui-input-border); border-radius: 0.75rem; background: var(--ui-surface); color: var(--ui-text); font-size: 0.875rem; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.map-choice > span { min-width: 0; }
+.map-choice input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.map-choice img, .map-sign { flex: none; }
+.map-choice img { width: 1.75rem; height: 1.75rem; border-radius: 50%; }
+.map-sign { width: 1.25rem; height: 1.25rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.map-choice:hover { background: var(--ui-ghost-hover); }
+/* Chosen: a thicker edge and a tick, so not by colour alone. */
+.map-choice:has(:checked) { border-color: var(--ui-ghost-text); box-shadow: inset 0 0 0 1px var(--ui-ghost-text); background: var(--ui-ghost-hover); }
+.map-choice:has(:checked)::after { content: ""; position: absolute; top: 0.375rem; right: 0.625rem; width: 0.3125rem; height: 0.625rem; border: solid var(--ui-ghost-text); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.map-choice:has(:focus-visible) { outline: 3px solid var(--ui-focus); outline-offset: 2px; }
+.map-choices[aria-invalid="true"] .map-choice, .map-choice:has([aria-invalid="true"]) { border-color: var(--ui-error); }
 .map-report [hidden], .map-add [hidden] { display: none; }
 .map-card-go ul { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; list-style: none; }
 .map-credits { margin-top: auto; border-top: 1px solid var(--ui-border); font-size: 0.8125rem; color: var(--ui-text-muted); }

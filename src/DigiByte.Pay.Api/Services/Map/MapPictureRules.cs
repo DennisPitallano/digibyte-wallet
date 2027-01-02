@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Services.Map;
 
-/// <summary>The ids of a listing's pictures, without the pictures.</summary>
+/// <summary>The ids of a listing's or a community place's pictures, without the pictures.</summary>
 public sealed record PictureIds(string? Logo, string? Photo)
 {
     public static readonly PictureIds None = new(null, null);
@@ -83,10 +83,14 @@ public static class MapPictureRules
         }
     }
 
-    /// <summary>The pictures visitors may see, by listing. Whether a listing itself is public is for <see cref="MapVisibility"/> to say.</summary>
-    public static async Task<Dictionary<string, PictureIds>> ApprovedAsync(DigiPayDbContext db, string? listingId, CancellationToken ct) =>
-        (await db.MapPictures.AsNoTracking().Where(p => p.ApprovedAt != null && (listingId == null || p.ListingId == listingId))
-            .Select(p => new { p.ListingId, p.Kind, p.Id }).ToListAsync(ct))
-        .GroupBy(p => p.ListingId).ToDictionary(g => g.Key, g => new PictureIds(
+    /// <summary>
+    /// The pictures visitors may see, by listing or community place, or of only one. Whether that itself is public is for
+    /// <see cref="MapVisibility"/> to say.
+    /// </summary>
+    public static async Task<Dictionary<string, PictureIds>> ApprovedAsync(DigiPayDbContext db, string? ownerId, CancellationToken ct) =>
+        (await db.MapPictures.AsNoTracking().Where(p => p.ApprovedAt != null && (ownerId == null || p.ListingId == ownerId))
+            .Select(p => new { Owner = p.ListingId, p.Kind, p.Id }).ToListAsync(ct))
+        .Concat(await db.MapPlacePictures.AsNoTracking().Where(p => ownerId == null || p.PlaceId == ownerId).Select(p => new { Owner = p.PlaceId, p.Kind, p.Id }).ToListAsync(ct))
+        .GroupBy(p => p.Owner).ToDictionary(g => g.Key, g => new PictureIds(
             g.FirstOrDefault(p => p.Kind == MapPicture.Logo)?.Id, g.FirstOrDefault(p => p.Kind == MapPicture.Photo)?.Id));
 }

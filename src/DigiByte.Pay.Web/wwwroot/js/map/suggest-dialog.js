@@ -16,11 +16,18 @@ export const PROBLEMS = {
     currency: 'Choose what the place takes.',
     proofUrl: 'Add a link that starts with https:// to a public page or post showing that it takes DigiByte. Without one DigiPay can\'t check it.',
     website: 'Enter a full address that starts with https://, or leave it empty.',
+    logo: "This logo can't be used. Choose another one or remove it.",
+    photo: "This photo can't be used. Choose another one or remove it.",
 };
 
 const secure = text => {
     try { return new URL(text).protocol === 'https:'; } catch { return false; }
 };
+
+/** People type "example.com" as often as the whole address. */
+const fullLink = text => /^[^\s:/]+\.[^\s:/.]{2,}([/?#]\S*)?$/.test(text) ? `https://${text}` : text;
+/** Buttons, which have no wrong value of their own. */
+const BUTTONS = new Set(['pin', 'logo', 'photo']);
 
 /** The first field that can't be right, or null. The API checks everything again. */
 export function wrongField(s) {
@@ -38,9 +45,10 @@ export const problem = status => status === 429 ? "You've sent several places al
  * @param options.send sends the suggestion; fails with an error that has `status` and, if there was one, the answer's `body`
  * @param options.done called after it was sent
  * @param options.show opens a place that is already on the map
+ * @param options.changed called when something was typed or chosen, and when the form was emptied
  * @param options.closed called each time the dialog closes, to put the focus back
  */
-export function suggestDialog(dialog, { signal, towns, send, done, show, closed = () => {} }) {
+export function suggestDialog(dialog, { signal, towns, send, done, show, changed = () => {}, closed = () => {} }) {
     const close = () => dialog.close?.();
     const form = dialog.querySelector('form');
     const part = name => dialog.querySelector(`[data-suggest-${name}]`);
@@ -51,21 +59,28 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
 
     const value = name => field(name).value.trim();
     const read = () => ({
-        name: value('name'), category: value('category'), address: value('address'), town, pin,
-        dgb: field('currency').checked, dd: part('dd').checked, proofUrl: value('proofUrl'), website: value('website') || null,
+        name: value('name'), category: dialog.querySelector('[data-suggest-category]:checked')?.value ?? '', address: value('address'), town, pin,
+        dgb: field('currency').checked, dd: part('dd').checked, proofUrl: fullLink(value('proofUrl')), website: fullLink(value('website')) || null,
     });
     function mark(name) {
         for (const key of Object.keys(PROBLEMS)) {
-            // A button, which has no wrong value of its own.
-            if (key === 'pin') continue;
+            if (BUTTONS.has(key)) continue;
             if (key === name) field(key).setAttribute('aria-invalid', 'true');
             else field(key).removeAttribute('aria-invalid');
         }
     }
+    // Next to the field it is about, as the form is longer than a screen; otherwise above the button.
+    const home = error.parentNode, next = error.nextSibling;
     function fail(text, name) {
+        const box = name && field(name).closest?.('.field');
+        if (box) box.append(error);
+        else if (error.parentNode !== home) home.insertBefore(error, next);
         error.textContent = text;
         mark(name);
-        if (name) field(name).focus();
+        if (!name) return;
+        // Of the categories the first, as their group itself can't have the focus.
+        (name === 'category' ? part('category') : field(name)).focus();
+        error.scrollIntoView({ block: 'nearest' });
     }
     function ask(found) {
         match = found;
@@ -165,12 +180,13 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             townNote.classList.remove('sr-only');
             townNote.textContent = [name, region, countryName(cc)].filter(Boolean).join(', ');
             if (!pin) picker?.then(made => made?.show(lat, lon, 13, false));
+            changed();
         },
     });
     // Another text is another town, until one is chosen again.
     field('town').addEventListener('input', () => { town = null; }, { signal });
     // The question was about what was typed before.
-    form.addEventListener('input', () => { fail(''); if (match) ask(null); }, { signal });
+    form.addEventListener('input', () => { fail(''); if (match) ask(null); changed(); }, { signal });
     part('cancel')?.addEventListener('click', close, { signal });
     dialog.addEventListener('close', () => {
         sending?.abort();
@@ -197,6 +213,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             closeMap();
             setPin(null, null, '');
             ask(null);
+            changed();
             close();
             done();
         } catch (e) {
@@ -205,7 +222,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
             sending = null;
             const wrong = e.body?.field;
             if (e.status === 409 && e.body?.match) ask(e.body.match);
-            else if (e.status === 400 && wrong in PROBLEMS) { ask(null); fail(PROBLEMS[wrong], wrong); }
+            else if (e.status === 400 && wrong in PROBLEMS && field(wrong)) { ask(null); fail(PROBLEMS[wrong], wrong); }
             else fail(problem(e.status));
         } finally {
             if (!sending) submit.removeAttribute('aria-disabled');
@@ -226,6 +243,8 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
     }, { signal });
 
     return {
+        /** What the form holds now, as it would be sent. */
+        read,
         /** @param cc a country code: its towns then come first */
         open(cc = null) {
             fail('');

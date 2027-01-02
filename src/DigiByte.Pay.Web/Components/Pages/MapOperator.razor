@@ -85,6 +85,20 @@ else
                         <p class="text-sm">Last checked @clock.Show(last).@(tab == Tab.Due ? place.OnMap ? " It leaves the map 7 months after that." : " It has left the map since. A new check puts it back." : "")</p>
                     }
                     <p class="text-sm">Shown as proof: <a class="underline" href="@SafeLink(place.ProofUrl)" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" data-proof>@place.ProofUrl<span class="sr-only"> (opens another site in a new tab)</span></a></p>
+                    @if (place.Pictures is { Count: > 0 } sent)
+                    {
+                        <div class="@(place.Status == "waiting" ? "ui-banner ui-banner-info flex-col items-start" : null)" data-item-pictures>
+                            @if (place.Status == "waiting")
+                            {
+                                <p>Sent with a @string.Join(" and a ", sent.Select(p => p.Kind)). Approving the place shows @(sent.Count == 1 ? "it" : "them") to everyone.</p>
+                            }
+                            @if (sent.Any(p => picturesFailed.Contains(p.Id)))
+                            {
+                                <p role="alert">A picture couldn't be loaded. Refresh the page before you decide.</p>
+                            }
+                            <button type="button" class="btn-secondary btn-sm" data-remove-pictures disabled="@busy" @onclick="() => strippingPlace = place">Take the pictures off</button>
+                        </div>
+                    }
                     @if (place.Similar.Count > 0)
                     {
                         <div class="ui-banner ui-banner-warning flex-col items-start" data-similar>
@@ -225,6 +239,10 @@ else
             <p class="field-hint">The merchant sees this.</p>
         </div>
     </ConfirmDialog>
+    <ConfirmDialog Open="strippingPlace is not null" Title="Take the pictures off?" ConfirmLabel="Take them off"
+                   Busy="busy" OnCancel="() => strippingPlace = null" OnConfirm='() => ActOnPlaceAsync(strippingPlace!, "remove-pictures", null)'>
+        <p>They are deleted for good. The place itself stays as it is.</p>
+    </ConfirmDialog>
     <ConfirmDialog Open="refusing is not null" Title="@(refusing?.Status == "waiting" ? "Reject this suggestion?" : "Remove this place?")" ConfirmLabel="@(refusing?.Status == "waiting" ? "Reject" : "Remove")"
                    Busy="busy" ConfirmDisabled="string.IsNullOrWhiteSpace(reason)" OnCancel="() => refusing = null"
                    OnConfirm='() => ActOnPlaceAsync(refusing!, refusing!.Status == "waiting" ? "reject" : "remove", reason)'>
@@ -271,7 +289,7 @@ else
     private ItemDto? hiding, refusingPictures;
     private readonly Dictionary<string, string> pictureData = [];
     private readonly HashSet<string> picturesFailed = [];
-    private MapPlaceReview.PlaceDto? refusing;
+    private MapPlaceReview.PlaceDto? refusing, strippingPlace;
     private readonly Dictionary<string, ElementReference> cards = [];
     private ElementReference mapElement;
     private IJSObjectReference? cardModule, mapModule, map;
@@ -333,7 +351,7 @@ else
                 cardsStale = false;
                 cardModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "/js/map/card.js");
                 foreach (var entry in Entries)
-                    if (cards.TryGetValue(entry.Key, out var element)) await cardModule.InvokeVoidAsync("show", element, entry.Item is { } listed ? await WithPicturesAsync(listed) : entry.Place);
+                    if (cards.TryGetValue(entry.Key, out var element)) await cardModule.InvokeVoidAsync("show", element, entry.Item is { } listed ? await WithPicturesAsync(listed) : entry.Place is { } place ? await WithPicturesAsync(place) : null);
             }
             if (shownMap != mountedMap) await MountMapAsync();
         }
@@ -344,7 +362,19 @@ else
     /// <summary>The listing with the pictures themselves: the browser can't ask for those that wait, as it has no sign-in to send with them.</summary>
     private async Task<ItemDto> WithPicturesAsync(ItemDto item)
     {
-        foreach (var picture in item.Pictures ?? [])
+        var (logo, photo) = await PicturesAsync(item.Pictures);
+        return item with { Logo = logo, Photo = photo };
+    }
+
+    private async Task<MapPlaceReview.PlaceDto> WithPicturesAsync(MapPlaceReview.PlaceDto place)
+    {
+        var (logo, photo) = await PicturesAsync(place.Pictures);
+        return place with { Logo = logo, Photo = photo };
+    }
+
+    private async Task<(string? Logo, string? Photo)> PicturesAsync(List<MapPlaceReview.PictureDto>? pictures)
+    {
+        foreach (var picture in pictures ?? [])
         {
             if (pictureData.ContainsKey(picture.Id) || picturesFailed.Contains(picture.Id)) continue;
             try
@@ -356,8 +386,8 @@ else
             catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { picturesFailed.Add(picture.Id); }
             if (picturesFailed.Contains(picture.Id)) StateHasChanged();
         }
-        string? Of(string kind) => item.Pictures?.Find(p => p.Kind == kind) is { } p ? pictureData.GetValueOrDefault(p.Id) : null;
-        return item with { Logo = Of("logo"), Photo = Of("photo") };
+        string? Of(string kind) => pictures?.Find(p => p.Kind == kind) is { } p ? pictureData.GetValueOrDefault(p.Id) : null;
+        return (Of("logo"), Of("photo"));
     }
 
     // One map at a time: a browser allows only a few at once.
@@ -452,10 +482,10 @@ else
         try
         {
             using var response = await SendAsync(HttpMethod.Post, $"{Path}/places/{Uri.EscapeDataString(place.Id)}/{action}", new { version = place.Version, reason = why });
-            if (response.IsSuccessStatusCode) Toasts.Success(action switch { "reject" => "Rejected.", "remove" => "Removed from the map.", _ => "Checked. It stays on the map for another 6 months." });
+            if (response.IsSuccessStatusCode) Toasts.Success(action switch { "reject" => "Rejected.", "remove" => "Removed from the map.", "remove-pictures" => "The pictures are off.", _ => "Checked. It stays on the map for another 6 months." });
             else if (response.StatusCode is HttpStatusCode.Conflict or HttpStatusCode.NotFound) Toasts.Warning("That place changed in the meantime. Look at it again.");
             else Toasts.Error(await ApiError.ReadAsync(response));
-            refusing = null;
+            refusing = strippingPlace = null;
             await LoadAsync();
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException) { Toasts.Error(ApiError.Network); }
@@ -518,6 +548,5 @@ else
     private sealed record ItemDto(string Id, Guid Version, string Name, string Cat, string? Description, string? Website, string? Phone, Dictionary<string, string[]>? Hours,
         string? Tz, string? Cc, bool Approx, string? Address, double? Lat, double? Lon, bool Dgb, bool Dd, bool OnMap, DateTime? PublishedAt, DateTime? HiddenAt, string? HiddenReason,
         DateTime? ReviewRequestedAt, bool AccountHasHidden, MapPlaceReview.PlaceDto? Replaces,
-        List<PictureDto>? Pictures = null, string? Logo = null, string? Photo = null);
-    private sealed record PictureDto(string Id, string Kind, bool Waiting);
+        List<MapPlaceReview.PictureDto>? Pictures = null, string? Logo = null, string? Photo = null);
 }

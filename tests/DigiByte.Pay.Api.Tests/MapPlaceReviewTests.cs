@@ -69,7 +69,7 @@ public class MapPlaceReviewTests : IAsyncLifetime
             card.GetProperty("dgb").GetBoolean(), card.GetProperty("dd").GetBoolean(), card.GetProperty("paid").GetBoolean()));
         Assert.Equal(JsonValueKind.Null, card.GetProperty("website").ValueKind);
         // The whole card: no payment link, no proof link, nothing about the suggestion.
-        Assert.Equal(["address", "approx", "cat", "cc", "checkedAt", "dd", "dgb", "id", "kind", "lat", "lon", "name", "new", "paid", "website"], card.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(["address", "approx", "cat", "cc", "checkedAt", "dd", "dgb", "id", "kind", "lat", "logo", "lon", "name", "new", "paid", "photo", "website"], card.EnumerateObject().Select(p => p.Name).Order());
         var list = await host.Send(HttpMethod.Get, "/v1/pay/public/map/listings", null);
         Assert.Contains("plc_a", list.Text);
         Assert.DoesNotContain("secret-proof", list.Text);

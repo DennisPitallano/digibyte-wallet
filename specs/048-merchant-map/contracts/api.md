@@ -33,7 +33,7 @@ for with a sign-in token. Errors are only `not_found` (also while closed), `inva
 for suggestions also the API's own 400 and 409.
 
 ### `POST /v1/pay/public/map/suggestions`
-`{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked", "pin": { "lat", "lon" }? }`. A `pin` more than 50 km from the town is refused with `field` `pin`.
+`{ "name", "category", "address", "town": { "name", "cc", "lat", "lon" }, "dgb", "dd", "proofUrl", "website", "sameAsChecked", "pin": { "lat", "lon" }?, "logo"?, "photo"? }`, at most 230 kB. `logo` and `photo` are JPEGs in base64, with the rules for a merchant's; a refused one is named in `field`. A `pin` more than 50 km from the town is refused with `field` `pin`.
 `town` is one of the results of the places route; the server checks it against its own list. While the map is closed it never answers 409,
 except to an operator, as that would tell what is listed; operators see similar places when they review.
 
@@ -47,7 +47,7 @@ except to an operator, as that would tell what is listed; operators see similar 
 
 ### `GET /v1/pay/public/map/pictures/{id}`
 
-An approved picture of a listing that is public right now, as `image/jpeg` with an `ETag`; 404 otherwise. Items of the list and the card
+An approved picture of a listing, or one of a community place, that is public right now, as `image/jpeg` with an `ETag`; 404 otherwise. Items of the list and the card
 name theirs in `logo` and `photo` (null without one). The website passes it on at `/map/data/pictures/{id}`, kept by browsers for 4 minutes.
 
 ### `POST /v1/pay/public/map/reports`
@@ -82,6 +82,7 @@ Publish, remove and confirm write `AuditEvents`. Entries never include the exact
 | `POST /v1/pay/operator/map/listings/{id}/{reviewed\|hide\|restore}` | `reason` required for hide. `hide` on a hidden listing keeps it hidden with a new reason and answers the merchant's request |
 | `POST /v1/pay/operator/map/places/{id}/{approve\|reject\|remove\|recheck}` | `approve` must carry `lat` and `lon`, and may carry corrected fields. 409 `maybe_same` with `matches` if a similar place is within 200 m (of the area, for a store that shows only its area; the match then says `approx`), unless `sameAsChecked`. On an approved place it corrects it and is recorded as `correct`. `reason` required for reject and remove. 409 `wrong_status` when the action doesn't fit |
 | `POST /v1/pay/operator/map/listings/{id}/remove-pictures` | `reason` required; deletes the pictures, the listing stays. 409 `no_pictures`. `reviewed` and `restore` instead approve the pictures that wait |
+| `POST /v1/pay/operator/map/places/{id}/remove-pictures` | Deletes the pictures of a waiting or approved place, the place stays. 409 `no_pictures`. `reject`, `remove` and `replace-place` delete them too |
 | `GET /v1/pay/operator/map/pictures/{id}` | Any picture, also a waiting one. Items name theirs in `pictures` (`id`, `kind`, `waiting`) |
 | `POST /v1/pay/operator/map/listings/{id}/replace-place` | Confirms the place the merchant named is the same; the place becomes `replaced`. 409 `no_place` or `not_on_map`. `reviewed` instead says that it is another one |
 | `POST /v1/pay/operator/map/reports/{id}/resolve` | `{ "count" }`: how often it had been reported when the operator looked. 204; 409 `changed` if it was reported again since, so no note is closed unread; 404 once closed. Recorded with the report's reason |

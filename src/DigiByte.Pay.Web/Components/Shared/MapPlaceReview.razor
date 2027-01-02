@@ -304,7 +304,11 @@
     private sealed record ProblemDto(string? Error, string? Field, List<MatchDto>? Matches);
 
     public sealed record PlaceDto(string Id, Guid Version, string Kind, string Name, string Cat, string? Website, string Cc, string Address, string Town, double TownLat, double TownLon,
-        double? Lat, double? Lon, bool Dgb, bool Dd, string ProofUrl, string Status, DateTime CreatedAt, DateTime? CheckedAt, bool OnMap, List<MatchDto> Similar);
+        double? Lat, double? Lon, bool Dgb, bool Dd, string ProofUrl, string Status, DateTime CreatedAt, DateTime? CheckedAt, bool OnMap, List<MatchDto> Similar,
+        List<PictureDto>? Pictures = null, string? Logo = null, string? Photo = null);
+
+    /// <summary>A logo or photo, without the picture itself.</summary>
+    public sealed record PictureDto(string Id, string Kind, bool Waiting);
 
     /// <summary>Something that may be the same business.</summary>
     public sealed record MatchDto(string Id, string Name, string? Address, string State, string? Reason, bool Approx = false)

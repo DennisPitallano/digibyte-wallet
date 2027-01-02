@@ -1,73 +1,96 @@
-@* What DigiPay asks about a business without a DigiPay store (specs/048 FR-030, FR-031): in "Suggest it" on the map and on the page
-   "Add your business". js/map/suggest-dialog.js reads and checks them, so nothing here may redraw after the first time. *@
-<div class="field">
-    <label class="field-label" for="map-suggest-name">@(Owner ? "Name of your business" : "Name of the business")</label>
-    <input id="map-suggest-name" class="input" maxlength="60" autocomplete="off" data-suggest-field-name />
-</div>
-<div class="field">
-    <label class="field-label" for="map-suggest-category">Category</label>
-    <select id="map-suggest-category" class="input" data-suggest-field-category>
-        <option value="">Choose a category</option>
-        @foreach (var (value, label) in MapListingPanel.Categories)
-        {
-            <option value="@value">@label</option>
-        }
-    </select>
-</div>
-<div class="field">
-    <label class="field-label" for="map-suggest-address">Address</label>
-    <input id="map-suggest-address" class="input" maxlength="200" autocomplete="off" placeholder="Street, number and postcode" data-suggest-field-address />
-</div>
-<div class="field map-suggest-town">
-    <label class="field-label" for="map-suggest-town">Town</label>
-    <input id="map-suggest-town" class="input" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type to search"
-           role="combobox" aria-expanded="false" aria-controls="map-suggest-towns" aria-autocomplete="list" aria-describedby="map-suggest-town-note" data-suggest-field-town />
-    <div class="map-options" id="map-suggest-towns" role="listbox" aria-label="Towns" data-suggest-towns hidden></div>
-    <p class="field-hint" id="map-suggest-town-note" role="status" data-suggest-town-note></p>
-</div>
-<div class="field" role="group" aria-labelledby="map-suggest-pin" aria-describedby="map-suggest-pin-hint">
-    <p class="field-label" id="map-suggest-pin">Exact spot (optional)</p>
-    <p class="field-hint" id="map-suggest-pin-hint">A pin on the right building helps DigiPay@(Owner ? " and your customers" : "") find it. Use your location only if you are there now: DigiPay gets the pin, not who you are.</p>
-    <div class="flex gap-2 flex-wrap">
-        <button type="button" class="btn-secondary btn-sm" data-suggest-field-pin><Icon Name="map-pin" Class="w-4 h-4" /> Place a pin</button>
-        <button type="button" class="btn-secondary btn-sm" data-suggest-here>Use my location</button>
-    </div>
-    <p class="field-hint" role="status" data-suggest-pin-note></p>
-    <div class="map-frame map-frame-suggest" data-suggest-pin-map hidden></div>
-    <div data-suggest-pin-tools hidden>
-        <p class="field-hint">Click the map to place the pin, then drag it or move it with the arrow keys. The streets come from OpenFreeMap, which then sees which area you look at.</p>
-        <div class="flex gap-2 flex-wrap">
-            <button type="button" class="btn-ghost btn-sm" data-suggest-pin-middle>Put the pin in the middle</button>
-            <a class="btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" data-suggest-pin-look hidden>See it in Street View<span class="sr-only"> (opens in a new tab)</span></a>
-            <button type="button" class="btn-ghost btn-sm" data-suggest-pin-remove>Remove the pin</button>
-        </div>
-    </div>
-</div>
-<fieldset>
-    <legend class="field-label">@(Owner ? "What do you take?" : "What does it take?")</legend>
-    <label class="map-report-reason"><input type="checkbox" data-suggest-field-currency /> DigiByte (DGB)</label>
-    <label class="map-report-reason"><input type="checkbox" data-suggest-dd /> DigiDollar</label>
-</fieldset>
-<div class="field">
-    <label class="field-label" for="map-suggest-proof">Link that shows it</label>
-    <input id="map-suggest-proof" class="input" type="url" maxlength="500" autocomplete="off" placeholder="https://" aria-describedby="map-suggest-proof-hint" data-suggest-field-proofUrl />
-    <p class="field-hint" id="map-suggest-proof-hint">@(Owner ? "A public page or post showing that you take DigiByte, for example on your website or your social media. Only DigiPay sees this link." : "A public page or post showing that the place takes DigiByte. Only DigiPay sees this link.")</p>
-</div>
-<div class="field">
-    <label class="field-label" for="map-suggest-website">@(Owner ? "Your website (optional)" : "Website of the business (optional)")</label>
-    <input id="map-suggest-website" class="input" type="url" maxlength="200" autocomplete="off" placeholder="https://" data-suggest-field-website />
-</div>
-<p class="field-hint">DigiPay doesn't ask or store who you are, so it can't reply.</p>
-<p class="field-error" role="alert" data-suggest-error></p>
-<div class="ui-banner ui-banner-info flex-col items-start" role="group" aria-labelledby="map-suggest-same" data-suggest-same hidden>
-    <p id="map-suggest-same"><strong>Is it this one?</strong> <span data-suggest-match-name></span>, <span data-suggest-match-where></span></p>
-    <div class="flex gap-2 flex-wrap">
-        <button type="button" class="btn-primary btn-sm" data-suggest-yes aria-describedby="map-suggest-same">Yes, show it</button>
-        <button type="button" class="btn-secondary btn-sm" data-suggest-no>@(Owner ? "No, add mine" : "No, send my suggestion")</button>
-    </div>
-</div>
+@* What DigiPay asks about a business without a DigiPay store (specs/048 FR-030, FR-031): in "Suggest it" on the map and, in numbered
+   steps, on the page "Add your business". js/map/suggest-dialog.js reads and checks them, so nothing here may redraw after the first
+   time. MapSuggestEnd holds the messages. *@
+@if (Owner)
+{
+    @Step(1, "Your business", Business)
+    @Step(2, "Where it is", Spot)
+    @Step(3, "Payment", Takes)
+}
+else
+{
+    @Business
+    @Spot
+    @Takes
+}
 
 @code {
-    /// <summary>Worded for the owner instead of a visitor.</summary>
+    /// <summary>Worded for the owner instead of a visitor, and in steps.</summary>
     [Parameter] public bool Owner { get; set; }
+
+    internal static RenderFragment Step(int number, string title, RenderFragment content) => @<section class="card map-step" aria-labelledby="map-step-@number">
+        <h2 class="block-title" id="map-step-@number"><span class="map-step-number" aria-hidden="true">@number</span> @title</h2>
+        @content
+    </section>;
+
+    private RenderFragment Business => @<text>
+    <div class="field">
+        <label class="field-label" for="map-suggest-name">@(Owner ? "Name of your business" : "Name of the business")</label>
+        <input id="map-suggest-name" class="input" maxlength="60" autocomplete="off" data-suggest-field-name />
+    </div>
+    <div class="field">
+        <p class="field-label" id="map-suggest-category">Category</p>
+        <div class="map-choices" role="radiogroup" aria-labelledby="map-suggest-category" data-suggest-field-category>
+            @foreach (var (value, label) in MapListingPanel.Categories)
+            {
+                <label class="map-choice"><input type="radio" name="map-suggest-category" value="@value" data-suggest-category /><MapSign Category="@value" /><span>@label</span></label>
+            }
+        </div>
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-suggest-website">@(Owner ? "Your website (optional)" : "Website of the business (optional)")</label>
+        <input id="map-suggest-website" class="input" type="url" inputmode="url" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="example.com" data-suggest-field-website />
+    </div>
+    </text>;
+
+    private RenderFragment Spot => @<text>
+        @if (Owner)
+        {
+            <p class="text-sm">Only businesses open to the public, never a private home.</p>
+        }
+    <div class="field">
+        <label class="field-label" for="map-suggest-address">Address</label>
+        <input id="map-suggest-address" class="input" maxlength="200" autocomplete="off" placeholder="Street, number and postcode" data-suggest-field-address />
+    </div>
+    <div class="field map-suggest-town">
+        <label class="field-label" for="map-suggest-town">Town</label>
+        <input id="map-suggest-town" class="input" type="search" maxlength="60" autocomplete="off" spellcheck="false" placeholder="Type to search"
+               role="combobox" aria-expanded="false" aria-controls="map-suggest-towns" aria-autocomplete="list" aria-describedby="map-suggest-town-note" data-suggest-field-town />
+        <div class="map-options" id="map-suggest-towns" role="listbox" aria-label="Towns" data-suggest-towns hidden></div>
+        <p class="field-hint" id="map-suggest-town-note" role="status" data-suggest-town-note></p>
+    </div>
+    <div class="field" role="group" aria-labelledby="map-suggest-pin" aria-describedby="map-suggest-pin-hint">
+        <p class="field-label" id="map-suggest-pin">Exact spot (optional)</p>
+        <p class="field-hint" id="map-suggest-pin-hint">A pin on the right building helps DigiPay@(Owner ? " and your customers" : "") find it. Use your location only if you are there now: DigiPay gets the pin, not who you are.</p>
+        <div class="flex gap-2 flex-wrap">
+            <button type="button" class="btn-secondary btn-sm" data-suggest-field-pin><Icon Name="map-pin" Class="w-4 h-4" /> Place a pin</button>
+            <button type="button" class="btn-secondary btn-sm" data-suggest-here>Use my location</button>
+        </div>
+        <p class="field-hint" role="status" data-suggest-pin-note></p>
+        <div class="map-frame map-frame-suggest" data-suggest-pin-map hidden></div>
+        <div data-suggest-pin-tools hidden>
+            <p class="field-hint">Click the map to place the pin, then drag it or move it with the arrow keys. The streets come from OpenFreeMap, which then sees which area you look at.</p>
+            <div class="flex gap-2 flex-wrap">
+                <button type="button" class="btn-ghost btn-sm" data-suggest-pin-middle>Put the pin in the middle</button>
+                <a class="btn-ghost btn-sm" target="_blank" rel="noopener noreferrer" data-suggest-pin-look hidden>See it in Street View<span class="sr-only"> (opens in a new tab)</span></a>
+                <button type="button" class="btn-ghost btn-sm" data-suggest-pin-remove>Remove the pin</button>
+            </div>
+        </div>
+    </div>
+    </text>;
+
+    private RenderFragment Takes => @<text>
+    <div class="field" role="group" aria-labelledby="map-suggest-takes">
+        <p class="field-label" id="map-suggest-takes">@(Owner ? "What do you take?" : "What does it take?")</p>
+        <div class="map-choices is-coins">
+            <label class="map-choice"><input type="checkbox" data-suggest-field-currency /><img src="/digibyte-logo.svg" alt="" width="28" height="28" /><span>DigiByte (DGB)</span></label>
+            <label class="map-choice"><input type="checkbox" data-suggest-dd /><img src="/images/digidollar-logo-64.png" alt="" width="28" height="28" /><span>DigiDollar</span></label>
+        </div>
+    </div>
+    <div class="field">
+        <label class="field-label" for="map-suggest-proof">@(Owner ? "Where can we see that you take DigiByte?" : "Where can we see that it takes DigiByte?")</label>
+        <input id="map-suggest-proof" class="input" type="url" inputmode="url" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste a link" aria-describedby="map-suggest-proof-hint" data-suggest-field-proofUrl />
+        <p class="field-hint" id="map-suggest-proof-hint">@(Owner ? "A page of your website, a post on X or Facebook, or a photo of your sign that you shared online. Only DigiPay sees this link." : "For example its website, or a post on X or Facebook with a photo of the sign. Only DigiPay sees this link.")</p>
+    </div>
+    </text>;
 }

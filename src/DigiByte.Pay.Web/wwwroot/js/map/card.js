@@ -127,7 +127,7 @@ function noteOf(place) {
     return `Suggested by the community. DigiPay hasn't verified payments here.${when}`;
 }
 
-const kindOf = place => `${place.kind === 'place' ? 'Community place' : 'DigiPay store'} · ${CATEGORIES[place.cat] ?? CATEGORIES.other}`;
+const kindOf = place => `${place.kind === 'place' ? 'Community place' : 'DigiPay store'}${place.cat === '' ? '' : ` · ${CATEGORIES[place.cat] ?? CATEGORIES.other}`}`;
 
 /** What stands out about a place, as a list, or null. */
 function marksOf(place, now) {
@@ -211,5 +211,6 @@ export function focusField(id) {
     const field = document.getElementById(id);
     const folded = field?.closest('details');
     if (folded) folded.open = true;
-    field?.focus();
+    // Of a group of choices the first, as the group itself can't have the focus.
+    (field?.matches('[role=radiogroup]') ? field.querySelector('input') : field)?.focus();
 }

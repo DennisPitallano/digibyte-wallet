@@ -180,19 +180,49 @@ public class MapListingPanelTests : BunitContext
     public void Nothing_is_asked_when_no_community_place_is_near() => Assert.Empty(Show(State("published", filled: true, open: true)).FindAll("[data-map-same]"));
 
     [Fact]
-    public void Publishing_waits_for_the_preview()
+    public void The_preview_is_there_from_the_start_and_only_the_button_publishes()
     {
         var cut = Show(State(filled: true));
-        Assert.True(cut.Find("[data-publish]").HasAttribute("disabled"));
-        cut.Find("form").Submit();
-        Assert.False(Sent("PUT"));
-
-        cut.Find("[data-show-preview]").Click();
         Assert.Contains("Everyone will be able to see this", cut.Markup);
         cut.WaitForAssertion(() => Assert.NotEmpty(card.Invocations["show"]));
+        // Enter in a field.
+        cut.Find("form").Submit();
+        Assert.False(Sent("PUT"));
         cut.Find("[data-publish]").Click();
         cut.WaitForAssertion(() => Assert.True((bool)LastPut["publish"]!));
         Assert.Equal("Street 1", (string?)LastPut["address"]);
+    }
+
+    [Fact]
+    public void What_publishing_still_needs_is_said()
+    {
+        var cut = Show();
+        Assert.Equal("Still needed: the address, the pin, a category.", cut.Find("[data-map-missing]").TextContent);
+        Assert.True(cut.Find("[data-publish]").HasAttribute("disabled"));
+        Assert.False(cut.Find("[data-save]").HasAttribute("disabled"));
+        cut.Find("#map-category input[value=food]").Change("food");
+        cut.Find("#map-name").Input("C");
+        cut.Find("[data-approximate]").Click();
+        Assert.Equal("Still needed: the pin, a name.", cut.Find("[data-map-missing]").TextContent);
+        Assert.Empty(Show(State(filled: true)).FindAll("[data-map-missing]"));
+    }
+
+    [Fact]
+    public void Unsaved_changes_are_said_until_they_are_saved()
+    {
+        var cut = Show(State("published", filled: true, open: true));
+        Assert.Equal("On the map", cut.Find("[data-map-state]").TextContent);
+        string Unsaved() => cut.Find("[data-map-unsaved]").TextContent;
+        Assert.Equal("", Unsaved());
+        var was = cut.Find("#map-name").GetAttribute("value");
+        cut.Find("#map-name").Input("Another name");
+        Assert.Equal("Unsaved changes", Unsaved());
+        cut.Find("#map-name").Input(was);
+        Assert.Equal("", Unsaved());
+        cut.Find("#map-has-hours").Change(true);
+        Assert.Equal("Unsaved changes", Unsaved());
+        cut.Find("form").Submit();
+        cut.WaitForAssertion(() => Assert.Equal("", Unsaved()));
     }
 
     [Fact]
@@ -210,7 +240,6 @@ public class MapListingPanelTests : BunitContext
     {
         var cut = Show(State(filled: true, blockers: [blocker]));
         Assert.Contains(text, cut.Find("[data-map-blocked]").TextContent);
-        cut.Find("[data-show-preview]").Click();
         Assert.True(cut.Find("[data-publish]").HasAttribute("disabled"));
         Assert.False(cut.Find("[data-save]").HasAttribute("disabled"));
     }
@@ -368,7 +397,6 @@ public class MapListingPanelTests : BunitContext
         var loaded = State("published", filled: true);
         (loaded["listing"]!["showRecentlyPaid"], loaded["listing"]!["recentlyPaid"]) = (wanted, paid);
         var cut = Show(loaded);
-        cut.Find("[data-show-preview]").Click();
         cut.WaitForAssertion(() => Assert.NotEmpty(card.Invocations["show"]));
         Assert.Equal(shown, System.Text.Json.JsonSerializer.SerializeToNode(card.Invocations["show"][^1].Arguments[1])!["paid"]!.GetValue<bool>());
     }

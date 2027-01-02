@@ -453,6 +453,22 @@ using (var scope = app.Services.CreateScope())
         }
         catch { }
 
+        // ...and before AddMapPlacePictures (specs/048): pictures sent with "Add your business".
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE IF NOT EXISTS "MapPlacePictures" (
+                    "Id" TEXT NOT NULL CONSTRAINT "PK_MapPlacePictures" PRIMARY KEY,
+                    "PlaceId" TEXT NOT NULL,
+                    "Kind" TEXT NOT NULL,
+                    "Jpeg" BLOB NOT NULL,
+                    CONSTRAINT "FK_MapPlacePictures_MapPlaces_PlaceId" FOREIGN KEY ("PlaceId") REFERENCES "MapPlaces" ("Id") ON DELETE CASCADE
+                )
+                """);
+            await db.Database.ExecuteSqlRawAsync("CREATE UNIQUE INDEX IF NOT EXISTS \"IX_MapPlacePictures_PlaceId_Kind\" ON \"MapPlacePictures\" (\"PlaceId\", \"Kind\")");
+        }
+        catch { }
+
         // ...and before AddDdMerchantKeys (specs/035): the store's DD key and the shared address sequences. A dev DB from
         // the unreleased spec 034 branch has a DdAddresses table of another shape; drop it (it held nothing real).
         foreach (var col in new[]

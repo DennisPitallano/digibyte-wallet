@@ -1,0 +1,15 @@
+@* Below the fields of MapSuggestFields: what went wrong, and whether the place is already on the map. js/map/suggest-dialog.js fills it. *@
+<p class="field-hint">DigiPay doesn't ask or store who you are, so it can't reply.</p>
+<p class="field-error" role="alert" data-suggest-error></p>
+<div class="ui-banner ui-banner-info flex-col items-start" role="group" aria-labelledby="map-suggest-same" data-suggest-same hidden>
+    <p id="map-suggest-same"><strong>Is it this one?</strong> <span data-suggest-match-name></span>, <span data-suggest-match-where></span></p>
+    <div class="flex gap-2 flex-wrap">
+        <button type="button" class="btn-primary btn-sm" data-suggest-yes aria-describedby="map-suggest-same">Yes, show it</button>
+        <button type="button" class="btn-secondary btn-sm" data-suggest-no>@(Owner ? "No, add mine" : "No, send my suggestion")</button>
+    </div>
+</div>
+
+@code {
+    /// <summary>Worded for the owner instead of a visitor.</summary>
+    [Parameter] public bool Owner { get; set; }
+}

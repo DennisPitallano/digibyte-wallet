@@ -634,6 +634,8 @@ html:not(.dark) .field-label .opacity-70 { opacity: 1; color: #475569; }
    dimmed until that side is chosen, so the selected side reads first; an unavailable side shows it in grey. */
 .ui-dd-logo { display: inline-block; flex-shrink: 0; border-radius: 9999px; object-fit: contain; vertical-align: middle; }
 .ui-dd-label { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+/* The sign beside its word, not above it. */
+.ui-theme-picker > .segmented-item { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; white-space: nowrap; }
 .segmented-item .ui-dd-logo { opacity: 0.7; transition: opacity var(--motion-base) var(--ease-out); }
 .segmented-item[aria-pressed="true"] .ui-dd-logo,
 .segmented-item:hover .ui-dd-logo { opacity: 1; }

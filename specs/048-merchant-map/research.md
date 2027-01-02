@@ -440,3 +440,6 @@ would need a Google key and tell Google about every visitor who opens a card. No
 - **In the database**, at most 160 kB per listing: no storage service, no recurring cost, and deleting a listing or account takes its
   pictures along. Worth another look at a few thousand listings with pictures.
 - **Looked over before they are public**, unlike the text of a listing, because one bad picture does more harm than a bad sentence.
+
+**Also for "Add your business"** (FR-044): anyone can send these, so they count towards the same 5 suggestions an hour, at most 200 places
+(about 32 MB) can wait, and pictures are deleted with a refusal instead of being kept for 12 months like the suggestion itself.
