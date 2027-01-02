@@ -9,7 +9,7 @@
     <DocsLayout Current="/docs/pos" Toc="Toc">
         <Extra>
             <div class="dp-docs-extra">
-                <a href="/features" class="dp-docs-nav-link">← Features tour</a>
+                <a href="/features" class="dp-docs-nav-link">← What you can do</a>
             </div>
         </Extra>
         <ChildContent>
@@ -36,7 +36,7 @@
                         </div>
                         <div class="card p-4">
                             <p class="text-xs font-bold uppercase tracking-wider text-dgb-500 mb-1">No staff login</p>
-                            <p class="text-sm text-slate-600 dark:text-slate-400 m-0">Staff see the amount pad and today's shift totals. A tablet can't record refunds, change settings or see API keys, and only works for its own store.</p>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 m-0">Staff see the amount pad, this till's recent sales and today's shift totals. A tablet can't record refunds, change settings or see API keys, and only works for its own store.</p>
                         </div>
                         <div class="card p-4">
                             <p class="text-xs font-bold uppercase tracking-wider text-dgb-500 mb-1">Looks after itself</p>
@@ -50,14 +50,14 @@
                     <h2 class="text-xl sm:text-2xl font-bold tracking-tight mb-3">2. Pair a tablet</h2>
                     <ol class="space-y-3 leading-relaxed text-slate-700 dark:text-slate-300 list-decimal pl-5 mb-4">
                         <li>In the dashboard, open <strong>POS tablets</strong> and, if you like, give the tablet a name (e.g. <em>Front counter</em>). The tablet is paired to the store selected in the dashboard.</li>
-                        <li>Click <strong>Generate code</strong>. A 6-character code appears with a countdown. It's valid for 10 minutes, can be used once, and stays on screen if you open another section and come back.</li>
+                        <li>Click <strong>Get a code</strong>. A 6-character code appears with a countdown. It's valid for 10 minutes, can be used once, and stays on screen if you open another section and come back.</li>
                         <li>On the tablet, browse to <code class="font-mono text-xs px-1 py-0.5 bg-white dark:bg-dgb-900 border border-slate-200 dark:border-dgb-800 rounded">pay.dgbwallet.app/pos</code>.</li>
                         <li>Scan the code with the tablet's camera, or type it, and press <strong>Connect this device</strong>. The dashboard switches to <em>Tablet paired</em>, and the tablet remembers itself from then on, with no sign-in at opening time.</li>
                         <li>Add the page to the home screen. On Safari: <em>Share → Add to Home Screen</em>. On Chrome: <em>⋮ → Install app</em>. It launches full-screen like a native app.</li>
                     </ol>
 
                     <figure class="mb-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-dgb-800 bg-white dark:bg-dgb-900 shadow-sm">
-                        <img src="/img/features/dashboard-pos-pair.png?v=2026-11-26b"
+                        <img src="/img/features/dashboard-pos-pair.png?v=2027-01-02"
                              alt="Dashboard POS tab showing a generated pairing code and list of paired devices"
                              loading="lazy"
                              class="block w-full h-auto" />
@@ -68,7 +68,7 @@
 
                     <div class="grid sm:grid-cols-2 gap-4 mb-5">
                         <figure class="rounded-2xl overflow-hidden border border-slate-200 dark:border-dgb-800 bg-white dark:bg-dgb-900 shadow-sm">
-                            <img src="/img/features/pos-pairing.png?v=2026-11-26b"
+                            <img src="/img/features/pos-pairing.png?v=2027-01-02"
                                  alt="POS tablet pairing screen with 6-character code input"
                                  loading="lazy"
                                  class="block w-full h-auto" />
@@ -77,12 +77,12 @@
                             </figcaption>
                         </figure>
                         <figure class="rounded-2xl overflow-hidden border border-slate-200 dark:border-dgb-800 bg-white dark:bg-dgb-900 shadow-sm">
-                            <img src="/img/features/pos-pairing-apikey.png?v=2026-11-26b"
-                                 alt="POS tablet pairing screen with API key tab selected"
+                            <img src="/img/features/pos-pairing-apikey.png?v=2027-01-02"
+                                 alt="POS tablet pairing screen asking for an API key"
                                  loading="lazy"
                                  class="block w-full h-auto" />
                             <figcaption class="px-4 py-2 text-xs text-slate-500 dark:text-slate-400 border-t border-slate-200 dark:border-dgb-800">
-                                Alternative — pair with a raw API key (headless setups).
+                                Alternative — connect with an API key.
                             </figcaption>
                         </figure>
                     </div>
@@ -96,7 +96,7 @@
                 <section id="take-payment" class="scroll-mt-20 mb-12">
                     <h2 class="text-xl sm:text-2xl font-bold tracking-tight mb-3">3. Take a payment</h2>
                     <figure class="mb-5 rounded-2xl overflow-hidden border border-slate-200 dark:border-dgb-800 bg-white dark:bg-dgb-900 shadow-sm">
-                        <img src="/img/features/pos-kiosk.png?v=2026-11-26b"
+                        <img src="/img/features/pos-kiosk.png?v=2027-01-02"
                              alt="POS kiosk with keypad, amount, tip presets, and Charge button"
                              loading="lazy"
                              class="block w-full h-auto" />
@@ -158,7 +158,7 @@
                         Account changes (stores, API keys, webhooks, refunds and cancellations from the dashboard) are written to an append-only audit log,
                         with who made the change (the key's prefix, never the secret) and a short description.
                     </p>
-                    <p class="leading-relaxed text-slate-700 dark:text-slate-300">Open the dashboard's <strong>Audit log</strong> to browse history. Sales from a tablet appear under <em>Payments</em> with a <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-500 text-[10px] font-bold">POS</span> tag and the tablet's name.</p>
+                    <p class="leading-relaxed text-slate-700 dark:text-slate-300">Open <strong>Activity</strong> in the dashboard to browse history. Sales from a tablet appear under <em>Payments</em> with a <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-500/10 text-indigo-500 text-[10px] font-bold">POS</span> tag and the tablet's name.</p>
                 </section>
 
                 @* ---------- 7. Manage devices ---------- *@

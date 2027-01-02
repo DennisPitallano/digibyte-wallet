@@ -19,6 +19,7 @@ builder.Services.AddRazorComponents()
 // Wallet-style notices and screen-reader announcements (spec 032). Scoped = one per circuit.
 builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.Ui.ToastService>();
 builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.Ui.LiveAnnouncer>();
+builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.PaidAlerts>();
 
 // Pay.Api base URL — the source of truth for sessions + SignalR.
 // Override with DigiPay:ApiUrl in production.

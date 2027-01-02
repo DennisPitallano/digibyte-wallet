@@ -49,8 +49,10 @@ test('pos: paired till → type amount → charge → QR → confirmed result', 
     await advance(api, token, session.id, { to: 'confirmed' });
 
     // The result screen.
-    await expect(page.locator('.dp-pos-result-title')).toHaveText(/confirmed/i, { timeout: 30_000 });
-    await expect(page.getByRole('button', { name: 'New sale' })).toBeVisible();
+    await expect(page.locator('.dp-pos-result-title')).toHaveText('Paid. Thank you!', { timeout: 30_000 });
+    await expect(page.getByAltText('QR code for the receipt')).toBeVisible();
+    await page.getByRole('button', { name: /^Next customer/ }).click();
+    await expect(keypad).toBeVisible();
 
     await api.dispose();
 });

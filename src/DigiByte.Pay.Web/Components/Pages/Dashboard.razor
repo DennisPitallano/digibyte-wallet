@@ -310,7 +310,8 @@ else
             {
                 <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
                     <h1 class="@H1">Payments</h1>
-                    <div class="flex gap-2">
+                    <div class="flex gap-2 flex-wrap">
+                        <PaidAlertsSwitch Compact="true" />
                         @* Bookkeeping export — same filter scope as the visible
                            list (this store, current activeStoreId), capped at
                            10 000 rows server-side. *@
@@ -628,12 +629,155 @@ else
                     </details>
                 }
             }
-            else if (activeTab == "webhook")
+            else if (activeTab is "connect" or "apikeys" or "webhook")
             {
+                @* One guide for connecting a website. API keys and Webhooks keep their own addresses, for the people
+                   who come back to one of them; the parts are the same. *@
+                var guide = activeTab == "connect";
+                @if (guide)
+                {
+                    <h1 class="@H1 mb-1 slide-up">Connect a website</h1>
+                    <p class="@Muted mb-6 slide-up-delay-1">Let your website ask for payments to <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong>, and hear when they're paid.</p>
+                    <section class="@Card mb-4">
+                        <h2 class="@H2" id="connect-use">What do you use?</h2>
+                        <div class="dash-choices" role="group" aria-labelledby="connect-use">
+                            <button type="button" class="dash-choice" data-use="woocommerce" aria-pressed="@(ConnectUse == "woocommerce" ? "true" : "false")" @onclick='() => connectUse = "woocommerce"'><strong>WooCommerce</strong><span>A web shop on WordPress</span></button>
+                            <button type="button" class="dash-choice" data-use="code" aria-pressed="@(ConnectUse == "code" ? "true" : "false")" @onclick='() => connectUse = "code"'><strong>My own code</strong><span>A site or app that you, or a developer, build</span></button>
+                            <a class="dash-choice" href="@HrefFor(DashboardSections.ForKey("donation"))"><strong>A donation button</strong><span>For tips on any page, no code to write</span></a>
+                        </div>
+                        <p class="@Muted m-0">No website? <a href="@HrefFor(DashboardSections.ForKey("new"))">Send a payment link</a> or <a href="@HrefFor(DashboardSections.ForKey("storefront"))">print a sign</a> instead.</p>
+                    </section>
+                    @if (ConnectUse is not null)
+                    {
+                        @if (WebsiteConnected)
+                        {
+                            <div class="ui-banner ui-banner-info mb-4" role="status" data-connected>
+                                <Icon Name="check-circle" Class="" />
+                                <p><strong>Your website is connected.</strong> It answered DigiPay's last message on @clock.Show(deliveries!.Max(d => d.CreatedAt)).</p>
+                            </div>
+                        }
+                        else if (HasWebsiteKey || !string.IsNullOrWhiteSpace(activeStore.WebhookUrl))
+                        {
+                            <p class="@Muted mb-4" role="status" data-connect-next>@(!HasWebsiteKey ? "Next: create a key (step 2)."
+                                : string.IsNullOrWhiteSpace(activeStore.WebhookUrl) ? "You have a key. Next: your webhook address (step 3)."
+                                : "Almost there. Next: try it (step 4), so you know your website hears DigiPay.")</p>
+                        }
+                        <section class="@Card mb-4">
+                            @if (ConnectUse == "woocommerce")
+                            {
+                                <h2 class="@H2">1. Install the plugin</h2>
+                                <p class="@Muted m-0">Download it, then upload it in WordPress under Plugins. The guide has pictures of every step.</p>
+                                <a class="btn-secondary btn-sm self-start" href="/docs/woocommerce#zip" target="_blank" rel="noopener">Open the plugin guide<span class="sr-only"> (opens in a new tab)</span></a>
+                            }
+                            else
+                            {
+                                <h2 class="@H2">1. Read how it works</h2>
+                                <p class="@Muted m-0">Your server creates a payment and sends the customer to DigiPay's payment page. The quickstart takes about five minutes.</p>
+                                <div class="flex gap-2 flex-wrap">
+                                    <a class="btn-secondary btn-sm" href="/docs" target="_blank" rel="noopener">Quickstart<span class="sr-only"> (opens in a new tab)</span></a>
+                                    <a class="btn-ghost btn-sm" href="/sdks" target="_blank" rel="noopener">Node, Python and .NET<span class="sr-only"> (opens in a new tab)</span></a>
+                                </div>
+                            }
+                        </section>
+                    }
+                }
+                @if (activeTab == "apikeys" || (guide && ConnectUse is not null))
+                {
+                @if (!guide)
+                {
+                <a href="@HrefFor(DashboardSections.ForKey("connect"))" class="btn-ghost btn-sm mb-2"><Icon Name="arrow-left" Class="w-4 h-4" /><span>Connect a website</span></a>
+                <div class="flex items-baseline justify-between mb-1 slide-up"><h1 class="@H1">API keys</h1></div>
+                <p class="@Muted mb-6 slide-up-delay-1">A key lets your website or app talk to DigiPay. You see it <strong>once</strong>, when you create it, so keep it somewhere safe.</p>
+                }
+
+                <DoneStep Title="2. Create a key" Done="@(guide && HasWebsiteKey && createdKey is null)">
+                @if (createdKey is not null)
+                {
+                    <section class="@Card mb-4 border-emerald-200 dark:border-emerald-800/30 bg-emerald-50 dark:bg-emerald-900/20">
+                        <h2 class="@H2 text-emerald-700 dark:text-emerald-300">New key created — copy it now</h2>
+                        <p class="@Muted m-0">This is the only time the secret will be shown. After you dismiss this card, only the prefix remains visible.</p>
+                        <pre class="@Pre break-all">@createdKey.ApiKey</pre>
+                        <div class="flex gap-2 flex-wrap">
+                            <button class="@Btn" @onclick="CopyCreatedKeyAsync">Copy key</button>
+                            <button class="@BtnGhost" @onclick="() => { createdKey = null; createdKeyCopied = false; }">Dismiss</button>
+                        </div>
+                    </section>
+                }
+
+                <section class="@Card">
+                    <h2 class="@H2">@(guide ? "2. Create a key" : "Create a key")</h2>
+                    @if (guide) { <p class="@Muted m-0">@(ConnectUse == "woocommerce" ? "Paste it in the plugin's settings, under API key." : "Your server sends it with every request. Never put it in a web page.")</p> }
+                    @* Input + button share a row so baselines align; hint flows below so it
+                       doesn't push the button off the input's centerline. *@
+                    <label class="field-label" for="new-key-label">Name <span class="font-normal opacity-70">(optional)</span></label>
+                    <div class="flex flex-col sm:flex-row gap-2">
+                        <input id="new-key-label" @bind="newKeyLabel" placeholder="e.g. My web shop"
+                               class="@Input flex-1" maxlength="80" aria-describedby="new-key-hint" />
+                        <button class="@Btn sm:shrink-0" @onclick="CreateApiKeyAsync" disabled="@creatingKey" aria-busy="@(creatingKey ? "true" : null)">
+                            @(creatingKey ? "Creating…" : "Create key")
+                        </button>
+                    </div>
+                    <div id="new-key-hint" class="@Muted text-[0.6875rem] mt-0.5">Just to help you tell keys apart. POS tablets have their own keys, under POS tablets.</div>
+                    @if (apiKeyError != null) { <p class="field-error" role="alert">@apiKeyError</p> }
+                </section>
+
+                @if (!guide || apiKeys is { Count: > 0 })
+                {
+                <section class="@Card mt-4">
+                    <h2 class="@H2">Your keys</h2>
+                    @if (loadingKeys && apiKeys is null)
+                    {
+                        <Skeleton Shape="row" Count="2" />
+                    }
+                    else if (apiKeys is null || apiKeys.Count == 0)
+                    {
+                        <EmptyState Title="No API keys"
+                                    Text="Create a key above to connect your shop, plugin or scripts through the SDKs or REST API."
+                                    BakuPose="idea" Class="border-0 shadow-none p-0" />
+                    }
+                    else
+                    {
+                        <ul class="list-none p-0 m-0 flex flex-col gap-2">
+                            @foreach (var k in apiKeys)
+                            {
+                                <li class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 border rounded-lg @(k.IsRevoked ? "border-slate-200 dark:border-dgb-800 opacity-50" : "border-slate-200 dark:border-dgb-800")">
+                                    <div class="min-w-0">
+                                        <div class="font-semibold text-sm text-slate-900 dark:text-white">
+                                            @(string.IsNullOrEmpty(k.Label) ? "(no label)" : k.Label)
+                                            @if (k.IsRevoked) { <span class="text-xs text-red-500 dark:text-red-400 font-medium"> · revoked</span> }
+                                        </div>
+                                        <div class="font-mono text-xs text-slate-500 dark:text-slate-400 my-0.5 break-all">@k.Prefix…</div>
+                                        <div class="@Muted">
+                                            Created @clock.Show(k.CreatedAt)
+                                            @(k.LastUsedAt is null ? " · never used" : $" · last used {clock.Show(k.LastUsedAt)}")
+                                            @(k.RevokedAt is null ? "" : $" · revoked {clock.Show(k.RevokedAt)}")
+                                        </div>
+                                    </div>
+                                    @if (!k.IsRevoked)
+                                    {
+                                        <button class="btn-danger btn-sm shrink-0"
+                                                @onclick='() => Ask("Revoke this API key?", "Anything using this key (your shop, plugin or scripts) stops working at once. This can\u2019t be undone; you can create a new key.", "Revoke key", () => RevokeApiKeyAsync(k.Id), "API key revoked")'>
+                                            Revoke
+                                        </button>
+                                    }
+                                </li>
+                            }
+                        </ul>
+                    }
+                </section>
+                }
+                </DoneStep>
+                }
+                @if (activeTab == "webhook" || (guide && ConnectUse is not null))
+                {
+                @if (!guide)
+                {
+                <a href="@HrefFor(DashboardSections.ForKey("connect"))" class="btn-ghost btn-sm mb-2"><Icon Name="arrow-left" Class="w-4 h-4" /><span>Connect a website</span></a>
                 <div class="flex items-baseline justify-between mb-1 slide-up">
                     <h1 class="@H1">Webhooks</h1>
                     <span class="@Muted">Store: <strong class="text-slate-900 dark:text-white">@activeStore.Name</strong></span>
                 </div>
+                }
                 @if (WebhookFailing)
                 {
                     @* FR-024: recent deliveries are failing; link straight to the log. *@
@@ -642,23 +786,35 @@ else
                         <p>Webhook deliveries to your server are failing. <a href="@($"{HrefFor(DashboardSections.ForKey("webhook"))}#delivery-log")" class="font-semibold underline">See the delivery log</a> to find out why.</p>
                     </div>
                 }
-                <p class="@Muted mb-6 slide-up-delay-1">POST with HMAC-SHA256 signature on session state changes. Each store has its own webhook URL and secret. Header: <span class="font-mono">X-DigiPay-Signature: sha256=…</span></p>
+                @if (!guide)
+                {
+                <p class="@Muted mb-6 slide-up-delay-1">DigiPay tells your website when a payment is seen, paid or confirmed. Each store has its own address and secret. <a href="/docs/webhooks" target="_blank" rel="noopener">How webhooks work<span class="sr-only"> (opens in a new tab)</span></a></p>
+                }
 
-                <section class="@Card scale-in-delay-1">
+                <DoneStep Title="3. Let your website hear about payments" Done="@(guide && WebsiteConnected && revealedSecret is null)">
+                <section class="@Card @(guide ? "mt-4" : "scale-in-delay-1")">
+                    @if (guide)
+                    {
+                        <h2 class="@H2">3. Let your website hear about payments</h2>
+                        <p class="@Muted m-0">@(ConnectUse == "woocommerce" ? "The plugin's settings page shows a webhook address. Copy it, paste it here and save." : "DigiPay sends a message to this address when a payment is seen, paid or confirmed.")</p>
+                    }
                     <div class="field">
                         <label class="field-label" for="webhook-url">Webhook address</label>
                         <input id="webhook-url" @bind="webhookInput" type="url" inputmode="url" placeholder="https://your-server.example/digipay-webhook" class="@Input" aria-describedby="webhook-url-hint" />
                         <p id="webhook-url-hint" class="field-hint">A public https:// address on your server. Leave it empty and save to turn webhooks off.</p>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div class="grid grid-cols-1 @(guide ? "" : "sm:grid-cols-2") gap-2">
                         <button class="@Btn" @onclick="SaveWebhookAsync" disabled="@(webhookBusy || webhookInput == (activeStore.WebhookUrl ?? ""))">
                             @(webhookBusy ? "Saving…" : "Save")
                         </button>
-                        <button class="@BtnGhost" @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">
-                            Send test event
-                        </button>
+                        @if (!guide)
+                        {
+                            <button class="@BtnGhost" @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">
+                                Send test event
+                            </button>
+                        }
                     </div>
-                    @if (webhookMessage != null) { <p class="@Muted m-0">@webhookMessage</p> }
+                    @if (webhookMessage != null && !guide) { <p class="@Muted m-0">@webhookMessage</p> }
                     @if (webhookError != null) { <p class="field-error" role="alert">@webhookError</p> }
                 </section>
 
@@ -694,7 +850,26 @@ else
                         </button>
                     }
                 </section>
+                </DoneStep>
 
+                @if (guide)
+                {
+                    <section class="@Card mt-4">
+                        <h2 class="@H2">4. Try it</h2>
+                        <p class="@Muted m-0">@(ConnectUse == "woocommerce" ? "Save the key and the signing secret in the plugin, then place a small order in your shop." : "Save the signing secret on your server, then send a test event.")</p>
+                        @if (webhookMessage != null) { <p class="@Muted m-0" role="status">@webhookMessage</p> }
+                        <div class="flex gap-2 flex-wrap">
+                            @if (ConnectUse == "code")
+                            {
+                                <button type="button" class="btn-primary btn-sm" data-try @onclick="TestWebhookAsync" disabled="@(webhookBusy || string.IsNullOrWhiteSpace(activeStore.WebhookUrl))">Send a test event</button>
+                            }
+                            <a class="btn-secondary btn-sm" href="@HrefFor(DashboardSections.ForKey("webhook"))#delivery-log">See what was sent</a>
+                            <a class="btn-ghost btn-sm" href="@(ConnectUse == "woocommerce" ? "/docs/woocommerce#configure" : "/docs")" target="_blank" rel="noopener">@(ConnectUse == "woocommerce" ? "Plugin guide" : "Developer docs")<span class="sr-only"> (opens in a new tab)</span></a>
+                        </div>
+                    </section>
+                }
+                else
+                {
                 <section id="delivery-log" class="@Card mt-4" tabindex="-1">
                     <div class="flex items-baseline justify-between flex-wrap gap-2">
                         <h2 class="@H2">Delivery log</h2>
@@ -776,6 +951,8 @@ else
                         </ul>
                     }
                 </section>
+                }
+                }
             }
             else if (activeTab == "stores")
             {
@@ -836,83 +1013,6 @@ else
                         </button>
                     </div>
                     @if (storeError != null) { <p class="field-error" role="alert">@storeError</p> }
-                </section>
-            }
-            else if (activeTab == "apikeys")
-            {
-                <div class="flex items-baseline justify-between mb-1 slide-up"><h1 class="@H1">API keys</h1></div>
-                <p class="@Muted mb-6 slide-up-delay-1">Long-lived tokens for SDK / server-to-server use. Secrets are shown <strong>once</strong> at creation — store them in your secrets manager.</p>
-
-                @if (createdKey is not null)
-                {
-                    <section class="@Card mb-4 border-emerald-200 dark:border-emerald-800/30 bg-emerald-50 dark:bg-emerald-900/20">
-                        <h2 class="@H2 text-emerald-700 dark:text-emerald-300">New key created — copy it now</h2>
-                        <p class="@Muted m-0">This is the only time the secret will be shown. After you dismiss this card, only the prefix remains visible.</p>
-                        <pre class="@Pre break-all">@createdKey.ApiKey</pre>
-                        <div class="flex gap-2 flex-wrap">
-                            <button class="@Btn" @onclick="CopyCreatedKeyAsync">Copy key</button>
-                            <button class="@BtnGhost" @onclick="() => { createdKey = null; createdKeyCopied = false; }">Dismiss</button>
-                        </div>
-                    </section>
-                }
-
-                <section class="@Card">
-                    <h2 class="@H2">Generate new key</h2>
-                    @* Input + button share a row so baselines align; hint flows below so it
-                       doesn't push the button off the input's centerline. *@
-                    <label class="field-label" for="new-key-label">Label <span class="font-normal opacity-70">(optional)</span></label>
-                    <div class="flex flex-col sm:flex-row gap-2">
-                        <input id="new-key-label" @bind="newKeyLabel" placeholder="e.g. production, ci"
-                               class="@Input flex-1" maxlength="80" aria-describedby="new-key-hint" />
-                        <button class="@Btn sm:shrink-0" @onclick="CreateApiKeyAsync" disabled="@creatingKey" aria-busy="@(creatingKey ? "true" : null)">
-                            @(creatingKey ? "Creating…" : "Generate key")
-                        </button>
-                    </div>
-                    <div id="new-key-hint" class="@Muted text-[0.6875rem] mt-0.5">Just to help you tell keys apart. POS tablets have their own keys, under POS tablets.</div>
-                    @if (apiKeyError != null) { <p class="field-error" role="alert">@apiKeyError</p> }
-                </section>
-
-                <section class="@Card mt-4">
-                    <h2 class="@H2">Your keys</h2>
-                    @if (loadingKeys && apiKeys is null)
-                    {
-                        <Skeleton Shape="row" Count="2" />
-                    }
-                    else if (apiKeys is null || apiKeys.Count == 0)
-                    {
-                        <EmptyState Title="No API keys"
-                                    Text="Create a key above to connect your shop, plugin or scripts through the SDKs or REST API."
-                                    BakuPose="idea" Class="border-0 shadow-none p-0" />
-                    }
-                    else
-                    {
-                        <ul class="list-none p-0 m-0 flex flex-col gap-2">
-                            @foreach (var k in apiKeys)
-                            {
-                                <li class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 border rounded-lg @(k.IsRevoked ? "border-slate-200 dark:border-dgb-800 opacity-50" : "border-slate-200 dark:border-dgb-800")">
-                                    <div class="min-w-0">
-                                        <div class="font-semibold text-sm text-slate-900 dark:text-white">
-                                            @(string.IsNullOrEmpty(k.Label) ? "(no label)" : k.Label)
-                                            @if (k.IsRevoked) { <span class="text-xs text-red-500 dark:text-red-400 font-medium"> · revoked</span> }
-                                        </div>
-                                        <div class="font-mono text-xs text-slate-500 dark:text-slate-400 my-0.5 break-all">@k.Prefix…</div>
-                                        <div class="@Muted">
-                                            Created @clock.Show(k.CreatedAt)
-                                            @(k.LastUsedAt is null ? " · never used" : $" · last used {clock.Show(k.LastUsedAt)}")
-                                            @(k.RevokedAt is null ? "" : $" · revoked {clock.Show(k.RevokedAt)}")
-                                        </div>
-                                    </div>
-                                    @if (!k.IsRevoked)
-                                    {
-                                        <button class="btn-danger btn-sm shrink-0"
-                                                @onclick='() => Ask("Revoke this API key?", "Anything using this key (your shop, plugin or scripts) stops working at once. This can\u2019t be undone; you can create a new key.", "Revoke key", () => RevokeApiKeyAsync(k.Id), "API key revoked")'>
-                                            Revoke
-                                        </button>
-                                    }
-                                </li>
-                            }
-                        </ul>
-                    }
                 </section>
             }
             else if (activeTab == "audit")
@@ -1185,6 +1285,11 @@ else
                         }
                     </section>
 
+                    <section id="alerts" class="@Card" tabindex="-1">
+                        <h2 class="@H2">Alerts</h2>
+                        <PaidAlertsSwitch />
+                    </section>
+
                     <section id="account" class="@Card" tabindex="-1">
                         <h2 class="@H2">Your account</h2>
                         <div class="field">
@@ -1319,6 +1424,13 @@ else
             return !recent[0].Success && (recent.Count == 1 || recent.Skip(1).Any(d => !d.Success));
         }
     }
+
+    /// <summary>A key for a website or app: tablets have their own.</summary>
+    private bool HasWebsiteKey => apiKeys?.Any(k => !k.IsRevoked) == true;
+
+    /// <summary>The website accepted DigiPay's latest message at its present address.</summary>
+    private bool WebsiteConnected => !string.IsNullOrWhiteSpace(activeStore?.WebhookUrl)
+        && deliveries?.MaxBy(d => d.CreatedAt) is { Success: true } last && last.Url == activeStore.WebhookUrl;
 
     // ----- Confirmations for destructive actions (FR-025) and notices (FR-022) -----
     // Each confirmed action returns null when it worked, or a plain error sentence. An error stays
@@ -1539,9 +1651,9 @@ else
                         <p class="dash-step-title">Connect your shop or pair a POS tablet <span class="sr-only">@(StepConnect ? "(done)" : "(to do)")</span></p>
                         @if (!StepConnect)
                         {
-                            <p class="dp-muted m-0">Take payments from your website with an API key or webhook, or at the counter with a tablet.</p>
+                            <p class="dp-muted m-0">Take payments on your website, or at the counter with a tablet.</p>
                             <div class="flex flex-wrap gap-2 mt-2">
-                                <a href="@HrefFor(DashboardSections.ForKey("apikeys"))" class="btn-secondary btn-sm">Create an API key</a>
+                                <a href="@HrefFor(DashboardSections.ForKey("connect"))" class="btn-secondary btn-sm">Connect a website</a>
                                 <a href="@HrefFor(DashboardSections.ForKey("pos"))" class="btn-ghost btn-sm">Pair a tablet</a>
                             </div>
                         }
@@ -1640,7 +1752,7 @@ else
     private bool linkDdFailed;
 
     private static readonly (string Id, string Label)[] SettingsGroups =
-        [("receive", "Receiving payments"), ("store", "Store details"), ("digidollar", "DigiDollar"), ("account", "Your account")];
+        [("receive", "Receiving payments"), ("store", "Store details"), ("digidollar", "DigiDollar"), ("alerts", "Alerts"), ("account", "Your account")];
 
     private static readonly int[] ExpiryChoices = [15, 30, 60, 240, 1440];
 
@@ -1865,7 +1977,11 @@ else
 
     private string? donationAddress;
     private bool donationLoadFailed;
-    private decimal donAmount;
+    private decimal? donAmount; // empty, not 0: nothing to delete before typing
+    /// <summary>"Connect a website": what was picked, or the steps for your own code once a key or webhook exists.</summary>
+    private string? connectUse;
+    private string? ConnectUse => connectUse
+        ?? (apiKeys?.Any(k => !k.IsRevoked) == true || !string.IsNullOrWhiteSpace(activeStore?.WebhookUrl) ? "code" : null);
     private string donName = "";
     private string donLabel = "";
     private string donButtonText = "Tip DGB";
@@ -1875,7 +1991,7 @@ else
     private string? donDdError;
     private string? ddDonationAddress;
     private string donOpenOn = "DGB";
-    private decimal donDdAmount;
+    private decimal? donDdAmount;
 
     /// <summary>DD is included in the button: offered for the store, switched on here, and its address known.</summary>
     private bool DonationIncludesDd => DdOffered && donAcceptDd && ddDonationAddress is not null;
@@ -1900,8 +2016,8 @@ else
 
     // A DD amount is used only when it's 1.00 to 100,000.00 with at most 2 decimals.
     private string? DonationDdAmountText =>
-        donDdAmount >= 1m && donDdAmount <= 100_000m && decimal.Round(donDdAmount, 2) == donDdAmount
-            ? donDdAmount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+        donDdAmount >= 1m && donDdAmount <= 100_000m && decimal.Round(donDdAmount.Value, 2) == donDdAmount
+            ? donDdAmount.Value.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
             : null;
     /// <summary>Button logo: "none", "dgb" (DigiPay-hosted DigiByte logo) or "custom" (donLogoUrl).</summary>
     private string donLogo = "none";
@@ -2314,7 +2430,7 @@ else
             var sb = new System.Text.StringBuilder($"{WebBase}/pay/button?to=")
                 .Append(Uri.EscapeDataString(donationAddress));
             if (donAmount > 0)
-                sb.Append("&amount=").Append(donAmount.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture));
+                sb.Append("&amount=").Append(donAmount.Value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture));
             if (!string.IsNullOrWhiteSpace(donName))
                 sb.Append("&name=").Append(Uri.EscapeDataString(donName));
             if (!string.IsNullOrWhiteSpace(donLabel))
@@ -2339,7 +2455,7 @@ else
             var sep = "?";
             if (donAmount > 0)
             {
-                sb.Append(sep).Append("amount=").Append(donAmount.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture));
+                sb.Append(sep).Append("amount=").Append(donAmount.Value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture));
                 sep = "&";
             }
             if (!string.IsNullOrWhiteSpace(donName))
@@ -2394,7 +2510,7 @@ else
             var attrs = new System.Text.StringBuilder()
                 .Append(" data-address=\"").Append(donationAddress).Append('"');
             if (donAmount > 0)
-                attrs.Append(" data-amount=\"").Append(donAmount.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)).Append('"');
+                attrs.Append(" data-amount=\"").Append(donAmount.Value.ToString("0.########", System.Globalization.CultureInfo.InvariantCulture)).Append('"');
             if (!string.IsNullOrWhiteSpace(donName))
                 attrs.Append(" data-name=\"").Append(System.Net.WebUtility.HtmlEncode(donName)).Append('"');
             if (!string.IsNullOrWhiteSpace(donLabel))
@@ -2450,7 +2566,7 @@ else
             await RefreshStoreAsync();
             // The panel calls this as a plain function, so the page has to be told to draw the new setting.
             StateHasChanged();
-            Toasts.Success(on ? "The pay page is on. Your sign is ready to print." : "The pay page is off.");
+            if (!on) Toasts.Success("The pay page is off."); // turned on, the page itself says the sign is ready
             return null;
         }
         catch (Exception ex)
@@ -2672,9 +2788,10 @@ else
             var http = HttpFactory.CreateClient("PayApi");
             var response = await http.SendAsync(AuthedRequest(HttpMethod.Post, $"/v1/pay/stores/{activeStoreId}/webhook/test"));
             if (!response.IsSuccessStatusCode) { webhookError = await ApiError.ReadAsync(response); return; }
-            webhookMessage = "Test event sent. See the delivery log below for the result.";
-            Toasts.Success(webhookMessage!);
             await LoadDeliveriesAsync();
+            webhookMessage = activeTab != "connect" ? "Test event sent. See the delivery log below for the result."
+                : WebsiteConnected ? "Your website got the message." : "Your website didn't accept the message. Press See what was sent to find out why.";
+            Toasts.Info("Test event sent");
         }
         catch (Exception ex) { webhookError = Plain(ex, "webhookError"); }
         finally { webhookBusy = false; StateHasChanged(); }

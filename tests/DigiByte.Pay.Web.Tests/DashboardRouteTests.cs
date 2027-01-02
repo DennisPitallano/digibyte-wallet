@@ -12,6 +12,12 @@ public class DashboardRouteTests
     [InlineData("overview", "overview")]
     [InlineData("new", "new")]
     [InlineData("sessions", "sessions")]
+    [InlineData("webhooks", "webhook")]
+    [InlineData("payments", "sessions")]
+    [InlineData("storefront", "storefront")]
+    [InlineData("activity", "audit")]
+    [InlineData("apikeys", "apikeys")]
+    [InlineData("connect", "connect")]
     [InlineData("links", "new")] // Payment links is part of New payment now; its address still works
     [InlineData("analytics", "analytics")]
     [InlineData("donation", "donation")]
@@ -35,7 +41,6 @@ public class DashboardRouteTests
 
     [Theory]
     [InlineData("nope")]
-    [InlineData("apikeys")] // the internal key is not an address; the slug is api-keys
     public void Unknown_addresses_resolve_to_nothing(string slug) =>
         Assert.Null(DashboardSections.ForSlug(slug));
 
@@ -49,9 +54,10 @@ public class DashboardRouteTests
     [Fact]
     public void Every_section_is_reachable_within_two_taps_on_a_phone()
     {
-        // One tap for the four bottom items; More + one tap for the rest.
+        // One tap for the four bottom items; More + one tap for the rest. What belongs to a section (API keys, Webhooks) is on its page.
         var reachable = DashboardSections.BottomMenu.Concat(DashboardSections.More).Select(s => s.Key).ToHashSet();
-        Assert.Equal(DashboardSections.All.Select(s => s.Key).ToHashSet(), reachable);
+        Assert.All(DashboardSections.All.Where(s => s.Under is not null), s => Assert.Contains(s.Under!, reachable));
+        Assert.Equal(DashboardSections.All.Where(s => s.Under is null).Select(s => s.Key).ToHashSet(), reachable);
     }
 
     [Fact]

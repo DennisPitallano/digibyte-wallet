@@ -16,15 +16,17 @@ test('storefront: turn on → print design → shopper scans and pays → mercha
     await setPayPage(false);
     await seedMerchant(page, { token, merchantId });
 
-    // Off by default: the sign previews but can't be saved.
+    // Off by default: the sign previews, and the one thing to do is turn it on.
     await page.goto('/merchant/storefront-qr');
     const png = page.getByRole('button', { name: 'Download PNG' });
     await expect(page.locator('.storefront-sheet svg')).toBeVisible();
-    await expect(png).toBeDisabled();
-    await page.getByRole('button', { name: 'Turn on pay page' }).click();
+    await expect(png).toHaveCount(0);
+    await page.getByRole('button', { name: 'Turn on and get my sign' }).click();
     await expect(png).toBeEnabled();
+    await expect(page.getByText('Your sign is ready.')).toBeVisible();
 
     // The sign carries the chosen border, the logo and the link to the pay page.
+    await page.getByText('Change the design').click();
     await page.locator('[data-border-option="rounded"]').click();
     await expect(page.locator('.storefront-sheet [data-border="rounded"]')).toHaveCount(1);
     await expect(page.locator('.storefront-sheet [data-qr-logo]')).toHaveCount(1);
@@ -81,7 +83,7 @@ test('storefront: turn on → print design → shopper scans and pays → mercha
     // Turned off again, a printed sign takes no payments.
     await setPayPage(false);
     await shopper.goto(payUrl);
-    await expect(shopper.getByText("This store isn't taking payments this way.")).toBeVisible();
+    await expect(shopper.getByText("This shop isn't taking payments here right now.")).toBeVisible();
 
     await phone.close();
     await api.dispose();

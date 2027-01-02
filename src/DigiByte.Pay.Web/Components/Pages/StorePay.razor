@@ -25,8 +25,8 @@
         else if (state == State.NotFound)
         {
             <div class="card ui-checkout ui-checkout-center">
-                <h1 class="page-title">This store isn't on DigiPay</h1>
-                <p class="ui-checkout-muted">It may have left DigiPay, or the link may be wrong. Don't send money to a code you saved from it earlier. Ask the shop how to pay.</p>
+                <h1 class="page-title">We can't find this shop</h1>
+                <p class="ui-checkout-muted">The link may be wrong, or the shop has left DigiPay. Ask the shop how to pay, and don't send money to a code you saved from it earlier.</p>
             </div>
         }
         else if (state == State.LoadFailed)
@@ -41,7 +41,8 @@
         {
             <div class="card ui-checkout ui-checkout-center">
                 <h1 class="page-title">@store.StoreName</h1>
-                <p class="ui-checkout-muted">This store isn't taking payments this way.</p>
+                <p class="text-base font-semibold">This shop isn't taking payments here right now.</p>
+                <p class="ui-checkout-muted">Ask at the counter how you can pay.</p>
             </div>
         }
         else

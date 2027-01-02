@@ -1,0 +1,219 @@
+@namespace DigiByte.Pay.Web.Components.Pages.Merchant
+@using System.Net.Http.Json
+@using System.Globalization
+@implements IDisposable
+@inject ILogger<RefundDialog> Log
+@* Giving money back, in three steps: where to, send it from your own wallet, done. DigiPay never holds the money, so it
+   can't send it; it shows the code to scan, looks for the transaction and keeps the record. DigiDollar goes straight to
+   the last step: there is no code or lookup for it. *@
+<ConfirmDialog Open="@Open" Title="@Title" Danger="false" Busy="@busy" ConfirmLabel="@ConfirmText" CancelLabel="@(step == Step.Where || IsDd ? "Cancel" : "Back")"
+               ConfirmDisabled="@(step == Step.Where ? string.IsNullOrWhiteSpace(address) : step == Step.Record && string.IsNullOrWhiteSpace(txid))"
+               OnConfirm="NextAsync" OnCancel="BackAsync">
+    @switch (step)
+    {
+        case Step.Where:
+            <p>You send <strong>@AmountText</strong> from your own wallet. DigiPay never holds your money, so it can't send it for you.</p>
+            <div class="field mt-3">
+                <label class="field-label" for="refund-address">The customer's DigiByte address</label>
+                <input id="refund-address" type="text" @bind="address" @bind:event="oninput" class="input font-mono" autocomplete="off" spellcheck="false"
+                       aria-invalid="@(error is null ? null : "true")" aria-describedby="refund-address-hint" />
+                <p id="refund-address-hint" class="field-hint">Ask the customer for it. Don't use the address the payment came from: it may belong to an exchange, and the money would be lost to them.</p>
+            </div>
+            <button type="button" class="btn-ghost btn-sm mt-3" @onclick="() => GoTo(Step.Record)">I've already sent it</button>
+            break;
+
+        case Step.Send:
+            <p>Scan this with your own wallet and send <strong>@AmountText</strong>.</p>
+            <div class="refund-send mt-3">
+                <img src="@qr" alt="QR code to send the refund" width="200" height="200" />
+                <p class="font-mono text-xs break-all m-0">@address.Trim()</p>
+                <div class="flex gap-2 flex-wrap justify-center">
+                    <a class="btn-secondary btn-sm" href="@uri">Open in wallet</a>
+                    <CopyButton Value="@address.Trim()" Label="Copy address of the customer" Text="Copy address" />
+                </div>
+            </div>
+            <p class="dp-muted mt-3" role="status" data-refund-looking>Looking for your refund on the network… It shows up here by itself.</p>
+            break;
+
+        default:
+            @if (found)
+            {
+                <p role="status" data-refund-found><strong>We found your refund.</strong> Press Record refund to finish.</p>
+            }
+            else
+            {
+                <p>Paste the transaction ID of the @(IsDd ? "DigiDollar" : "DGB") you sent back. Your wallet shows it with the payment.</p>
+            }
+            <div class="field mt-3">
+                <label class="field-label" for="refund-txid">Refund transaction ID</label>
+                <input id="refund-txid" type="text" @bind="txid" @bind:event="oninput" placeholder="e.g. a1b2c3…" class="input font-mono" autocomplete="off" aria-invalid="@(error is null ? null : "true")" />
+            </div>
+            <div class="field mt-3">
+                <label class="field-label" for="refund-note">Note <span class="font-normal opacity-70">(optional, only you see it)</span></label>
+                <input id="refund-note" type="text" @bind="note" placeholder="Duplicate order, customer request…" class="input" />
+            </div>
+            break;
+    }
+    @if (error is not null)
+    {
+        <p class="field-error mt-3" role="alert">@error</p>
+    }
+</ConfirmDialog>
+
+@code {
+    [Parameter] public bool Open { get; set; }
+    [Parameter, EditorRequired] public string SessionId { get; set; } = "";
+    [Parameter] public bool IsDd { get; set; }
+    /// <summary>What was received, as text, and for DGB in satoshis.</summary>
+    [Parameter] public string AmountText { get; set; } = "";
+    [Parameter] public long Satoshis { get; set; }
+    /// <summary>A signed-in call to the Pay API.</summary>
+    [Parameter, EditorRequired] public Func<HttpMethod, string, object?, Task<HttpResponseMessage>> Send { get; set; } = default!;
+    [Parameter] public EventCallback OnRecorded { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private enum Step { Where, Send, Record }
+
+    /// <summary>How often the network is asked while the code is on screen.</summary>
+    public static readonly TimeSpan LookEvery = TimeSpan.FromSeconds(10);
+
+    private Step step;
+    private bool wasOpen, busy, found;
+    private string address = "", txid = "", note = "", uri = "", qr = "";
+    private string? error;
+    private CancellationTokenSource? looking;
+
+    private sealed record Found(string? Txid);
+
+    private string Title => step switch { Step.Where => "Give the money back", Step.Send => "Send the refund", _ => "Record a refund" };
+    private string ConfirmText => step switch
+    {
+        Step.Where => busy ? "Checking…" : "Next",
+        Step.Send => "I've sent it",
+        _ => busy ? "Saving…" : "Record refund",
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (Open && !wasOpen)
+        {
+            (address, txid, note, error, found, busy) = ("", "", "", null, false, false);
+            step = IsDd ? Step.Record : Step.Where;
+        }
+        if (!Open) StopLooking();
+        wasOpen = Open;
+    }
+
+    private void GoTo(Step next)
+    {
+        StopLooking();
+        error = null;
+        step = next;
+    }
+
+    private Task BackAsync()
+    {
+        if (step == Step.Where || IsDd) return OnClose.InvokeAsync();
+        found = false;
+        GoTo(step == Step.Record && uri.Length > 0 ? Step.Send : Step.Where);
+        if (step == Step.Send) StartLooking();
+        return Task.CompletedTask;
+    }
+
+    private Task NextAsync() => step switch
+    {
+        Step.Where => CheckAddressAsync(),
+        Step.Send => LeaveSendAsync(),
+        _ => RecordAsync(),
+    };
+
+    private Task LeaveSendAsync() { GoTo(Step.Record); return Task.CompletedTask; }
+
+    private string FindPath => $"/v1/pay/sessions/{Uri.EscapeDataString(SessionId)}/refund-transaction?address={Uri.EscapeDataString(address.Trim())}";
+
+    private async Task CheckAddressAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            using var response = await Send(HttpMethod.Get, FindPath, null);
+            if ((int)response.StatusCode == 400)
+            {
+                error = "That isn't an address this refund can go to. Check it with the customer: it starts with dgb1, D or S.";
+                return;
+            }
+            if (!response.IsSuccessStatusCode) { error = ErrorText((int)response.StatusCode); return; }
+            uri = $"digibyte:{address.Trim()}?amount={(Satoshis / 100_000_000m).ToString("0.########", CultureInfo.InvariantCulture)}&label=Refund";
+            qr = DigiByte.Pay.Web.Components.Pages.Pos.GenerateQr(uri);
+            GoTo(Step.Send);
+            StartLooking();
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Refund: checking the address failed"); error = ApiError.Network; }
+        finally { busy = false; }
+    }
+
+    private void StartLooking()
+    {
+        StopLooking();
+        looking = new CancellationTokenSource();
+        _ = LookAsync(looking.Token);
+    }
+
+    private void StopLooking()
+    {
+        looking?.Cancel();
+        looking?.Dispose();
+        looking = null;
+    }
+
+    private async Task LookAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (true)
+            {
+                string? id = null;
+                try
+                {
+                    using var response = await Send(HttpMethod.Get, FindPath, null);
+                    if (response.IsSuccessStatusCode) id = (await response.Content.ReadFromJsonAsync<Found>(ct))?.Txid;
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { Log.LogInformation(ex, "Refund: lookup failed"); }
+                if (ct.IsCancellationRequested) return;
+                if (id is not null)
+                {
+                    await InvokeAsync(() => { txid = id; found = true; GoTo(Step.Record); StateHasChanged(); });
+                    return;
+                }
+                await Task.Delay(LookEvery, ct);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task RecordAsync()
+    {
+        if (string.IsNullOrWhiteSpace(txid)) return;
+        busy = true;
+        error = null;
+        try
+        {
+            using var response = await Send(HttpMethod.Post, $"/v1/pay/sessions/{Uri.EscapeDataString(SessionId)}/refund", new { txid = txid.Trim(), note });
+            if (response.IsSuccessStatusCode) await OnRecorded.InvokeAsync();
+            else error = ErrorText((int)response.StatusCode);
+        }
+        catch (Exception ex) { Log.LogWarning(ex, "Refund: recording failed"); error = ApiError.Network; }
+        finally { busy = false; }
+    }
+
+    private static string ErrorText(int status) => status switch
+    {
+        400 => "That transaction ID doesn't look right. Paste the full ID of the refund (32 to 128 characters).",
+        409 => "This payment can't be refunded any more: its status has changed. Close this and refresh to see the latest.",
+        _ => ApiError.Plain(status, null),
+    };
+
+    public void Dispose() => StopLooking();
+}

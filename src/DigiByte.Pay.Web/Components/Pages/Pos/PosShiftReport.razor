@@ -9,7 +9,7 @@
                 <h2 id="pos-shift-title" class="block-title">Shift summary</h2>
                 @if (Report is not null)
                 {
-                    <p class="dp-pos-muted dp-pos-small tabular-nums">@Report.From.ToLocalTime().ToString("dd MMM, HH:mm") → @Report.To.ToLocalTime().ToString("HH:mm")</p>
+                    <p class="dp-pos-muted dp-pos-small tabular-nums">@Clock.Show(Report.From) → @Clock.Show(Report.To)</p>
                 }
             </div>
             <button type="button" class="icon-btn dp-pos-dialog-close" @onclick="OnClose" aria-label="Close shift summary"><Icon Name="close" Class="w-5 h-5" /></button>
@@ -99,6 +99,8 @@
 </div>
 
 @code {
+    /// <summary>The tablet's own time: this page runs on the server, in another time zone.</summary>
+    [Parameter] public LocalClock Clock { get; set; } = new();
     [Parameter] public Pos.ShiftReport? Report { get; set; }
     [Parameter] public string? Error { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }

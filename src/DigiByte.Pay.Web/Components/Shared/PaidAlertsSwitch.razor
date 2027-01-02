@@ -1,0 +1,57 @@
+@implements IDisposable
+@inject IServiceProvider Services
+@* Turns "Tell me when I'm paid" on or off for this browser. The click is handled by js/paid-alerts.js. *@
+@if (alerts is not null)
+{
+    <button type="button" class="btn-ghost btn-sm" @ref="button" aria-pressed="@(alerts.On ? "true" : "false")" data-paid-alerts>
+        <Icon Name="bell" Class="w-4 h-4" /><span>@(Compact ? "Alerts" : "Tell me when I'm paid")@(alerts.On ? ": on" : Compact ? ": off" : "")</span>
+    </button>
+    @if (!Compact)
+    {
+        <p class="field-hint" role="status">@Explanation</p>
+    }
+}
+
+@code {
+    [Parameter] public bool Compact { get; set; }
+
+    private PaidAlerts? alerts;
+    private ElementReference button;
+    private DotNetObjectReference<PaidAlertsSwitch>? self;
+
+    private string Explanation => alerts switch
+    {
+        { On: false } => "Off. Turn it on to hear a sound and see a notification, as long as the dashboard is open in this browser.",
+        { Permission: "granted" } => "On in this browser: a sound and a notification, as long as the dashboard is open.",
+        { Permission: "denied" } => "On: a sound, and a count in the tab. Your browser blocks notifications from DigiPay; you can allow them in its site settings.",
+        _ => "On: a sound, and a count in the tab, as long as the dashboard is open.",
+    };
+
+    protected override void OnInitialized()
+    {
+        alerts = Services.GetService<PaidAlerts>();
+        if (alerts is not null) alerts.Changed += Redraw;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || alerts is null) return;
+        try
+        {
+            self = DotNetObjectReference.Create(this);
+            await (await alerts.ModuleAsync()).InvokeVoidAsync("bindSwitch", button, self);
+        }
+        catch (JSException) { } catch (JSDisconnectedException) { } catch (InvalidOperationException) { }
+    }
+
+    [JSInvokable]
+    public Task Switched(bool on) => alerts?.SetAsync(on) ?? Task.CompletedTask;
+
+    private void Redraw() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        if (alerts is not null) alerts.Changed -= Redraw;
+        self?.Dispose();
+    }
+}

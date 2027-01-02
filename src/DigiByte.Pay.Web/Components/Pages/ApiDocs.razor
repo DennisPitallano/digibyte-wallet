@@ -176,6 +176,18 @@
                 </p>
             </Endpoint>
 
+            <Endpoint Method="GET" Path="/v1/pay/sessions/{id}/refund-transaction" Auth="API key">
+                <p class="@Small">
+                    Looks for the refund you sent from your own wallet: a transaction made after the payment that gives exactly what was received to
+                    <InlineCode>address</InlineCode>. Answers <InlineCode>{ txid, amountSatoshis }</InlineCode>; <InlineCode>txid</InlineCode> is null while there is none.
+                    It records nothing. DGB payments only.
+                </p>
+                <ParamList>
+                    <Param Name="address" Type="string" Required="true">The customer's DigiByte address you sent the refund to. Query parameter.</Param>
+                </ParamList>
+                <p class="@Small m-0"><strong>Errors:</strong> <InlineCode>400</InlineCode> if it isn't an address on the store's network, or is the one the payment was made to; <InlineCode>409</InlineCode> unless it is a paid or confirmed DGB session.</p>
+            </Endpoint>
+
             <Endpoint Method="POST" Path="/v1/pay/sessions/{id}/refund" Auth="API key" Id="refund-session">
                 <p class="@Small">
                     Record a refund. Crypto payments can't be pulled back, so you send the DGB back from your own wallet first, then record the transaction
@@ -447,6 +459,7 @@
                 <p class="@Small">The account's append-only audit trail, newest first: <InlineCode>{ items: [ … ], nextCursor }</InlineCode>. Each item has <InlineCode>action</InlineCode> (for example <InlineCode>session.refund</InlineCode>, <InlineCode>store.update</InlineCode>), the actor (type, token prefix, and IP, or <InlineCode>null</InlineCode> when it isn't known), the target, a summary, metadata and <InlineCode>createdAt</InlineCode>.</p>
                 <ParamList Title="Query parameters">
                     <Param Name="limit" Type="integer">1 to 200, default 50.</Param>
+                    <Param Name="kind" Type="string"><InlineCode>payments</InlineCode>, <InlineCode>stores</InlineCode>, <InlineCode>keys</InlineCode> or <InlineCode>map</InlineCode>: only that group. Anything else is ignored.</Param>
                     <Param Name="cursor" Type="string">The <InlineCode>nextCursor</InlineCode> from the previous page (a UTC timestamp). Omit for the newest entries; <InlineCode>nextCursor</InlineCode> is null on the last page.</Param>
                 </ParamList>
             </Endpoint>

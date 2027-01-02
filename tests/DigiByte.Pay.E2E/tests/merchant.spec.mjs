@@ -1,6 +1,6 @@
 // Journey: a merchant signs in, creates a payment, and follows it from waiting to a receipt.
 import { test, expect } from '@playwright/test';
-import { apiContext, advance, devSignin, createSession, seedMerchant } from './helpers.mjs';
+import { apiContext, advance, devSignin, createSession, seedMerchant, latestSessions, expectNoSeriousA11yViolations } from './helpers.mjs';
 
 test('merchant: dev sign-in → new payment → live updates → checkout → receipt', async ({ page }) => {
     const api = await apiContext();
@@ -112,6 +112,22 @@ test('a tablet is connected by opening the scanned address and one tap', async (
     await tablet.getByRole('button', { name: 'Connect this device' }).click();
     await expect(tablet.locator('#pos-pair-code')).toBeHidden();
     await expect(page.getByText('Tablet paired')).toBeVisible({ timeout: 20_000 });
+
+    // "Did it go through?": the till's own list says so, and has the receipt.
+    await tablet.keyboard.type('7');
+    await expect(tablet.locator('.dp-pos-charge')).toBeEnabled();
+    await tablet.keyboard.press('Enter');
+    await expect(tablet.getByRole('img', { name: 'Scan to pay' })).toBeVisible();
+    const shop = await devSignin(api);
+    const [sale] = await latestSessions(api, shop.token, 1);
+    await advance(api, shop.token, sale.id, { to: 'paid' });
+    await tablet.getByRole('button', { name: 'Till menu' }).click();
+    await tablet.getByRole('button', { name: /^Recent sales/ }).click();
+    const row = tablet.locator(`[data-sale="${sale.id}"]`);
+    await expect(row.getByText('Payment received')).toBeVisible();
+    await row.getByRole('button', { name: /^Show receipt/ }).click();
+    await expect(row.getByRole('img', { name: 'QR code for the receipt' })).toBeVisible();
+    await expectNoSeriousA11yViolations(tablet);
     await tablet.context().close();
     await api.dispose();
 });
@@ -124,4 +140,33 @@ test('the docs: an old link lands on the new page, and search finds a section', 
     await page.getByRole('link', { name: /Safe retries/ }).first().click();
     await expect(page).toHaveURL(/\/docs\/payments#retries$/);
     await expect(page.locator('#retries')).toBeInViewport();
+});
+
+test('merchant: connect a website in steps, and read back what was done', async ({ page }) => {
+    const api = await apiContext();
+    await seedMerchant(page, await devSignin(api));
+    await page.goto('/merchant/connect');
+
+    await page.getByRole('button', { name: /^WooCommerce/ }).click();
+    await expect(page.getByRole('heading', { name: '1. Install the plugin' })).toBeVisible();
+    await page.locator('#new-key-label').fill('E2E shop');
+    await page.getByRole('button', { name: 'Create key' }).click();
+    await expect(page.getByText(/^dgp_/).first()).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
+
+    // Once the key is put away, its step folds and the next one is named.
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(page.locator('[data-done-step] summary')).toContainText('2. Create a key');
+    await expect(page.locator('[data-connect-next]')).toContainText('step 3');
+    await expectNoSeriousA11yViolations(page);
+
+    // An address people guess opens the right page.
+    await page.goto('/merchant/activity');
+    const entry = page.locator('[data-action="key.create"]').filter({ hasText: 'You created the API key “E2E shop”' });
+    await expect(entry).toBeVisible();
+    await page.locator('[data-kind="map"]').click();
+    await expect(entry).toHaveCount(0);
+    await page.locator('[data-kind="keys"]').click();
+    await expect(entry).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
 });

@@ -1,195 +1,60 @@
 @page "/features"
 @layout SiteLayout
-@inject NavigationManager Nav
 
-<PageTitle>Features tour — DigiPay</PageTitle>
-<HeadContent><SocialTags Title="Features tour" Description="A tour of DigiPay: hosted checkout, signed webhooks, the donation button, the JavaScript embed, Digi-ID sign-in and the merchant dashboard." /></HeadContent>
+<PageTitle>What you can do with DigiPay — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="What you can do with DigiPay" Description="Take DigiByte at the counter, on your website, with a link or with a printed sign. The money goes straight to your own wallet." /></HeadContent>
 
-@* Non-technical product tour of the DigiPay POS feature set (Apr 2026),
-   plus a live end-to-end payment simulation so first-time visitors can
-   see the whole flow without signing up. Designed for store owners,
-   treasurers, and anyone evaluating DigiPay before wiring up an API
-   key. Pure Blazor — no external JS dependencies. *@
+@* What a shop can do with DigiPay, in the shop's words. Anything technical is in the docs, linked near the end. *@
 
 @{
     const string Card = "card p-5 sm:p-6";
-    const string CardTight = "card p-4";
-    const string Eyebrow = "section-label";
     const string Muted = "dp-muted leading-relaxed";
     const string BtnPrimary = "btn-primary";
     const string BtnGhost = "btn-secondary";
     const string Pill = "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[0.6875rem] font-semibold";
     // Cache-bust screenshots — bump whenever images are regenerated so browsers pull the fresh version.
-    const string ImgV = "?v=2026-11-26b";
+    const string ImgV = "?v=2027-01-02";
+    var shown = Jobs.First(j => j.Key == job);
 }
 
-
     <main id="main" class="flex-1 page-enter">
-        @* ---------- Hero ---------- *@
         <section class="max-w-5xl mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-6">
-            <div class="@Eyebrow mb-3 slide-up">Product tour</div>
-            <h1 class="text-3xl sm:text-5xl font-bold tracking-tight mb-4 slide-up-delay-1">
-                Everything you can do with <span class="text-dgb-500">DigiPay</span>
+            <h1 class="text-3xl sm:text-5xl font-bold tracking-tight mb-4 slide-up">
+                What you can do with <span class="text-dgb-500">DigiPay</span>
             </h1>
-            <p class="text-base sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-3xl slide-up-delay-2">
-                Accept DigiByte at the counter, online, or embedded in your app — with live fiat pricing,
-                refunds, analytics, and a full audit trail. No custody, no chargebacks, no middlemen.
-                This page walks you through the whole product in plain English.
+            <p class="text-base sm:text-lg text-slate-600 dark:text-slate-400 leading-relaxed max-w-3xl slide-up-delay-1">
+                Take DigiByte at the counter, on your website, with a link or with a printed sign. The money goes straight to your own wallet, and DigiPay takes no fee.
             </p>
-            <div class="flex flex-wrap gap-2 mt-6 slide-up-delay-3">
-                <a href="/features#tour" class="@BtnPrimary">Start the tour</a>
-                <a href="/features#sim" class="@BtnGhost">Try the live simulation</a>
-                <a href="/merchant/signin" class="@BtnGhost">Sign in →</a>
+            <div class="flex flex-wrap gap-2 mt-6 slide-up-delay-2">
+                <a href="/merchant/signin" class="@BtnPrimary">Get started</a>
+                <a href="/features#sim" class="@BtnGhost">See how a payment goes</a>
             </div>
         </section>
 
-        @* ---------- Tab navigator ---------- *@
         <section id="tour" class="max-w-5xl mx-auto px-4 sm:px-6 pt-4 pb-10 scroll-mt-20">
-            <div role="tablist" aria-label="Feature tour" class="flex gap-2 overflow-x-auto pb-2 -mx-2 px-2 scrollbar-hide">
-                @foreach (var t in tabs)
+            <h2 class="text-xl font-bold mb-3" id="tour-title">I want to…</h2>
+            <div role="group" aria-labelledby="tour-title" class="flex flex-wrap gap-2">
+                @foreach (var j in Jobs)
                 {
-                    var key = t.Key;
-                    var active = activeTab == key;
-                    <button type="button" role="tab" id="@($"tour-tab-{key}")" aria-selected="@(active ? "true" : "false")"
-                            aria-controls="tour-panel" tabindex="@(active ? 0 : -1)"
-                            class="shrink-0 px-3 py-1.5 text-xs sm:text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap @(active ? "bg-dgb-500/10 text-dgb-500 border-dgb-500/30" : "bg-white dark:bg-dgb-900 hover:bg-slate-50 dark:hover:bg-dgb-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-dgb-800")"
-                            @onclick="() => activeTab = key">
-                        @t.Badge @t.Label
-                    </button>
+                    <button type="button" class="dp-job" aria-pressed="@(j.Key == job ? "true" : "false")" aria-controls="tour-panel" @onclick="() => job = j.Key">@j.Label</button>
                 }
             </div>
-
-            @* ---------- Tab panels ---------- *@
-            <div class="mt-6" role="tabpanel" id="tour-panel" aria-labelledby="@($"tour-tab-{activeTab}")" tabindex="0">
-                @if (activeTab == "checkout")
-                {
-                    <FeaturePanel Eyebrow="Hosted checkout" Title="One link, one QR, paid."
-                                  Summary="Your customer scans a QR with any DigiByte wallet — or taps an “Open in wallet” button on their phone. The page shows live status: waiting → detected → paid → confirmed. No sign-up, no app download."
-                                  ImgSrc="@($"/img/features/checkout.png{ImgV}")"
-                                  ImgAlt="Hosted checkout page with fiat amount, DGB amount, expiry timer, and status pill.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>Live fiat conversion.</strong> Amount in EUR/USD/PHP/… is locked at invoice time using a public CoinGecko proxy.</li>
-                                <li><strong>Drift guard.</strong> If DGB price moves more than ±3% before payment, a banner warns the buyer before they confirm.</li>
-                                <li><strong>Late-payment grace window.</strong> We keep polling expired invoices for 3 days; if the buyer paid anyway, it still reconciles.</li>
-                                <li><strong>Embed or redirect.</strong> Redirect to <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">checkoutUrl</code>, or open the checkout over your page with a two-line JS embed.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "pos")
-                {
-                    <FeaturePanel Eyebrow="POS mode" Title="Turn any tablet into a countertop terminal."
-                                  Summary="Pair a tablet once with a 6-character code. The tablet remembers itself and shows a fullscreen amount pad at opening time. Built for staff who have never heard of crypto."
-                                  ImgSrc="@($"/img/features/dashboard-pos.png{ImgV}")"
-                                  ImgAlt="Dashboard POS pairing screen with a pairing code shown.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>Zero friction pairing.</strong> Type the 6-letter code once. No passwords on the tablet — ever.</li>
-                                <li><strong>Tip presets.</strong> 0 / 10 / 15 / 20 % buttons, or a custom amount. Staff never touch calculators.</li>
-                                <li><strong>Shift close report.</strong> End-of-day summary with paid count and gross volume, exportable.</li>
-                                <li><strong>Multi-currency amount pad.</strong> Enter in the local fiat — the tablet shows the DGB amount to the customer.</li>
-                            </ul>
-                            <div class="mt-4">
-                                <a href="/docs/pos" class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-dgb-500/10 hover:bg-dgb-500/20 text-dgb-500 no-underline rounded-lg text-xs font-semibold transition-colors">
-                                    Read the full POS guide →
-                                </a>
-                            </div>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "refund")
-                {
-                    <FeaturePanel Eyebrow="Refunds & voids" Title="Cancel or reverse — with an audit trail."
-                                  Summary="Crypto isn't automatically reversible, so refunds happen off-platform: you send DGB back from your wallet and stamp the txid into DigiPay. Voids cancel unpaid sessions. Both fire webhooks and land in the audit log."
-                                  ImgSrc="@($"/img/features/dashboard-sessions.png{ImgV}")"
-                                  ImgAlt="Sessions list with Refund and Void action buttons.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>Refund</strong> — for Paid / Confirmed sessions. Record the refund txid + a note; the session flips to <span class="@Pill bg-indigo-500/10 text-indigo-500">Refunded</span>.</li>
-                                <li><strong>Void</strong> — for Pending / Seen sessions. Collapses the expiry so the chain monitor stops polling; session becomes <span class="@Pill bg-slate-500/15 text-slate-500">Voided</span>.</li>
-                                <li><strong>Webhooks fire.</strong> <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">session.refunded</code> and <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">session.voided</code> events go out on the store's webhook URL.</li>
-                                <li><strong>Everything audited.</strong> Actor, IP, and reason land in the <button type="button" class="dp-linklike" @onclick='() => activeTab = "audit"'>Audit log</button>.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "analytics")
-                {
-                    <FeaturePanel Eyebrow="Analytics" Title="See what's working, see what's not."
-                                  Summary="KPI tiles, a stacked bar chart of daily outcomes, and a smooth area chart of gross DGB received per day. Window toggle for 7 / 30 / 90 days. No external analytics SaaS — stays 100% on your Pay.Api."
-                                  ImgSrc="@($"/img/features/dashboard-analytics.png{ImgV}")"
-                                  ImgAlt="Analytics panel showing KPI tiles, a stacked bar chart, and an area chart of daily DGB volume.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>Four KPI tiles.</strong> Paid sessions, gross volume (DGB), conversion rate, refund rate.</li>
-                                <li><strong>Stacked bar chart.</strong> Every day shows Paid / Refunded / Voided / Expired at a glance.</li>
-                                <li><strong>Volume area chart.</strong> Daily DGB actually received (excluding refunds).</li>
-                                <li><strong>7 / 30 / 90 day toggle.</strong> Switch the window without a round trip — re-fetches in place.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "audit")
-                {
-                    <FeaturePanel Eyebrow="Audit log" Title="Who did what, when, from where."
-                                  Summary="An append-only trail of every sensitive action — refunds, voids, store edits, API key changes. Colour-coded action badges, actor token prefix (never the secret), IP, and a fully expandable JSON metadata blob. Compliance-ready out of the box."
-                                  ImgSrc="@($"/img/features/dashboard-audit.png{ImgV}")"
-                                  ImgAlt="Audit log table with a store.update entry expanded to show JSON metadata.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>7 event types tracked.</strong> <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">session.refund</code>, <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">session.void</code>, <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">store.create / update / delete</code>, <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">key.create / revoke</code>.</li>
-                                <li><strong>Actor types.</strong> <span class="@Pill bg-emerald-500/10 text-emerald-500">ApiKey</span> (server-to-server), <span class="@Pill bg-indigo-500/10 text-indigo-500">Session</span> (dashboard user), <span class="@Pill bg-slate-500/15 text-slate-500">System</span> (background jobs).</li>
-                                <li><strong>Append-only.</strong> No update or delete path exists. Rows are never mutated.</li>
-                                <li><strong>Cursor-paginated.</strong> Deep history stays stable across inserts. Load-older button fetches the next page.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "webhooks")
-                {
-                    <FeaturePanel Eyebrow="Webhooks" Title="Signed POSTs, replayable deliveries."
-                                  Summary="Every state change POSTs to your URL with an HMAC-SHA256 signature. Failed deliveries retry automatically on a back-off schedule, and any delivery can be replayed from the dashboard with one click."
-                                  ImgSrc="@($"/img/features/dashboard-webhook.png{ImgV}")"
-                                  ImgAlt="Webhook configuration panel with delivery log and export CSV.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>HMAC signed.</strong> <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">X-DigiPay-Signature: sha256=…</code> — verify with <code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">timingSafeEqual</code>.</li>
-                                <li><strong>Safe to receive twice.</strong> Retries and replays can repeat an event, so de-duplicate on the session id plus the event name. (<code class="px-1 bg-slate-100 dark:bg-dgb-950 rounded">X-DigiPay-Delivery</code> is new on every attempt.)</li>
-                                <li><strong>Automatic retries</strong> on network errors, 5xx, 408 and 429: after 1 min, 5 min, 30 min, 2 h and 6 h. Then it waits in the log for a manual replay.</li>
-                                <li><strong>One-click replay</strong> — sends the event again, rebuilt from the session's current state, as a new logged delivery.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
-                else if (activeTab == "security")
-                {
-                    <FeaturePanel Eyebrow="Security & ops" Title="Production-ready from day one."
-                                  Summary="DigiPay is non-custodial — we never hold your keys. It ships with rate limiting, database migrations, checks on every outgoing webhook address, and an OpenAPI 3.1 description of the integration endpoints, rendered live with Scalar."
-                                  ImgSrc="@($"/img/features/dashboard-overview.png{ImgV}")"
-                                  ImgAlt="Dashboard overview with store health stats.">
-                        <ChildContent>
-                            <ul class="space-y-2 @Muted list-disc pl-5">
-                                <li><strong>Non-custodial.</strong> Funds go straight to your xpub or single address. We never touch a private key.</li>
-                                <li><strong>No DigiPay fees.</strong> DigiPay takes no cut of any payment. The shopper's wallet pays only the normal DigiByte network fee.</li>
-                                <li><strong>Rate-limited.</strong> Sign-in 10/min, sign-up 5/hour, POS pairing 20/min and sandbox 20/min per client address; merchant endpoints 120/min per API key.</li>
-                                <li><strong>EF migrations</strong> with automatic baselining — upgrade Postgres-backed deployments without downtime.</li>
-                                <li><strong>OpenAPI 3.1 + Scalar.</strong> The server-to-server endpoints (sessions, stores and webhooks, public, sandbox) are <a href="/docs/api" class="text-dgb-500 hover:underline">browsable and callable in the browser</a>.</li>
-                            </ul>
-                        </ChildContent>
-                    </FeaturePanel>
-                }
+            <div class="mt-6" id="tour-panel" aria-live="polite">
+                <FeaturePanel Eyebrow="@shown.Label" Title="@shown.Title" Summary="@shown.Summary" ImgSrc="@($"/img/features/{shown.Image}{ImgV}")" ImgAlt="@shown.Alt">
+                    <ul class="space-y-2 @Muted list-disc pl-5">
+                        @foreach (var point in shown.Points)
+                        {
+                            <li>@point</li>
+                        }
+                    </ul>
+                    <a href="@shown.Href" class="btn-secondary btn-sm mt-4">@shown.LinkText</a>
+                </FeaturePanel>
             </div>
         </section>
 
-        @* ---------- Live simulation ---------- *@
         <section id="sim" class="max-w-5xl mx-auto px-4 sm:px-6 py-10 scroll-mt-20">
-            <div class="@Eyebrow mb-2">Interactive</div>
-            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Live payment simulation</h2>
-            <p class="@Muted max-w-3xl mb-6">
-                A scripted playthrough of a real checkout, step by step. No server calls, no wallet
-                needed — just click through and see exactly what your customer would experience.
-            </p>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">See how a payment goes</h2>
+            <p class="@Muted max-w-3xl mb-6">This is an example: no wallet needed, and nothing is paid.</p>
 
             <div class="grid md:grid-cols-[1fr_20rem] gap-6 items-start">
                 <div class="@Card">
@@ -198,7 +63,7 @@
                         <div class="bg-white dark:bg-dgb-900 border-b border-slate-200 dark:border-dgb-800 px-4 py-3">
                             <div class="flex items-center justify-between">
                                 <div>
-                                    <div class="text-xs font-bold tracking-tight text-slate-500 dark:text-slate-400">POS Test Shop</div>
+                                    <div class="text-xs font-bold tracking-tight text-slate-500 dark:text-slate-400">Corner Cafe</div>
                                     <div class="text-sm font-bold">Order #@simOrderNumber</div>
                                 </div>
                                 <div class="@Pill @StatusPillClass(simStatus)">@StatusLabel(simStatus)</div>
@@ -242,120 +107,50 @@
                                 <div class="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
                                     @(simStatus == SimStatus.Paid ? "Payment received" : "Fully confirmed")
                                 </div>
-                                @if (!string.IsNullOrEmpty(simTxid))
-                                {
-                                    <div class="text-[0.6875rem] font-mono text-slate-500 dark:text-slate-400 truncate max-w-full" title="@simTxid">@simTxid</div>
-                                }
-                            }
-                            else if (simStatus == SimStatus.Expired)
-                            {
-                                <div class="w-36 h-36 rounded-full bg-amber-500/10 flex items-center justify-center">
-                                    <svg class="w-16 h-16 text-amber-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <circle cx="12" cy="12" r="10" />
-                                        <path stroke-linecap="round" d="M12 6v6l4 2" />
-                                    </svg>
-                                </div>
-                                <div class="text-sm font-semibold text-amber-600 dark:text-amber-400">Expired</div>
-                                <div class="text-[0.6875rem] text-slate-500 text-center">This invoice window has closed.</div>
-                            }
-                            else if (simStatus == SimStatus.Refunded)
-                            {
-                                <div class="w-36 h-36 rounded-full bg-indigo-500/10 flex items-center justify-center">
-                                    <svg class="w-16 h-16 text-indigo-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h13a4 4 0 0 1 4 4v3" />
-                                        <path stroke-linecap="round" stroke-linejoin="round" d="M7 6l-4 4 4 4" />
-                                    </svg>
-                                </div>
-                                <div class="text-sm font-semibold text-indigo-600 dark:text-indigo-400">Refunded</div>
-                                <div class="text-[0.6875rem] text-slate-500">Merchant returned @simDgbAmount.ToString("F2") DGB.</div>
                             }
 
-                            <div class="text-[0.6875rem] text-slate-400 font-mono">@simMessage</div>
+                            <div class="text-[0.6875rem] text-slate-400 ">@simMessage</div>
                         </div>
                     </div>
                 </div>
 
-                @* Sidebar: controls + timeline *@
-                <aside class="flex flex-col gap-4">
-                    <div class="@CardTight">
-                        <div class="@Eyebrow mb-2">Step @(simStepIndex + 1) / @simSteps.Length</div>
-                        <div class="text-sm font-semibold mb-1">@simSteps[simStepIndex].Title</div>
-                        <p class="@Muted text-xs mb-3">@simSteps[simStepIndex].Description</p>
-                        <div class="flex gap-2">
-                            <button class="@BtnPrimary text-xs py-1.5 px-3"
-                                    @onclick="AdvanceSim"
-                                    disabled="@(simStepIndex >= simSteps.Length - 1)">
-                                Next step →
-                            </button>
-                            <button class="@BtnGhost text-xs py-1.5 px-3" @onclick="ResetSim">Reset</button>
-                        </div>
-                    </div>
+                <div class="card p-4" aria-live="polite">
+                    <p class="section-label mb-2">Step @(simStep + 1) of @Steps.Length</p>
+                    <h3 class="text-sm font-semibold mb-1">@Steps[simStep].Title</h3>
+                    <p class="@Muted text-sm mb-3">@Steps[simStep].Description</p>
+                    <button type="button" class="@BtnPrimary btn-sm" @onclick="() => simStep = (simStep + 1) % Steps.Length">@(simStep == Steps.Length - 1 ? "Start again" : "Next step")</button>
+                </div>
+            </div>
+        </section>
 
-                    <div class="@CardTight">
-                        <div class="@Eyebrow mb-2">Timeline</div>
-                        <ol class="space-y-1.5">
-                            @for (int i = 0; i < simSteps.Length; i++)
-                            {
-                                var done = i < simStepIndex;
-                                var current = i == simStepIndex;
-                                var label = simSteps[i].Title;
-                                <li class="flex items-center gap-2 text-xs">
-                                    <span class="w-2 h-2 rounded-full shrink-0 @(current ? "bg-dgb-500 ring-4 ring-dgb-500/20" : done ? "bg-emerald-500" : "bg-slate-300 dark:bg-dgb-700")"></span>
-                                    <span class="@(current ? "font-semibold text-slate-900 dark:text-white" : done ? "text-slate-500 dark:text-slate-400 line-through" : "text-slate-400 dark:text-slate-500")">@label</span>
-                                </li>
-                            }
-                        </ol>
-                    </div>
-
-                    <div class="@CardTight">
-                        <div class="@Eyebrow mb-2">Webhooks fired</div>
-                        @if (simWebhooks.Count == 0)
-                        {
-                            <p class="@Muted text-xs m-0">No events yet.</p>
-                        }
-                        else
-                        {
-                            <ul class="space-y-1">
-                                @foreach (var w in simWebhooks)
-                                {
-                                    <li class="text-[0.6875rem] font-mono flex items-center gap-1.5">
-                                        <span class="@Pill @WebhookPillClass(w)">@w</span>
-                                    </li>
-                                }
-                            </ul>
-                        }
-                    </div>
-                </aside>
+        <section class="max-w-5xl mx-auto px-4 sm:px-6 py-10">
+            <div class="@Card">
+                <h2 class="text-xl font-bold mb-2">For developers</h2>
+                <p class="@Muted mb-4">Signed webhooks that are sent again when your server is down, safe retries, a test network and clients for Node, Python and .NET. The code is public.</p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="/docs" class="@BtnGhost">Quickstart</a>
+                    <a href="/docs/webhooks" class="@BtnGhost">Webhooks</a>
+                    <a href="/docs/api" class="@BtnGhost">API reference</a>
+                </div>
             </div>
         </section>
 
         @* ---------- Roadmap (the canonical one: ProductStatus) ---------- *@
         <section id="roadmap" class="max-w-5xl mx-auto px-4 sm:px-6 py-10 scroll-mt-20">
-            <div class="@Eyebrow mb-2">Status</div>
-            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">Roadmap</h2>
+            <h2 class="text-2xl sm:text-3xl font-bold tracking-tight mb-2">What's coming</h2>
             <p class="@Muted max-w-3xl mb-6">
-                DigiPay is in <strong>@ProductStatus.Stage</strong>. Here's what has shipped and what's coming, roughly in priority order.
-                Order can shift with merchant demand: if something here is blocking you, raise it on the
+                DigiPay is in <strong>@ProductStatus.Stage</strong>. Missing something? Tell us on the
                 <a href="https://github.com/DennisPitallano/digibyte-wallet/issues" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">issue tracker<span class="sr-only"> (opens in a new tab)</span></a>.
             </p>
-
-            @foreach (var (stage, heading) in RoadmapGroups)
-            {
-                <div class="dp-roadmap-group">
-                    <h3 class="text-base font-bold mb-3 flex items-center gap-2">
-                        <span class="@Pill @StatusClass(stage) text-xs">@heading</span>
-                    </h3>
-                    <ul class="dp-roadmap-list">
-                        @foreach (var item in ProductStatus.InStage(stage))
-                        {
-                            <li class="card dp-roadmap-item">
-                                <h4>@item.Title</h4>
-                                <p>@item.Description</p>
-                            </li>
-                        }
-                    </ul>
-                </div>
-            }
+            @Items(RoadmapStage.Next)
+            <details class="dp-roadmap-more">
+                <summary>Planned for later</summary>
+                @Items(RoadmapStage.Planned)
+            </details>
+            <details class="dp-roadmap-more">
+                <summary>Already there</summary>
+                @Items(RoadmapStage.Shipped)
+            </details>
         </section>
 
         @* ---------- CTA ---------- *@
@@ -368,127 +163,93 @@
                 <div class="flex flex-wrap gap-2 justify-center">
                     <a href="/merchant/signin" class="@BtnPrimary">Get started →</a>
                     <a href="/docs" class="@BtnGhost">How it works</a>
-                    <a href="/docs/api" class="@BtnGhost">API reference</a>
                 </div>
             </div>
         </section>
     </main>
 
-
 @code {
-    private record Tab(string Key, string Label, string? Badge = null);
-    private readonly Tab[] tabs = new[]
-    {
-        new Tab("checkout",  "Hosted checkout"),
-        new Tab("pos",       "POS mode"),
-        new Tab("refund",    "Refunds & voids"),
-        new Tab("analytics", "Analytics"),
-        new Tab("audit",     "Audit log"),
-        new Tab("webhooks",  "Webhooks"),
-        new Tab("security",  "Security & ops"),
-    };
-    private string activeTab = "checkout";
+    private sealed record Job(string Key, string Label, string Title, string Summary, string Image, string Alt, string LinkText, string Href, params string[] Points);
 
-    // ---------- simulation ----------
-    private enum SimStatus { Pending, Seen, Paid, Confirmed, Expired, Refunded }
-    private record SimStep(string Title, string Description, SimStatus Status, string Message, string? Webhook, string? Txid = null);
+    private string job = "counter";
 
-    private SimStep[] simSteps = Array.Empty<SimStep>();
-    private int simStepIndex = 0;
-    private decimal simFiatAmount = 12.50m;
-    private decimal simDgbAmount = 3125.00m;
-    private string simOrderNumber = "4201";
-    private SimStatus simStatus => simSteps[simStepIndex].Status;
-    private string simMessage => simSteps[simStepIndex].Message;
-    private string? simTxid => simSteps.Take(simStepIndex + 1).Select(s => s.Txid).LastOrDefault(t => t is not null);
-    private List<string> simWebhooks = new();
+    private static readonly Job[] Jobs =
+    [
+        new("counter", "Take payments at the counter", "Any tablet or phone becomes a till.",
+            "Type the amount in your own currency. The customer scans the code and the till says when the money is there.",
+            "pos-kiosk.png", "The till on a tablet, with an amount, tip buttons and the Charge button.", "Read the till guide", "/docs/pos",
+            "Connect a tablet once by scanning a code. Staff don't need a password.",
+            "Add a tip with one tap.",
+            "Look up recent sales, show a receipt and close the shift with the day's totals."),
+        new("website", "Sell on my website", "Add DigiByte to your web shop.",
+            "Customers pay on a page with your shop's name and amount, and go back to your shop afterwards.",
+            "checkout.png", "The payment page, with the amount, a code to scan and the time left to pay.", "See the WooCommerce plugin", "/docs/woocommerce",
+            "There is a ready-made plugin for WooCommerce.",
+            "On another platform, a developer can connect it with the DigiPay API.",
+            "The price in DGB is fixed when the customer starts to pay."),
+        new("link", "Send someone a payment link", "An amount, a link, done.",
+            "For an invoice, a deposit or an order by chat. No website needed.",
+            "dashboard-new.png", "A new payment with a code to show and a link to send.", "Make a payment link", "/merchant/new",
+            "Show the code on your screen, or send the link by email, SMS or chat.",
+            "You see it on the same page once the customer has paid."),
+        new("sign", "Put a sign in my shop", "Shoppers scan, type the amount and pay.",
+            "Print a poster, counter card, table tent or stickers with your shop's own code.",
+            "storefront.png", "A printable sign with the shop's name and a code to scan.", "Make your sign", "/merchant/storefront-qr",
+            "It needs no tablet, and works while you are busy.",
+            "You can switch it off at any time.",
+            "The same link fits on an NFC tag that shoppers tap."),
+        new("track", "Know what I sold", "Today's sales at a glance.",
+            "See what came in, compared with the period before, and find any payment by name or amount.",
+            "dashboard-analytics.png", "Analytics with the number of payments, the revenue and a chart per day.", "Open your dashboard", "/merchant",
+            "Download your payments as a file for your bookkeeping.",
+            "Run several shops from one account."),
+        new("refund", "Give money back", "You send it, DigiPay keeps track.",
+            "DigiPay never holds your money, so a refund goes from your own wallet to the customer.",
+            "dashboard-sessions.png", "The list of payments, grouped by day, with the status of each.", "How payments work", "/docs/payments",
+            "Record the refund with the payment, so your totals stay right.",
+            "Cancel a payment that nobody has paid yet, and it can't be paid any more."),
+    ];
 
-    protected override void OnInitialized()
-    {
-        ResetSim();
-    }
+    private enum SimStatus { Pending, Seen, Paid, Confirmed }
+    private sealed record Step(string Title, string Description, SimStatus Status, string Message);
 
-    private void AdvanceSim()
-    {
-        if (simStepIndex >= simSteps.Length - 1) return;
-        simStepIndex++;
-        var wh = simSteps[simStepIndex].Webhook;
-        if (!string.IsNullOrEmpty(wh) && !simWebhooks.Contains(wh))
-            simWebhooks.Add(wh);
-    }
+    private const decimal simFiatAmount = 12.50m;
+    private const decimal simDgbAmount = 3125.00m;
+    private const string simOrderNumber = "4201";
+    private int simStep;
+    private SimStatus simStatus => Steps[simStep].Status;
+    private string simMessage => Steps[simStep].Message;
 
-    private void ResetSim()
-    {
-        simStepIndex = 0;
-        simWebhooks.Clear();
-        simSteps = new[]
-        {
-            new SimStep("Invoice created",
-                "Your server calls POST /v1/pay/sessions with €12.50. DigiPay locks the DGB amount using the current rate and returns a checkout URL.",
-                SimStatus.Pending, "Waiting for payment…", null),
-            new SimStep("Customer scans QR",
-                "They open any DigiByte wallet, scan the QR (or tap Open in wallet on mobile), and the tx enters the mempool.",
-                SimStatus.Seen, "Transaction detected in mempool…", "session.seen",
-                "c4de7f12a34bc6de3e9f1d7b5a2c3f7e8b4d1a6c9e5f2a8d3b7c1e4f6a9d2c5"),
-            new SimStep("First confirmation",
-                "~15 seconds later the block containing the tx is mined. The session flips to Paid. Your webhook fires now so your fulfilment system can release the order.",
-                SimStatus.Paid, "1 confirmation · Paid", "session.paid",
-                "c4de7f12a34bc6de3e9f1d7b5a2c3f7e8b4d1a6c9e5f2a8d3b7c1e4f6a9d2c5"),
-            new SimStep("Fully confirmed",
-                "After 6 confirmations (~90 seconds) the session reaches Confirmed. For most goods Paid is already enough — Confirmed is there for larger-ticket items.",
-                SimStatus.Confirmed, "6 confirmations · Confirmed", "session.confirmed",
-                "c4de7f12a34bc6de3e9f1d7b5a2c3f7e8b4d1a6c9e5f2a8d3b7c1e4f6a9d2c5"),
-            new SimStep("Merchant issues refund",
-                "Customer changes their mind. From the dashboard, the merchant sends DGB back from their wallet and stamps the refund txid into DigiPay. Session becomes Refunded, webhook fires, audit log records actor + IP.",
-                SimStatus.Refunded, "Refund on chain · Session closed", "session.refunded",
-                "f7e1a6d3b9c2e5f8a4d7b1c6e3f9a2d5b8c1e4f7a6d3b9c2e5f8a4d7b1c6e3"),
-        };
-    }
+    private static readonly Step[] Steps =
+    [
+        new("You ask for €12.50", "DigiPay works out the amount in DGB at the live price and shows a code.", SimStatus.Pending, "Waiting for payment…"),
+        new("The customer scans the code", "They approve it in their DigiByte wallet. A moment later you see that it's on its way.", SimStatus.Seen, "Payment on its way…"),
+        new("It's paid", "After about 15 seconds. For most sales you can hand over the goods now.", SimStatus.Paid, "Paid"),
+        new("It's final", "After about a minute and a half nobody can reverse it. The money is in your own wallet.", SimStatus.Confirmed, "Final"),
+    ];
 
     private static string StatusLabel(SimStatus s) => s switch
     {
-        SimStatus.Pending   => "Waiting",
-        SimStatus.Seen      => "Detected",
-        SimStatus.Paid      => "Paid",
-        SimStatus.Confirmed => "Confirmed",
-        SimStatus.Expired   => "Expired",
-        SimStatus.Refunded  => "Refunded",
-        _ => s.ToString(),
+        SimStatus.Pending => "Waiting",
+        SimStatus.Seen => "Detected",
+        SimStatus.Paid => "Paid",
+        _ => "Confirmed",
     };
 
     private static string StatusPillClass(SimStatus s) => s switch
     {
-        SimStatus.Pending   => "bg-slate-500/15 text-slate-500",
-        SimStatus.Seen      => "bg-amber-500/10 text-amber-600",
-        SimStatus.Paid      => "bg-emerald-500/10 text-emerald-500",
-        SimStatus.Confirmed => "bg-emerald-500/15 text-emerald-600",
-        SimStatus.Expired   => "bg-amber-500/10 text-amber-600",
-        SimStatus.Refunded  => "bg-indigo-500/10 text-indigo-500",
-        _ => "bg-slate-500/15 text-slate-500",
+        SimStatus.Pending => "bg-slate-500/15 text-slate-600 dark:text-slate-300",
+        SimStatus.Seen => "bg-amber-500/10 text-amber-700 dark:text-amber-400",
+        _ => "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
     };
 
-    private static string WebhookPillClass(string w) => w switch
-    {
-        "session.seen"      => "bg-amber-500/10 text-amber-600",
-        "session.paid"      => "bg-emerald-500/10 text-emerald-500",
-        "session.confirmed" => "bg-emerald-500/15 text-emerald-600",
-        "session.refunded"  => "bg-indigo-500/10 text-indigo-500",
-        "session.voided"    => "bg-slate-500/15 text-slate-500",
-        _ => "bg-slate-500/15 text-slate-500",
-    };
-
-    // ---------- roadmap (data lives in Shared/ProductStatus.cs) ----------
-    private static readonly (RoadmapStage Stage, string Heading)[] RoadmapGroups =
-    [
-        (RoadmapStage.Next, "Coming next"),
-        (RoadmapStage.Planned, "Planned"),
-        (RoadmapStage.Shipped, "Shipped"),
-    ];
-
-    private static string StatusClass(RoadmapStage stage) => stage switch
-    {
-        RoadmapStage.Shipped => "bg-emerald-500/10 text-emerald-500",
-        RoadmapStage.Next    => "bg-dgb-500/10 text-dgb-500",
-        _                    => "bg-slate-500/15 text-slate-500",
-    };
+    private static RenderFragment Items(RoadmapStage stage) => @<ul class="dp-roadmap-list">
+        @foreach (var item in ProductStatus.InStage(stage))
+        {
+            <li class="card dp-roadmap-item">
+                <h3>@item.Title</h3>
+                <p>@item.Description</p>
+            </li>
+        }
+    </ul>;
 }

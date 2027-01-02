@@ -36,7 +36,7 @@ public static class UseCases
                 "Tips, quick amounts, a receipt the customer can keep, and a shift report at closing.",
                 "Each tablet can only take payments for its own store.",
             ],
-            [new("POS guide", "/docs/pos"), new("Features tour", "/features")],
+            [new("POS guide", "/docs/pos"), new("What you can do", "/features")],
             "Read the POS guide", "/docs/pos"),
 
         new("freelancers", "link", "Freelancers and invoices", "Designers, developers, consultants",

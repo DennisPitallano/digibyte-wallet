@@ -380,6 +380,24 @@ for (const theme of ['light', 'dark']) test(`pointing at a pin says what is ther
     expect(errors).toEqual([]);
 });
 
+test("the card keeps the focus when a place's details arrive", async ({ page }) => {
+    test.setTimeout(90_000);
+    const one = list([{ name: 'Corner Cafe', lat: 52.52, lon: 13.4 }]);
+    let arrive;
+    const held = new Promise((done) => { arrive = done; });
+    await page.route(DATA, (r) => r.fulfill({ json: one }));
+    await page.route(`${DATA}/*`, async (r) => { await held; await r.fulfill({ json: { ...one.items[0], address: 'Teststrasse 12, Berlin' } }); });
+    await page.goto('/map#at=52.52,13.4,13');
+    await ready(page);
+    await rows(page).first().click();
+    const card = page.locator('[data-map-card]');
+    const report = card.getByRole('button', { name: /^Report/ });
+    await report.focus();
+    arrive();
+    await expect(card).toContainText('Teststrasse 12, Berlin');
+    await expect(report).toBeFocused();
+});
+
 test('near me stays in the browser, and refusing it leads to the search', async ({ browser }) => {
     test.setTimeout(90_000);
     // With the usual motion here, unlike the other journeys.

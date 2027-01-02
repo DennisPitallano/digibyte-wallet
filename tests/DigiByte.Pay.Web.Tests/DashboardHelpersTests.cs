@@ -98,7 +98,8 @@ public class DashboardHelpersTests
         var groups = DashboardSections.Grouped(DashboardSections.All);
         Assert.Equal(new[] { "Payments", "Insights", "Developers", "Account" }, groups.Select(g => g.Group));
         Assert.Equal(new[] { "overview", "new", "sessions", "storefront", "map", "pos", "donation" }, groups[0].Sections.Select(s => s.Key));
-        Assert.Equal(new[] { "apikeys", "webhook" }, groups[2].Sections.Select(s => s.Key));
+        // API keys and Webhooks belong to it, and keep their own addresses.
+        Assert.Equal(new[] { "connect" }, groups[2].Sections.Select(s => s.Key));
         Assert.Equal(new[] { "stores", "settings", "audit" }, groups[3].Sections.Select(s => s.Key));
         // Renamed, same address.
         Assert.Equal("Payments", DashboardSections.ForSlug("sessions")!.Label);

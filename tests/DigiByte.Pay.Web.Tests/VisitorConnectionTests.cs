@@ -71,7 +71,7 @@ public class VisitorConnectionTests : BunitContext
     }
 
     [Fact]
-    public void The_audit_log_says_when_an_address_is_unknown()
+    public void Activity_says_when_an_address_is_unknown()
     {
         Use(new Api("""
             {"items":[
@@ -83,7 +83,7 @@ public class VisitorConnectionTests : BunitContext
         var cut = Render<AuditPanel>(p => p.Add(x => x.Token, "dps_test"));
 
         cut.WaitForAssertion(() => Assert.Equal(["203.0.113.9", "Unknown", "—"],
-            cut.FindAll("td[data-label=IP]").Select(td => td.TextContent.Trim())));
+            cut.FindAll("[data-ip]").Select(td => td.TextContent.Trim())));
     }
 
     private sealed class Api(string body) : HttpMessageHandler, IHttpClientFactory

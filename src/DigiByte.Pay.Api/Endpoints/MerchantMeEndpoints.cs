@@ -106,11 +106,11 @@ public static class MerchantMeEndpoints
                 : Results.Conflict(new { error = "payments_in_progress" });
         });
 
-        // GET /v1/pay/me/audit?limit=50&cursor={iso-utc}
+        // GET /v1/pay/me/audit?limit=50&cursor={iso-utc}&kind=payments|stores|keys|map
         //
         // Merchant-scoped audit trail. Reverse-chronological, cursor-paginated
         // on CreatedAt so deep history stays stable across inserts.
-        group.MapGet("/audit", async (HttpRequest http, DigiPayDbContext db, int? limit, string? cursor) =>
+        group.MapGet("/audit", async (HttpRequest http, DigiPayDbContext db, int? limit, string? cursor, string? kind) =>
         {
             var merchant = await AuthenticateAsync(http, db);
             if (merchant is null) return Results.Unauthorized();
@@ -128,6 +128,12 @@ public static class MerchantMeEndpoints
             var q = db.AuditEvents.AsNoTracking()
                 .Where(a => a.MerchantId == merchant.Id);
             if (before is not null) q = q.Where(a => a.CreatedAt < before);
+            // One group of actions; an unknown group is ignored, like an unknown status on the payments list.
+            var prefix = kind?.Trim().ToLowerInvariant() switch
+            {
+                "payments" => "session.", "stores" => "store.", "keys" => "key.", "map" => "map.", _ => null,
+            };
+            if (prefix is not null) q = q.Where(a => a.Action.StartsWith(prefix));
 
             var rows = await q.OrderByDescending(a => a.CreatedAt).Take(take + 1).ToListAsync();
             var hasMore = rows.Count > take;

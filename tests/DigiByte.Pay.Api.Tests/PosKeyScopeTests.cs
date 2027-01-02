@@ -146,6 +146,7 @@ public class PosKeyScopeTests
         var requests = new[]
         {
             PayFactory.Authed(HttpMethod.Post, $"/v1/pay/sessions/{own}/refund", s.TabletKey, new { txid = new string('a', 64) }),
+            PayFactory.Authed(HttpMethod.Get, $"/v1/pay/sessions/{own}/refund-transaction?address=x", s.TabletKey),
             PayFactory.Authed(HttpMethod.Get, "/v1/pay/api-keys", s.TabletKey),
             PayFactory.Authed(HttpMethod.Post, "/v1/pay/api-keys", s.TabletKey, new { label = "sneaky" }),
             PayFactory.Authed(HttpMethod.Post, "/v1/pay/stores", s.TabletKey, new { name = "New" }),

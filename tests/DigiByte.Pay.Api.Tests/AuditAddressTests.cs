@@ -67,6 +67,36 @@ public class AuditAddressTests
     }
 
     [Fact]
+    public async Task The_audit_list_can_show_one_kind()
+    {
+        using var factory = Factory();
+        var client = factory.CreateClient();
+        var (apiKey, storeId) = await factory.RegisterMerchant(client);
+        await factory.WithDb(async db =>
+        {
+            var merchantId = (await db.Stores.FirstAsync(s => s.Id == storeId)).MerchantId;
+            db.AuditEvents.RemoveRange(db.AuditEvents);
+            foreach (var action in new[] { "session.refund", "store.update", "key.create", "map.publish" })
+                db.AuditEvents.Add(new AuditEvent { Id = $"aud_{action}", MerchantId = merchantId, ActorType = "Session", Action = action, TargetType = "x", TargetId = "x" });
+            await db.SaveChangesAsync();
+        });
+
+        async Task<string[]> Actions(string query)
+        {
+            using var response = await client.SendAsync(PayFactory.Authed(HttpMethod.Get, $"/v1/pay/me/audit{query}", apiKey));
+            using var body = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            return body.RootElement.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("action").GetString()!).Order().ToArray();
+        }
+
+        Assert.Equal(["session.refund"], await Actions("?kind=payments"));
+        Assert.Equal(["store.update"], await Actions("?kind=stores"));
+        Assert.Equal(["key.create"], await Actions("?kind=keys"));
+        Assert.Equal(["map.publish"], await Actions("?kind=map"));
+        Assert.Equal(4, (await Actions("?kind=nonsense")).Length);
+        Assert.Equal(4, (await Actions("")).Length);
+    }
+
+    [Fact]
     public async Task A_dashboard_call_with_the_key_logs_the_visitor()
     {
         using var factory = Factory();

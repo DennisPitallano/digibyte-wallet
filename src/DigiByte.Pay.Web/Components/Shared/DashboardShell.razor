@@ -175,6 +175,7 @@
     [Parameter] public RenderFragment? Overlays { get; set; }
 
     private bool moreOpen;
+    private PaidAlerts? paidAlerts;
     private bool railCollapsed;
     private readonly HashSet<string> foldedGroups = new(StringComparer.Ordinal);
     private ElementReference railRef;
@@ -184,6 +185,8 @@
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
+        paidAlerts = Services.GetService<PaidAlerts>();
+        if (paidAlerts is not null) await paidAlerts.EnterAsync();
         try
         {
             await using var module = await JS.InvokeAsync<IJSObjectReference>("import", "/js/digipay-dashboard.js");
@@ -222,7 +225,7 @@
 
     private StoreOption? ActiveStore => Stores.FirstOrDefault(s => s.Id == ActiveStoreId);
 
-    private bool IsCurrent(DashboardSection sec) => ActiveKey is not null && sec.Key == ActiveKey;
+    private bool IsCurrent(DashboardSection sec) => ActiveKey is not null && (sec.Key == ActiveKey || DashboardSections.ForKey(ActiveKey).Under == sec.Key);
 
     /// <summary>The section's address, keeping the chosen store when the merchant has several.</summary>
     private string HrefFor(DashboardSection sec) =>
@@ -284,6 +287,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        paidAlerts?.Leave();
         if (moreOpen)
         {
             try { await JS.InvokeVoidAsync("digipayDialog.close", "dp-more-sheet"); } catch { }

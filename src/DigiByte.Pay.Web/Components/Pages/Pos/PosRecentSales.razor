@@ -1,0 +1,130 @@
+@namespace DigiByte.Pay.Web.Components.Pages
+@using System.Net.Http.Headers
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpFactory
+@inject IJSRuntime JS
+@inject NavigationManager Nav
+@inject ILogger<PosRecentSales> Log
+@* "Did it go through?" — this till's latest sales, with their status and a receipt the customer can scan. The POS page
+   owns the dialog's focus handling through id "pos-sales-dialog". It uses the payments list a tablet may already read. *@
+<div class="dp-pos-overlay" @onclick="OnClose">
+    <div id="pos-sales-dialog" class="dp-pos-dialog dp-pos-panel-dialog" role="dialog" aria-modal="true" aria-labelledby="pos-sales-title" @onclick:stopPropagation>
+        <div class="dp-pos-dialog-head">
+            <div>
+                <h2 id="pos-sales-title" class="block-title">Recent sales</h2>
+                <p class="dp-pos-muted dp-pos-small">@(Source == "pos" ? "From tills without a name, newest first." : "From this till, newest first.")</p>
+            </div>
+            <button type="button" class="icon-btn dp-pos-dialog-close" @onclick="OnClose" aria-label="Close recent sales"><Icon Name="close" Class="w-5 h-5" /></button>
+        </div>
+
+        @if (failed)
+        {
+            <p class="dp-pos-error" role="alert">The sales couldn't be loaded. Check the connection and try again.</p>
+        }
+        else if (sales is null)
+        {
+            <p class="dp-pos-muted" role="status">Loading…</p>
+        }
+        else if (sales.Count == 0)
+        {
+            <p class="dp-pos-muted">No sales here yet. They show up as soon as you charge someone.</p>
+        }
+        else
+        {
+            <ul class="dp-pos-sales">
+                @foreach (var s in sales)
+                {
+                    var open = receiptFor == s.Id;
+                    <li data-sale="@s.Id">
+                        <div class="dp-pos-sale">
+                            <div>
+                                <strong class="tabular-nums">@Amount(s)</strong>
+                                <span class="dp-pos-muted dp-pos-small">@Clock.Show(s.CreatedAt)@(string.IsNullOrWhiteSpace(s.Label) ? "" : $" · {s.Label}")</span>
+                            </div>
+                            <StatusBadge Status="@s.Status" />
+                        </div>
+                        @if (s.Status is "paid" or "confirmed")
+                        {
+                            <button type="button" class="btn-secondary btn-sm" aria-expanded="@(open ? "true" : "false")"
+                                    aria-label="@($"{(open ? "Hide receipt" : "Show receipt")} for {Amount(s)}")" @onclick="() => receiptFor = open ? null : s.Id">@(open ? "Hide receipt" : "Show receipt")</button>
+                            @if (open)
+                            {
+                                <div class="dp-pos-sale-receipt">
+                                    <img src="@Pos.GenerateQr(ReceiptUrl(s))" alt="QR code for the receipt" width="180" height="180" />
+                                    <p class="dp-pos-muted dp-pos-small">The customer can scan this to keep the receipt.</p>
+                                </div>
+                            }
+                        }
+                    </li>
+                }
+            </ul>
+        }
+
+        <div class="dp-pos-dialog-actions">
+            <button type="button" class="btn-secondary" @onclick="LoadAsync" disabled="@loading" aria-busy="@(loading ? "true" : null)">@(failed ? "Try again" : "Refresh")</button>
+            <button type="button" class="btn-primary" @onclick="OnClose">Close</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Pos.PairedDevice Device { get; set; } = default!;
+    [Parameter, EditorRequired] public LocalClock Clock { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private const int Shown = 20;
+    private List<Sale>? sales;
+    private bool failed, loading;
+    private string? receiptFor;
+
+    private sealed record SalesPage(List<Sale>? Sessions);
+    private sealed record Sale(string Id, string Status, DateTime CreatedAt, long AmountSatoshis, string? FiatCurrency,
+        decimal? FiatAmount, string? Label, string? Source, string Currency = "DGB", long? AmountCentsDd = null);
+
+    /// <summary>What the API writes on this till's sales (ApiCaller.SessionSource): "pos:Name", "pos" without a name, and
+    /// nothing for a tablet connected with an API key.</summary>
+    private string? Source => SourceOf(Device.DeviceLabel);
+
+    public static string? SourceOf(string? label)
+    {
+        const string named = "POS — ";
+        if (label is null || !label.StartsWith("POS", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!label.StartsWith(named, StringComparison.OrdinalIgnoreCase) || label.Length == named.Length) return "pos";
+        var device = label[named.Length..].Trim();
+        return $"pos:{(device.Length > 27 ? device[..27] : device)}";
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Clock.InitAsync(JS);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        loading = true;
+        failed = false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"/v1/pay/sessions?storeId={Uri.EscapeDataString(Device.StoreId)}&take=100");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Device.ApiKey);
+            using var response = await HttpFactory.CreateClient("PayApi").SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var page = await response.Content.ReadFromJsonAsync<SalesPage>();
+            sales = (page?.Sessions ?? []).Where(s => string.Equals(s.Source, Source, StringComparison.OrdinalIgnoreCase)).Take(Shown).ToList();
+        }
+        catch (Exception ex)
+        {
+            Log.LogWarning(ex, "POS: recent sales could not be loaded");
+            failed = true;
+        }
+        finally { loading = false; }
+    }
+
+    private static string Amount(Sale s) =>
+        s.Currency == "DD" ? PosEntry.FormatDdCents(s.AmountCentsDd ?? 0)
+        : s.FiatAmount is { } fiat && !string.IsNullOrEmpty(s.FiatCurrency) ? Fiat.FormatWithCode(fiat, s.FiatCurrency)
+        : $"{PosEntry.FormatDgb(s.AmountSatoshis)} DGB";
+
+    private string ReceiptUrl(Sale s) => $"{Nav.BaseUri.TrimEnd('/')}/pay/{Uri.EscapeDataString(s.Id)}/receipt";
+}
