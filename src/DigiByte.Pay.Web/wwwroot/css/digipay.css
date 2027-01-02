@@ -634,6 +634,11 @@ html:not(.dark) .field-label .opacity-70 { opacity: 1; color: #475569; }
    dimmed until that side is chosen, so the selected side reads first; an unavailable side shows it in grey. */
 .ui-dd-logo { display: inline-block; flex-shrink: 0; border-radius: 9999px; object-fit: contain; vertical-align: middle; }
 .ui-dd-label { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; }
+/* A choice stays on one line. */
+.segmented-item { white-space: nowrap; }
+@media (max-width: 359px) { .segmented-item { padding: 0 0.5rem; } }
+/* The sign beside its word, not above it. */
+.ui-theme-picker > .segmented-item { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; white-space: nowrap; }
 .segmented-item .ui-dd-logo { opacity: 0.7; transition: opacity var(--motion-base) var(--ease-out); }
 .segmented-item[aria-pressed="true"] .ui-dd-logo,
 .segmented-item:hover .ui-dd-logo { opacity: 1; }
@@ -797,3 +802,20 @@ h1[tabindex="-1"]:focus { outline: none; }
 .ui-wallet-web-logo { width: 1.125rem; height: 1.125rem; border-radius: 0.25rem; }
 .ui-wallet-hint { margin: 0; text-align: center; font-size: 0.75rem; color: var(--ui-text-muted); }
 .dp-signin-wallet { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; max-width: 22rem; }
+
+/* Ways to pay (PayWays.razor) and to sign in. A computer shows the code first, with the buttons below it. */
+.ui-ways { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1rem; }
+.ui-ways-code { order: -1; }
+.ui-ways-toggle, .ui-ways-label, .ui-ways-phone { display: none !important; }
+/* A phone can't scan its own screen: the buttons lead and the code waits behind a switch. */
+@media (hover: none) and (pointer: coarse) and (max-width: 640px) {
+    .ui-ways { gap: 0.75rem; }
+    .ui-ways-code { order: 0; display: none !important; }
+    .ui-ways-toggle { display: block !important; position: absolute; width: 1px; height: 1px; opacity: 0; }
+    .ui-ways-label { display: inline-flex !important; align-items: center; justify-content: center; gap: 0.5rem; min-height: 44px; padding: 0 0.875rem; border-radius: var(--ui-radius-sm); color: var(--ui-ghost-text); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+    .ui-ways-toggle:focus-visible + .ui-ways-label { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+    .ui-ways-toggle:checked ~ .ui-ways-code { display: flex !important; flex-direction: column; align-items: center; }
+    .ui-ways-phone { display: inline-flex !important; }
+}
+.ui-checkout-who { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+.ui-store-logo { width: 2.75rem; height: 2.75rem; flex: none; border-radius: 0.625rem; border: 1px solid var(--ui-border); background: #fff; object-fit: cover; }

@@ -7,6 +7,31 @@
 @using System.Globalization
 @using System.Net.Http.Json
 
+@if (today is not null)
+{
+    <section class="card sales-today mb-4" aria-labelledby="sales-today-title">
+        <h2 id="sales-today-title" class="section-label">Today, @today.Date.ToString("d MMM", CultureInfo.InvariantCulture)</h2>
+        <p class="sales-today-value tabular-nums">@Dgb(today.RevenueDgb) DGB</p>
+        @if (today.RevenueDdCents > 0)
+        {
+            <p class="sales-today-dd tabular-nums">and @((today.RevenueDdCents / 100m).ToString("#,0.00", CultureInfo.InvariantCulture)) DD</p>
+        }
+        @if (today.RevenueDgb > 0 && FiatLine(today.RevenueDgb) is { } todayFiat)
+        {
+            <p class="dp-muted m-0 tabular-nums">@todayFiat</p>
+        }
+        <p class="sales-today-more tabular-nums">
+            <span>@(today.Payments == 0 ? "No payments yet" : $"{today.Paid} of {Plural(today.Payments, "payment")} paid")</span>
+            @if (yesterday is not null)
+            {
+                <span>Yesterday: @Dgb(yesterday.RevenueDgb) DGB</span>
+            }
+        </p>
+    </section>
+}
+
+@ChildContent
+
 <section class="sales mb-6" aria-labelledby="sales-title" aria-busy="@(data is null && error is null ? "true" : "false")">
     <div class="sales-head">
         <h2 id="sales-title" class="block-title">Sales</h2>
@@ -132,10 +157,15 @@
     /// <summary>The store's default currency; a fiat code adds the fiat equivalent at today's rate.</summary>
     [Parameter] public string? Currency { get; set; }
 
+    /// <summary>What needs the merchant, between today and the longer view.</summary>
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
     private static readonly int[] Periods = [7, 30, 90];
 
     private int days = 30;
     private StatsDto? data;
+    /// <summary>The last two days of every period; kept while another period loads.</summary>
+    private DayDto? today, yesterday;
     private string? error;
     private decimal? price;
     private string? loadedKey;
@@ -154,6 +184,7 @@
         {
             loadedKey = key;
             data = null;
+            today = yesterday = null;
             tasks.Add(LoadAsync());
         }
         if (FiatCode != priceFor)
@@ -193,7 +224,13 @@
                 return;
             }
             var dto = await response.Content.ReadFromJsonAsync<StatsDto>();
-            if (mine == version) data = dto;
+            if (mine != version) return;
+            data = dto;
+            if (dto is { StoreHasPayments: true, Series.Count: > 0 })
+            {
+                today = dto.Series[^1];
+                yesterday = dto.Series.Count > 1 ? dto.Series[^2] : null;
+            }
         }
         catch (Exception ex)
         {
@@ -223,7 +260,7 @@
 
     private static string Count(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
 
-    private static string Percent(int part, int whole) =>
+    internal static string Percent(int part, int whole) =>
         whole == 0 ? "0%" : Math.Round(part * 100m / whole, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture) + "%";
 
     /// <summary>"≈ €12.34 EUR at today's rate", or null without a fiat currency or a rate.</summary>
@@ -321,9 +358,9 @@
 
     private static string Plural(int n, string word) => $"{Count(n)} {word}{(n == 1 ? "" : "s")}";
     private static string LongDay(DateOnly d) => d.ToString("d MMMM", CultureInfo.InvariantCulture);
-    private static bool IsUtcZone(string? id) => string.IsNullOrEmpty(id) || id is "UTC" or "Etc/UTC" or "Coordinated Universal Time";
+    internal static bool IsUtcZone(string? id) => string.IsNullOrEmpty(id) || id is "UTC" or "Etc/UTC" or "Coordinated Universal Time";
 
-    private static string RangeText(DateOnly from, DateOnly to) =>
+    internal static string RangeText(DateOnly from, DateOnly to) =>
         from.Year == to.Year
             ? $"{from.ToString("d MMM", CultureInfo.InvariantCulture)} – {to.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}"
             : $"{from.ToString("d MMM yyyy", CultureInfo.InvariantCulture)} – {to.ToString("d MMM yyyy", CultureInfo.InvariantCulture)}";

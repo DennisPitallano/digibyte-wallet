@@ -98,6 +98,38 @@ public class SigninDevButtonTests : BunitContext
         Assert.Equal("http://localhost/merchant/payments?status=paid", query["return"]);
     }
 
+    [Fact]
+    public void The_page_waits_for_the_approval_even_when_the_code_came_late()
+    {
+        api.ChallengeDelay = TimeSpan.FromMilliseconds(300); // after the first render
+        Use("Production");
+        var cut = Render<Signin>();
+        cut.WaitForAssertion(() => Assert.Contains("/v1/pay/auth/poll/n1", api.Seen()), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void After_try_again_the_page_waits_for_the_new_code()
+    {
+        api.PollGone = true;
+        Use("Production");
+        var cut = Render<Signin>();
+        cut.WaitForAssertion(() => Assert.Contains("This code has expired", cut.Markup), TimeSpan.FromSeconds(10));
+
+        api.PollGone = false;
+        var before = api.Seen().Count(r => r == "/v1/pay/auth/poll/n1");
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Try again").Click();
+        cut.WaitForAssertion(() => Assert.True(api.Seen().Count(r => r == "/v1/pay/auth/poll/n1") > before), TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
+    public void A_phone_can_open_its_own_wallet_app()
+    {
+        Use("Production");
+        var cut = Render<Signin>();
+        Assert.StartsWith("digiid://", cut.WaitForElement("a[data-open-wallet]").GetAttribute("href"));
+        Assert.DoesNotContain("challenge.", cut.Markup);
+    }
+
     // Pay.Web asks the API from its own server, so it names the visitor (with the shared key) for the sign-in limit.
     [Fact]
     public void With_a_trusted_client_key_sign_in_requests_name_the_visitor()
@@ -164,6 +196,9 @@ public class SigninDevButtonTests : BunitContext
     {
         public bool DevEnabled { get; set; } = true;
         public bool ChallengeLimited { get; set; }
+        public TimeSpan ChallengeDelay { get; set; }
+        public bool PollGone { get; set; }
+        public List<string> Seen() { lock (Requests) return [.. Requests]; }
         public List<string> Requests { get; } = new();
         public Dictionary<string, Dictionary<string, string>> Headers { get; } = new();
 
@@ -171,7 +206,7 @@ public class SigninDevButtonTests : BunitContext
 
         private sealed class Handler(FakeApi api) : HttpMessageHandler
         {
-            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
             {
                 var path = request.RequestUri!.AbsolutePath;
                 lock (api.Requests)
@@ -179,16 +214,18 @@ public class SigninDevButtonTests : BunitContext
                     api.Requests.Add(path);
                     api.Headers[path] = request.Headers.Where(h => h.Key.StartsWith("X-DigiPay-")).ToDictionary(h => h.Key, h => string.Join(",", h.Value));
                 }
+                if (path == "/v1/pay/auth/challenge" && api.ChallengeDelay > TimeSpan.Zero) await Task.Delay(api.ChallengeDelay, ct);
                 var (status, json) = path switch
                 {
                     "/v1/pay/auth/challenge" when api.ChallengeLimited => ((HttpStatusCode)429, """{}"""),
                     "/v1/pay/auth/challenge" => (HttpStatusCode.OK, """{"nonce":"n1","uri":"digiid://localhost/v1/pay/auth/callback?x=n1&u=1","expiresAt":"2030-01-01T00:00:00Z"}"""),
                     "/v1/pay/dev/status" when api.DevEnabled => (HttpStatusCode.OK, """{"enabled":true}"""),
                     "/v1/pay/dev/signin" when api.DevEnabled => (HttpStatusCode.OK, """{"status":"signed","merchantId":"mer_devmerchant000001","displayName":"Dev merchant","token":"dps_dev_secret"}"""),
+                    _ when path.StartsWith("/v1/pay/auth/poll/") && api.PollGone => (HttpStatusCode.NotFound, """{}"""),
                     _ when path.StartsWith("/v1/pay/auth/poll/") => (HttpStatusCode.Accepted, """{"status":"pending"}"""),
                     _ => (HttpStatusCode.NotFound, """{"error":"not found"}"""),
                 };
-                return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") });
+                return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
             }
         }
     }

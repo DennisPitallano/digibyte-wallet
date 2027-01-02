@@ -502,3 +502,69 @@
 /* A dot on More: something waits for an operator of the merchant map (specs/048). */
 .dp-bottom-icon.has-waiting { position: relative; }
 .dp-bottom-icon.has-waiting::after { content: ""; position: absolute; top: -2px; right: -4px; width: 9px; height: 9px; border-radius: 50%; background: #d97706; border: 1px solid var(--ui-surface); }
+
+/* ----- Overview ----- */
+@media (max-width: 1023px) { .dash-new-payment { display: none; } } /* the menu at the bottom has it */
+.sales-today { padding: 1.25rem 1.5rem; }
+.sales-today > * { margin: 0; }
+.sales-today-value { margin-top: 0.25rem; color: var(--ui-text); font-size: clamp(1.875rem, 6vw, 2.5rem); font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.sales-today-dd { color: var(--ui-text); font-weight: 600; }
+.sales-today-more { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; margin-top: 0.5rem; color: var(--ui-text-muted); font-size: 0.875rem; }
+
+/* The amount is what a new payment is about. */
+.dash-amount { min-height: 64px; font-size: 1.75rem; font-weight: 700; }
+
+/* ----- Settings and Stores ----- */
+.dash-group { margin-bottom: 0.75rem; color: var(--ui-text); font-size: 1.125rem; font-weight: 700; }
+/* Stays in reach while something typed isn't saved, above the phone's menu. */
+.dash-save { position: sticky; bottom: 1rem; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 0.375rem; margin-top: 1rem; padding: 0.75rem; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); box-shadow: var(--ui-shadow-raised); }
+@media (max-width: 1023px) { .dash-save { bottom: calc(6rem + env(safe-area-inset-bottom)); } }
+.dash-chip { margin-left: 0.375rem; padding: 0.125rem 0.5rem; border-radius: 999px; background: var(--ui-ghost-hover); color: var(--ui-ghost-text); font-size: 0.75rem; }
+.btn-ghost.dash-quiet-danger { color: var(--ui-text-muted); }
+.btn-ghost.dash-quiet-danger:hover, .btn-ghost.dash-quiet-danger:focus-visible { color: var(--ui-danger); }
+
+/* ----- Finding a payment ----- */
+.dash-find { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; }
+.dash-search { position: relative; flex: 1 1 15rem; min-width: 0; }
+.dash-search > svg { position: absolute; left: 0.875rem; top: 50%; transform: translateY(-50%); color: var(--ui-text-muted); pointer-events: none; }
+.dash-search > input { padding-left: 2.5rem; }
+.dash-find .dash-filter { max-width: 100%; }
+.dash-day { display: flex; align-items: baseline; justify-content: space-between; gap: 0.75rem; margin-top: 0.5rem; color: var(--ui-text-muted); font-size: 0.8125rem; }
+.dash-day > h2 { margin: 0; color: var(--ui-text); font-size: 0.875rem; font-weight: 700; }
+.dash-lead { color: var(--ui-text); font-size: clamp(1.75rem, 6vw, 2.25rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+/* What few people need waits behind one line. */
+.dash-more > summary { width: fit-content; min-height: 44px; display: flex; align-items: center; gap: 0.375rem; color: var(--ui-ghost-text); font-weight: 600; cursor: pointer; }
+.dash-more > summary::before { content: '›'; font-size: 1.25rem; transition: transform var(--motion-base) var(--ease-out); }
+.dash-more[open] > summary::before { transform: rotate(90deg); }
+.dash-more > summary::-webkit-details-marker { display: none; }
+.dash-more > summary:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; border-radius: 0.25rem; }
+.dash-more > section + section { margin-top: 1rem; }
+
+/* A form with its result beside it. */
+.dash-split { display: grid; gap: 1rem; align-items: start; }
+.dash-split > * { min-width: 0; }
+@media (min-width: 1200px) {
+    .dash-split { grid-template-columns: minmax(0, 1fr) 22rem; }
+    .dash-split-side { position: sticky; top: 1rem; }
+}
+
+/* ----- New payment ----- */
+.dash-share { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; width: 100%; }
+@media (max-width: 400px) { .dash-share { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ----- Analytics: the answer in words ----- */
+.dash-says { margin: 0 0 1.25rem; max-width: 40rem; color: var(--ui-text); font-size: 1.125rem; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+
+/* ----- Settings in groups, with links to jump to one ----- */
+.dash-settings { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.dash-settings-main { min-width: 0; max-width: 40rem; display: flex; flex-direction: column; gap: 1rem; }
+.dash-settings-main > section { scroll-margin-top: 5.5rem; }
+.dash-jump { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dash-jump a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.75rem; border-radius: var(--ui-radius-sm); color: var(--ui-ghost-text); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+.dash-jump a:hover { background: var(--ui-ghost-hover); }
+.dash-jump a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+@media (min-width: 1200px) {
+    .dash-settings { grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; }
+    .dash-jump { position: sticky; top: 1.5rem; align-self: start; flex-direction: column; flex-wrap: nowrap; }
+}

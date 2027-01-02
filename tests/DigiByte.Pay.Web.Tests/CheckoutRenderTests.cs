@@ -10,26 +10,26 @@ namespace DigiByte.Pay.Web.Tests;
 // reaches the receipt link, and shopper pages never show Baku (clarification 2).
 public class CheckoutRenderTests : BunitContext
 {
-    private void UseSession(string status, string? txid = null, string? returnUrl = null, int confirmations = 0)
+    private void UseSession(string status, string? txid = null, string? returnUrl = null, int confirmations = 0, string? logo = null)
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
         Services.AddLogging();
         // An unroutable host: the live connection fails fast and the page falls back to polling.
         Services.AddSingleton(new PayApiUrl("http://127.0.0.1:1"));
-        Services.AddSingleton<IHttpClientFactory>(new StubFactory(Json(status, txid, returnUrl, confirmations)));
+        Services.AddSingleton<IHttpClientFactory>(new StubFactory(Json(status, txid, returnUrl, confirmations, logo)));
         Services.AddScoped<ToastService>();
         Services.AddScoped<LiveAnnouncer>();
         AddBunitPersistentComponentState();
     }
 
-    private static string Json(string status, string? txid, string? returnUrl, int confirmations) => $$"""
+    private static string Json(string status, string? txid, string? returnUrl, int confirmations, string? logo) => $$"""
         {"session":{"id":"ses_abc","address":"dgb1qexampleaddress0000000000000000000000","amountSatoshis":1234500000000,"amount":12345,
          "fiatCurrency":null,"fiatAmount":null,"dgbPriceAtCreation":null,"label":"Order 1001","memo":null,
          "status":"{{status}}","createdAt":"2026-11-25T00:00:00Z","expiresAt":"2030-01-01T00:00:00Z",
          "receivedSatoshis":0,"confirmations":{{confirmations}},"paidTxid":{{(txid is null ? "null" : $"\"{txid}\"")}},
          "uri":"digibyte:dgb1qexampleaddress0000000000000000000000?amount=12345","checkoutUrl":"http://x/pay/ses_abc",
          "returnUrl":{{(returnUrl is null ? "null" : $"\"{returnUrl}\"")}},"currency":"DGB","amountCentsDd":null},
-         "merchantName":"Demo Store"}
+         "merchantName":"Demo Store","merchantLogo":{{(logo is null ? "null" : $"\"{logo}\"")}}}
         """;
 
     [Fact]
@@ -56,6 +56,26 @@ public class CheckoutRenderTests : BunitContext
 
         // "Reconnecting…" once the (unreachable) live connection fails; either is correct here.
         Assert.Contains(cut.Find(".ui-badge").TextContent.Trim(), new[] { "Waiting for payment", "Reconnecting…" });
+    }
+
+    [Fact]
+    public void The_code_can_be_shown_on_a_phone_without_script()
+    {
+        UseSession("pending");
+        var cut = Render<Checkout>(p => p.Add(x => x.SessionId, "ses_abc"));
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".ui-ways")));
+        // The stylesheet reads the switch, so it has to come before the code, beside it, and with a label of its own.
+        Assert.NotNull(cut.Find("input#show-code[type=checkbox] ~ .ui-ways-code img[alt='Scan to pay']"));
+        Assert.NotNull(cut.Find("label[for=show-code]"));
+    }
+
+    [Fact]
+    public void The_stores_logo_shows_beside_its_name_when_it_has_one()
+    {
+        UseSession("pending", logo: "/v1/pay/public/map/pictures/pic_1");
+        Services.AddSingleton(new PayApiPublicUrl("https://api.test/"));
+        var cut = Render<Checkout>(p => p.Add(x => x.SessionId, "ses_abc"));
+        cut.WaitForAssertion(() => Assert.Equal("https://api.test/v1/pay/public/map/pictures/pic_1", cut.Find(".ui-store-logo").GetAttribute("src")));
     }
 
     [Fact]

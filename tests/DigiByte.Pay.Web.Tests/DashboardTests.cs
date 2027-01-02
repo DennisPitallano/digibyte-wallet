@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigiByte.Pay.Web.Components.Pages;
+using DigiByte.Pay.Web.Components.Pages.Merchant;
 using DigiByte.Pay.Web.Components.Shared.Ui;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,16 +83,16 @@ public class DashboardTests : BunitContext
     public void A_fiat_link_is_charged_in_dgb_at_the_live_price()
     {
         api.Price = 0.0123m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("1 DGB = $0.0123 USD", cut.Markup));
         Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=usd"));
 
-        cut.Find("#link-amount-fiat").Input("12.50");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("12.50");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         var body = api.CreatedSession!;
@@ -106,33 +107,33 @@ public class DashboardTests : BunitContext
     public void A_link_can_be_priced_in_any_wallet_currency_from_the_picker()
     {
         api.Price = 1.52m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency")));
 
-        cut.Find("#link-currency").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency-picker")));
-        cut.Find("#link-currency-picker input[type=search]").Input("kenya");
-        cut.WaitForAssertion(() => Assert.Contains("Kenyan Shilling", cut.Find("#link-currency-picker").TextContent));
-        cut.FindAll("#link-currency-picker .ui-picker-row").Single(b => b.TextContent.Contains("KES")).Click();
+        cut.Find("#np-currency").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency-picker")));
+        cut.Find("#np-currency-picker input[type=search]").Input("kenya");
+        cut.WaitForAssertion(() => Assert.Contains("Kenyan Shilling", cut.Find("#np-currency-picker").TextContent));
+        cut.FindAll("#np-currency-picker .ui-picker-row").Single(b => b.TextContent.Contains("KES")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=kes")));
-        Assert.Contains("KES", cut.Find("#link-currency").TextContent);
+        Assert.Contains("KES", cut.Find("#np-currency").TextContent);
     }
 
     [Fact]
     public void Without_a_live_price_a_fiat_link_cant_be_created_and_says_why()
     {
         api.Price = null; // price feed down
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("live DGB price isn't available", cut.Markup));
-        cut.Find("#link-amount-fiat").Input("10");
+        cut.Find("#np-amount").Input("10");
 
-        Assert.True(Buttons(cut, "Create payment link").Single().HasAttribute("disabled"));
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
         Assert.Null(api.CreatedSession);
     }
 
@@ -181,25 +182,25 @@ public class DashboardTests : BunitContext
     {
         api.DefaultCurrency = "EUR";
         api.Price = 0.02m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.Contains("EUR", cut.Find("#link-currency").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("EUR", cut.Find("#np-currency").TextContent));
         Assert.Equal("true", Buttons(cut, "Your currency").Single().GetAttribute("aria-pressed"));
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=eur")));
 
         // The store default is the first suggestion in the link's currency picker.
-        cut.Find("#link-currency").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency-picker")));
-        Assert.Contains("EUR", cut.FindAll("#link-currency-picker .ui-picker-row").First().TextContent);
+        cut.Find("#np-currency").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency-picker")));
+        Assert.Contains("EUR", cut.FindAll("#np-currency-picker .ui-picker-row").First().TextContent);
     }
 
     [Fact]
     public void Payment_links_start_in_dgb_when_that_is_the_store_default()
     {
         api.DefaultCurrency = "DGB";
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-dgb")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
         Assert.Equal("true", Buttons(cut, "DGB").Single().GetAttribute("aria-pressed"));
         Assert.DoesNotContain(api.Requests, r => r.StartsWith("GET /v1/pay/public/price"));
     }
@@ -218,7 +219,7 @@ public class DashboardTests : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(30, cut.FindAll("a.dash-row-link").Count));
         Assert.Contains(api.Requests, r => r.Contains("skip=25"));
         Assert.Empty(Buttons(cut, "Load more"));
-        Assert.Contains("Showing 30 of 30", cut.Markup);
+        Assert.Contains("30 payments", cut.Markup);
     }
 
     [Fact]
@@ -226,7 +227,8 @@ public class DashboardTests : BunitContext
     {
         api.Total = 130;
         api.StatusTotals["underpaid"] = 2;
-        api.StatusTotals["expired"] = 7;
+        api.StatusTotals["expired"] = 5;
+        api.StatusTotals["voided"] = 2;
         var cut = RenderSection(null);
         cut.WaitForAssertion(() => Assert.Contains("130", cut.Markup));
 
@@ -234,7 +236,7 @@ public class DashboardTests : BunitContext
         Assert.Contains("2", underpaid.TextContent);
         Assert.Contains("Needs your action", underpaid.TextContent);
         Assert.EndsWith("/merchant/sessions?status=underpaid", underpaid.GetAttribute("href"));
-        var expired = cut.FindAll("a.dash-stat").Single(a => a.TextContent.Contains("Expired"));
+        var expired = cut.FindAll("a.dash-stat").Single(a => a.TextContent.Contains("Closed"));
         Assert.Contains("7", expired.TextContent);
     }
 
@@ -246,6 +248,60 @@ public class DashboardTests : BunitContext
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/sessions?take=25") && r.Contains("status=underpaid")));
         var pressed = cut.FindAll(".dash-filter .segmented-item").Single(b => b.GetAttribute("aria-pressed") == "true");
         Assert.Equal("Underpaid", pressed.TextContent.Trim());
+    }
+
+    [Theory]
+    [InlineData("seen", "Waiting", "pending,seen")] // an API status, as older links have it
+    [InlineData("confirmed", "Paid", "paid,confirmed")]
+    [InlineData("closed", "Closed", "expired,refunded,voided")]
+    public void A_filter_covers_every_status_it_stands_for(string inAddress, string label, string statuses)
+    {
+        var cut = RenderSection("sessions", $"?status={inAddress}");
+        cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.Contains("status=" + Uri.EscapeDataString(statuses))));
+        Assert.Equal(label, cut.FindAll(".dash-filter .segmented-item").Single(b => b.GetAttribute("aria-pressed") == "true").TextContent.Trim());
+        Assert.Equal(5, cut.FindAll(".dash-filter .segmented-item").Count);
+    }
+
+    [Fact]
+    public void A_search_asks_the_api_and_is_still_there_on_the_way_back_from_a_payment()
+    {
+        api.Total = 3;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("a.dash-row-link")));
+
+        cut.Find("#pay-search").Input("  table 4 ");
+
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        cut.WaitForAssertion(() => Assert.EndsWith("/merchant/sessions?q=table%204", nav.Uri), TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void A_searched_address_finds_the_same_payments_and_rows_lead_back_to_it()
+    {
+        api.Total = 2;
+        var cut = RenderSection("sessions", "?q=table%204");
+        cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/sessions?take=25") && r.EndsWith("&q=table%204")));
+        Assert.Equal("table 4", cut.Find("#pay-search").GetAttribute("value"));
+        cut.WaitForAssertion(() => Assert.EndsWith("?back=" + Uri.EscapeDataString("/merchant/sessions?q=table%204"), cut.Find("a.dash-row-link").GetAttribute("href")));
+    }
+
+    [Fact]
+    public void Payments_stand_under_their_day_with_what_was_paid_that_day()
+    {
+        api.Total = 3;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-day]")));
+        Assert.Equal(3, cut.FindAll("[data-day] a.dash-row-link").Count);
+        Assert.EndsWith(" DGB paid", cut.FindAll("[data-day-total]")[0].TextContent.Trim());
+    }
+
+    [Fact]
+    public void A_day_that_goes_on_below_load_more_has_no_total_yet()
+    {
+        api.Total = 30;
+        var cut = RenderSection("sessions");
+        cut.WaitForAssertion(() => Assert.Contains("Showing 25 of 30", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-day]").Last().QuerySelectorAll("[data-day-total]"));
     }
 
     // ----- 13. Getting started -----
@@ -282,6 +338,238 @@ public class DashboardTests : BunitContext
         var cut = RenderSection(null);
         cut.WaitForAssertion(() => Assert.Contains("All payments", cut.Markup));
         Assert.DoesNotContain("Get started", cut.Markup);
+    }
+
+    [Fact]
+    public void The_map_is_a_step_until_the_store_is_on_it_or_the_merchant_says_no()
+    {
+        api.Total = 4;
+        api.ApiKeys = 1;
+        api.MapState = "draft";
+        var cut = RenderSection(null);
+        cut.WaitForAssertion(() => Assert.Contains("3 of 4 done", cut.Markup));
+        Assert.Equal("/merchant/map", cut.Find("[data-step-map] a").GetAttribute("href"));
+
+        Buttons(cut, "Not for this store").Single().Click();
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Get started", cut.Markup));
+        Assert.Contains(JSInterop.Invocations["localStorage.setItem"], i => Equals(i.Arguments[0], "digipay-map-skip:sto_1"));
+    }
+
+    [Fact]
+    public void A_store_on_the_map_has_nothing_left_to_do()
+    {
+        api.Total = 4;
+        api.ApiKeys = 1;
+        api.MapState = "published";
+        var cut = RenderSection(null);
+        cut.WaitForAssertion(() => Assert.Contains("All payments", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.EndsWith("/map-listing")));
+        Assert.DoesNotContain("Get started", cut.Markup);
+    }
+
+    [Fact]
+    public void A_store_without_payments_sees_its_steps_and_no_rows_of_zeros()
+    {
+        api.Total = 0;
+        var cut = RenderSection(null);
+        cut.WaitForAssertion(() => Assert.Contains("Create your first payment", cut.Markup));
+        Assert.DoesNotContain("All payments", cut.Markup);
+        Assert.Empty(cut.FindAll("section.sales"));
+        Assert.DoesNotContain(api.Requests, r => r.Contains("/stats/daily"));
+    }
+
+    [Fact]
+    public void Underpaid_payments_are_pointed_out()
+    {
+        api.StatusTotals["underpaid"] = 2;
+        var cut = RenderSection(null);
+        cut.WaitForAssertion(() => Assert.Contains("2 payments came in short.", cut.Find("[data-underpaid-notice]").TextContent));
+        Assert.EndsWith("?status=underpaid", cut.Find("[data-underpaid-notice] a").GetAttribute("href"));
+    }
+
+    // ----- A new payment in the merchant's own currency -----
+
+    [Fact]
+    public void A_new_payment_starts_in_the_stores_currency_and_is_charged_in_dgb()
+    {
+        api.DefaultCurrency = "EUR";
+        api.Price = 0.02m;
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.Contains("1 DGB = €0.02 EUR", cut.Markup));
+        Assert.Equal("Amount (EUR)", cut.Find("label[for=np-amount]").TextContent);
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
+
+        cut.Find("#np-amount").Input("12.5");
+        cut.WaitForAssertion(() => Assert.Contains("The customer pays 625 DGB", cut.Markup.Replace("<strong class=\"text-slate-900 dark:text-white\">", "")));
+        Buttons(cut, "Create payment").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
+        var body = api.CreatedSession!;
+        Assert.Equal(625m, body["amount"]!.GetValue<decimal>());
+        Assert.Equal("EUR", body["fiatCurrency"]!.GetValue<string>());
+        Assert.Equal(12.5m, body["fiatAmount"]!.GetValue<decimal>());
+        Assert.Equal(0.02m, body["dgbPriceAtCreation"]!.GetValue<decimal>());
+        Assert.True(body["buyerChoice"]!.GetValue<bool>());
+        cut.WaitForAssertion(() => Assert.Contains("12.50", cut.Find("[data-created-amount]").TextContent));
+        Assert.Contains("625 DGB", cut.Find("[data-created]").TextContent);
+        // The code takes the form's place; another payment starts empty.
+        Assert.Empty(cut.FindAll("#np-amount"));
+        Assert.NotNull(cut.Find("img[alt='QR code for the payment page']"));
+        Buttons(cut, "Create another").Single().Click();
+        Assert.True(string.IsNullOrEmpty(cut.Find("#np-amount").GetAttribute("value")));
+    }
+
+    [Fact]
+    public void Without_a_price_a_new_payment_can_still_be_made_in_dgb()
+    {
+        api.DefaultCurrency = "EUR";
+        api.Price = null;
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.Contains("live DGB price isn't available", cut.Markup));
+        cut.Find("#np-amount").Input("10");
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
+
+        Buttons(cut, "DGB").Single().Click();
+        // Never converted: what was typed is gone.
+        Assert.True(string.IsNullOrEmpty(cut.Find("#np-amount").GetAttribute("value")));
+        cut.Find("#np-amount").Input("10");
+        Buttons(cut, "Create payment").Single().Click();
+        cut.WaitForAssertion(() => Assert.Equal(10m, api.CreatedSession?["amount"]?.GetValue<decimal>()));
+        Assert.Null(api.CreatedSession!["fiatCurrency"]);
+    }
+
+    // ----- The currency is asked for once -----
+
+    [Fact]
+    public void A_store_without_a_currency_starts_in_a_likely_one_and_asks()
+    {
+        api.Price = 0.01m;
+        var cut = RenderSection("new");
+        // No browser zone in the test, so nothing to guess from: dollars.
+        cut.WaitForAssertion(() => Assert.Contains("US Dollar", cut.Find("[data-first-currency]").TextContent));
+        Assert.Equal("Amount (USD)", cut.Find("label[for=np-amount]").TextContent);
+        cut.Find("#np-amount").Input("12.5");
+
+        Buttons(cut, "Yes, use USD").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("USD", api.LastPatch?["defaultCurrency"]?.GetValue<string>()));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-first-currency]")));
+        Assert.Equal("12.5", cut.Find("#np-amount").GetAttribute("value")); // answering doesn't undo the typing
+    }
+
+    [Fact]
+    public void A_store_with_a_currency_isnt_asked()
+    {
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.Equal("Amount (DGB)", cut.Find("label[for=np-amount]").TextContent));
+        Assert.Empty(cut.FindAll("[data-first-currency]"));
+    }
+
+    [Theory]
+    [InlineData("Asia/Manila", "PHP")]
+    [InlineData("Europe/Amsterdam", "EUR")]
+    [InlineData("Asia/Calcutta", "INR")]
+    [InlineData("America/Argentina/Cordoba", "ARS")]
+    [InlineData("America/Indiana/Knox", "USD")]
+    [InlineData("UTC", null)]
+    [InlineData("Antarctica/Troll", null)]
+    [InlineData(null, null)]
+    public void The_first_currency_follows_the_time_zone(string? zone, string? code) =>
+        Assert.Equal(code, CurrencyGuess.FromTimeZone(zone));
+
+    [Fact]
+    public void Only_currencies_the_wallet_knows_are_suggested() =>
+        Assert.All(CurrencyGuess.Currencies, c => Assert.NotNull(DigiByte.Wallet.Models.FiatCurrencies.Find(c)));
+
+    [Fact]
+    public void Time_to_pay_is_picked_from_a_list()
+    {
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
+        cut.Find("#np-amount").Input("5");
+        Assert.Contains("As in Settings (30 minutes)", cut.Find("#np-expiry").TextContent);
+        cut.Find("#np-expiry").Change("1440");
+        Buttons(cut, "Create payment").Single().Click();
+        cut.WaitForAssertion(() => Assert.Equal(86400, api.CreatedSession?["expiresInSeconds"]?.GetValue<int>()));
+    }
+
+    [Fact]
+    public void Settings_are_in_groups_to_jump_to()
+    {
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".dash-jump a")));
+        foreach (var link in cut.FindAll(".dash-jump a"))
+        {
+            var href = link.GetAttribute("href")!;
+            Assert.StartsWith("/merchant/settings", href);
+            Assert.NotNull(cut.Find("section" + href[href.IndexOf('#')..]));
+        }
+    }
+
+    // ----- Settings are saved together -----
+
+    [Fact]
+    public void Settings_say_what_isnt_saved_and_save_it_at_once()
+    {
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.Equal("Corner Café", cut.Find("#store-name").GetAttribute("value")));
+        Assert.Empty(cut.FindAll("[data-settings-save]"));
+
+        cut.Find("#store-name").Input("Kape Corner");
+        cut.Find("#expiry-input").Input("45");
+        cut.Find("#account-name").Input("Ana");
+        Assert.Contains("Unsaved changes", cut.Find("[data-settings-save]").TextContent);
+        Buttons(cut, "Save changes").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-settings-save]")));
+        Assert.Contains(api.Patches, p => p["name"]?.GetValue<string>() == "Kape Corner");
+        Assert.Contains(api.Patches, p => p["defaultSessionExpiryMinutes"]?.GetValue<int>() == 45);
+        Assert.Equal("Ana", cut.Find("#account-name").GetAttribute("value"));
+        Assert.Contains(Services.GetRequiredService<ToastService>().Items, t => t.Text == "Settings saved.");
+    }
+
+    [Fact]
+    public void A_setting_that_cant_be_saved_stays_with_its_reason_while_the_others_are_saved()
+    {
+        api.NameError = (HttpStatusCode.InternalServerError, "{}");
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#store-name")));
+        cut.Find("#store-name").Input("Kape Corner");
+        cut.Find("#account-name").Input("Ana");
+        Buttons(cut, "Save changes").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("true", cut.Find("#account-name").GetAttribute("aria-invalid")));
+        Assert.Equal("Ana", cut.Find("#account-name").GetAttribute("value"));
+        Assert.Equal("Kape Corner", cut.Find("#store-name").GetAttribute("value"));
+        Assert.NotEmpty(cut.FindAll("[data-settings-save]"));
+
+        Buttons(cut, "Undo").Single().Click();
+        Assert.Equal("Test Shop", cut.Find("#account-name").GetAttribute("value"));
+        Assert.Empty(cut.FindAll("[data-settings-save]"));
+    }
+
+    [Fact]
+    public void Settings_arent_sent_with_an_empty_name_or_an_impossible_time()
+    {
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#store-name")));
+        cut.Find("#store-name").Input(" ");
+        cut.Find("#expiry-input").Input("5000");
+        Buttons(cut, "Save changes").Single().Click();
+        Assert.Contains("Enter a name for the store.", cut.Markup);
+        Assert.Contains("Choose 1 to 1440 minutes.", cut.Markup);
+        Assert.Empty(api.Patches);
+    }
+
+    [Fact]
+    public void The_only_store_cant_be_deleted_and_the_list_comes_first()
+    {
+        var cut = RenderSection("stores");
+        cut.WaitForAssertion(() => Assert.Contains("Showing now", cut.Markup));
+        Assert.Empty(Buttons(cut, "Delete"));
+        Assert.True(cut.Markup.IndexOf("Your stores", StringComparison.Ordinal) < cut.Markup.IndexOf("Add a new store", StringComparison.Ordinal));
     }
 
     // ----- 14. Grouped menu -----
@@ -364,9 +652,9 @@ public class DashboardTests : BunitContext
     public void A_new_pairing_code_shows_with_copy_and_countdown_then_turns_into_paired()
     {
         var cut = RenderSection("pos");
-        cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Generate code")));
+        cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Get a code")));
 
-        Buttons(cut, "Generate code").Single().Click();
+        Buttons(cut, "Get a code").Single().Click();
 
         cut.WaitForAssertion(() => Assert.Equal("ABC234", cut.Find(".dash-pair-code").TextContent.Trim()));
         Assert.NotEmpty(Buttons(cut, "Copy code"));
@@ -463,7 +751,7 @@ public class DashboardTests : BunitContext
         api.CreateError = (HttpStatusCode.BadRequest, """{"error":"store has no receive address or xpub configured — PATCH /v1/pay/stores/{id} first"}""");
         var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
-        cut.Find("#np-amount").Change("5");
+        cut.Find("#np-amount").Input("5");
         Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.Contains("nowhere to receive payments", cut.Markup));
@@ -596,7 +884,7 @@ public class DashboardTests : BunitContext
     {
         api.DdSurfacesEnabled = surfaces;
         api.DigiDollarEnabled = ddOn;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Assert.Equal(offered, Buttons(cut, "DigiDollar").Any());
@@ -606,13 +894,14 @@ public class DashboardTests : BunitContext
     public void A_DigiDollar_link_posts_the_dollars_in_cents_with_no_price_lookup()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
 
-        cut.Find("#link-amount-dd").Input("40");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("40");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         var body = api.CreatedSession!;
@@ -626,32 +915,32 @@ public class DashboardTests : BunitContext
     public void A_DigiDollar_link_outside_the_limits_cannot_be_created()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
 
-        cut.Find("#link-amount-dd").Input("0.50");
+        cut.Find("#np-amount").Input("0.50");
 
-        Assert.True(Buttons(cut, "Create payment link").Single().HasAttribute("disabled"));
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
     }
 
     [Fact]
     public void Switching_a_link_to_DigiDollar_keeps_a_USD_amount_and_clears_any_other()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-fiat")));
-        cut.Find("#link-amount-fiat").Input("12.5");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
+        cut.Find("#np-amount").Input("12.5");
 
         Buttons(cut, "DigiDollar").Single().Click();
-        Assert.Equal("12.5", cut.Find("#link-amount-dd").GetAttribute("value"));
+        Assert.Equal("12.5", cut.Find("#np-amount").GetAttribute("value"));
 
         Buttons(cut, "DGB").First().Click();
-        cut.Find("#link-amount-dgb").Change("300");
+        cut.Find("#np-amount").Input("300");
         Buttons(cut, "DigiDollar").Single().Click();
-        Assert.Equal("0", cut.Find("#link-amount-dd").GetAttribute("value"));
+        Assert.True(string.IsNullOrEmpty(cut.Find("#np-amount").GetAttribute("value")));
     }
 
     [Fact]
@@ -660,11 +949,11 @@ public class DashboardTests : BunitContext
         AllowDd();
         // specs/035: making a DD payment needs no outside service, so it fails only when DD can't be taken (turned off).
         api.CreateError = (HttpStatusCode.BadRequest, """{"error":"digidollar_not_enabled_for_store"}""");
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
-        cut.Find("#link-amount-dd").Input("40");
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("40");
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.Contains("DigiDollar isn't turned on for this store", cut.Markup));
         api.CreateError = null;
@@ -687,7 +976,7 @@ public class DashboardTests : BunitContext
         Buttons(cut, "DigiDollar").Single().Click();
         Assert.Contains("US dollars, paid in DD", cut.Find("label[for=np-amount]").TextContent);
 
-        cut.Find("#np-amount").Change("12.50");
+        cut.Find("#np-amount").Input("12.50");
         Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
@@ -701,10 +990,10 @@ public class DashboardTests : BunitContext
         api.DefaultCurrency = "DD";
         api.DdSurfacesEnabled = true;
         api.DigiDollarEnabled = false;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency")));
-        Assert.Contains("USD", cut.Find("#link-currency").TextContent);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency")));
+        Assert.Contains("USD", cut.Find("#np-currency").TextContent);
         Assert.Empty(Buttons(cut, "DigiDollar"));
     }
 
@@ -713,9 +1002,9 @@ public class DashboardTests : BunitContext
     {
         api.DefaultCurrency = "DD";
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-dd")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
     }
 
     // ----- Buyer choice (specs/033 US3) -----
@@ -776,13 +1065,13 @@ public class DashboardTests : BunitContext
     {
         AllowDd();
         api.Price = 0.0123m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("1 DGB = $0.0123 USD", cut.Markup));
-        cut.Find("#link-amount-fiat").Input("12.50");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("12.50");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         Assert.True(api.CreatedSession!["buyerChoice"]!.GetValue<bool>());
@@ -899,6 +1188,12 @@ public class DashboardTests : BunitContext
         public Dictionary<string, int> StatusTotals { get; } = new();
         public decimal? Price { get; set; } = 0.01m;
         public int ApiKeys { get; set; }
+        /// <summary>The store's state on the merchant map; null answers 404.</summary>
+        public string? MapState { get; set; }
+        public (HttpStatusCode Status, string Body)? NameError { get; set; }
+        public List<JsonObject> Patches { get; } = [];
+        private string name = "Test Shop", storeName = "Corner Café";
+        private int? expiry;
         public int Devices { get; set; }
         public bool Claimed;
         public string? DeviceStoreId = "sto_1";
@@ -917,7 +1212,7 @@ public class DashboardTests : BunitContext
             var q = System.Web.HttpUtility.ParseQueryString(request.RequestUri.Query);
 
             if (method == "GET" && path == "/v1/pay/me/")
-                return Json(new { id = "mer_1", displayName = "Test Shop", digiIdAddress = (string?)null, createdAt = DateTime.UtcNow, stores = !TwoStores ? new[] { Store() } : new[] { Store(), SecondStore() }, ddSurfacesEnabled = DdSurfacesEnabled, ddChoiceNoticePending = DdChoiceNoticePending, ddUnavailableNetworks = DdDown ? new[] { "mainnet" } : Array.Empty<string>() });
+                return Json(new { id = "mer_1", displayName = name, digiIdAddress = (string?)null, createdAt = DateTime.UtcNow, stores = !TwoStores ? new[] { Store() } : new[] { Store(), SecondStore() }, ddSurfacesEnabled = DdSurfacesEnabled, ddChoiceNoticePending = DdChoiceNoticePending, ddUnavailableNetworks = DdDown ? new[] { "mainnet" } : Array.Empty<string>() });
 
             if (method == "GET" && request.RequestUri.AbsolutePath == "/v1/pay/sessions")
             {
@@ -953,11 +1248,24 @@ public class DashboardTests : BunitContext
                 return new HttpResponseMessage(HttpStatusCode.NoContent);
             }
 
+            if (method == "PATCH" && path == "/v1/pay/me/")
+            {
+                if (NameError is { } ne) return new HttpResponseMessage(ne.Status) { Content = new StringContent(ne.Body, Encoding.UTF8, "application/json") };
+                name = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!["displayName"]!.GetValue<string>();
+                return Json(new { ok = true });
+            }
+
+            if (method == "GET" && path == "/v1/pay/stores/sto_1/map-listing" && MapState is { } ms)
+                return Json(new { state = ms, confirmDue = false });
+
             if (method == "PATCH" && path == "/v1/pay/stores/sto_1")
             {
                 var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync(ct))!.AsObject();
                 LastPatch = body;
+                Patches.Add(body);
                 if (PatchError is { } pe) return new HttpResponseMessage(pe.Status) { Content = new StringContent(pe.Body, Encoding.UTF8, "application/json") };
+                if (body["name"] is JsonNode sn) storeName = sn.GetValue<string>();
+                if (body.ContainsKey("defaultSessionExpiryMinutes")) expiry = body["defaultSessionExpiryMinutes"]?.GetValue<int>();
                 if (body.ContainsKey("payPageEnabled")) PayPageEnabled = body["payPageEnabled"]!.GetValue<bool>();
                 if (body.ContainsKey("defaultCurrency"))
                 {
@@ -1012,19 +1320,16 @@ public class DashboardTests : BunitContext
             if (method == "DELETE" && path.StartsWith("/v1/pay/api-keys/"))
                 return Json(new { ok = true });
 
-            if (method == "GET" && path.StartsWith("/v1/pay/stores/sto_1/analytics"))
-                return new HttpResponseMessage(HttpStatusCode.InternalServerError);
-
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
 
         private object Store() => new
         {
-            id = "sto_1", merchantId = "mer_1", name = "Corner Café", network = "mainnet", payPageEnabled = PayPageEnabled,
+            id = "sto_1", merchantId = "mer_1", name = storeName, network = "mainnet", payPageEnabled = PayPageEnabled,
             receiveMode = HasXpub ? "xpub" : HasReceive ? "address" : "unconfigured", hasReceive = HasReceive,
             receivePreview = HasReceive ? "dgb1qreceive" : null,
             webhookUrl = WebhookUrl, hasWebhookSecret = HasSecret,
-            defaultSessionExpiryMinutes = (int?)null, createdAt = DateTime.UtcNow, digiDollarEnabled = DigiDollarEnabled,
+            defaultSessionExpiryMinutes = expiry, createdAt = DateTime.UtcNow, digiDollarEnabled = DigiDollarEnabled,
             defaultCurrency = DefaultCurrency,
             buyerChoiceEnabled = BuyerChoiceEnabled,
             ddKey = HasDdKey ? new { set = true, network = "mainnet", fingerprint = "a1b2c3d4", firstAddress = "DDfirst1", setAt = DateTime.UtcNow, unpaidRun = 0, unpaidRunWarning = false } : null,

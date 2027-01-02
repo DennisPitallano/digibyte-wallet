@@ -32,8 +32,7 @@ public static class DashboardSections
         new("overview",  "overview",  "Overview",        "dashboard", 1, false, false, Payments),
         new("new",       "new",       "New payment",     "plus",      3, true,  true,  Payments),
         new("sessions",  "sessions",  "Payments",        "list",      2, false, false, Payments),
-        new("links",     "links",     "Payment links",   "link",      4, false, false, Payments),
-        new("storefront", "storefront-qr", "Storefront QR", "printer",  0, false, false, Payments),
+        new("storefront", "storefront-qr", "Storefront QR", "printer",  4, false, false, Payments),
         new("map",       "map",       "Merchant map",    "map-pin",   0, false, false, Payments),
         new("pos",       "pos",       "POS tablets",     "zap",       0, false, false, Payments),
         new("donation",  "donation",  "Donation button", "gift",      0, false, false, Payments),
@@ -41,11 +40,11 @@ public static class DashboardSections
         new("apikeys",   "api-keys",  "API keys",        "key",       0, false, false, Developers),
         new("webhook",   "webhook",   "Webhooks",        "bell",      0, false, false, Developers),
         new("stores",    "stores",    "Stores",          "store",     0, false, false, Account),
-        new("settings",  "settings",  "Settings",        "settings",  0, false, true,  Account),
+        new("settings",  "settings",  "Settings",        "settings",  0, false, false, Account),
         new("audit",     "audit",     "Audit log",       "history",   0, false, false, Account),
     ];
 
-    /// <summary>The phone bottom menu, left to right: Overview, Payments, New payment (raised), Payment links. "More" follows.</summary>
+    /// <summary>The phone bottom menu, left to right: Overview, Payments, New payment (raised), Storefront QR. "More" follows.</summary>
     public static IReadOnlyList<DashboardSection> BottomMenu { get; } =
         All.Where(s => s.BottomSlot > 0).OrderBy(s => s.BottomSlot).ToArray();
 
@@ -66,6 +65,8 @@ public static class DashboardSections
     public static DashboardSection? ForSlug(string? slug)
     {
         if (string.IsNullOrEmpty(slug)) return All[0];
+        // Payment links had a page of their own, which is now New payment.
+        if (slug.Equals("links", StringComparison.OrdinalIgnoreCase)) return ForKey("new");
         return All.FirstOrDefault(s => s.Slug.Equals(slug, StringComparison.OrdinalIgnoreCase));
     }
 

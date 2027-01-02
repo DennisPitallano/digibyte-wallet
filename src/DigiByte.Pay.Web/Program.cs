@@ -1,7 +1,6 @@
 using DigiByte.Pay.Web;
 using DigiByte.Pay.Web.Components;
 using Microsoft.AspNetCore.HttpOverrides;
-using ApexCharts;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -16,10 +15,6 @@ if (port is not null)
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
-
-// ApexCharts — client-side chart lib; service registration wires up the
-// JS interop singleton used by <ApexChart>.
-builder.Services.AddApexCharts();
 
 // Wallet-style notices and screen-reader announcements (spec 032). Scoped = one per circuit.
 builder.Services.AddScoped<DigiByte.Pay.Web.Components.Shared.Ui.ToastService>();

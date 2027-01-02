@@ -1,16 +1,13 @@
-@* Dashboard analytics panel — KPI tiles + stacked bar chart of daily
-   sessions (paid / refunded / voided / failed) with an optional DGB volume
-   line overlay. Data comes from GET /v1/pay/stores/{id}/analytics?days=N
-   and is re-fetched when StoreId or the range toggle changes. *@
+@* Dashboard analytics: what happened in one sentence, headline numbers against the period before, and payments and revenue per day. The same numbers, on the
+   merchant's own days, as the Overview (GET /v1/pay/stores/{id}/stats/daily), so that the two pages agree. *@
 @inject IHttpClientFactory HttpFactory
-@inject IJSRuntime JS
 @inject ILogger<AnalyticsPanel> Log
+@using System.Globalization
 @using System.Net.Http.Json
 
 @{
     const string Card = "card p-5 sm:p-6 flex flex-col gap-3";
     const string Muted = "dp-muted";
-    const string H2 = "block-title";
 }
 
 <div class="flex items-baseline justify-between gap-2 flex-wrap mb-1 slide-up">
@@ -27,11 +24,10 @@
     </div>
 </div>
 <p class="@Muted mb-6 slide-up-delay-1">
-    Sales and conversion trends for this store.
+    How payments to this store turn out.
     @if (data is not null)
     {
-        @* Days are UTC days (the API's buckets), so they are shown as dates, not converted. *@
-        <span> Window: <strong class="text-slate-900 dark:text-white">@DayLabel(data.Since, true) – @DayLabel(data.Until, true)</strong> (UTC days).</span>
+        <span>@SalesOverview.RangeText(data.From, data.To). @(SalesOverview.IsUtcZone(data.TimeZone) ? "Days are UTC days." : $"Days follow your time zone ({data.TimeZone}).")</span>
     }
 </p>
 
@@ -42,7 +38,7 @@
         <button type="button" class="btn-secondary btn-sm self-start" @onclick="LoadAsync" disabled="@loading">Try again</button>
     </section>
 }
-else if (data is null || !themeReady)
+else if (data is null)
 {
     <section class="@Card" aria-busy="true">
         <span class="sr-only">Loading analytics</span>
@@ -51,175 +47,81 @@ else if (data is null || !themeReady)
 }
 else
 {
-    @* KPI tiles — summary numbers for the selected window. *@
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
-        <div class="slide-up-delay-2">
-            <Stat Label="Paid sessions" Value="@data.Summary.TotalPaid.ToString("N0")" />
-        </div>
-        <div class="slide-up-delay-3">
-            <Stat Label="Gross volume" Value="@($"{data.Summary.GrossVolumeDgb:N2} DGB")" />
-        </div>
-        <div class="slide-up-delay-4">
-            <Stat Label="Conversion" Value="@($"{data.Summary.ConversionPct:0.#}%")" />
-        </div>
-        <div class="slide-up-delay-5">
-            <Stat Label="Refund rate" Value="@($"{data.Summary.RefundRatePct:0.#}%")" />
-        </div>
-    </div>
-
-    <section class="@Card scale-in-delay-1 mb-4">
-        <div class="flex items-baseline justify-between gap-2 flex-wrap">
-            <h2 class="@H2">Sessions per day</h2>
-            <span class="@Muted">Stacked by outcome</span>
-        </div>
-        @if (data.Summary.TotalSessions == 0)
-        {
-            <EmptyState Title="No activity in this window yet"
-                        Text="Pick a longer period, or check back after your first payments."
+    var total = data.Totals;
+    @if (total.Payments == 0)
+    {
+        <section class="@Card">
+            <EmptyState Title="No payments in this period yet"
+                        Text="@(days < 90 ? "Pick a longer period, or check back after your first payments." : "Your charts fill in here once customers start paying.")"
                         BakuPose="thinking" Class="border-0 shadow-none p-0" />
-        }
-        else
-        {
-            <ApexChart TItem="DayPoint"
-                       Options="sessionsOptions"
-                       @ref="sessionsChart">
-                <ApexPointSeries TItem="DayPoint"
-                                 Items="data.Series"
-                                 Name="Paid"
-                                 SeriesType="SeriesType.Bar"
-                                 XValue="@(e => DayLabel(e.Day))"
-                                 YValue="@(e => (decimal)e.Paid)" />
-                <ApexPointSeries TItem="DayPoint"
-                                 Items="data.Series"
-                                 Name="Refunded"
-                                 SeriesType="SeriesType.Bar"
-                                 XValue="@(e => DayLabel(e.Day))"
-                                 YValue="@(e => (decimal)e.Refunded)" />
-                <ApexPointSeries TItem="DayPoint"
-                                 Items="data.Series"
-                                 Name="Voided"
-                                 SeriesType="SeriesType.Bar"
-                                 XValue="@(e => DayLabel(e.Day))"
-                                 YValue="@(e => (decimal)e.Voided)" />
-                <ApexPointSeries TItem="DayPoint"
-                                 Items="data.Series"
-                                 Name="Expired / underpaid"
-                                 SeriesType="SeriesType.Bar"
-                                 XValue="@(e => DayLabel(e.Day))"
-                                 YValue="@(e => (decimal)e.Failed)" />
-            </ApexChart>
-        }
-    </section>
+        </section>
+    }
+    else
+    {
+        @* The answer first, in words; the numbers behind it follow. *@
+        <p class="dash-says slide-up-delay-1" data-summary>@Headline(data)</p>
 
-    <section class="@Card scale-in-delay-2">
-        <div class="flex items-baseline justify-between gap-2 flex-wrap">
-            <h2 class="@H2">Gross volume</h2>
-            <span class="@Muted">DGB received per day (paid only)</span>
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
+            <Stat Label="Paid payments" Value="@total.Paid.ToString("N0", CultureInfo.InvariantCulture)" Hint="@(data.Previous is null ? "Received or confirmed" : Before(data, data.Previous.Totals.Paid.ToString("N0", CultureInfo.InvariantCulture)))" />
+            <Stat Label="Revenue" Value="@($"{SalesOverview.Dgb(total.RevenueDgb)} DGB")"
+                  Hint="@((total.RevenueDdCents > 0 ? $"and {(total.RevenueDdCents / 100m).ToString("#,0.00", CultureInfo.InvariantCulture)} DD. " : "") + Before(data, data.Previous is null ? null : $"{SalesOverview.Dgb(data.Previous.Totals.RevenueDgb)} DGB"))" />
+            <Stat Label="Share paid" Value="@SalesOverview.Percent(total.Paid, total.Payments)" Hint="Of all payments you asked for" />
+            <Stat Label="Share refunded" Value="@SalesOverview.Percent(total.Refunded, total.Paid + total.Refunded)" Hint="Of payments that were paid" />
         </div>
-        @if (data.Summary.GrossVolumeDgb == 0)
-        {
-            <p class="@Muted m-0">No paid volume in this window.</p>
-        }
-        else
-        {
-            <ApexChart TItem="DayPoint"
-                       Options="volumeOptions"
-                       @ref="volumeChart">
-                <ApexPointSeries TItem="DayPoint"
-                                 Items="data.Series"
-                                 Name="DGB"
-                                 SeriesType="SeriesType.Area"
-                                 XValue="@(e => DayLabel(e.Day))"
-                                 YValue="@(e => e.VolumeDgb)" />
-            </ApexChart>
-        }
-    </section>
+
+        <section class="card sales-card mb-4">
+            <div class="sales-card-head">
+                <h2 class="sales-card-title">Payments per @Unit</h2>
+                <span class="sales-legend" aria-hidden="true">
+                    <span><i class="sales-swatch is-paid"></i>Paid</span>
+                    <span><i class="sales-swatch is-other"></i>Not paid</span>
+                </span>
+            </div>
+            <DayChart Kind="bars" Title="@($"Payments per {Unit}")" Points="@PaymentPoints"
+                      Summary="@($"{Headline(data)} {total.Payments - total.Paid} weren't paid, or not yet.")"
+                      Columns="@(new[] { "Paid", "Waiting", "Expired or underpaid", "Refunded", "Cancelled" })"
+                      FormatAxis="@(v => v == Math.Floor(v) ? v.ToString("#,0", CultureInfo.InvariantCulture) : "")" />
+        </section>
+
+        <section class="card sales-card">
+            <div class="sales-card-head">
+                <h2 class="sales-card-title">Revenue per @Unit</h2>
+                <span class="dp-muted">DGB from paid payments</span>
+            </div>
+            @if (total.RevenueDgb == 0)
+            {
+                <p class="@Muted m-0">Nothing paid in DGB in this period.</p>
+            }
+            else
+            {
+                <DayChart Kind="bars" Title="@($"Revenue per {Unit}")" Points="@RevenuePoints"
+                          Summary="@($"Revenue per {Unit}: {SalesOverview.Dgb(total.RevenueDgb)} DGB in total.")"
+                          Columns="@(new[] { "DGB" })" FormatAxis="@(v => SalesOverview.Dgb(v))" />
+            }
+        </section>
+    }
 }
 
 @code {
     [Parameter, EditorRequired] public string Token { get; set; } = "";
     [Parameter, EditorRequired] public string StoreId { get; set; } = "";
 
+    /// <summary>The browser's time zone (LocalClock), so days are the merchant's own days.</summary>
+    [Parameter] public string? TimeZoneId { get; set; }
+
     private int days = 30;
-    private AnalyticsDto? data;
+    private string? loadedKey;
+    private SalesOverview.StatsDto? data;
     private bool loading;
     private string? error;
 
-    private ApexChart<DayPoint>? sessionsChart;
-    private ApexChart<DayPoint>? volumeChart;
-    private ApexChartOptions<DayPoint> sessionsOptions = default!;
-    private ApexChartOptions<DayPoint> volumeOptions = default!;
-
-    /// <summary>The charts are drawn once the page's theme is known, so they match it.</summary>
-    private bool themeReady;
-
-    protected override void OnInitialized() => BuildOptions(dark: false);
-
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (!firstRender) return;
-        var dark = false;
-        try { dark = await JS.InvokeAsync<string?>("DigiPayTheme.resolve") == "dark"; }
-        catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* no theme script: light */ }
-        BuildOptions(dark);
-        themeReady = true;
-        StateHasChanged();
-    }
-
-    private void BuildOptions(bool dark)
-    {
-        // ApexCharts options are configured once — Items/series are bound in the
-        // markup. Stacked bars + dgb-500 palette keeps it consistent with the
-        // rest of the dashboard branding. Axis text and tooltips follow the theme.
-        var mode = dark ? Mode.Dark : Mode.Light;
-        var axis = dark ? "#94a3b8" : "#64748b";
-        sessionsOptions = new ApexChartOptions<DayPoint>
-        {
-            Chart = new Chart
-            {
-                Stacked = true,
-                Toolbar = new Toolbar { Show = false },
-                FontFamily = "inherit",
-                Background = "transparent",
-            },
-            Colors = new List<string> { "#0062cc", "#6366f1", "#64748b", "#f59e0b" },
-            PlotOptions = new PlotOptions
-            {
-                Bar = new PlotOptionsBar { ColumnWidth = "60%", BorderRadius = 4 },
-            },
-            DataLabels = new DataLabels { Enabled = false },
-            Legend = new Legend { Position = LegendPosition.Top, HorizontalAlign = ApexCharts.Align.Right },
-            Grid = new Grid { BorderColor = "rgba(148,163,184,0.2)" },
-            Xaxis = new XAxis { Labels = new XAxisLabels { Style = new AxisLabelStyle { Colors = new Color(axis) } } },
-            Yaxis = new List<YAxis> { new() { Labels = new YAxisLabels { Style = new AxisLabelStyle { Colors = new Color(axis) }, Formatter = "function(v){return v.toFixed(0);}" } } },
-            Theme = new Theme { Mode = mode },
-        };
-
-        volumeOptions = new ApexChartOptions<DayPoint>
-        {
-            Chart = new Chart
-            {
-                Toolbar = new Toolbar { Show = false },
-                FontFamily = "inherit",
-                Background = "transparent",
-                Sparkline = new ChartSparkline { Enabled = false },
-            },
-            Colors = new List<string> { "#0062cc" },
-            DataLabels = new DataLabels { Enabled = false },
-            Stroke = new Stroke { Curve = Curve.Smooth, Width = 2 },
-            Fill = new Fill { Type = new List<FillType> { FillType.Gradient }, Gradient = new FillGradient { OpacityFrom = 0.35, OpacityTo = 0.05 } },
-            Legend = new Legend { Show = false },
-            Grid = new Grid { BorderColor = "rgba(148,163,184,0.2)" },
-            Xaxis = new XAxis { Labels = new XAxisLabels { Style = new AxisLabelStyle { Colors = new Color(axis) } } },
-            Yaxis = new List<YAxis> { new() { Labels = new YAxisLabels { Style = new AxisLabelStyle { Colors = new Color(axis) }, Formatter = "function(v){return v.toFixed(2);}" } } },
-            Theme = new Theme { Mode = mode },
-        };
-    }
-
     protected override async Task OnParametersSetAsync()
     {
-        if (!string.IsNullOrEmpty(StoreId) && data?.StoreId != StoreId)
+        var key = $"{StoreId}|{TimeZoneId}";
+        if (!string.IsNullOrEmpty(StoreId) && key != loadedKey)
         {
+            loadedKey = key;
+            data = null;
             await LoadAsync();
         }
     }
@@ -240,7 +142,8 @@ else
         try
         {
             var http = HttpFactory.CreateClient("PayApi");
-            var req = new HttpRequestMessage(HttpMethod.Get, $"/v1/pay/stores/{StoreId}/analytics?days={days}");
+            var req = new HttpRequestMessage(HttpMethod.Get, $"/v1/pay/stores/{Uri.EscapeDataString(StoreId)}/stats/daily?days={days}"
+                + (string.IsNullOrWhiteSpace(TimeZoneId) ? "" : $"&tz={Uri.EscapeDataString(TimeZoneId)}"));
             req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Token}");
             var response = await http.SendAsync(req);
             if (!response.IsSuccessStatusCode)
@@ -248,7 +151,7 @@ else
                 error = $"Analytics couldn't be loaded. {await ApiError.ReadAsync(response)}";
                 return;
             }
-            data = await response.Content.ReadFromJsonAsync<AnalyticsDto>();
+            data = await response.Content.ReadFromJsonAsync<SalesOverview.StatsDto>();
         }
         catch (Exception ex)
         {
@@ -261,32 +164,40 @@ else
         }
     }
 
-    /// <summary>A UTC day bucket as "26 Nov" (or "26 Nov 2026"); not converted, since a day is a date.</summary>
-    private static string DayLabel(DateTime day, bool withYear = false) =>
-        day.ToString(withYear ? "d MMM yyyy" : "d MMM", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>90 days are drawn as weeks: 90 thin bars say little, least of all on a phone.</summary>
+    private bool Weekly => days > 31;
+    private string Unit => Weekly ? "week" : "day";
 
-    public record AnalyticsDto(
-        string StoreId,
-        int Days,
-        DateTime Since,
-        DateTime Until,
-        SummaryDto Summary,
-        List<DayPoint> Series);
+    private static string Plural(int n) => $"{n.ToString("N0", CultureInfo.InvariantCulture)} payment{(n == 1 ? "" : "s")}";
 
-    public record SummaryDto(
-        long TotalSessions,
-        long TotalPaid,
-        long TotalRefunded,
-        decimal GrossVolumeDgb,
-        decimal ConversionPct,
-        decimal RefundRatePct);
+    /// <summary>"4 payments paid in the last 30 days, 2 more than in the 30 days before."</summary>
+    internal static string Headline(SalesOverview.StatsDto d)
+    {
+        var text = $"{Plural(d.Totals.Paid)} paid in the last {d.Days} days";
+        if (d.Previous is not { } before) return text + ".";
+        var diff = d.Totals.Paid - before.Totals.Paid;
+        return text + (diff == 0 ? $", the same as in the {d.Days} days before." : $", {Math.Abs(diff).ToString("N0", CultureInfo.InvariantCulture)} {(diff > 0 ? "more" : "fewer")} than in the {d.Days} days before.");
+    }
 
-    public record DayPoint(
-        DateTime Day,
-        int Total,
-        int Paid,
-        int Refunded,
-        int Voided,
-        int Failed,
-        decimal VolumeDgb);
+    private static string Before(SalesOverview.StatsDto d, string? value) => value is null ? "From paid payments" : $"{value} in the {d.Days} days before";
+
+    private IEnumerable<SalesOverview.DayDto[]> Parts =>
+        Weekly ? data!.Series.Reverse<SalesOverview.DayDto>().Chunk(7).Select(w => w.Reverse().ToArray()).Reverse() : data!.Series.Select(d => new[] { d });
+
+    private static string N(int n) => n.ToString("N0", CultureInfo.InvariantCulture);
+
+    private IReadOnlyList<DayChart.Point> PaymentPoints => Parts.Select(p =>
+    {
+        int paid = p.Sum(d => d.Paid), all = p.Sum(d => d.Payments);
+        return new DayChart.Point(p[0].Date, paid, all - paid, $"{Week(p)}{Plural(all)}, {N(paid)} paid",
+            [N(paid), N(p.Sum(d => d.Open)), N(p.Sum(d => d.Expired + d.Underpaid)), N(p.Sum(d => d.Refunded)), N(p.Sum(d => d.Voided))]);
+    }).ToList();
+
+    private IReadOnlyList<DayChart.Point> RevenuePoints => Parts.Select(p =>
+    {
+        var dgb = SalesOverview.Dgb(p.Sum(d => d.RevenueDgb));
+        return new DayChart.Point(p[0].Date, p.Sum(d => d.RevenueDgb), 0, $"{Week(p)}{dgb} DGB", [dgb]);
+    }).ToList();
+
+    private static string Week(SalesOverview.DayDto[] p) => p.Length == 1 ? "" : $"to {p[^1].Date.ToString("d MMM", CultureInfo.InvariantCulture)}: ";
 }

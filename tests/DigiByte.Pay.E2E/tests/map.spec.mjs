@@ -89,7 +89,8 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     await page.goto('/');
     await page.getByRole('link', { name: 'Add your business to the map' }).click();
     const name = page.getByLabel('Name of your business');
-    await expect(name).toBeEnabled();
+    const add = page.getByRole('button', { name: 'Add my business' });
+    await expect(add).toBeEnabled();
     await expectNoSeriousA11yViolations(page);
     if (shots) await page.screenshot({ path: `${shots}/add-business-phone.png`, fullPage: true });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -98,15 +99,31 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     await name.fill('Corner Cafe');
     await page.getByRole('button', { name: 'Add my business' }).click();
     await expect(page.getByRole('alert')).toContainText('Choose a category');
-    await expect(page.getByLabel('Category')).toBeFocused();
-    await page.getByLabel('Category').selectOption('food');
+    await expect(page.getByRole('radio', { name: 'Food and drink' })).toBeFocused();
+    await expectNoSeriousA11yViolations(page);
+    await page.getByRole('radio', { name: 'Food and drink' }).check();
     await page.getByLabel('Address').fill('Teststrasse 12');
     await page.getByRole('combobox', { name: 'Town', exact: true }).fill('Berlin');
     await expect(page.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
     await page.keyboard.press('ArrowDown');
     await page.keyboard.press('Enter');
     await page.getByLabel('DigiByte (DGB)').check();
-    await page.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+    await page.getByLabel('Where can we see that you take DigiByte?').fill('example.org/we-take-dgb');
+    // Their card, as it will look. A file that is no picture is refused on the spot; what was typed stays.
+    const card = page.locator('[data-add-preview] .map-card');
+    await expect(card.locator('.map-card-name')).toHaveText('Corner Cafe');
+    await expect(card).toContainText('Teststrasse 12, Berlin, Germany');
+    await expect(card).toContainText('Takes DGB');
+    const photo = page.locator('[data-add-picture=photo]');
+    await photo.locator('input').setInputFiles({ name: 'a.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a picture') });
+    await expect(photo.getByRole('alert')).toContainText("can't be read as a picture");
+    const drawing = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"><rect width="900" height="600" fill="#0a6"/></svg>');
+    for (const kind of ['logo', 'photo']) await page.locator(`[data-add-picture=${kind}] input`).setInputFiles({ name: 'a.svg', mimeType: 'image/svg+xml', buffer: drawing });
+    await expect(card.locator('.map-card-photo')).toBeVisible();
+    await expect(card.locator('.map-card-logo')).toBeVisible();
+    await page.getByRole('button', { name: 'Remove the logo' }).click();
+    await expect(page.getByRole('button', { name: 'Add a logo' })).toBeFocused();
+    await expect(card.locator('.map-card-logo')).toHaveCount(0);
     // Where they are now: too far from the town first, then right, then moved on the map.
     const note = page.locator('[data-suggest-pin-note]');
     await context.grantPermissions(['geolocation']);
@@ -135,11 +152,16 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     await page.getByRole('button', { name: 'Add my business' }).click();
     await expect(page.getByRole('heading', { name: 'Thank you. We have your details.' })).toBeFocused();
     await expect(page.getByText('once it opens')).toBeVisible();
+    await expect(page.locator('[data-add-sent-card] .map-card-photo')).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     if (shots) await page.screenshot({ path: `${shots}/add-business-sent.png` });
     await page.getByRole('button', { name: 'Add another business' }).click();
     await expect(name).toBeFocused();
     await expect(name).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Add a photo' })).toBeVisible();
+    // The menu is live although the page isn't.
+    await page.getByRole('button', { name: 'Open menu' }).click();
+    await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
     expect([seen.outside, seen.errors]).toEqual([[], []]);
     await context.close();
 
@@ -150,6 +172,18 @@ test('an owner adds a business while the map is closed', async ({ browser }) => 
     expect(added.similar.length).toBeGreaterThan(0);
     expect(added.lat).toBeGreaterThan(52.531);
     expect(added.lon).toBeCloseTo(13.402, 4);
+    expect(added.proofUrl).toBe('https://example.org/we-take-dgb');
+    expect(added.pictures.map((p) => p.kind)).toEqual(['photo']);
+    const desk = await browser.newContext({ reducedMotion: 'reduce' });
+    const op = await desk.newPage();
+    await seedMerchant(op, reviewer);
+    await op.goto('/operator/map');
+    await op.locator('[data-tab=suggestions]').click();
+    const item = op.locator(`[data-map-item="${added.id}"]`);
+    await expect(item.locator('.map-card-photo')).toBeVisible();
+    await expect(item).toContainText('Approving the place shows it to everyone');
+    if (shots) await op.screenshot({ path: `${shots}/add-business-review.png` });
+    await desk.close();
     const rejected = await api.post(`/v1/pay/operator/map/places/${added.id}/reject`, { headers, data: { version: added.version, reason: 'Test' } });
     expect(rejected.ok(), await rejected.text()).toBe(true);
 });
@@ -939,7 +973,6 @@ test('a merchant adds a logo and a photo, and visitors see them once an operator
     await expect(box('logo').locator('[data-picture-state]')).toHaveText('Waiting for DigiPay to look at it.');
     await page.locator('#map-photo').setInputFiles(`${IMAGES}share-map.jpg`);
     await expect(box('photo').locator('[data-picture-state]')).toHaveText('Waiting for DigiPay to look at it.');
-    await page.locator('[data-show-preview]').click();
     const sizes = (at) => at.locator('.map-card-logo, .map-card-photo').evaluateAll((all) => all.map((i) => `${i.naturalWidth}x${i.naturalHeight}`).sort());
     await expect.poll(() => sizes(page.locator('[data-map-preview]'))).toEqual(['256x256', '800x450']);
     await expectNoSeriousA11yViolations(page);
@@ -1053,7 +1086,6 @@ test('a merchant shows "Recently paid", confirms an old listing and puts a lapse
     await page.goto('/merchant');
     await page.locator('[data-map-notice="confirm"] a').click();
     await expect(page.locator('[data-map-confirm]')).toBeVisible();
-    await page.locator('[data-show-preview]').click();
     await expect(page.locator('[data-map-preview]')).toContainText('Recently paid with DGB');
     await expectNoSeriousA11yViolations(page);
     if (shots) await page.screenshot({ path: `${shots}/map-confirm.png`, fullPage: true });
@@ -1113,7 +1145,7 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     expect(await dialog.evaluate((d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().right <= innerWidth)).toBe(true);
 
     await dialog.getByLabel('Name of the business').fill('Corner Café');
-    await dialog.getByLabel('Category').selectOption('shopping');
+    await dialog.getByRole('radio', { name: 'Shopping' }).check();
     await dialog.getByLabel('Address').fill('Example Street 5');
     await dialog.getByRole('combobox', { name: 'Town', exact: true }).fill('Berlin');
     await expect(dialog.getByRole('option', { name: /^Berlin.*Germany/ }).first()).toBeVisible();
@@ -1130,8 +1162,8 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     await expect(dialog.getByLabel('Name of the business')).toHaveValue('Corner Café');
     await send.click();
     await expect(dialog.getByRole('alert')).toContainText('Without one DigiPay can\'t check it');
-    await expect(dialog.getByLabel('Link that shows it')).toBeFocused();
-    await dialog.getByLabel('Link that shows it').fill('https://example.org/we-take-dgb');
+    await expect(dialog.getByLabel('Where can we see that it takes DigiByte?')).toBeFocused();
+    await dialog.getByLabel('Where can we see that it takes DigiByte?').fill('https://example.org/we-take-dgb');
 
     // It is on the map already.
     await send.click();

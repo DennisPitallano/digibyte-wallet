@@ -1,0 +1,22 @@
+@* How to pay from this page. A computer shows the code first, to scan with a phone. A phone can't scan its own screen, so there
+   the wallet buttons come first and the code folds away, for paying from, or showing it to, another phone. It is done without
+   script (.ui-ways in digipay.css), so it also works in a shop's embedded checkout before the page is live. *@
+<div class="ui-ways">
+    <WalletButtons Uri="@Uri" ReturnUrl="@ReturnUrl" />
+    <input type="checkbox" id="show-code" class="ui-ways-toggle" />
+    <label for="show-code" class="ui-ways-label"><Icon Name="qr" Class="w-5 h-5" /><span>Show the code for another phone</span></label>
+    <div class="ui-ways-code">
+        @* ECC level H keeps the code readable with the logo, which stays under a fifth of the code's width. *@
+        <div class="qr-frame">
+            <img src="@QrDataUrl" alt="Scan to pay" width="224" height="224" class="w-56 h-56" />
+            <span class="qr-frame-logo">@if (DigiDollar) { <DdLogo Size="32" Class="block w-8 h-8" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /> }</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Uri { get; set; } = "";
+    [Parameter] public string? ReturnUrl { get; set; }
+    [Parameter, EditorRequired] public string? QrDataUrl { get; set; }
+    [Parameter] public bool DigiDollar { get; set; }
+}

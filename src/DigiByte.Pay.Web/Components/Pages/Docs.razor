@@ -1,8 +1,9 @@
 @page "/docs"
 @layout SiteLayout
+@inject NavigationManager Nav
 
-<PageTitle>Developer docs: quickstart and guide — DigiPay</PageTitle>
-<HeadContent><SocialTags Title="Developer docs: quickstart and guide" Description="DigiPay developer docs: a quickstart for accepting DigiByte, the hosted checkout, the JavaScript embed, the donation button and signed webhooks." /></HeadContent>
+<PageTitle>Developer docs: quickstart — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="Developer docs: quickstart" Description="DigiPay developer docs: a quickstart for accepting DigiByte, the hosted checkout, the JavaScript embed, the donation button and signed webhooks." /></HeadContent>
 
 @{
     const string P = "leading-relaxed text-slate-700 dark:text-slate-300 mb-3";
@@ -11,25 +12,24 @@
 }
 
 <main id="main" class="flex-1 page-enter">
-    <DocsLayout Current="/docs" Toc="toc">
+    <DocsLayout Current="/docs" Toc="Toc">
         <article class="dp-docs-article">
             <p class="dp-docs-eyebrow">Developer docs</p>
             <h1 class="dp-docs-title slide-up">Accept DigiByte from your own code</h1>
             <p class="dp-docs-lead slide-up-delay-1">
-                Start with the five-minute quickstart, then read how a payment moves from <InlineCode>pending</InlineCode> to
-                <InlineCode>confirmed</InlineCode> and what your server hears along the way. Every endpoint, field and status code is in the
+                Five minutes from an API key to a paid test order. Every endpoint, field and status code is in the
                 <a href="/docs/api" class="text-dgb-500 hover:underline">API reference</a>.
             </p>
 
             @* Quick paths for the two most common readers: non-developers who just want a shareable link, and
                developers who'd rather start from a working app. *@
             <div class="grid sm:grid-cols-2 gap-3 mb-4 slide-up-delay-2">
-                <a href="/merchant" class="card card-hover flex items-start gap-3 p-4 no-underline">
+                <a href="/merchant/new" class="card card-hover flex items-start gap-3 p-4 no-underline">
                     <Icon Name="link" Class="w-5 h-5 text-dgb-500 shrink-0 mt-0.5" />
                     <div class="flex-1 min-w-0">
                         <div class="text-sm font-semibold text-slate-900 dark:text-white">Just need a link to share?</div>
                         <div class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
-                            The dashboard's <strong class="text-slate-700 dark:text-slate-300">Payment links</strong> tab makes a checkout link with a QR code and share buttons. No code.
+                            The dashboard's <strong class="text-slate-700 dark:text-slate-300">New payment</strong> page makes a checkout link with a QR code and share buttons. No code.
                         </div>
                     </div>
                 </a>
@@ -173,196 +173,6 @@
                 address on the same site as the Digi-ID domain (localhost may use another port, so web on 5252 and API on 5008 work).
             </p>
 
-            @* ===================== Guide ===================== *@
-            <DocsHeading Id="lifecycle">How a payment flows</DocsHeading>
-            <p class="@P">Each session moves through these states. Your webhook hears every change.</p>
-            <div class="dp-table-wrap">
-                <table class="dp-table">
-                    <thead><tr><th scope="col">Status</th><th scope="col">Meaning</th><th scope="col">Checkout shows</th></tr></thead>
-                    <tbody>
-                        <tr><td><InlineCode>pending</InlineCode></td><td>Waiting for a payment.</td><td>Waiting</td></tr>
-                        <tr><td><InlineCode>seen</InlineCode></td><td>A payment is in the mempool, not yet in a block.</td><td>Detected</td></tr>
-                        <tr><td><InlineCode>paid</InlineCode></td><td>One confirmation (about 15 seconds on DigiByte). Safe to fulfil most orders.</td><td>Paid</td></tr>
-                        <tr><td><InlineCode>confirmed</InlineCode></td><td>Six confirmations. Fully settled.</td><td>Confirmed</td></tr>
-                        <tr><td><InlineCode>underpaid</InlineCode></td><td>Less than 99% of the amount arrived.</td><td>Underpaid</td></tr>
-                        <tr><td><InlineCode>expired</InlineCode></td><td>Nothing arrived before <InlineCode>expiresAt</InlineCode> (30 minutes unless the store or request sets another).</td><td>Expired</td></tr>
-                        <tr><td><InlineCode>refunded</InlineCode></td><td>You recorded a refund for a paid session.</td><td>Refunded</td></tr>
-                        <tr><td><InlineCode>voided</InlineCode></td><td>You cancelled an unpaid session.</td><td>Cancelled</td></tr>
-                    </tbody>
-                </table>
-            </div>
-            <p class="@P">
-                The hosted checkout shows a QR code, an <em>Open in wallet</em> button for an installed wallet app, a
-                <em>Pay with DigiByte Wallet</em> button that opens the DigiByte Wallet in the browser with the address and amount filled in, a countdown
-                and a live status pill that updates as the transaction moves. Once a payment is detected the QR code is replaced by the confirmation
-                progress. DigiPay derives a fresh address for every invoice in xpub mode, so payments can't be linked to each other.
-            </p>
-
-            <DocsHeading Id="stores">Stores and receive addresses</DocsHeading>
-            <p class="@P">An account owns one or more stores. Each store has its own receive address, webhook, default expiry and sessions, which suits several shops, a tip jar, or a separate testnet store.</p>
-            <ul class="@Ul">
-                <li><strong>Xpub (recommended).</strong> Paste your BIP84 account-level extended public key (<InlineCode>xpub6…</InlineCode>). DigiPay derives a new address for every invoice: no reuse.</li>
-                <li><strong>Single address.</strong> Paste one <InlineCode>dgb1…</InlineCode>. Every invoice shares it, so your payment history is linked. Fine for a tip jar.</li>
-            </ul>
-            <p class="@P">In the DigiByte Wallet app, copy the xpub from <em>Settings → Share xpub (watch-only)</em>. It can watch payments; it can't spend them.</p>
-
-            <DocsHeading Id="checkout">Hosted checkout and the embed</DocsHeading>
-            <p class="@P">Redirect the buyer to <InlineCode>checkoutUrl</InlineCode>, or open the checkout over your own page with the JS embed (<a href="/embed/demo.html" target="_blank" class="text-dgb-500 hover:underline">live demo<span class="sr-only"> (opens in a new tab)</span></a>):</p>
-            <CodeBlock Lang="html" Label="Copy the embed example">@("<script src=\"https://pay.dgbwallet.app/embed/digipay.js\"></script>\n<button data-digipay-checkout data-session-id=\"ses_...\">Pay with DigiByte</button>")</CodeBlock>
-            <p class="@P">
-                <strong>Match your shop's theme (optional).</strong> The checkout follows the shopper's own light or dark setting. To fix it, add
-                <InlineCode>data-theme="light"</InlineCode> or <InlineCode>"dark"</InlineCode> to the button, pass <InlineCode>theme</InlineCode> to
-                <InlineCode>DigiPay.checkout()</InlineCode>, or append <InlineCode>?theme=light</InlineCode> to <InlineCode>checkoutUrl</InlineCode>.
-                Other values are ignored, and the shopper's own setting is never changed.
-            </p>
-            <CodeBlock Lang="html" Label="Copy the themed embed example">@("<button data-digipay-checkout data-session-id=\"ses_...\" data-theme=\"light\">Pay with DigiByte</button>\n<script>DigiPay.checkout({ sessionId: 'ses_...', theme: 'dark' });</script>\n<!-- or redirect to: https://pay.dgbwallet.app/pay/ses_...?theme=light -->")</CodeBlock>
-            <p class="@P">
-                <strong>Know when it's paid.</strong> Give <InlineCode>DigiPay.checkout()</InlineCode> an <InlineCode>onStatus</InlineCode> callback to follow
-                every status change, and <InlineCode>onSuccess</InlineCode> to act once the payment is confirmed. The modal stays open for
-                <InlineCode>closeDelay</InlineCode> milliseconds (2500 by default) so the buyer sees "Payment confirmed", then closes:
-            </p>
-            <CodeBlock Lang="js" Label="Copy the embed callbacks example">@EmbedCallbacks</CodeBlock>
-            <p class="@P">
-                Without <InlineCode>onSuccess</InlineCode>, the modal closes and the page goes to the session's <InlineCode>returnUrl</InlineCode>, if you
-                set one when creating it. A browser callback is a hint, not proof: fulfil orders from the webhook (or check
-                <InlineCode>GET /v1/pay/sessions/{id}</InlineCode>). All options and the raw <a href="/docs/api#embed" class="text-dgb-500 hover:underline">embed messages</a>
-                are in the API reference.
-            </p>
-
-            <DocsHeading Id="retries">Safe retries</DocsHeading>
-            <p class="@P">
-                Send an <InlineCode>Idempotency-Key</InlineCode> header on the create call (any string up to 255 characters; your order id is a natural fit).
-                Calling again with the same key within 24 hours returns the <em>same</em> session, so a double-clicked <em>Buy</em> button never makes two invoices.
-            </p>
-
-            <DocsHeading Id="webhooks">Webhooks</DocsHeading>
-            <p class="@P">
-                Every state change sends a signed <InlineCode>POST</InlineCode> to the store's webhook URL. Events:
-                <InlineCode>session.seen</InlineCode>, <InlineCode>session.paid</InlineCode>, <InlineCode>session.confirmed</InlineCode>,
-                <InlineCode>session.underpaid</InlineCode>, <InlineCode>session.expired</InlineCode>, <InlineCode>session.refunded</InlineCode>,
-                <InlineCode>session.voided</InlineCode>, and <InlineCode>webhook.test</InlineCode> when you ask for one.
-                The <a href="/docs/api#webhook-events" class="text-dgb-500 hover:underline">events table</a> says exactly when each fires.
-            </p>
-            <ul class="@Ul">
-                <li><InlineCode>X-DigiPay-Event</InlineCode>: the event name (also in the body as <InlineCode>event</InlineCode>).</li>
-                <li><InlineCode>X-DigiPay-Signature</InlineCode>: <InlineCode>sha256=</InlineCode> followed by the hex HMAC-SHA256 of the raw body, keyed with the store's webhook secret.</li>
-                <li><InlineCode>X-DigiPay-Delivery</InlineCode>: the id of this delivery attempt (<InlineCode>wdel_…</InlineCode>). Each retry or replay gets a new one, so use it for logging, not for de-duplication.</li>
-            </ul>
-            <p class="@P">
-                <strong>Retries.</strong> If your server can't be reached, times out, or answers <InlineCode>5xx</InlineCode>, <InlineCode>408</InlineCode> or
-                <InlineCode>429</InlineCode>, DigiPay tries again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, then stops. Other
-                <InlineCode>4xx</InlineCode> answers aren't retried. Every attempt appears in the dashboard's delivery log, where <em>Replay</em> sends it again.
-            </p>
-            <p class="@P">
-                <strong>De-duplicate on the session.</strong> Retries and replays mean you can receive the same event more than once, and each one is rebuilt from
-                the session's current state. Treat <InlineCode>session.id</InlineCode> plus <InlineCode>event</InlineCode> as the key, and let
-                <InlineCode>session.status</InlineCode> decide what your order should look like. Answer <InlineCode>200</InlineCode> to events you don't use.
-            </p>
-
-            <DocsHeading Id="late-payments">Late payments</DocsHeading>
-            <p class="@P">
-                If a buyer pays after expiry, DigiPay still reconciles: it keeps watching expired sessions for three days. The session moves to
-                <InlineCode>paid</InlineCode> or <InlineCode>confirmed</InlineCode> and the usual event fires, so your server needs no special case.
-                If the payment already has six confirmations when DigiPay sees it, you get <InlineCode>session.confirmed</InlineCode> without a
-                <InlineCode>session.paid</InlineCode> first.
-            </p>
-
-            <DocsHeading Id="storefront-qr">Storefront QR sign</DocsHeading>
-            <p class="@P">
-                For a shop with no till software: open <em>Storefront QR</em> in the dashboard, turn on the pay page and print the sign. A shopper
-                scans it, enters the amount and pays at the usual checkout. The store needs an xpub, so each payment gets its own address. Check the
-                payment shows as <InlineCode>paid</InlineCode> or <InlineCode>confirmed</InlineCode> in your own dashboard before handing over goods:
-                the shopper types the amount.
-            </p>
-            <p class="@P">
-                These payments arrive with <InlineCode>source</InlineCode> <InlineCode>storefront</InlineCode> and the usual webhooks, except that one
-                nobody paid sends no <InlineCode>session.expired</InlineCode>. A checkout is good for 10 minutes, a store can have 15 unpaid ones open
-                at once, and tries are limited per visitor and per store. If your DigiDollar key has 400 addresses in a row that were never paid,
-                the pay page offers DGB only until a DigiDollar payment made another way (till or payment link) arrives.
-            </p>
-            <p class="@P">
-                The same page can put the sign's link on an NFC tag, so a shopper taps instead of scanning. Writing needs Chrome on an Android phone
-                with NFC; elsewhere, copy the link and write it with a tag-writing app as one URL record. Most NFC phones open a tag themselves:
-                Android with NFC on, and iPhone XS or later. The tag only opens the pay page. It isn't a contactless card payment, and the shopper
-                still pays from a wallet. NTAG215 tags work well.
-            </p>
-            <p class="@P">
-                Place the tag beside the printed sign, for phones without NFC. Lock it once it works, because anyone with a phone can rewrite an unlocked
-                tag; locking can't be undone. A lock doesn't stop someone sticking another tag on top, so tap yours now and then and check that your
-                store's name opens.
-            </p>
-
-            <DocsHeading Id="merchant-map">Merchant map</DocsHeading>
-            <p class="@P">
-                A public world map of places that take DigiByte, where people find you by town, by name or with <em>Near me</em>, and narrow it down by category, currency or who is open now. To put your store on it, open
-                <em>Merchant map</em> in the dashboard, place the pin, fill in what you do, look at the preview and publish. The store must be on
-                mainnet and have an address or xpub to receive on. Nothing is shown unless you publish it. The dashboard tells you
-                whether the map is open to visitors.
-            </p>
-            <p class="@P">
-                If you work from home, choose <em>Only the area</em>: visitors then see an area about 1 km across, never your address or your pin.
-                You can change the listing or take it off the map at any time; taking it off deletes what you entered. If DigiPay hides a listing,
-                for example because the place doesn't exist, you see the reason, can correct it and ask for another look.
-            </p>
-            <p class="@P">
-                Turn on <em>Recently paid</em> to show visitors that DigiByte really works at your store. While you had a completed DGB payment in the last 30 days, your
-                place says "Recently paid with DGB", and never how much, how many or when. It is updated once a day and is off unless you turn it on.
-            </p>
-            <p class="@P">
-                To keep the map true, the dashboard asks you after 6 months without a change, a confirmation or a completed payment whether your listing is still
-                right. Without an answer it leaves the map 30 days later, and one click puts it back. Visitors can report a place that is wrong; a report
-                never takes a listing off by itself.
-            </p>
-            <p class="@P">
-                Visitors can also suggest places that take DigiByte without a DigiPay store. DigiPay checks them first, and they are marked <em>Community place</em>.
-                Owners without a DigiPay store can <a href="/add-your-business">add their own business</a> the same way.
-                If yours is there already, publish your own listing and press <em>This is the same place</em> in the dashboard. Once DigiPay has checked it, only
-                your listing stays.
-            </p>
-
-            <DocsHeading Id="donation-button">Donation button</DocsHeading>
-            <p class="@P">
-                A tip jar needs no server and no session. Link to DigiPay's hosted tip page with your address, or let the embed script draw the button.
-                Only <InlineCode>to</InlineCode> is required; <InlineCode>amount</InlineCode> (DGB), <InlineCode>name</InlineCode> and <InlineCode>label</InlineCode> are optional.
-            </p>
-            <CodeBlock Lang="html" Label="Copy the donation link example">@("<a href=\"https://pay.dgbwallet.app/pay/button?to=dgb1q...&name=My%20Blog&label=Thanks!\">Tip in DGB</a>")</CodeBlock>
-            <CodeBlock Lang="html" Label="Copy the donation button example">@("<script src=\"https://pay.dgbwallet.app/embed/digipay.js\"></script>\n<span data-digipay-button data-address=\"dgb1q...\" data-name=\"My Blog\" data-amount=\"5\">Tip DGB</span>")</CodeBlock>
-            <p class="@P">
-                The embed swaps the element for a button that opens the tip page in a new tab (add <InlineCode>data-theme</InlineCode> to fix its theme,
-                and <InlineCode>data-logo="dgb"</InlineCode> or <InlineCode>data-logo="https://…"</InlineCode> to show the DigiByte logo or your own image on it).
-                Using an xpub store? <InlineCode>GET /v1/pay/stores/{id}/donation-address</InlineCode> returns a stable address reserved for donations,
-                and the dashboard's <em>Donation</em> tab builds the snippet for you.
-            </p>
-            <p class="@P">
-                Accepting DigiDollar too? Add <InlineCode>store</InlineCode> (your store id) to the link, or <InlineCode>data-store</InlineCode> to the embed: the tip page then
-                offers DGB and DigiDollar, using your store's fixed DD donation address, and drops DigiDollar again if you turn it off. <InlineCode>currency=DD</InlineCode>
-                (<InlineCode>data-currency</InlineCode>) opens it on DigiDollar, and <InlineCode>ddAmount</InlineCode> (<InlineCode>data-dd-amount</InlineCode>) suggests an amount in
-                dollars; a DGB <InlineCode>amount</InlineCode> is never shown as DD. The <em>Donation</em> tab's <em>Accept DigiDollar too</em> option builds this for you.
-            </p>
-            <CodeBlock Lang="html" Label="Copy the DGB and DigiDollar donation button example">@("<script src=\"https://pay.dgbwallet.app/embed/digipay.js\"></script>\n<span data-digipay-button data-address=\"dgb1q...\" data-store=\"sto_...\" data-currency=\"DD\" data-dd-amount=\"5\">Tip in DGB or DD</span>")</CodeBlock>
-
-            <DocsHeading Id="digidollar">DigiDollar (beta)</DocsHeading>
-            <p class="@P">
-                A store can also accept DigiDollar (DD), the USD-pegged stablecoin: 1 DD = $1. Turn it on in the dashboard's <em>Settings</em> under
-                <em>Accept DigiDollar</em>. For now, DD is offered only through the API: create a session with <InlineCode>"currency": "DD"</InlineCode>
-                and <InlineCode>amountCentsDd</InlineCode> (100 to 10,000,000 cents), and each session gets a fresh <InlineCode>DD…</InlineCode> address.
-                Once DigiPay switches DigiDollar on beyond the API, a store with it on also gets DD on the POS till, in payment links
-                and one-off payments (priced in dollars, with no rate), as its default currency, and in the sales totals and CSV export, always kept apart
-                from DGB. Payments priced in a regular currency (payment links and POS sales, or your own code with <InlineCode>buyerChoice: true</InlineCode>)
-                also let the buyer pick DGB or DD at checkout: whichever they pay in locks the payment, and anything they send in the other currency is
-                flagged for you to refund. The donation page can take DD tips too (see <a href="#donation-button" class="text-dgb-500 hover:underline">Donation button</a>).
-            </p>
-            <p class="@P">
-                DigiDollar goes straight to your own wallet, like DGB. In your DigiByte Wallet, open <em>Settings → DigiDollar key for DigiPay</em>,
-                copy the key and paste it into the store's DigiDollar card in the dashboard. DigiPay shows the first address the key gives: check it matches
-                the one your wallet shows, then save. Every DD payment then gets a new address from that key, and DigiPay never holds DD or any private key.
-                You can use the same key for several stores; they share one address sequence, so no address is used twice. If a buyer sends DD by
-                mistake (an extra payment in the other currency), it's already in your wallet: refund it from there. Because DigiPay gives out a new
-                address for every payment, including ones never paid, use <em>Look further for DigiDollar</em> on your wallet's recovery page if some DD
-                you were paid doesn't show. DigiPay reads DigiDollar payments from the public DigiByte explorer; while it can't be reached, DD payments
-                wait and confirm once it's back, and DGB keeps working.
-            </p>
-
             <DocsHeading Id="sdks">SDKs</DocsHeading>
             <p class="@P">On Node, Python or .NET, the <a href="/sdks" class="text-dgb-500 hover:underline">official SDKs</a> wrap all of the above (sessions, stores, webhook verification, deliveries, CSV export) behind a typed client, and raise one <InlineCode>DigiPayError</InlineCode> type with the HTTP status.</p>
             <ul class="space-y-1 leading-relaxed text-slate-700 dark:text-slate-300 list-disc pl-5 mb-3">
@@ -377,6 +187,8 @@
 
             <DocsHeading Id="next">Next</DocsHeading>
             <ol class="@Ol">
+                <li>Learn <a href="/docs/payments" class="text-dgb-500 hover:underline">how a payment flows</a> and what your customer sees.</li>
+                <li>Let your server hear about payments with <a href="/docs/webhooks" class="text-dgb-500 hover:underline">webhooks</a>.</li>
                 <li>Read the <a href="/docs/api" class="text-dgb-500 hover:underline">API reference</a> for every endpoint and field.</li>
                 <li>Pick an <a href="/sdks" class="text-dgb-500 hover:underline">SDK</a>, or clone a <a href="https://github.com/DennisPitallano/digibyte-wallet/tree/main/samples" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">sample store<span class="sr-only"> (opens in a new tab)</span></a>.</li>
                 <li><a href="/merchant/signin" class="text-dgb-500 hover:underline">Sign in</a> and create your first key.</li>
@@ -386,7 +198,29 @@
 </main>
 
 @code {
-    private static readonly DocsTocItem[] toc =
+    /// <summary>Sections that used to be on this page, and where they are now: links people saved or published keep working.</summary>
+    public static readonly IReadOnlyDictionary<string, string> Moved = new Dictionary<string, string>
+    {
+        ["lifecycle"] = "/docs/payments",
+        ["stores"] = "/docs/payments",
+        ["checkout"] = "/docs/payments",
+        ["retries"] = "/docs/payments",
+        ["late-payments"] = "/docs/payments",
+        ["digidollar"] = "/docs/payments",
+        ["webhooks"] = "/docs/webhooks",
+        ["storefront-qr"] = "/docs/tools",
+        ["merchant-map"] = "/docs/tools",
+        ["donation-button"] = "/docs/tools",
+    };
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        // The part after "#" never reaches the server, so this waits for the browser.
+        if (firstRender && Moved.TryGetValue(new Uri(Nav.Uri).Fragment.TrimStart('#'), out var page))
+            Nav.NavigateTo(page + new Uri(Nav.Uri).Fragment, replace: true);
+    }
+
+    internal static readonly DocsTocItem[] Toc =
     [
         new("quickstart", "Quickstart — 5 minutes"),
         new("qs-key", "1. Get an API key", true),
@@ -396,16 +230,6 @@
         new("qs-webhook", "5. Verify the webhooks", true),
         new("testing", "Testing without real money"),
         new("local-dev", "Developing locally", true),
-        new("lifecycle", "How a payment flows"),
-        new("stores", "Stores and receive addresses"),
-        new("checkout", "Hosted checkout and the embed"),
-        new("retries", "Safe retries"),
-        new("webhooks", "Webhooks"),
-        new("late-payments", "Late payments"),
-        new("storefront-qr", "Storefront QR sign"),
-        new("merchant-map", "Merchant map"),
-        new("donation-button", "Donation button"),
-        new("digidollar", "DigiDollar (beta)"),
         new("sdks", "SDKs"),
         new("pos", "Selling in person"),
         new("next", "Next"),

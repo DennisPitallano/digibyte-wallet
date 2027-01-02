@@ -263,6 +263,9 @@ store somewhere in the world, with its card open. Newly listed stores are marked
   visitor's browser asks directly. Nothing may be asked of it before that. The privacy page MUST name the service and what it can
   see. When it fails, the simple map, pins and list MUST go on working and the page MUST say so with a way to retry. The maps in the
   dashboard, in the suggestion form and on the review page show streets too, and the forms MUST say where they come from.
+- **FR-044**: "Add your business" MUST be usable as soon as its script has loaded, without waiting for a live connection, and MUST NOT lose what
+  was typed before. It MUST show a preview of the card. It MAY take a logo and a photo, made small in the browser and cleaned as in R23; they
+  MUST be public only with an approved place, and MUST be deleted when the place is rejected, removed or replaced.
 - **FR-043**: The merchant's form and the suggestion form MUST offer "Use my location", which asks for the position only when pressed and
   places the pin there. It MUST say when the device may be more than 50 metres off, and the pin MUST stay movable.
 - **FR-044**: The card of a place with an exact address, and the forms and the review page once there is a pin, MUST link to street photos in

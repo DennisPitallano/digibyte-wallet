@@ -81,6 +81,44 @@ public class SalesOverviewTests : BunitContext
     }
 
     [Fact]
+    public void Today_comes_first_with_yesterday_beside_it()
+    {
+        var cut = RenderSales();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find(".sales-today")));
+        Assert.Contains("DGB", cut.Find(".sales-today-value").TextContent);
+        Assert.Contains("Yesterday:", cut.Find(".sales-today-more").TextContent);
+        Assert.True(cut.Markup.IndexOf("sales-today-title", StringComparison.Ordinal) < cut.Markup.IndexOf("id=\"sales-title\"", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Analytics_has_the_same_days_and_numbers_as_the_overview()
+    {
+        var cut = Render<AnalyticsPanel>(p => p.Add(x => x.Token, "dps_test").Add(x => x.StoreId, "sto_1").Add(x => x.TimeZoneId, "Europe/Amsterdam"));
+        cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll(".dash-stat").Count));
+        Assert.Contains("GET /v1/pay/stores/sto_1/stats/daily?days=30&tz=Europe%2FAmsterdam", api.Requests);
+        Assert.Contains("Days follow your time zone (Europe/Amsterdam).", cut.Markup);
+        var stats = cut.FindAll(".dash-stat").Select(s => s.TextContent).ToList();
+        Assert.Contains("6", stats[0]);
+        Assert.Contains("12.5 DGB", stats[1]);
+        Assert.Contains("60%", stats[2]);
+        Assert.Contains("14%", stats[3]); // 1 refunded of the 7 that were paid
+    }
+
+    [Fact]
+    public void Analytics_says_it_in_a_sentence_and_draws_90_days_as_weeks()
+    {
+        api.WithPrevious = true; // 6 paid before, 6 now
+        var cut = Render<AnalyticsPanel>(p => p.Add(x => x.Token, "dps_test").Add(x => x.StoreId, "sto_1").Add(x => x.TimeZoneId, "Europe/Amsterdam"));
+        cut.WaitForAssertion(() => Assert.Equal("6 payments paid in the last 30 days, the same as in the 30 days before.", cut.Find("[data-summary]").TextContent));
+        Assert.Contains("10 DGB in the 30 days before", cut.FindAll(".dash-stat")[1].TextContent);
+        Assert.Equal(30, cut.FindAll(".dchart")[0].QuerySelectorAll("tbody tr").Length);
+
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "90 days").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Payments per week", cut.Markup));
+        Assert.Equal(13, cut.FindAll(".dchart")[0].QuerySelectorAll("tbody tr").Length); // 12 whole weeks and the days before them
+    }
+
+    [Fact]
     public void A_store_without_payments_gets_an_empty_state()
     {
         api.Empty = true;

@@ -11,13 +11,15 @@ namespace DigiByte.Pay.Web;
 public static class MapEndpoints
 {
     private const string ForAMinute = "public, max-age=60";
+    /// <summary>The API's own limit (MapSuggestionIntake.MaxRequest): "Add your business" may send a logo and a photo along.</summary>
+    private const int MaxSuggestion = 230_000;
 
     public sealed record PlacesRequest(string? Q);
     public sealed record ReportRequest(string? TargetId, string? Reason, string? Note);
 
     public sealed record TownRequest(string? Name, string? Cc, double? Lat, double? Lon);
     public sealed record PinRequest(double? Lat, double? Lon);
-    public sealed record SuggestionRequest(string? Name, string? Category, string? Address, TownRequest? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, PinRequest? Pin = null);
+    public sealed record SuggestionRequest(string? Name, string? Category, string? Address, TownRequest? Town, bool Dgb, bool Dd, string? ProofUrl, string? Website, bool SameAsChecked, PinRequest? Pin = null, string? Logo = null, string? Photo = null);
 
     public static IEndpointRouteBuilder MapMapData(this IEndpointRouteBuilder app)
     {
@@ -59,7 +61,7 @@ public static class MapEndpoints
         group.MapPost("/reports", (ReportRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
             PassOnAsync(ctx, http, configuration, "/reports", ct, body)).WithMetadata(new RequestSizeLimitAttribute(8192));
         group.MapPost("/suggestions", (SuggestionRequest body, HttpContext ctx, IHttpClientFactory http, IConfiguration configuration, CancellationToken ct) =>
-            PassOnAsync(ctx, http, configuration, "/suggestions", ct, body, withReason: true)).WithMetadata(new RequestSizeLimitAttribute(8192));
+            PassOnAsync(ctx, http, configuration, "/suggestions", ct, body, withReason: true)).WithMetadata(new RequestSizeLimitAttribute(MaxSuggestion));
         return app;
     }
 

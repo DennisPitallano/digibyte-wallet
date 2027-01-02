@@ -25,7 +25,7 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | Few places | Up to 12: a card below the list asks for more, "Know a place that takes DigiByte?". "Surprise me" shows from 4 places. In the flat view a country without places offers "Be the first to add one", which opens the form with towns in that country first |
 | After a suggestion | "Share the map" below the thanks, also after "Add your business" while the map is open |
 | Suggest a place | "Missing a place? Suggest it" below the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website, and if they like a pin: "Place a pin" opens a map at the town, "Use my location" puts it where they are. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
-| Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners; it also works while the map is closed. Afterwards it says that DigiPay checks the business and can't reply |
+| Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners, in the steps Your business, Where it is, Payment, Logo and photo (optional), with a preview of the card beside it (on a phone above the button); it also works while the map is closed. Afterwards it says what happens next, that DigiPay can't reply, and shows the card that was sent. The page itself stays static; only the site menu is live |
 
 **Notes on the card**: store, "Details come from the merchant. DigiPay hasn't verified them." Community place, "Suggested by the
 community. DigiPay hasn't verified payments here. Last checked {date}."
@@ -63,10 +63,14 @@ Section in `DashboardSections` under Payments, key and slug `map`, not in the ph
    For an exact address: the address and, only while the lookup is on, "Find address", saying that it sends the address to OpenStreetMap
    and that the pin can be placed by hand. Town search from DigiPay's own list. Pin picker, coordinates to type instead, and for an exact
    address "Check this spot on OpenStreetMap" (new tab; says that it shows them the spot).
-2. **About**: name, category, logo, photo, description, hours, website, phone. The browser makes a picture small (the logo whole on white, the photo cut to 16:9) and it is saved at once; under it stands whether it waits for DigiPay or visitors see it.
-3. **Recently paid**: a switch, off, explaining what visitors will and won't see.
-4. **Preview**: the public card, built by the same code as `/map`, and "Everyone will be able to see this."
-5. **Publish**, then Save, Take off the map, View on the map.
+2. **About**: name, category (a button each, with the sign of its pin), description, website, phone.
+3. **Logo and photo** (optional). The browser makes a picture small (the logo whole on white, the photo cut to 16:9) and it is saved at once; under it stands whether it waits for DigiPay or visitors see it.
+4. **Extras** (optional): opening hours; "Recently paid", a switch, off, explaining what visitors will and won't see.
+
+**Preview**: the public card, built by the same code as `/map`, always there with "Everyone will be able to see this": beside the steps and in
+view where there is room, otherwise above the button. **Publish** is next, off while something is "Still needed"; Enter in a field never
+publishes. Once published: Save, Take off the map. Unsaved changes are said, and the saving bar then stays in view. The heading has the
+listing's state and, while visitors can see it, "View on the map".
 
 Banners: what to finish first (test network, no receiving address); map not open yet; hidden, with the reason and "Ask for another
 look", or "Asked. Waiting for DigiPay" while a request is open; "Is this still right?" when confirmation is due; lapsed, with "Put it back"; "Is your store already on the map?" with community places nearby. The dashboard's first page points to confirming and lapsed.

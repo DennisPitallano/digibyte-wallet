@@ -2,7 +2,7 @@
 import { test, expect } from '@playwright/test';
 import { apiContext, devSignin, createSession, advance, seedMerchant, expectNoSeriousA11yViolations } from './helpers.mjs';
 
-for (const path of ['/', '/use-cases', '/docs', '/privacy', '/add-your-business']) {
+for (const path of ['/', '/use-cases', '/about', '/docs', '/docs/payments', '/docs/webhooks', '/docs/tools', '/privacy', '/add-your-business']) {
     test(`a11y: ${path}`, async ({ page }) => {
         await page.goto(path);
         await expect(page.locator('nav.dp-sitenav')).toBeVisible();
@@ -32,7 +32,7 @@ test('a11y: dashboard overview', async ({ page }) => {
     await seedMerchant(page, await devSignin(api));
     await page.goto('/merchant');
     await expect(page.getByRole('heading', { name: 'Overview', level: 1 })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'New payment', level: 2 })).toBeVisible();
+    await expect(page.locator('main').getByRole('link', { name: 'New payment' }).first()).toBeVisible();
     await expectNoSeriousA11yViolations(page);
     await api.dispose();
 });

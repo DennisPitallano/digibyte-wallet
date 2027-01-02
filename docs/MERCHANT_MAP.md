@@ -82,6 +82,9 @@ same way, also when it says it comes from the owner.
    approving would show it to everyone.
 5. **Reject** needs a reason, which only operators see. Rejected ones are deleted after 12 months.
 
+A logo or photo sent along is shown on the card. Approving the place shows it to everyone; **Take the pictures off** deletes only the pictures, and
+rejecting or removing the place deletes them too. Take off what isn't the business, shows faces or looks copied.
+
 Each visitor can send 5 an hour, and at most 200 can wait. Beyond that the form says that suggestions aren't possible right now, so clear the list.
 
 **Due a check** lists community places you last checked 6 months ago. **Still right** gives them another 6 months. Without a check they leave the map

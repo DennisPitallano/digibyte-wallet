@@ -1,0 +1,102 @@
+@page "/docs/tools"
+@layout SiteLayout
+
+<PageTitle>Signs, map and tips: developer docs — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="Signs, map and tips" Description="What you can use without writing code: a sign with a QR code, a place on the map and a donation button." /></HeadContent>
+
+@{
+    const string P = "leading-relaxed text-slate-700 dark:text-slate-300 mb-3";
+}
+
+<main id="main" class="flex-1 page-enter">
+    <DocsLayout Current="/docs/tools" Toc="Toc">
+        <article class="dp-docs-article">
+            <p class="dp-docs-eyebrow">Developer docs</p>
+            <h1 class="dp-docs-title slide-up">Signs, map and tips</h1>
+            <p class="dp-docs-lead slide-up-delay-1">What you can use without writing code: a sign with a QR code, a place on the map and a donation button.</p>
+
+            <DocsHeading Id="storefront-qr">Storefront QR sign</DocsHeading>
+            <p class="@P">
+                For a shop with no till software: open <em>Storefront QR</em> in the dashboard, turn on the pay page and print the sign. A shopper
+                scans it, enters the amount and pays at the usual checkout. The store needs an xpub, so each payment gets its own address. Check the
+                payment shows as <InlineCode>paid</InlineCode> or <InlineCode>confirmed</InlineCode> in your own dashboard before handing over goods:
+                the shopper types the amount.
+            </p>
+            <p class="@P">
+                These payments arrive with <InlineCode>source</InlineCode> <InlineCode>storefront</InlineCode> and the usual webhooks, except that one
+                nobody paid sends no <InlineCode>session.expired</InlineCode>. A checkout is good for 10 minutes, a store can have 15 unpaid ones open
+                at once, and tries are limited per visitor and per store. If your DigiDollar key has 400 addresses in a row that were never paid,
+                the pay page offers DGB only until a DigiDollar payment made another way (till or payment link) arrives.
+            </p>
+            <p class="@P">
+                The same page can put the sign's link on an NFC tag, so a shopper taps instead of scanning. Writing needs Chrome on an Android phone
+                with NFC; elsewhere, copy the link and write it with a tag-writing app as one URL record. Most NFC phones open a tag themselves:
+                Android with NFC on, and iPhone XS or later. The tag only opens the pay page. It isn't a contactless card payment, and the shopper
+                still pays from a wallet. NTAG215 tags work well.
+            </p>
+            <p class="@P">
+                Place the tag beside the printed sign, for phones without NFC. Lock it once it works, because anyone with a phone can rewrite an unlocked
+                tag; locking can't be undone. A lock doesn't stop someone sticking another tag on top, so tap yours now and then and check that your
+                store's name opens.
+            </p>
+
+            <DocsHeading Id="merchant-map">Merchant map</DocsHeading>
+            <p class="@P">
+                A public world map of places that take DigiByte, where people find you by town, by name or with <em>Near me</em>, and narrow it down by category, currency or who is open now. To put your store on it, open
+                <em>Merchant map</em> in the dashboard, place the pin, fill in what you do, look at the preview and publish. The store must be on
+                mainnet and have an address or xpub to receive on. Nothing is shown unless you publish it. The dashboard tells you
+                whether the map is open to visitors.
+            </p>
+            <p class="@P">
+                If you work from home, choose <em>Only the area</em>: visitors then see an area about 1 km across, never your address or your pin.
+                You can change the listing or take it off the map at any time; taking it off deletes what you entered. If DigiPay hides a listing,
+                for example because the place doesn't exist, you see the reason, can correct it and ask for another look.
+            </p>
+            <p class="@P">
+                Turn on <em>Recently paid</em> to show visitors that DigiByte really works at your store. While you had a completed DGB payment in the last 30 days, your
+                place says "Recently paid with DGB", and never how much, how many or when. It is updated once a day and is off unless you turn it on.
+            </p>
+            <p class="@P">
+                To keep the map true, the dashboard asks you after 6 months without a change, a confirmation or a completed payment whether your listing is still
+                right. Without an answer it leaves the map 30 days later, and one click puts it back. Visitors can report a place that is wrong; a report
+                never takes a listing off by itself.
+            </p>
+            <p class="@P">
+                Visitors can also suggest places that take DigiByte without a DigiPay store. DigiPay checks them first, and they are marked <em>Community place</em>.
+                Owners without a DigiPay store can <a href="/add-your-business">add their own business</a> the same way.
+                If yours is there already, publish your own listing and press <em>This is the same place</em> in the dashboard. Once DigiPay has checked it, only
+                your listing stays.
+            </p>
+
+            <DocsHeading Id="donation-button">Donation button</DocsHeading>
+            <p class="@P">
+                A tip jar needs no server and no session. Link to DigiPay's hosted tip page with your address, or let the embed script draw the button.
+                Only <InlineCode>to</InlineCode> is required; <InlineCode>amount</InlineCode> (DGB), <InlineCode>name</InlineCode> and <InlineCode>label</InlineCode> are optional.
+            </p>
+            <CodeBlock Lang="html" Label="Copy the donation link example">@("<a href=\"https://pay.dgbwallet.app/pay/button?to=dgb1q...&name=My%20Blog&label=Thanks!\">Tip in DGB</a>")</CodeBlock>
+            <CodeBlock Lang="html" Label="Copy the donation button example">@("<script src=\"https://pay.dgbwallet.app/embed/digipay.js\"></script>\n<span data-digipay-button data-address=\"dgb1q...\" data-name=\"My Blog\" data-amount=\"5\">Tip DGB</span>")</CodeBlock>
+            <p class="@P">
+                The embed swaps the element for a button that opens the tip page in a new tab (add <InlineCode>data-theme</InlineCode> to fix its theme,
+                and <InlineCode>data-logo="dgb"</InlineCode> or <InlineCode>data-logo="https://…"</InlineCode> to show the DigiByte logo or your own image on it).
+                Using an xpub store? <InlineCode>GET /v1/pay/stores/{id}/donation-address</InlineCode> returns a stable address reserved for donations,
+                and the dashboard's <em>Donation</em> tab builds the snippet for you.
+            </p>
+            <p class="@P">
+                Accepting DigiDollar too? Add <InlineCode>store</InlineCode> (your store id) to the link, or <InlineCode>data-store</InlineCode> to the embed: the tip page then
+                offers DGB and DigiDollar, using your store's fixed DD donation address, and drops DigiDollar again if you turn it off. <InlineCode>currency=DD</InlineCode>
+                (<InlineCode>data-currency</InlineCode>) opens it on DigiDollar, and <InlineCode>ddAmount</InlineCode> (<InlineCode>data-dd-amount</InlineCode>) suggests an amount in
+                dollars; a DGB <InlineCode>amount</InlineCode> is never shown as DD. The <em>Donation</em> tab's <em>Accept DigiDollar too</em> option builds this for you.
+            </p>
+            <CodeBlock Lang="html" Label="Copy the DGB and DigiDollar donation button example">@("<script src=\"https://pay.dgbwallet.app/embed/digipay.js\"></script>\n<span data-digipay-button data-address=\"dgb1q...\" data-store=\"sto_...\" data-currency=\"DD\" data-dd-amount=\"5\">Tip in DGB or DD</span>")</CodeBlock>
+        </article>
+    </DocsLayout>
+</main>
+
+@code {
+    internal static readonly DocsTocItem[] Toc =
+    [
+        new("storefront-qr", "Storefront QR sign"),
+        new("merchant-map", "Merchant map"),
+        new("donation-button", "Donation button"),
+    ];
+}

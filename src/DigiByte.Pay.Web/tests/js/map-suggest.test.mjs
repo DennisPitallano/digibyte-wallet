@@ -20,7 +20,7 @@ const BERLIN = { name: 'Berlin', region: 'State of Berlin', cc: 'DE', lat: 52.5,
 const settle = () => new Promise(r => setTimeout(r));
 
 async function setup(send, towns = async () => [{ name: 'Berlinland', cc: 'DE', lat: 0, lon: 0, tz: null }, BERLIN]) {
-    const names = [...Object.keys(PROBLEMS).map(n => `field-${n}`), 'dd', 'error', 'send', 'same', 'town-note', 'towns', 'match-name', 'match-where', 'yes', 'no', 'cancel',
+    const names = [...Object.keys(PROBLEMS).map(n => `field-${n}`), 'dd', 'category', 'error', 'send', 'same', 'town-note', 'towns', 'match-name', 'match-where', 'yes', 'no', 'cancel',
         'here', 'pin-note', 'pin-map', 'pin-tools', 'pin-look', 'pin-middle', 'pin-remove'];
     const parts = Object.fromEntries(names.map(n => [n, new Part()]));
     const state = { sent: [], done: 0, closed: 0, shown: [] };
@@ -48,7 +48,7 @@ async function setup(send, towns = async () => [{ name: 'Berlinland', cc: 'DE', 
     };
     const fill = async () => {
         parts['field-name'].value = '  Blue Note ';
-        parts['field-category'].value = 'shopping';
+        parts.category.value = 'shopping';
         parts['field-address'].value = 'Street 5';
         parts['field-currency'].checked = true;
         parts['field-proofUrl'].value = 'https://example.org/post';
@@ -128,6 +128,17 @@ test('without a proof link nothing is sent and it is explained at the field', as
     assert.equal(t.state.sent.length, 0);
     assert.match(t.parts.error.textContent, /showing that it takes DigiByte/);
     assert.deepEqual([t.parts['field-proofUrl'].focused, t.parts['field-proofUrl'].attributes['aria-invalid'], t.parts['field-name'].attributes['aria-invalid']], [1, 'true', undefined]);
+});
+
+test('an address typed without https:// is completed, and nothing else is', async () => {
+    const t = await setup(async () => null);
+    for (const [typed, sent] of [['example.org/we-take-dgb', 'https://example.org/we-take-dgb'], ['www.example.org', 'https://www.example.org'], ['https://example.org', 'https://example.org'],
+        ['http://example.org', 'http://example.org'], ['javascript:alert(1)', 'javascript:alert(1)'], ['on our door', 'on our door'], ['', '']]) {
+        t.parts['field-proofUrl'].value = typed;
+        assert.equal(t.suggest.read().proofUrl, sent);
+    }
+    t.parts['field-website'].value = 'example.org';
+    assert.equal(t.suggest.read().website, 'https://example.org');
 });
 
 test('changing the town after choosing it means choosing again', async () => {

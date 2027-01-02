@@ -47,6 +47,17 @@ receiving key or address. Demo stores never qualify.
 | CreatedAt | |
 | ApprovedAt | null = an operator hasn't looked at it, so it isn't public |
 
+### MapPlacePicture (at most one logo and one photo per community place)
+
+| Field | Rules |
+|---|---|
+| Id | `pic_` + random |
+| PlaceId, Kind | `logo` or `photo`; unique together |
+| Jpeg | as for MapPicture |
+
+Sent with "Add your business" and never changed, so it needs no approval of its own: public while its place is. Deleted when the place is
+rejected, removed or replaced.
+
 ### States
 
 ```text

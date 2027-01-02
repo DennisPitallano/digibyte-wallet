@@ -50,17 +50,20 @@
             <div data-digipay-measure class="card ui-checkout" data-digipay-status="@session.Status"
                  data-digipay-session="@session.Id" data-digipay-return-url="@session.ReturnUrl">
                 <header class="ui-checkout-header">
-                    <div class="min-w-0">
-                        @if (!string.IsNullOrWhiteSpace(session.Label))
-                        {
-                            <h1 class="ui-checkout-label">@session.Label</h1>
-                            <p class="ui-checkout-merchant">@(merchantName ?? "Merchant")</p>
-                        }
-                        else
-                        {
-                            <p class="section-label">Pay</p>
-                            <h1 class="ui-checkout-label">@(merchantName ?? "Merchant")</h1>
-                        }
+                    <div class="ui-checkout-who">
+                        <StoreLogo Path="@merchantLogo" />
+                        <div class="min-w-0">
+                            @if (!string.IsNullOrWhiteSpace(session.Label))
+                            {
+                                <h1 class="ui-checkout-label">@session.Label</h1>
+                                <p class="ui-checkout-merchant">@(merchantName ?? "Merchant")</p>
+                            }
+                            else
+                            {
+                                <p class="section-label">Pay</p>
+                                <h1 class="ui-checkout-label">@(merchantName ?? "Merchant")</h1>
+                            }
+                        </div>
                     </div>
                     <StatusBadge Status="@(reconnecting && !final ? CheckoutStates.Reconnecting : session.Status)" Class="shrink-0" />
                 </header>
@@ -165,14 +168,7 @@
                         </div>
                     }
 
-                    @* QR in the shared frame. ECC level H keeps the code readable with the logo, which stays
-                       under a fifth of the code's width. *@
-                    <div class="qr-frame">
-                        <img src="@qrDataUrl" alt="Scan to pay" width="224" height="224" class="w-56 h-56" />
-                        <span class="qr-frame-logo">@if (session.Currency == "DD") { <DdLogo Size="32" Class="block w-8 h-8" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /> }</span>
-                    </div>
-
-                    <WalletButtons Uri="@session.Uri" ReturnUrl="@SelfUrl" />
+                    <PayWays Uri="@session.Uri" ReturnUrl="@SelfUrl" QrDataUrl="@qrDataUrl" DigiDollar="@(session.Currency == "DD")" />
 
                     <div class="ui-checkout-copyrow">
                         <div class="min-w-0 flex-1">
@@ -219,6 +215,7 @@
     private bool switching;
     private string? switchMessage;
     private string? merchantName;
+    private string? merchantLogo;
     private string? qrDataUrl;
     private bool loadFailed;
     private bool missing; // the API answered that there is no such payment
@@ -365,6 +362,7 @@
             visitorAddress ??= Services.GetService<IHttpContextAccessor>()?.HttpContext is { } context ? Signin.VisitorAddressOf(context) : null;
             Adopt(response);
             merchantName = response.MerchantName;
+            merchantLogo = response.MerchantLogo;
             loadFailed = false;
             lastAnnouncedStatus = session.Status; // the first state is visible, not announced
             lastAnnouncedConfirmations = session.Confirmations;
@@ -588,7 +586,7 @@
         lifetime.Dispose();
     }
 
-    public record GetSessionResponse(SessionDto Session, string? MerchantName, bool? DdAvailable = null, string? DdReason = null);
+    public record GetSessionResponse(SessionDto Session, string? MerchantName, bool? DdAvailable = null, string? DdReason = null, string? MerchantLogo = null);
 
     public record SessionDto(
         string Id, string Address, long AmountSatoshis, decimal Amount,

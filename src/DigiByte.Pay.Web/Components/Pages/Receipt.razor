@@ -9,7 +9,7 @@
 @using System.Net.Http.Json
 
 @* Shopper's proof of payment (spec 032, US1): outcome, amount, a slip of the details, the
-   transaction ID with a copy button and a QR of it, and a Blockchair PDF receipt like the wallet's. Read-only, no live connection:
+   transaction ID with a copy button and a QR of it, and printing or saving it as a PDF. Read-only, no live connection:
    until the payment is final it re-reads the session every 15 seconds so the confirmations move.
    Prints dark on white in either theme (FR-028). Same components and states as the checkout. *@
 
@@ -74,6 +74,7 @@
                         <Icon Name="@sealIcon" Class="w-8 h-8" />
                     </span>
                     <h1 id="receipt-heading" class="page-title">@heading</h1>
+                    <StoreLogo Path="@merchantLogo" />
                     <p class="ui-checkout-merchant">Paid to <strong class="ui-receipt-merchant">@(merchantName ?? "the merchant")</strong></p>
                 </header>
 
@@ -141,23 +142,19 @@
                 </section>
 
                 <div class="ui-receipt-actions ui-no-print">
-                    <a href="@BlockchairPdfHref" target="_blank" rel="noopener" class="btn-primary w-full">
-                        <Icon Name="download" Class="w-4 h-4" />
-                        <span>Download PDF receipt</span>
-                        <span class="ui-receipt-via">via Blockchair</span>
-                        <span class="sr-only">(opens in a new tab)</span>
-                    </a>
-                    <div class="ui-receipt-actions-row">
-                        <a href="@BlockchairTxHref" target="_blank" rel="noopener" class="btn-secondary">
-                            <span>View transaction</span>
+                    @* The store's own receipt: the browser's print window also saves it as a PDF. *@
+                    <button type="button" @onclick="PrintAsync" class="btn-primary w-full">
+                        <Icon Name="printer" Class="w-4 h-4" />
+                        <span>Print or save as PDF</span>
+                    </button>
+                    @if (OnMainNetwork)
+                    {
+                        <a href="@BlockchairTxHref" target="_blank" rel="noopener" class="btn-secondary w-full">
+                            <span>View on Blockchair</span>
                             <Icon Name="external-link" Class="w-4 h-4" />
                             <span class="sr-only">(opens in a new tab)</span>
                         </a>
-                        <button type="button" @onclick="PrintAsync" class="btn-secondary">
-                            <Icon Name="printer" Class="w-4 h-4" />
-                            <span>Print</span>
-                        </button>
-                    </div>
+                    }
                     @if (!string.IsNullOrWhiteSpace(session.ReturnUrl))
                     {
                         @* In the embed iframe checkout-countdown.js hands this to the shop's page instead. *@
@@ -182,14 +179,15 @@
 
     private SessionDto? session;
     private string? merchantName;
+    private string? merchantLogo;
     private string? qrDataUrl;
     private bool loadFailed;
     private bool missing; // the API answered that there is no such payment
     private bool loading;
 
-    // Same explorer the wallet uses for transaction PDFs (TransactionDetailModal).
+    // Same explorer the wallet uses. It doesn't know the test networks (dgbt1…, dgbrt1…).
+    private bool OnMainNetwork => session?.Address.StartsWith("dgbt", StringComparison.OrdinalIgnoreCase) != true && session?.Address.StartsWith("dgbrt", StringComparison.OrdinalIgnoreCase) != true;
     private string BlockchairTxHref => $"https://blockchair.com/digibyte/transaction/{Uri.EscapeDataString(session?.PaidTxid ?? "")}";
-    private string BlockchairPdfHref => BlockchairTxHref + ".pdf";
 
     // When the payment landed (falls back to when it was requested). The prerendered page can't
     // know the shopper's time zone, so it says UTC; once interactive the browser's zone is used,
@@ -242,6 +240,7 @@
             loaded = response;
             session = response.Session;
             merchantName = response.MerchantName;
+            merchantLogo = response.MerchantLogo;
             loadFailed = false;
             // The bare txid, not an explorer URL, so any scanner or explorer can use it.
             if (!string.IsNullOrEmpty(session.PaidTxid)) qrDataUrl = GenerateQr(session.PaidTxid);
@@ -337,7 +336,7 @@
         (cents / 100m).ToString("0.00", CultureInfo.InvariantCulture);
 
 
-    public record GetSessionResponse(SessionDto Session, string? MerchantName);
+    public record GetSessionResponse(SessionDto Session, string? MerchantName, string? MerchantLogo = null);
 
     public record SessionDto(
         string Id, string Address, long AmountSatoshis, decimal Amount,

@@ -53,14 +53,14 @@ test('merchant map: find the address → place the pin → publish → operator 
 
     // About, with hours.
     await page.getByLabel('Name on the map').fill('Corner <b>Cafe</b>');
-    await page.getByLabel('Category').selectOption('food');
+    await page.getByRole('radio', { name: 'Food and drink' }).check();
+    await expect(page.locator('[data-map-missing]')).toHaveCount(0);
     await page.getByLabel('Website (optional)').fill('https://example.org/cafe');
     await page.getByLabel('Show opening hours').check();
     await page.getByLabel('Monday, closes').fill('12:30');
     await expect(page.locator('#map-zone')).toHaveValue('Europe/Berlin');
 
     // The preview, drawn as text.
-    await page.locator('[data-show-preview]').click();
     const preview = page.locator('[data-map-preview] .map-card');
     await expect(preview.locator('.map-card-name')).toHaveText('Corner <b>Cafe</b>');
     await expect(preview).toContainText('09:00 to 12:30');

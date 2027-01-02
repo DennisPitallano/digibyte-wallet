@@ -8,8 +8,16 @@
 
 @* The dashboard's "Merchant map" section (specs/048 contracts/ui.md): a store's listing on the public map. The preview is drawn
    by the same script as the public card, so the merchant sees what visitors will see. *@
-<div class="flex items-baseline justify-between gap-3 flex-wrap mb-1">
+<div class="flex items-center gap-3 flex-wrap mb-1">
     <h1 class="text-2xl font-extrabold tracking-tight">Merchant map</h1>
+    @if (state is not null)
+    {
+        <span class="map-state @(OnMap ? "is-on" : null)" data-map-state>@StateText</span>
+    }
+    @if (OnMap)
+    {
+        <span data-map-live><a class="btn-secondary btn-sm" href="/map#id=@state!.Listing.Id" data-view-on-map>View on the map</a></span>
+    }
 </div>
 <p class="text-sm text-slate-500 dark:text-slate-400 mb-4">
     A public world map of places that take DigiByte. Choose what it shows about <strong class="text-slate-900 dark:text-white">@StoreName</strong>.
@@ -84,9 +92,6 @@ else
     }
     else if (Published)
     {
-        <div class="ui-banner ui-banner-info mb-4" role="status" data-map-live>
-            <p>This store is on the map. <a class="underline" href="/map#id=@state.Listing.Id" data-view-on-map>View on the map</a></p>
-        </div>
         @if (state.Listing.Id is { } listingId)
         {
             <MapWindowSign ListingId="@listingId" StoreName="@(state.Listing.Name ?? StoreName)" />
@@ -115,9 +120,11 @@ else
         </div>
     }
 
-    <form class="flex flex-col gap-4" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
-        <section class="card p-4 flex flex-col gap-4" aria-labelledby="map-where">
-            <h2 class="block-title" id="map-where">1. Where it is</h2>
+    <div class="map-edit-room">
+    <form class="map-edit" @onsubmit="SubmitAsync" @onsubmit:preventDefault="true" novalidate>
+        <div class="map-edit-steps">
+        <section class="card map-step" aria-labelledby="map-where">
+            <h2 class="block-title" id="map-where"><span class="map-step-number" aria-hidden="true">1</span> Where it is</h2>
             <fieldset class="field">
                 <legend class="field-label">What visitors see</legend>
                 <div class="segmented flex-wrap">
@@ -160,12 +167,15 @@ else
             }
 
             <div class="field">
-                <label class="field-label" for="map-town">Go to a town</label>
+                <label class="field-label" for="map-town">Find the spot</label>
                 <div class="flex gap-2">
-                    <input id="map-town" class="input flex-1" maxlength="60" autocomplete="off" @bind="town" @bind:event="oninput" @onkeydown="TownKeyAsync" @onkeydown:preventDefault="townEnter" />
+                    <input id="map-town" class="input flex-1 min-w-0" maxlength="60" autocomplete="off" placeholder="Town" @bind="town" @bind:event="oninput" @onkeydown="TownKeyAsync" @onkeydown:preventDefault="townEnter" />
                     <button type="button" class="btn-secondary" data-find-town disabled="@(searching || town.Trim().Length < 2)" @onclick="FindTownAsync">Search</button>
                 </div>
                 @SearchResults(false)
+                <button type="button" class="btn-secondary btn-sm self-start" data-pin-here disabled="@locating" aria-describedby="map-here-hint" @onclick="UseLocationAsync"><Icon Name="map-pin" Class="w-4 h-4" /> Use my location</button>
+                <p class="field-hint" id="map-here-hint">Only if you are at the store now. @(approximate ? "Visitors still see only the area." : "Check that the pin is on the right building.")</p>
+                <p class="field-hint" role="status" data-here-note>@hereNote</p>
             </div>
 
             <div class="field">
@@ -176,7 +186,7 @@ else
                 }
                 else
                 {
-                    <p class="field-hint">Click the map to place the pin, then drag it or move it with the arrow keys. Zoom in to see streets. They come from OpenFreeMap, which then sees which area you look at.</p>
+                    <p class="field-hint">Click the map to place the pin, then drag it or use the arrow keys.</p>
                     <div class="map-frame" @key="mapKey" @ref="mapElement" data-pin-map></div>
                     <div class="flex gap-2 flex-wrap items-center">
                         <button type="button" class="btn-secondary btn-sm" data-pin-middle disabled="@(picker is null)" @onclick="PlaceInMiddleAsync">Put the pin in the middle</button>
@@ -186,17 +196,13 @@ else
                             <a class="btn-ghost btn-sm" href="@StreetView(lat, lon)" target="_blank" rel="noopener noreferrer" data-street-view>See it in Street View</a>
                         }
                     </div>
+                    <p class="field-hint">Zoom in to see streets. They come from OpenFreeMap, which then sees which area you look at.</p>
                     @if (mapPartial)
                     {
                         <p class="field-hint" role="status">Some of the map couldn't load. You can still place the pin.</p>
                     }
                 }
-                <div>
-                    <button type="button" class="btn-secondary btn-sm" data-pin-here disabled="@locating" aria-describedby="map-here-hint" @onclick="UseLocationAsync"><Icon Name="map-pin" Class="w-4 h-4" /> Use my location</button>
-                    <p class="field-hint" id="map-here-hint">Are you at the store now? This puts the pin where you are. @(approximate ? "Visitors still see only the area." : "Check that it is on the right building.")</p>
-                    <p class="field-hint" role="status" data-here-note>@hereNote</p>
-                </div>
-                <p class="text-sm" role="status" data-pin-place>@PinText</p>
+                <p class="map-pin-state @(HasPin ? "is-set" : null)" role="status" data-pin-place><Icon Name="map-pin" Class="w-4 h-4" /> <span>@PinText</span></p>
                 @FieldError("location")
                 <details open="@(mapDrawn == false)">
                     <summary class="text-sm">Enter coordinates instead</summary>
@@ -230,32 +236,22 @@ else
             </div>
         </section>
 
-        <section class="card p-4 flex flex-col gap-4" aria-labelledby="map-about">
-            <h2 class="block-title" id="map-about">2. About the store</h2>
+        <section class="card map-step" aria-labelledby="map-about">
+            <h2 class="block-title" id="map-about"><span class="map-step-number" aria-hidden="true">2</span> About the store</h2>
             <div class="field">
                 <label class="field-label" for="map-name">Name on the map</label>
                 <input id="map-name" class="input" maxlength="60" @bind="name" @bind:event="oninput" @bind:after="ChangedAsync" aria-invalid="@Invalid("name")" aria-describedby="map-name-note" />
                 <div id="map-name-note">@FieldError("name")</div>
             </div>
             <div class="field">
-                <label class="field-label" for="map-category">Category</label>
-                <select id="map-category" class="input" @bind="category" @bind:after="ChangedAsync" aria-invalid="@Invalid("category")" aria-describedby="map-category-note">
-                    <option value="">Choose a category</option>
+                <p class="field-label" id="map-category-label">Category</p>
+                <div id="map-category" class="map-choices" role="radiogroup" aria-labelledby="map-category-label" aria-invalid="@Invalid("category")" aria-describedby="map-category-note">
                     @foreach (var (value, label) in Categories)
                     {
-                        <option value="@value">@label</option>
+                        <label class="map-choice" @key="value"><input type="radio" name="map-category" value="@value" checked="@(category == value)" @onchange="() => { category = value; cardStale = true; }" /><MapSign Category="@value" /><span>@label</span></label>
                     }
-                </select>
+                </div>
                 <div id="map-category-note">@FieldError("category")</div>
-            </div>
-            <div class="flex flex-col gap-4" @ref="picturesElement" data-pictures>
-                @if (state.PicturesRefused is { } refused)
-                {
-                    <p class="ui-banner ui-banner-warning" role="status" data-pictures-refused>DigiPay took your pictures off. Reason: @refused You can add others.</p>
-                }
-                @PictureField("logo", "Logo (optional)", "Shown whole, on a white square.", state.Logo)
-                @PictureField("photo", "Photo of the store (optional)", "A wide photo works best; the edges may be cut off. No faces or private things, please: everyone can see it.", state.Photo)
-                <p class="field-hint">Pictures are saved as soon as you add them, without where a photo was taken. Visitors see them once DigiPay has looked at them.</p>
             </div>
             <div class="field">
                 <label class="field-label" for="map-description">Description (optional)</label>
@@ -276,6 +272,23 @@ else
                 <div id="map-phone-note">@FieldError("phone")<p class="field-hint">Everyone can see this number.</p></div>
             </div>
 
+        </section>
+
+        <section class="card map-step" aria-labelledby="map-pictures">
+            <h2 class="block-title" id="map-pictures"><span class="map-step-number" aria-hidden="true">3</span> Logo and photo (optional)</h2>
+            <div class="flex flex-col gap-4" @ref="picturesElement" data-pictures>
+                @if (state.PicturesRefused is { } refused)
+                {
+                    <p class="ui-banner ui-banner-warning" role="status" data-pictures-refused>DigiPay took your pictures off. Reason: @refused You can add others.</p>
+                }
+                @PictureField("logo", "Logo", "Shown whole, on a white square.", state.Logo)
+                @PictureField("photo", "Photo of the store", "A wide photo works best; the edges may be cut off. No faces or private things, please: everyone can see it.", state.Photo)
+                <p class="field-hint">Pictures are saved as soon as you add them, without where a photo was taken. Visitors see them once DigiPay has looked at them.</p>
+            </div>
+        </section>
+
+        <section class="card map-step" aria-labelledby="map-extras">
+            <h2 class="block-title" id="map-extras"><span class="map-step-number" aria-hidden="true">4</span> Extras (optional)</h2>
             <div class="field">
                 <label class="inline-flex items-center gap-2 font-semibold">
                     <input type="checkbox" id="map-has-hours" checked="@hasHours" @onchange="ToggleHoursAsync" /> Show opening hours
@@ -325,60 +338,56 @@ else
                     <div id="map-zone-note">@FieldError("timeZone")</div>
                 }
             </div>
+            <div class="field">
+                <label class="inline-flex items-center gap-2 font-semibold">
+                    <input type="checkbox" id="map-show-paid" aria-describedby="map-show-paid-note" @bind="showRecentlyPaid" @bind:after="ChangedAsync" /> Show when customers have recently paid with DGB
+                </label>
+                <p class="field-hint" id="map-show-paid-note">
+                    While you had a completed DGB payment in the last 30 days, visitors see "Recently paid with DGB". They never see amounts, how many, or when.
+                    It is updated once a day, so it can take until tomorrow to appear.
+                </p>
+            </div>
         </section>
+        </div>
 
-        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-paid">
-            <h2 class="block-title" id="map-paid">3. Recently paid</h2>
-            <label class="inline-flex items-center gap-2 font-semibold">
-                <input type="checkbox" id="map-show-paid" aria-describedby="map-show-paid-note" @bind="showRecentlyPaid" @bind:after="ChangedAsync" /> Show when customers have recently paid with DGB
-            </label>
-            <p class="field-hint" id="map-show-paid-note">
-                While you had a completed DGB payment in the last 30 days, visitors see "Recently paid with DGB". They never see amounts, how many, or when.
-                It is updated once a day, so it can take until tomorrow to appear.
-            </p>
-        </section>
-
-        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-preview">
-            <h2 class="block-title" id="map-preview">4. Preview</h2>
-            @if (!previewing)
+        <section class="map-edit-preview" aria-labelledby="map-preview">
+            <h2 class="section-label" id="map-preview">What visitors will see</h2>
+            @if (previewFailed)
             {
-                <p class="text-sm">See what visitors will see before you publish.</p>
-                <button type="button" class="btn-secondary self-start" data-show-preview @onclick="ShowPreviewAsync">Show preview</button>
-            }
-            else
-            {
-                <p class="text-sm"><strong>Everyone will be able to see this.</strong> The preview follows your changes.</p>
+                <p class="field-error" role="alert">The preview couldn't be shown. Refresh the page and try again.</p>
             }
             <div @ref="cardElement" data-map-preview></div>
+            <p class="field-hint"><strong>Everyone will be able to see this.</strong> It follows your changes.</p>
         </section>
 
-        <section class="card p-4 flex flex-col gap-3" aria-labelledby="map-publish">
-            <h2 class="block-title" id="map-publish">5. @(Published || Hidden ? "Save" : "Publish")</h2>
+        <section class="map-edit-save @(Dirty && (Published || Hidden) ? "is-waiting" : null)" aria-label="@(Published || Hidden ? "Save" : "Publish")">
             @if (failure is not null)
             {
                 <p class="field-error" role="alert" data-map-failure>@failure</p>
             }
-            <div class="flex gap-2 flex-wrap">
+            @if (!Published && !Hidden && state.Blockers.Count == 0 && Missing is { Count: > 0 } missing)
+            {
+                <p class="text-sm" data-map-missing>Still needed: @string.Join(", ", missing).</p>
+            }
+            <div class="flex gap-2 flex-wrap items-center">
                 @if (Published || Hidden)
                 {
                     <button type="submit" class="btn-primary" data-save disabled="@busy" aria-busy="@(busy ? "true" : null)">Save changes</button>
                 }
                 else
                 {
-                    <button type="submit" class="btn-primary" data-publish disabled="@(busy || !previewing || state.Blockers.Count > 0)" aria-busy="@(busy ? "true" : null)">Publish</button>
+                    <button type="button" class="btn-primary" data-publish disabled="@(busy || previewFailed || state.Blockers.Count > 0 || Missing.Count > 0)" aria-busy="@(busy ? "true" : null)" @onclick="() => SaveAsync(true)">Publish</button>
                     <button type="button" class="btn-secondary" data-save disabled="@busy" @onclick="() => SaveAsync(false)">Save without publishing</button>
                 }
-                @if (state.Listing.Category is not null)
-                {
-                    <button type="button" class="btn-ghost" data-remove disabled="@busy" @onclick="() => removing = true">@RemoveLabel</button>
-                }
+                <span class="text-sm" role="status" data-map-unsaved>@(Dirty ? "Unsaved changes" : null)</span>
             </div>
-            @if (!Published && !Hidden && !previewing && state.Blockers.Count == 0)
-            {
-                <p class="field-hint">Look at the preview first, then publish.</p>
-            }
         </section>
+        @if (state.Listing.Category is not null)
+        {
+            <button type="button" class="btn-ghost map-edit-remove" data-remove disabled="@busy" @onclick="() => removing = true">@RemoveLabel</button>
+        }
     </form>
+    </div>
 }
 
 <ConfirmDialog Open="removing" Title="@($"{RemoveLabel}?")" ConfirmLabel="@RemoveLabel" Busy="busy" OnCancel="() => removing = false" OnConfirm="RemoveAsync">
@@ -419,7 +428,7 @@ else
 
     private StateDto? state;
     private string? loadError, failure, badField, searchNote, hereNote;
-    private bool busy, searching, locating, searchedAddress, removing, previewing, hasHours, townEnter;
+    private bool busy, searching, locating, searchedAddress, removing, previewFailed, hasHours, townEnter;
     private bool approximate, showRecentlyPaid, countryChosen, zoneChosen;
     private string name = "", category = "", description = "", website = "", phone = "", address = "", country = "", timeZone = "", town = "";
     private double? lat, lon;
@@ -445,6 +454,42 @@ else
     private bool Hidden => state?.State == "hidden";
     private bool Lapsed => state?.State == "lapsed";
     private bool HasPin => lat is not null && lon is not null;
+    /// <summary>Visitors can see it right now.</summary>
+    private bool OnMap => Published && state is { MapOpen: true, Blockers.Count: 0 };
+    private string StateText => state switch
+    {
+        { State: "hidden" } => "Hidden by DigiPay",
+        { State: "lapsed" } => "Left the map",
+        { State: "published", Blockers.Count: > 0 } => "Not shown",
+        { State: "published", MapOpen: true } => "On the map",
+        { State: "published" } => "Published, map not open yet",
+        { Listing.Category: not null } => "Saved, not published",
+        _ => "Not on the map yet",
+    };
+
+    /// <summary>What visitors can't do without. The API checks it again.</summary>
+    private List<string> Missing
+    {
+        get
+        {
+            List<string> missing = [];
+            if (!approximate && address.Trim().Length == 0) missing.Add("the address");
+            if (!HasPin) missing.Add("the pin");
+            if (HasPin && country.Length == 0) missing.Add("the country");
+            if (name.Trim().Length < 2) missing.Add("a name");
+            if (category.Length == 0) missing.Add("a category");
+            return missing;
+        }
+    }
+
+    private string saved = "";
+    /// <summary>Something here isn't saved. Country and time zone count only when chosen by hand; pictures are saved on their own.</summary>
+    private bool Dirty => state is not null && saved != Typed;
+    private string Typed => JsonSerializer.Serialize(new object?[]
+    {
+        name, category, description, website, phone, approximate, address, lat, lon, showRecentlyPaid, countryChosen ? country : null, hasHours && zoneChosen ? timeZone : null,
+        hasHours, hasHours ? days.Select(d => d.Spans.Select(s => new[] { s.From, s.To })) : null,
+    });
     private string RemoveLabel => Published ? "Take off the map" : "Delete these details";
     private string Path => $"/v1/pay/stores/{Uri.EscapeDataString(StoreId)}/map-listing";
     /// <summary>Photos of the street on Google's own page. A plain link: nothing is loaded from Google before it is opened.</summary>
@@ -604,6 +649,7 @@ else
             day.Spans = (l.Hours?.GetValueOrDefault(day.Key) ?? []).Select(s => new Span { From = TimeOnly.ParseExact(s[..5], "HH:mm"), To = TimeOnly.ParseExact(s[6..], "HH:mm") }).ToList();
         badField = failure = null;
         cardStale = true;
+        saved = Typed;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -614,7 +660,9 @@ else
             mountedKey = mapKey;
             await MountMapAsync();
         }
-        if (previewing && cardStale)
+        // The listing may have been deleted while the map was being drawn.
+        if (state is null || disposed) return;
+        if (!previewFailed && cardStale)
         {
             cardStale = false;
             await DrawCardAsync();
@@ -683,8 +731,8 @@ else
             using var response = await Send(HttpMethod.Post, "/v1/pay/map/near", new { lat, lon, country = countryChosen ? country : null });
             if (call != nearCall || !response.IsSuccessStatusCode) return;
             near = await response.Content.ReadFromJsonAsync<NearDto>();
-            if (!countryChosen) country = near!.Country;
-            if (!zoneChosen) timeZone = near!.TimeZone;
+            if (!countryChosen) country = near!.Country ?? "";
+            if (!zoneChosen) timeZone = near!.TimeZone ?? "";
             await ShowAreaAsync();
         }
         catch (Exception ex) when (IsTransport(ex)) { /* country and time zone can be chosen by hand */ }
@@ -836,17 +884,11 @@ else
         : days.Where(d => d.Spans.Count > 0).ToDictionary(d => d.Key, d => d.Spans.Where(s => s.From is not null && s.To is not null)
             .Select(s => string.Create(CultureInfo.InvariantCulture, $"{s.From:HH\\:mm}-{s.To:HH\\:mm}")).ToArray());
 
-    private Task ShowPreviewAsync()
-    {
-        previewing = cardStale = true;
-        return Task.CompletedTask;
-    }
-
     private async Task DrawCardAsync()
     {
         var place = new
         {
-            name = name.Trim(), cat = category.Length > 0 ? category : "other", cc = country, approx = approximate,
+            name = name.Trim(), cat = category, cc = country, approx = approximate,
             address = approximate ? near?.Area : address.Trim(), description = description.Trim(), website = website.Trim(), phone = phone.Trim(),
             hours = HoursToSend, tz = timeZone.Length > 0 ? timeZone : null, dgb = state!.Dgb, dd = state.Dd,
             paid = showRecentlyPaid && state.Listing.RecentlyPaid,
@@ -860,18 +902,13 @@ else
         catch (Exception ex) when (ex is JSException or InvalidOperationException or TaskCanceledException)
         {
             Log.LogWarning(ex, "The merchant map preview couldn't be drawn");
-            previewing = false;
-            failure = "The preview couldn't be shown. Refresh the page and try again.";
+            previewFailed = true;
             StateHasChanged();
         }
     }
 
-    // Enter in a field does what the main button does, and only when that button is available.
-    private Task SubmitAsync()
-    {
-        if (Published || Hidden) return SaveAsync(false);
-        return previewing && state!.Blockers.Count == 0 ? SaveAsync(true) : Task.CompletedTask;
-    }
+    // Enter in a field saves, but never publishes: that takes the button next to the preview.
+    private Task SubmitAsync() => Published || Hidden ? SaveAsync(false) : Task.CompletedTask;
 
     private async Task SaveAsync(bool publish)
     {
@@ -967,7 +1004,6 @@ else
             await DisposePickerAsync();
             state = null;
             near = null;
-            previewing = false;
             mapKey++;
             await LoadAsync();
         }

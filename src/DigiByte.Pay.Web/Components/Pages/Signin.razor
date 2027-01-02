@@ -14,26 +14,23 @@
 
 <PageTitle>Sign in — DigiPay</PageTitle>
 
-<main id="main" class="min-h-dvh flex flex-col items-center justify-center p-4 bg-gradient-to-br from-slate-50 via-slate-50 to-dgb-50 dark:from-dgb-950 dark:via-dgb-950 dark:to-dgb-900 text-slate-900 dark:text-white font-sans page-enter">
-    @* Brand-as-back-link. This page doesn't carry the full SiteNav (it's a
-       focused, one-job surface) but visitors still need a one-click way out —
-       tapping "DigiPay" returns to the marketing home. *@
-    <a href="/" class="absolute top-4 left-4 sm:top-6 sm:left-6 flex items-center gap-2 font-extrabold text-slate-900 dark:text-white no-underline text-[0.9375rem] tracking-tight opacity-90 hover:opacity-100 transition-opacity fade-in" aria-label="Back to DigiPay home">
-        <img src="/digipay-logo.svg" alt="" class="w-7 h-7 shrink-0" />
-        <span>Digi<span class="text-dgb-500">Pay</span></span>
-    </a>
-    @* Light / Dark / Match my device (FR-026). *@
-    <div class="absolute top-3 right-3 sm:top-5 sm:right-5">
+<main id="main" class="min-h-dvh flex flex-col items-center p-4 sm:p-6 bg-gradient-to-br from-slate-50 via-slate-50 to-dgb-50 dark:from-dgb-950 dark:via-dgb-950 dark:to-dgb-900 text-slate-900 dark:text-white font-sans page-enter">
+    @* Brand-as-back-link. This page doesn't carry the full SiteNav (it's a focused, one-job surface) but visitors still need a
+       one-click way out: "DigiPay" returns to the marketing home. Beside it, Light / Dark / Match my device (FR-026). *@
+    <div class="w-full flex items-center justify-between gap-3 mb-4">
+        <a href="/" class="flex items-center gap-2 font-extrabold text-slate-900 dark:text-white no-underline text-[0.9375rem] tracking-tight fade-in" aria-label="Back to DigiPay home">
+            <img src="/digipay-logo.svg" alt="" class="w-7 h-7 shrink-0" />
+            <span>Digi<span class="text-dgb-500">Pay</span></span>
+        </a>
         <ThemePicker Compact="true" />
     </div>
 
-    <div class="w-full max-w-md">
+    <div class="w-full max-w-md my-auto">
         <div class="card-raised p-6 sm:p-8 flex flex-col items-center gap-5 scale-in">
             @* Brand header *@
             <div class="flex flex-col items-center gap-1 text-center">
-                <div class="text-[0.6875rem] font-bold tracking-[0.2em] text-dgb-500 uppercase">DIGIPAY</div>
-                <h1 class="text-lg sm:text-xl font-bold tracking-tight m-0">Sign in with Digi-ID</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 m-0 max-w-xs">No passwords — your DigiByte wallet signs a one-time challenge.</p>
+                <h1 class="text-xl font-bold tracking-tight m-0">Sign in with your wallet</h1>
+                <p class="text-sm text-slate-600 dark:text-slate-300 m-0 max-w-xs">No password needed. Approve the sign-in in your DigiByte wallet. This is called Digi-ID.</p>
             </div>
 
             @if (loadError != null)
@@ -51,7 +48,7 @@
             }
             else if (challenge == null)
             {
-                <Loader Text="Generating sign-in challenge…" Class="py-6 gap-3" />
+                <Loader Text="Getting your sign-in code…" Class="py-6 gap-3" />
             }
             else if (signed != null)
             {
@@ -66,39 +63,57 @@
             }
             else
             {
-                @* QR with Digi-ID mark centred. Uses error-correction level H so the
-                   punched-out logo doesn't corrupt the code. *@
-                <div class="qr-frame">
-                    <img src="@qrDataUrl" alt="Scan with your DigiByte wallet" width="240" height="240" class="w-60 h-60" />
-                    <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
-                        <div class="qr-frame-logo" style="position:static;transform:none">
-                            <svg class="w-9 h-9" viewBox="0 0 479.8 479.8" aria-hidden="true">
-                                <circle cx="239.9" cy="239.9" r="239.9" fill="#002352" />
-                                <circle cx="239.9" cy="239.9" r="219.5" fill="#002352" stroke="#06c" stroke-miterlimit="10" stroke-width="40.8" />
-                                <path fill="#fff" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z" />
-                            </svg>
+                @* As at the checkout: a computer shows the code to scan, a phone opens a wallet (.ui-ways). *@
+                <div class="ui-ways">
+                    <div class="ui-wallet-buttons">
+                        <a href="@challenge.Uri" class="btn-primary w-full ui-ways-phone" data-open-wallet>Open my wallet app</a>
+                        @* No wallet app to scan with? Approve in the DigiByte Wallet in the browser. It opens in a new tab at
+                           the wallet's Digi-ID page with this challenge (the same link its installed app handles); the
+                           wallet shows the site and asks before signing, and this page signs in as soon as it's approved. *@
+                        <a href="@WalletSignInHref" target="_blank" rel="noopener" class="btn-secondary w-full dp-signin-wallet">
+                            <img src="/dgbwallet-logo.svg" alt="" width="18" height="18" class="ui-wallet-web-logo" />
+                            <span>Sign in with DigiByte Wallet</span>
+                            <Icon Name="external-link" Class="w-4 h-4 opacity-70" />
+                            <span class="sr-only">(dgbwallet.app, opens in a new tab)</span>
+                        </a>
+                        <p class="ui-wallet-hint">Approve it there, then come back to this page.</p>
+                    </div>
+                    <input type="checkbox" id="show-code" class="ui-ways-toggle" />
+                    <label for="show-code" class="ui-ways-label"><Icon Name="qr" Class="w-5 h-5" /><span>Show the code for another phone</span></label>
+                    <div class="ui-ways-code flex flex-col items-center gap-5">
+                        @* QR with Digi-ID mark centred. Uses error-correction level H so the
+                           punched-out logo doesn't corrupt the code. *@
+                        <div class="qr-frame">
+                            <img src="@qrDataUrl" alt="Scan with your DigiByte wallet" width="240" height="240" class="w-60 h-60" />
+                            <div class="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <div class="qr-frame-logo" style="position:static;transform:none">
+                                    <svg class="w-9 h-9" viewBox="0 0 479.8 479.8" aria-hidden="true">
+                                        <circle cx="239.9" cy="239.9" r="239.9" fill="#002352" />
+                                        <circle cx="239.9" cy="239.9" r="219.5" fill="#002352" stroke="#06c" stroke-miterlimit="10" stroke-width="40.8" />
+                                        <path fill="#fff" d="M116.9 182.9h155s53.5-.5 16.5 68.5c0 0-27 54-94 53l36.1-92.2a7.3 7.3 0 0 0-6.6-10l-47.5-.8-60 146s20 2 31 1l-6 15h28.3a3.8 3.8 0 0 0 3.6-2.5l5.1-13.5 12-1-7 17H211a5 5 0 0 0 4.7-3.2l7.7-19.8s84-14 122-82c0 0 51-79-9-107a116 116 0 0 0-37-10l7-17.3a3.4 3.4 0 0 0-3.1-4.7h-25.9l-8 21h-11l6.2-16.3a3.5 3.5 0 0 0-3.2-4.7h-26l-8 21h-80.8a12 12 0 0 0-10.6 6.3z" />
+                                    </svg>
+                                </div>
+                            </div>
                         </div>
+                        <ol class="w-full grid grid-cols-3 gap-2 text-center" aria-label="Sign-in steps">
+                            <li class="flex flex-col items-center gap-1.5">
+                                <div class="w-7 h-7 rounded-full bg-dgb-500 text-white text-xs font-bold flex items-center justify-center">1</div>
+                                <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Open your<br />DGB wallet</div>
+                            </li>
+                            <li class="flex flex-col items-center gap-1.5">
+                                <div class="w-7 h-7 rounded-full bg-dgb-500 text-white text-xs font-bold flex items-center justify-center">2</div>
+                                <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Scan this<br />QR code</div>
+                            </li>
+                            @* Step 3 is never shown as done here: while this list shows, the wallet hasn't
+                               approved yet (the poll answers "still waiting"). Once it does, the page
+                               switches to "Signed in". *@
+                            <li class="flex flex-col items-center gap-1.5" aria-current="step">
+                                <div class="w-7 h-7 rounded-full bg-slate-300 dark:bg-dgb-700 text-white text-xs font-bold flex items-center justify-center">3</div>
+                                <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Approve<br />in wallet</div>
+                            </li>
+                        </ol>
                     </div>
                 </div>
-
-                @* Three-step checklist — makes the flow explicit for first-time users *@
-                <ol class="w-full grid grid-cols-3 gap-2 text-center" aria-label="Sign-in steps">
-                    <li class="flex flex-col items-center gap-1.5">
-                        <div class="w-7 h-7 rounded-full bg-dgb-500 text-white text-xs font-bold flex items-center justify-center">1</div>
-                        <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Open your<br />DGB wallet</div>
-                    </li>
-                    <li class="flex flex-col items-center gap-1.5">
-                        <div class="w-7 h-7 rounded-full bg-dgb-500 text-white text-xs font-bold flex items-center justify-center">2</div>
-                        <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Scan this<br />QR code</div>
-                    </li>
-                    @* Step 3 is never shown as done here: while this list shows, the wallet hasn't
-                       approved yet (the poll answers "still waiting"). Once it does, the page
-                       switches to "Signed in". *@
-                    <li class="flex flex-col items-center gap-1.5" aria-current="step">
-                        <div class="w-7 h-7 rounded-full bg-slate-300 dark:bg-dgb-700 text-white text-xs font-bold flex items-center justify-center">3</div>
-                        <div class="text-[0.6875rem] font-semibold text-slate-700 dark:text-slate-300 leading-tight">Approve<br />in wallet</div>
-                    </li>
-                </ol>
 
                 @* Status line — animated dot + elapsed seconds so the user knows we're live *@
                 <div class="flex items-center justify-center gap-2 text-[0.6875rem] text-slate-500 dark:text-slate-400">
@@ -106,25 +121,14 @@
                         <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-dgb-500 opacity-75"></span>
                         <span class="relative inline-flex rounded-full h-2 w-2 bg-dgb-500"></span>
                     </span>
-                    <span>Waiting for signature · expires in <span class="font-mono">@FormatRemaining()</span></span>
+                    <span>Waiting for your approval · <span class="font-mono">@FormatRemaining()</span> left</span>
                 </div>
-
-                @* No wallet app to scan with? Approve in the DigiByte Wallet in the browser. It opens in a new tab at
-                   the wallet's Digi-ID page with this challenge (the same link its installed app handles); the
-                   wallet shows the site and asks before signing, and this page signs in as soon as it's approved. *@
-                <a href="@WalletSignInHref" target="_blank" rel="noopener" class="btn-secondary w-full dp-signin-wallet">
-                    <img src="/dgbwallet-logo.svg" alt="" width="18" height="18" class="ui-wallet-web-logo" />
-                    <span>Sign in with DigiByte Wallet</span>
-                    <Icon Name="external-link" Class="w-4 h-4 opacity-70" />
-                    <span class="sr-only">(dgbwallet.app, opens in a new tab)</span>
-                </a>
-                <p class="ui-wallet-hint">Wallet on this computer? Approve there and come back to this tab.</p>
 
                 @* Copy the challenge, for wallets that take a pasted Digi-ID link. *@
                 <button type="button" @onclick="CopyUriAsync"
                         class="inline-flex items-center gap-2 text-[0.75rem] font-medium text-slate-500 dark:text-slate-400 hover:text-dgb-500 dark:hover:text-dgb-400 transition-colors">
                     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 17.25v3.375c0 .621-.504 1.125-1.125 1.125h-9.75a1.125 1.125 0 0 1-1.125-1.125V7.875c0-.621.504-1.125 1.125-1.125H6.75a9.06 9.06 0 0 1 1.5.124m7.5 10.376h3.375c.621 0 1.125-.504 1.125-1.125V11.25c0-4.46-3.243-8.161-7.5-8.876a9.06 9.06 0 0 0-1.5-.124H9.375c-.621 0-1.125.504-1.125 1.125v3.5m7.5 10.375H9.375a1.125 1.125 0 0 1-1.125-1.125v-9.25m12 6.625v-1.875a3.375 3.375 0 0 0-3.375-3.375h-1.5a1.125 1.125 0 0 1-1.125-1.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H9.75" /></svg>
-                    @(copied ? "Copied!" : "Copy challenge URI")
+                    @(copied ? "Copied" : "Copy the sign-in link")
                 </button>
             }
         </div>
@@ -148,10 +152,10 @@
             </div>
         }
 
-        @* Soft footer — where to get a wallet that supports Digi-ID *@
-        <p class="text-center text-[0.6875rem] text-slate-400 dark:text-slate-500 mt-6 m-0">
+        @* New here: a wallet comes first, so this is easy to find. *@
+        <p class="text-center text-sm text-slate-600 dark:text-slate-300 mt-5 mb-2">
             Don't have a wallet?
-            <a href="https://dgbwallet.app" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">Get DGB Wallet →</a>
+            <a href="@WalletHome" target="_blank" rel="noopener" class="font-semibold">Get the free DigiByte Wallet<span class="sr-only"> (opens in a new tab)</span></a>
         </p>
     </div>
 </main>
@@ -272,7 +276,9 @@
 
     protected override void OnAfterRender(bool firstRender)
     {
-        if (!firstRender || challenge is null) return;
+        // Whenever a code shows, not just on the first render: that one is often before the code has loaded, and "Try again"
+        // brings a new code later.
+        if (disposed || challenge is null || signed is not null || loadError is not null) return;
         // Ask every second, so an approval in the wallet shows here within about a second. The API allows each
         // challenge its own polls ("auth-poll"), so this never runs into the sign-in rate limit.
         poller ??= new System.Threading.Timer(async _ => await PollAsync(), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
@@ -299,7 +305,7 @@
             {
                 await InvokeAsync(() =>
                 {
-                    loadError = "Sign-in expired. Tap Try again to get a fresh challenge.";
+                    loadError = "This code has expired. Tap Try again for a new one.";
                     StateHasChanged();
                 });
                 poller?.Dispose(); poller = null;
@@ -336,6 +342,10 @@
     }
 
     /// <summary>The DigiByte Wallet's Digi-ID page with this challenge (DigiPay:WalletUrl, default dgbwallet.app).</summary>
+    private string WalletHome => (Services.GetService(typeof(WalletAppUrl)) as WalletAppUrl)?.Value ?? WalletAppUrl.Default;
+
+    private bool disposed;
+
     private string WalletSignInHref
     {
         get
@@ -394,6 +404,7 @@
 
     public ValueTask DisposeAsync()
     {
+        disposed = true;
         poller?.Dispose();
         ticker?.Dispose();
         return ValueTask.CompletedTask;

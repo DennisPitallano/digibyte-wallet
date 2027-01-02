@@ -1,6 +1,7 @@
 using DigiByte.Crypto.DigiId;
 using DigiByte.Pay.Api.Auth;
 using DigiByte.Pay.Api.Data;
+using DigiByte.Pay.Api.Services;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiByte.Pay.Api.Endpoints;
@@ -79,7 +80,7 @@ public static class AuthEndpoints
                 {
                     Id = $"sto_{RandomId(16)}",
                     MerchantId = merchant.Id,
-                    Name = "Default Store",
+                    Name = StoreForShoppers.UnnamedStore,
                     Network = "mainnet",
                 });
                 await db.SaveChangesAsync();

@@ -105,14 +105,30 @@ public class MerchantMapTests : BunitContext
         Assert.Contains("Add your business to the map", html);
         Assert.Contains("Name of your business", html);
         Assert.Equal(!open, html.Contains("The map hasn&#x27;t opened yet") || html.Contains("The map hasn't opened yet"));
-        // Off until the script runs, and the map's own styles at once.
-        Assert.Matches("<fieldset disabled", html);
+        // Only the buttons wait for the script, and the map's own styles are there at once.
+        Assert.Matches("<button type=\"submit\"[^>]* disabled", html);
+        Assert.DoesNotContain("<fieldset", html);
+        Assert.Matches("<script type=\"module\" src=\"js/map/add-business[^\"]*\">", html);
+        // The page stays as it arrived, or what was typed early would be lost; only the menu is live. Its title is in the page already.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(html, "<!--Blazor:\\{\"type\":\"server\""));
+        Assert.Contains("<title>Add your business", html);
         Assert.Matches("<link rel=\"stylesheet\" href=\"css/digipay-map[^\"]*\" />", html);
         if (!open) Assert.DoesNotContain("href=\"/map\"", html);
         Assert.Contains("/add-your-business", await browser.GetStringAsync("/"));
 
         using var sent = await browser.PostAsync("/map/data/suggestions", new StringContent("""{"name":"Blue Note"}""", Encoding.UTF8, "application/json"));
         Assert.Equal(HttpStatusCode.Created, sent.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_form_shows_the_same_signs_as_the_pins()
+    {
+        await using var site = new Site(api);
+        var browser = Browser(site);
+        var (html, script) = (await browser.GetStringAsync("/add-your-business"), await browser.GetStringAsync("/js/map/card.js"));
+        var signs = System.Text.RegularExpressions.Regex.Matches(html, "value=\"([a-z]+)\"[^>]*data-suggest-category[^>]*><svg[^>]*><path d=\"([^\"]+)\"");
+        Assert.Equal(7, signs.Count);
+        Assert.All(signs, s => Assert.Contains($"{s.Groups[1].Value}: '{s.Groups[2].Value}'", script));
     }
 
     // ----- The page -----
@@ -318,7 +334,7 @@ public class MerchantMapTests : BunitContext
             if (type == "application/json") Assert.True(answer.Headers.CacheControl!.NoStore);
             return ((int)answer.StatusCode, await answer.Content.ReadAsStringAsync());
         }
-        const string body = """{"name":"Shop","category":"food","address":"Street 1","town":{"name":"Berlin","cc":"DE","lat":52.5,"lon":13.4},"dgb":true,"dd":false,"proofUrl":"https://example.org/","website":null,"sameAsChecked":false,"pin":{"lat":52.51,"lon":13.41}}""";
+        const string body = """{"name":"Shop","category":"food","address":"Street 1","town":{"name":"Berlin","cc":"DE","lat":52.5,"lon":13.4},"dgb":true,"dd":false,"proofUrl":"https://example.org/","website":null,"sameAsChecked":false,"pin":{"lat":52.51,"lon":13.41},"logo":"/9j/","photo":null}""";
         Assert.Equal((201, ""), await Send(body));
         Assert.Equal($"POST {body}", Assert.Single(api.Reports));
         var (_, headers) = Assert.Single(api.Asked, a => a.Path.EndsWith("/suggestions"));

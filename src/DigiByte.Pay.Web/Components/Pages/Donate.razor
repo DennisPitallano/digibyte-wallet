@@ -66,13 +66,8 @@
                 }
                 else
                 {
-                <div class="qr-frame">
-                    <img src="@qrDataUrl" alt="Scan to pay" width="224" height="224" class="w-56 h-56" />
-                    <span class="qr-frame-logo">@if (viewDd) { <DdLogo Size="32" Class="block w-8 h-8" /> } else { <img src="/digibyte-logo.svg" alt="" width="32" height="32" class="block w-8 h-8" /> }</span>
-                </div>
-
                 @* This tip page's own address, so the wallet can offer "Return to" it after paying. *@
-                <WalletButtons Uri="@BipUri" ReturnUrl="@Nav.Uri" />
+                <PayWays Uri="@BipUri" ReturnUrl="@Nav.Uri" QrDataUrl="@qrDataUrl" DigiDollar="@viewDd" />
 
                 <div class="ui-checkout-copyrow">
                     <div class="min-w-0 flex-1">

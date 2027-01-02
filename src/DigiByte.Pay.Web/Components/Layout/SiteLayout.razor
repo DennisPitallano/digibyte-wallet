@@ -4,7 +4,14 @@
 @* Public website frame (spec 032, T086): site menu, page, footer. Pages render their own <main>.
    Shopper pages, the dashboard and the POS don't use it. *@
 <div class="dp-site">
-    <SiteNav />
+    <SiteNav @rendermode="MenuRenderMode" />
     @Body
     <SiteFooter />
 </div>
+
+@code {
+    [CascadingParameter] private HttpContext? HttpContext { get; set; }
+
+    /// <summary>On a page that stays as it arrived the menu is live by itself; anywhere else it is part of the live page.</summary>
+    private IComponentRenderMode? MenuRenderMode => HttpContext?.AcceptsInteractiveRouting() == false ? new InteractiveServerRenderMode(prerender: true) : null;
+}

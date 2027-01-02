@@ -12,7 +12,7 @@ public class DashboardRouteTests
     [InlineData("overview", "overview")]
     [InlineData("new", "new")]
     [InlineData("sessions", "sessions")]
-    [InlineData("links", "links")]
+    [InlineData("links", "new")] // Payment links is part of New payment now; its address still works
     [InlineData("analytics", "analytics")]
     [InlineData("donation", "donation")]
     [InlineData("webhook", "webhook")]
@@ -40,9 +40,9 @@ public class DashboardRouteTests
         Assert.Null(DashboardSections.ForSlug(slug));
 
     [Fact]
-    public void The_bottom_menu_is_overview_sessions_new_payment_and_links()
+    public void The_bottom_menu_is_overview_sessions_new_payment_and_storefront_qr()
     {
-        Assert.Equal(new[] { "overview", "sessions", "new", "links" }, DashboardSections.BottomMenu.Select(s => s.Key));
+        Assert.Equal(new[] { "overview", "sessions", "new", "storefront" }, DashboardSections.BottomMenu.Select(s => s.Key));
         Assert.True(DashboardSections.BottomMenu.Single(s => s.Raised).Key == "new");
     }
 
@@ -58,7 +58,7 @@ public class DashboardRouteTests
     public void Forms_use_the_narrow_column_and_lists_the_wide_area()
     {
         Assert.True(DashboardSections.ForKey("new").Narrow);
-        Assert.True(DashboardSections.ForKey("settings").Narrow);
+        Assert.False(DashboardSections.ForKey("settings").Narrow); // its groups stand beside their menu
         Assert.False(DashboardSections.ForKey("sessions").Narrow);
         Assert.False(DashboardSections.ForKey("audit").Narrow);
     }

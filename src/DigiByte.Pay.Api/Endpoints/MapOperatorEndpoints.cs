@@ -40,7 +40,7 @@ public static class MapOperatorEndpoints
                     DueCheck = await dueCheck.CountAsync(), Hidden = await hidden.CountAsync(),
                 },
                 Suggestions = await SuggestionsAsync(db, await suggestions.OrderBy(p => p.CreatedAt).ThenBy(p => p.Id).Take(MaxItems).ToListAsync()),
-                DueCheck = (await dueCheck.OrderBy(p => p.CheckedAt).ThenBy(p => p.Id).Take(MaxItems).ToListAsync()).Select(p => PlaceItem(p)),
+                DueCheck = await PlaceItemsAsync(db, await dueCheck.OrderBy(p => p.CheckedAt).ThenBy(p => p.Id).Take(MaxItems).ToListAsync()),
                 // By first publishing, which editing doesn't move, so nobody can stay at the end of the queue.
                 ToLookOver = await ItemsAsync(db, dd, await toLookOver.OrderBy(l => l.PublishedAt).ThenBy(l => l.Id).Take(MaxItems).ToListAsync()),
                 Reports = await ReportsAsync(db, dd, await reports.OrderBy(r => r.CreatedAt).ThenBy(r => r.Id).Take(MaxItems).ToListAsync()),
@@ -102,7 +102,8 @@ public static class MapOperatorEndpoints
         group.MapGet("/pictures/{id}", async (string id, HttpContext ctx, DigiPayDbContext db, OperatorGate gate) =>
         {
             if (await gate.GetOperatorAsync(ctx.Request, db) is null) return Results.NotFound();
-            if (await db.MapPictures.Where(p => p.Id == id).Select(p => p.Jpeg).FirstOrDefaultAsync() is not { } jpeg) return Results.NotFound();
+            if ((await db.MapPictures.Where(p => p.Id == id).Select(p => p.Jpeg).FirstOrDefaultAsync()
+                 ?? await db.MapPlacePictures.Where(p => p.Id == id).Select(p => p.Jpeg).FirstOrDefaultAsync()) is not { } jpeg) return Results.NotFound();
             ctx.Response.Headers.CacheControl = "no-store";
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             return Results.Bytes(jpeg, "image/jpeg");
@@ -122,6 +123,7 @@ public static class MapOperatorEndpoints
             if (place is null) return Results.Conflict(new { error = "no_place" });
 
             place.Status = MapPlaceStatus.Replaced;
+            await DeletePicturesAsync(db, place.Id);
             place.Version = Guid.NewGuid();
             listing.ReplacesPlaceId = null;
             Record(db, op, "replace", MapListingRules.Reason(body.Reason), place.Id, listing.MerchantId);
@@ -132,7 +134,7 @@ public static class MapOperatorEndpoints
         group.MapPost("/places/{id}/{action}", async (string id, string action, HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
         {
             if (await gate.GetOperatorAsync(http, db) is not { } op) return Results.NotFound();
-            if (action is not ("approve" or "reject" or "remove" or "recheck")) return Results.NotFound();
+            if (action is not ("approve" or "reject" or "remove" or "recheck" or "remove-pictures")) return Results.NotFound();
             var body = await ReadAsync<PlaceRequest>(http);
             var reason = MapListingRules.Reason(body?.Reason);
             if (reason is null && (action is "reject" or "remove" || !string.IsNullOrWhiteSpace(body?.Reason))) return Invalid("reason");
@@ -142,7 +144,7 @@ public static class MapOperatorEndpoints
             if (body?.Version != place.Version) return await PlaceChangedAsync(db, id);
             // Only an approved place can be corrected, removed or checked again, only a waiting one rejected.
             var approved = place.Status == MapPlaceStatus.Approved;
-            if (action switch { "approve" => !approved && place.Status != MapPlaceStatus.Waiting, "reject" => place.Status != MapPlaceStatus.Waiting, _ => !approved })
+            if (action switch { "approve" => !approved && place.Status != MapPlaceStatus.Waiting, "reject" => place.Status != MapPlaceStatus.Waiting, "remove-pictures" => !approved && place.Status != MapPlaceStatus.Waiting, _ => !approved })
                 return Results.Conflict(new { error = "wrong_status" });
 
             var now = DateTime.UtcNow;
@@ -169,19 +171,25 @@ public static class MapOperatorEndpoints
                 case "reject":
                     place.Status = MapPlaceStatus.Rejected;
                     place.RejectedAt = now;
+                    await DeletePicturesAsync(db, id);
                     break;
                 case "remove":
                     place.Status = MapPlaceStatus.Removed;
+                    await DeletePicturesAsync(db, id);
                     break;
                 case "recheck":
                     place.CheckedAt = now;
+                    break;
+                // Nobody can be told, so unlike for a merchant's listing no reason is needed.
+                case "remove-pictures":
+                    if (!await DeletePicturesAsync(db, id)) return Results.Conflict(new { error = "no_pictures" });
                     break;
             }
             place.Version = Guid.NewGuid();
             Record(db, op, action == "approve" && approved ? "correct" : action, reason, place.Id, null);
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateConcurrencyException) { return await PlaceChangedAsync(db, id); }
-            return Results.Ok(PlaceItem(place));
+            return Results.Ok((await PlaceItemsAsync(db, [place]))[0]);
         });
 
         group.MapPost("/reports/{id}/resolve", async (string id, HttpRequest http, DigiPayDbContext db, OperatorGate gate) =>
@@ -240,6 +248,14 @@ public static class MapOperatorEndpoints
         foreach (var picture in await db.MapPictures.Where(p => p.ListingId == listingId && p.ApprovedAt == null).ToListAsync()) picture.ApprovedAt = now;
     }
 
+    /// <summary>With the place's next save. False when there are none.</summary>
+    private static async Task<bool> DeletePicturesAsync(DigiPayDbContext db, string placeId)
+    {
+        var pictures = await db.MapPlacePictures.Where(p => p.PlaceId == placeId).ToListAsync();
+        db.MapPlacePictures.RemoveRange(pictures);
+        return pictures.Count > 0;
+    }
+
     private static async Task<IResult> ChangedAsync(DigiPayDbContext db, DdSurfacesGate dd, string id)
     {
         db.ChangeTracker.Clear();
@@ -251,11 +267,29 @@ public static class MapOperatorEndpoints
     {
         db.ChangeTracker.Clear();
         var current = await db.MapPlaces.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
-        return current is null ? Results.NotFound() : Results.Conflict(new { error = "changed", current = PlaceItem(current) });
+        return current is null ? Results.NotFound() : Results.Conflict(new { error = "changed", current = (await PlaceItemsAsync(db, [current]))[0] });
     }
 
-    private static object PlaceItem(MapPlace p, List<object>? similar = null) => new
+    private sealed record PictureItem(string Id, string Kind, bool Waiting);
+
+    /// <summary>The pictures of these places, without the pictures themselves. Each waits for as long as its place does.</summary>
+    private static async Task<ILookup<string, PictureItem>> PlacePicturesAsync(DigiPayDbContext db, IEnumerable<MapPlace> places)
     {
+        var waiting = places.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => p.Status == MapPlaceStatus.Waiting);
+        var ids = waiting.Keys.ToList();
+        return (ids.Count == 0 ? [] : await db.MapPlacePictures.AsNoTracking().Where(p => ids.Contains(p.PlaceId)).Select(p => new { p.PlaceId, p.Id, p.Kind }).ToListAsync())
+            .ToLookup(p => p.PlaceId, p => new PictureItem(p.Id, p.Kind, waiting[p.PlaceId]));
+    }
+
+    private static async Task<List<object>> PlaceItemsAsync(DigiPayDbContext db, IReadOnlyList<MapPlace> places)
+    {
+        var pictures = await PlacePicturesAsync(db, places);
+        return places.Select(p => PlaceItem(p, pictures)).ToList();
+    }
+
+    private static object PlaceItem(MapPlace p, ILookup<string, PictureItem> pictures, List<object>? similar = null) => new
+    {
+        Pictures = pictures[p.Id],
         p.Id, p.Version, Kind = "place", p.Name, Cat = p.Category, p.Website, Cc = p.Country, p.Address, p.Town, p.TownLat, p.TownLon, p.Lat, p.Lon,
         Dgb = p.AcceptsDgb, Dd = p.AcceptsDd, p.ProofUrl, p.Status, p.CreatedAt, p.CheckedAt, Similar = similar ?? [],
         OnMap = p.Status == MapPlaceStatus.Approved && p.CheckedAt >= MapVisibility.QuietSince(DateTime.UtcNow),
@@ -266,9 +300,10 @@ public static class MapOperatorEndpoints
     {
         if (places.Count == 0) return [];
         var known = await PlaceMatcher.AllAsync(db);
+        var pictures = await PlacePicturesAsync(db, places);
         var items = new List<object>();
         foreach (var p in places)
-            items.Add(PlaceItem(p, await MatchItemsAsync(db, PlaceMatcher.Similar(known.Where(m => m.Id != p.Id), p.Name, p.TownLat, p.TownLon, PlaceMatcher.TownKm).Take(3).ToList())));
+            items.Add(PlaceItem(p, pictures, await MatchItemsAsync(db, PlaceMatcher.Similar(known.Where(m => m.Id != p.Id), p.Name, p.TownLat, p.TownLon, PlaceMatcher.TownKm).Take(3).ToList())));
         return items;
     }
 
@@ -289,9 +324,10 @@ public static class MapOperatorEndpoints
         var stores = await db.Stores.AsNoTracking().Where(s => storeIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id);
         var named = listings.Where(l => l.ReplacesPlaceId != null).Select(l => l.ReplacesPlaceId!).ToList();
         var replaces = named.Count == 0 ? [] : await db.MapPlaces.AsNoTracking().Where(p => named.Contains(p.Id) && p.Status == MapPlaceStatus.Approved).ToDictionaryAsync(p => p.Id);
+        var placePictures = await PlacePicturesAsync(db, replaces.Values);
         var listingIds = listings.Select(l => l.Id).ToList();
         var pictures = (await db.MapPictures.AsNoTracking().Where(p => listingIds.Contains(p.ListingId)).Select(p => new { p.ListingId, p.Id, p.Kind, Waiting = p.ApprovedAt == null }).ToListAsync())
-            .ToLookup(p => p.ListingId, p => new { p.Id, p.Kind, p.Waiting });
+            .ToLookup(p => p.ListingId, p => new PictureItem(p.Id, p.Kind, p.Waiting));
         return listings.Select(l => (object)new
         {
             Pictures = pictures[l.Id],
@@ -301,7 +337,7 @@ public static class MapOperatorEndpoints
             Dd = store is not null && MapListingEndpoints.AcceptsDd(store, dd),
             OnMap = l is { PublishedAt: not null, LapsedAt: null, HiddenAt: null } && store is not null && MapVisibility.CanBePublic(store),
             l.PublishedAt, l.HiddenAt, l.HiddenReason, l.ReviewRequestedAt,
-            Replaces = l.ReplacesPlaceId is { } place && replaces.TryGetValue(place, out var p) ? PlaceItem(p) : null,
+            Replaces = l.ReplacesPlaceId is { } place && replaces.TryGetValue(place, out var p) ? PlaceItem(p, placePictures) : null,
             AccountHasHidden = flagged.TryGetValue(l.MerchantId, out var ids) && ids.Any(id => id != l.Id),
         }).ToList();
     }
@@ -313,10 +349,11 @@ public static class MapOperatorEndpoints
         var listings = await db.MapListings.AsNoTracking().Where(l => ids.Contains(l.Id)).ToListAsync();
         var items = listings.Zip(await ItemsAsync(db, dd, listings)).ToDictionary(x => x.First.Id, x => x.Second);
         var places = await db.MapPlaces.AsNoTracking().Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id);
+        var pictures = await PlacePicturesAsync(db, places.Values);
         return reports.Select(r => (object)new
         {
             r.Id, r.Reason, r.Count, Notes = MapReportIntake.NotesOf(r.Notes), r.CreatedAt, r.LastReportedAt, Listing = items.GetValueOrDefault(r.TargetId),
-            Place = places.TryGetValue(r.TargetId, out var place) ? PlaceItem(place) : null,
+            Place = places.TryGetValue(r.TargetId, out var place) ? PlaceItem(place, pictures) : null,
         }).ToList();
     }
 

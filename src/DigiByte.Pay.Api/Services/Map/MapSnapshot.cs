@@ -58,7 +58,7 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
                           select new { Listing = l, Store = s }).ToListAsync(ct);
         var places = await MapVisibility.Places(db, now, asOperator).OrderBy(p => p.Id).ToListAsync(ct);
         var pictures = await MapPictureRules.ApprovedAsync(db, null, ct);
-        List<MapItem> items = [.. rows.Select(r => ToItem(r.Listing, r.Store, dd, now, pictures.GetValueOrDefault(r.Listing.Id))), .. places.Select(p => ToItem(p, now))];
+        List<MapItem> items = [.. rows.Select(r => ToItem(r.Listing, r.Store, dd, now, pictures.GetValueOrDefault(r.Listing.Id))), .. places.Select(p => ToItem(p, now, pictures.GetValueOrDefault(p.Id)))];
         var content = JsonSerializer.SerializeToUtf8Bytes(items, JsonSerializerOptions.Web);
         return new(JsonSerializer.SerializeToUtf8Bytes(new
         {
@@ -71,11 +71,11 @@ public sealed class MapSnapshot(IServiceScopeFactory scopes, TimeProvider? clock
 
     public MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, PictureIds? pictures) => ToItem(l, store, dd, _clock.GetUtcNow().UtcDateTime, pictures);
 
-    public MapItem ToItem(MapPlace place) => ToItem(place, _clock.GetUtcNow().UtcDateTime);
+    public MapItem ToItem(MapPlace place, PictureIds? pictures) => ToItem(place, _clock.GetUtcNow().UtcDateTime, pictures);
 
     /// <summary>A community place: DigiPay sees no payments there, so it never has the paid mark (FR-032).</summary>
-    private static MapItem ToItem(MapPlace p, DateTime now) => new(
-        p.Id, "place", p.Name, p.Category, p.Lat!.Value, p.Lon!.Value, false, p.Country, p.AcceptsDgb, p.AcceptsDd, Paid: false, p.CreatedAt > now - NewFor, null, null);
+    private static MapItem ToItem(MapPlace p, DateTime now, PictureIds? pictures) => new(
+        p.Id, "place", p.Name, p.Category, p.Lat!.Value, p.Lon!.Value, false, p.Country, p.AcceptsDgb, p.AcceptsDd, Paid: false, p.CreatedAt > now - NewFor, null, null, pictures?.Logo, pictures?.Photo);
 
     private static MapItem ToItem(MapListing l, PayStore store, DdSurfacesGate dd, DateTime now, PictureIds? pictures) => new(
         l.Id, "store", l.Name, l.Category, l.PublicLat!.Value, l.PublicLon!.Value, l.Approximate, l.Country,

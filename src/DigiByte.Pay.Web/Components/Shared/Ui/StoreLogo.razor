@@ -1,0 +1,14 @@
+@inject IServiceProvider Services
+@* The logo of the store a shopper pays, when the store has one on the merchant map. Its name stands beside it, so it says nothing to
+   a screen reader, and a logo that doesn't load leaves no gap. *@
+@if (Source is { } source)
+{
+    <img src="@source" alt="" width="44" height="44" class="ui-store-logo" onerror="this.style.display='none'" />
+}
+
+@code {
+    /// <summary>The path on the Pay API, as <c>merchantLogo</c> gives it.</summary>
+    [Parameter, EditorRequired] public string? Path { get; set; }
+
+    private string? Source => string.IsNullOrEmpty(Path) || Services.GetService<PayApiPublicUrl>() is not { } api ? null : api.Value.TrimEnd('/') + Path;
+}

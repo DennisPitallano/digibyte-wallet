@@ -43,9 +43,9 @@ public static class MapPublicEndpoints
             {
                 if (await MapVisibility.Places(db, DateTime.UtcNow, access is Access.Operator).FirstOrDefaultAsync(p => p.Id == id, ct) is not { } place)
                     return Results.NotFound(new { error = "not_found" });
-                var p = snapshot.ToItem(place);
+                var p = snapshot.ToItem(place, (await MapPictureRules.ApprovedAsync(db, place.Id, ct)).GetValueOrDefault(place.Id));
                 // No payment link: DigiPay can't take payments for it (FR-032). The proof link is for operators only.
-                return Results.Ok(new { p.Id, p.Kind, p.Name, p.Cat, p.Lat, p.Lon, p.Approx, p.Cc, p.Dgb, p.Dd, p.Paid, p.New, place.Address, place.Website, place.CheckedAt });
+                return Results.Ok(new { p.Id, p.Kind, p.Name, p.Cat, p.Lat, p.Lon, p.Approx, p.Cc, p.Dgb, p.Dd, p.Paid, p.New, p.Logo, p.Photo, place.Address, place.Website, place.CheckedAt });
             }
             var i = snapshot.ToItem(listing!, store, dd, (await MapPictureRules.ApprovedAsync(db, listing!.Id, ct)).GetValueOrDefault(listing.Id));
             return Results.Ok(new
@@ -56,16 +56,18 @@ public static class MapPublicEndpoints
             });
         }).RequireRateLimiting(ReadLimit);
 
-        // Only an approved picture of a listing that is public right now, so hiding the listing hides its pictures too.
+        // Only an approved picture of a listing or community place that is public right now, so hiding that hides its pictures too.
         group.MapGet("/pictures/{id}", async (string id, HttpContext ctx, DigiPayDbContext db, OperatorGate gate, CancellationToken ct) =>
         {
             var access = await AccessAsync(ctx.Request, db, gate, ct);
             if (access is Access.None) return Closed();
             var listings = MapVisibility.Listings(db, access is Access.Operator);
-            var found = db.MapPictures.AsNoTracking().Where(p => p.Id == id && p.ApprovedAt != null && listings.Any(l => l.Id == p.ListingId));
+            var places = MapVisibility.Places(db, DateTime.UtcNow, access is Access.Operator);
+            var found = db.MapPictures.AsNoTracking().Where(p => p.Id == id && p.ApprovedAt != null && listings.Any(l => l.Id == p.ListingId)).Select(p => p.Jpeg)
+                .Concat(db.MapPlacePictures.AsNoTracking().Where(p => p.Id == id && places.Any(l => l.Id == p.PlaceId)).Select(p => p.Jpeg));
             var etag = $"\"{id}\"";
             if (ctx.Request.Headers.IfNoneMatch == etag && await found.AnyAsync(ct)) return Results.StatusCode(StatusCodes.Status304NotModified);
-            if (await found.Select(p => p.Jpeg).FirstOrDefaultAsync(ct) is not { } jpeg) return Results.NotFound(new { error = "not_found" });
+            if (await found.FirstOrDefaultAsync(ct) is not { } jpeg) return Results.NotFound(new { error = "not_found" });
             ctx.Response.Headers.ETag = etag;
             ctx.Response.Headers.XContentTypeOptions = "nosniff";
             return Results.Bytes(jpeg, "image/jpeg");
@@ -113,6 +115,8 @@ public static class MapPublicEndpoints
             var (place, field) = MapSuggestionIntake.Check(body, places);
             if (place is null)
                 return field == "proofUrl" && string.IsNullOrWhiteSpace(body.ProofUrl) ? Results.BadRequest(new { error = "proof_required", field }) : Invalid(field!);
+            var (pictures, wrong) = MapSuggestionIntake.CheckPictures(body, place.Id);
+            if (wrong is not null) return Invalid(wrong);
 
             // On a closed map the question itself would tell what is on it; operators are shown similar places anyway.
             if (!body.SameAsChecked && access is not Access.None)
@@ -122,14 +126,14 @@ public static class MapPublicEndpoints
                 if (PlaceMatcher.Similar(known, place.Name, place.TownLat, place.TownLon, PlaceMatcher.TownKm) is [var same, ..])
                     return Results.Conflict(new { error = "maybe_same", match = new { same.Id, same.Kind, same.Name, same.Cat, same.Address, same.Cc } });
             }
-            var (result, retryAfter) = await suggestions.AddAsync(TrustedClient.AddressOf(ctx), place, ct);
+            var (result, retryAfter) = await suggestions.AddAsync(TrustedClient.AddressOf(ctx), place, pictures, ct);
             return result switch
             {
                 MapSuggestionResult.TooMany => TooMany(ctx, retryAfter),
                 MapSuggestionResult.QueueFull => QueueFull(),
                 _ => Results.StatusCode(StatusCodes.Status201Created),
             };
-        }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(8192));
+        }).RequireRateLimiting(ReadLimit).WithMetadata(new RequestSizeLimitAttribute(MapSuggestionIntake.MaxRequest));
         return group;
     }
 

@@ -126,6 +126,30 @@ public class SessionDetailTests : BunitContext
         Assert.DoesNotContain("2026", confirmed.TextContent);
     }
 
+    [Theory]
+    [InlineData("pending", true)]
+    [InlineData("confirmed", false)]
+    [InlineData("voided", false)]
+    public void Only_a_payment_that_can_still_be_paid_says_when_it_expires(string now, bool expires)
+    {
+        status = now;
+        var cut = RenderPage();
+        cut.WaitForAssertion(() => Assert.Contains("Timeline", cut.Markup));
+        Assert.Equal(expires, cut.FindAll("li").Any(li => li.TextContent.Contains("Expires ")));
+        if (now != "pending") Assert.DoesNotContain("Not yet", cut.Markup);
+    }
+
+    [Fact]
+    public void Long_codes_wait_under_technical_details()
+    {
+        var cut = RenderPage();
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-technical]")));
+        var details = cut.Find("details[data-technical]");
+        Assert.False(details.HasAttribute("open"));
+        foreach (var code in new[] { "ses_abc", "dgb1qexample", txid! }) Assert.Contains(code, details.TextContent);
+        Assert.Contains("2 DGB", cut.Find("[data-amount]").TextContent);
+    }
+
     [Fact]
     public void A_failed_cancel_explains_itself_inside_the_dialog()
     {

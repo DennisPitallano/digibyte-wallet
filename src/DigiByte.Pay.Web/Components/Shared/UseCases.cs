@@ -25,7 +25,7 @@ public static class UseCases
                 "Signed webhooks tell your shop the moment an order is paid, with automatic retries.",
                 "Price in your shop's own currency; it is converted to DGB at the live rate.",
             ],
-            [new("WooCommerce plugin", "/docs/woocommerce"), new("Hosted checkout", "/docs#checkout"), new("Webhooks", "/docs#webhooks")],
+            [new("WooCommerce plugin", "/docs/woocommerce"), new("Hosted checkout", "/docs/payments#checkout"), new("Webhooks", "/docs/webhooks#webhooks")],
             "Set up your store", "/merchant/signin"),
 
         new("cafes-and-shops", "store", "Cafés, shops and restaurants", "Counters and tills",
@@ -47,8 +47,8 @@ public static class UseCases
                 "A receipt with a downloadable PDF, for your client and for your books.",
                 "A payment that arrives up to 3 days after the link expired is still matched to it.",
             ],
-            [new("Payment links", "/merchant/links"), new("Receipts", "/docs#checkout")],
-            "Create a payment link", "/merchant/links"),
+            [new("Payment links", "/merchant/new"), new("Receipts", "/docs/payments#checkout")],
+            "Create a payment link", "/merchant/new"),
 
         new("creators", "gift", "Creators and nonprofits", "Streamers, writers, open source, causes",
             "Put a tip or donation button on your site, stream or link page.",
@@ -57,8 +57,8 @@ public static class UseCases
                 "Suggest an amount or let supporters choose their own.",
                 "Every tip goes straight to your wallet. DigiPay never holds it.",
             ],
-            [new("Tip button", "/docs#donation-button")],
-            "Get a tip button", "/docs#donation-button"),
+            [new("Tip button", "/docs/tools#donation-button")],
+            "Get a tip button", "/docs/tools#donation-button"),
 
         new("apps", "code", "Apps, SaaS and games", "Developers and platforms",
             "Take DigiByte payments from your own backend with a plain REST API.",
@@ -79,7 +79,7 @@ public static class UseCases
                 "A new till in a minute: generate a code, type it in, start selling.",
                 "Totals per store at the end of the day.",
             ],
-            [new("POS guide", "/docs/pos"), new("Stores", "/docs#stores")],
+            [new("POS guide", "/docs/pos"), new("Stores", "/docs/payments#stores")],
             "Read the POS guide", "/docs/pos"),
     ];
 }
