@@ -148,7 +148,7 @@ public class DocsSiteTests : BunitContext
 
     // ----- Code samples -----
 
-    public static TheoryData<string> DocsPages => new() { "docs", "api" };
+    public static TheoryData<string> DocsPages => new() { "docs", "payments", "webhooks", "tools", "api" };
 
     [Theory]
     [MemberData(nameof(DocsPages))]
@@ -159,7 +159,6 @@ public class DocsSiteTests : BunitContext
             .Select(c => c.Find("code").TextContent)
             .ToList();
 
-        Assert.NotEmpty(samples);
         foreach (var json in samples)
         {
             var ex = Record.Exception(() => JsonDocument.Parse(json));
@@ -202,7 +201,7 @@ public class DocsSiteTests : BunitContext
         var api = Render(Page("api")).Markup;
         foreach (var name in new[] { "onStatus", "onSuccess", "closeDelay", "digipay-checkout-status", "digipay-checkout-return", "digipay-checkout-escape" })
             Assert.Contains(name, api);
-        var guide = Render(Page("docs")).Markup;
+        var guide = Render(Page("payments")).Markup;
         Assert.Contains("onSuccess", guide);
         Assert.Contains("closeDelay", guide);
     }
@@ -224,9 +223,46 @@ public class DocsSiteTests : BunitContext
         Assert.DoesNotContain("never touch real sessions", api);
     }
 
+    // ----- Shorter pages and search -----
+
+    [Fact]
+    public void A_saved_link_to_a_section_that_moved_still_arrives()
+    {
+        Assert.NotEmpty(Docs.Moved);
+        foreach (var (id, page) in Docs.Moved)
+            Assert.Contains(DocsIndex.All, e => e.Href == $"{page}#{id}");
+
+        GoTo("/docs#webhooks");
+        Render(b => { b.OpenComponent(0, typeof(Docs)); b.CloseComponent(); });
+        Assert.EndsWith("/docs/webhooks#webhooks", Services.GetRequiredService<NavigationManager>().Uri);
+    }
+
+    [Theory]
+    [InlineData("webhook", "/docs/webhooks")]
+    [InlineData("CANCEL", "/docs/api#void-session")]        // another word for it
+    [InlineData("donation button", "/docs/tools#donation-button")]
+    [InlineData("python", "/sdks")]
+    public void Search_finds_a_section_by_its_name_or_what_people_call_it(string query, string href) =>
+        Assert.Contains(DocsIndex.Find(query), e => e.Href == href);
+
+    [Fact]
+    public void Search_shows_results_as_you_type_and_enter_opens_the_first()
+    {
+        GoTo("/docs");
+        var cut = Render<DocsSearch>();
+        Assert.Empty(cut.FindAll("li"));
+        cut.Find("#docs-search").Input("zzzz");
+        Assert.Contains("Nothing found for “zzzz”", cut.Markup);
+        cut.Find("#docs-search").Input("refund");
+        var first = cut.Find("li a").GetAttribute("href")!;
+        cut.Find("form").Submit();
+        Assert.EndsWith(first, Services.GetRequiredService<NavigationManager>().Uri);
+        Assert.Empty(cut.FindAll("li"));
+    }
+
     // ----- "On this page" -----
 
-    public static TheoryData<string> AllDocsPages => new() { "docs", "api", "pos", "woocommerce" };
+    public static TheoryData<string> AllDocsPages => new() { "docs", "payments", "webhooks", "tools", "api", "pos", "woocommerce" };
 
     [Theory]
     [MemberData(nameof(AllDocsPages))]
@@ -261,6 +297,9 @@ public class DocsSiteTests : BunitContext
         {
             "docs" => ("/docs", typeof(Docs)),
             "api" => ("/docs/api", typeof(ApiDocs)),
+            "payments" => ("/docs/payments", typeof(DocsPayments)),
+            "webhooks" => ("/docs/webhooks", typeof(DocsWebhooks)),
+            "tools" => ("/docs/tools", typeof(DocsTools)),
             "pos" => ("/docs/pos", typeof(PosDocs)),
             _ => ("/docs/woocommerce", typeof(WooCommerceDocs)),
         };

@@ -23,7 +23,7 @@
 
 
 <main id="main" class="flex-1 page-enter">
-    <DocsLayout Current="/docs/woocommerce" Toc="toc">
+    <DocsLayout Current="/docs/woocommerce" Toc="Toc">
         <Extra>
             <div class="dp-docs-extra">
                 <a href="https://github.com/DennisPitallano/digibyte-wallet/tree/main/samples/woocommerce-plugin" target="_blank" rel="noopener" class="dp-docs-nav-link">Plugin source ↗<span class="sr-only"> (opens in a new tab)</span></a>
@@ -271,7 +271,7 @@
 </main>
 
 @code {
-    private static readonly DocsTocItem[] toc =
+    internal static readonly DocsTocItem[] Toc =
     [
         new("before", "Before you start"),
         new("zip", "1. Get the ZIP"),

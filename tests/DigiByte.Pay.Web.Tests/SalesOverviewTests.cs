@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
-using ApexCharts;
 using DigiByte.Pay.Web.Components.Shared;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -94,7 +93,6 @@ public class SalesOverviewTests : BunitContext
     [Fact]
     public void Analytics_has_the_same_days_and_numbers_as_the_overview()
     {
-        Services.AddApexCharts();
         var cut = Render<AnalyticsPanel>(p => p.Add(x => x.Token, "dps_test").Add(x => x.StoreId, "sto_1").Add(x => x.TimeZoneId, "Europe/Amsterdam"));
         cut.WaitForAssertion(() => Assert.Equal(4, cut.FindAll(".dash-stat").Count));
         Assert.Contains("GET /v1/pay/stores/sto_1/stats/daily?days=30&tz=Europe%2FAmsterdam", api.Requests);
@@ -104,6 +102,20 @@ public class SalesOverviewTests : BunitContext
         Assert.Contains("12.5 DGB", stats[1]);
         Assert.Contains("60%", stats[2]);
         Assert.Contains("14%", stats[3]); // 1 refunded of the 7 that were paid
+    }
+
+    [Fact]
+    public void Analytics_says_it_in_a_sentence_and_draws_90_days_as_weeks()
+    {
+        api.WithPrevious = true; // 6 paid before, 6 now
+        var cut = Render<AnalyticsPanel>(p => p.Add(x => x.Token, "dps_test").Add(x => x.StoreId, "sto_1").Add(x => x.TimeZoneId, "Europe/Amsterdam"));
+        cut.WaitForAssertion(() => Assert.Equal("6 payments paid in the last 30 days, the same as in the 30 days before.", cut.Find("[data-summary]").TextContent));
+        Assert.Contains("10 DGB in the 30 days before", cut.FindAll(".dash-stat")[1].TextContent);
+        Assert.Equal(30, cut.FindAll(".dchart")[0].QuerySelectorAll("tbody tr").Length);
+
+        cut.FindAll("button").Single(b => b.TextContent.Trim() == "90 days").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Payments per week", cut.Markup));
+        Assert.Equal(13, cut.FindAll(".dchart")[0].QuerySelectorAll("tbody tr").Length); // 12 whole weeks and the days before them
     }
 
     [Fact]

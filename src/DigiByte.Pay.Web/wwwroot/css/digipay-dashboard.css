@@ -548,3 +548,23 @@
     .dash-split { grid-template-columns: minmax(0, 1fr) 22rem; }
     .dash-split-side { position: sticky; top: 1rem; }
 }
+
+/* ----- New payment ----- */
+.dash-share { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; width: 100%; }
+@media (max-width: 400px) { .dash-share { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ----- Analytics: the answer in words ----- */
+.dash-says { margin: 0 0 1.25rem; max-width: 40rem; color: var(--ui-text); font-size: 1.125rem; font-weight: 600; line-height: 1.45; text-wrap: pretty; }
+
+/* ----- Settings in groups, with links to jump to one ----- */
+.dash-settings { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); }
+.dash-settings-main { min-width: 0; max-width: 40rem; display: flex; flex-direction: column; gap: 1rem; }
+.dash-settings-main > section { scroll-margin-top: 5.5rem; }
+.dash-jump { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.dash-jump a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.75rem; border-radius: var(--ui-radius-sm); color: var(--ui-ghost-text); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+.dash-jump a:hover { background: var(--ui-ghost-hover); }
+.dash-jump a:focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
+@media (min-width: 1200px) {
+    .dash-settings { grid-template-columns: 12rem minmax(0, 1fr); gap: 2rem; }
+    .dash-jump { position: sticky; top: 1.5rem; align-self: start; flex-direction: column; flex-wrap: nowrap; }
+}

@@ -1,6 +1,6 @@
 // Journey: a merchant signs in, creates a payment, and follows it from waiting to a receipt.
 import { test, expect } from '@playwright/test';
-import { apiContext, advance, devSignin, createSession } from './helpers.mjs';
+import { apiContext, advance, devSignin, createSession, seedMerchant } from './helpers.mjs';
 
 test('merchant: dev sign-in → new payment → live updates → checkout → receipt', async ({ page }) => {
     const api = await apiContext();
@@ -18,9 +18,9 @@ test('merchant: dev sign-in → new payment → live updates → checkout → re
     // New payment for 25 DGB with a label.
     await page.locator('main').getByRole('link', { name: 'New payment' }).first().click();
     await expect(page.getByRole('heading', { name: 'New payment', level: 1 })).toBeVisible();
+    await page.getByRole('button', { name: 'DGB', exact: true }).click();
     await page.getByLabel('Amount (DGB)').fill('25');
-    await page.getByLabel(/^Label/).fill('E2E coffee');
-    await page.getByLabel(/^Label/).press('Tab'); // @bind updates on change
+    await page.getByLabel(/^What it's for/).fill('E2E coffee');
     const create = page.getByRole('button', { name: 'Create payment' });
     await expect(create).toBeEnabled();
     await create.click();
@@ -79,4 +79,49 @@ test('a phone pays with its own wallet first, and can still show the code', asyn
 
     await phone.close();
     await api.dispose();
+});
+
+test('a new payment on screen says so once the customer has paid', async ({ page }) => {
+    const api = await apiContext();
+    const shop = await devSignin(api);
+    await seedMerchant(page, shop);
+    await page.goto('/merchant/links'); // the old address
+    await page.getByRole('button', { name: 'DGB', exact: true }).click();
+    await page.getByLabel('Amount (DGB)').fill('3');
+    await page.getByRole('button', { name: 'Create payment' }).click();
+    await expect(page.getByRole('img', { name: 'QR code for the payment page' })).toBeVisible();
+    const link = await page.locator('#np-link').textContent();
+    await advance(api, shop.token, link.trim().split('/').pop(), { to: 'paid' });
+    await expect(page.locator('[data-created] .ui-badge[data-status="paid"]')).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByRole('img', { name: 'QR code for the payment page' })).toBeHidden();
+    await api.dispose();
+});
+
+test('a tablet is connected by opening the scanned address and one tap', async ({ page, browser }) => {
+    const api = await apiContext();
+    await seedMerchant(page, await devSignin(api));
+    await page.goto('/merchant/pos');
+    await page.getByRole('button', { name: 'Get a code' }).click();
+    await expect(page.getByRole('img', { name: /opens the till on the tablet/ })).toBeVisible();
+    const code = (await page.locator('.dash-pair-code').textContent()).trim();
+
+    const tablet = await (await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true })).newPage();
+    await tablet.goto(`/pos#pair=${code}`);
+    await expect(tablet.locator('#pos-pair-code')).toHaveValue(code);
+    await expect(tablet).toHaveURL(/\/pos$/); // the code is out of the address
+    await tablet.getByRole('button', { name: 'Connect this device' }).click();
+    await expect(tablet.locator('#pos-pair-code')).toBeHidden();
+    await expect(page.getByText('Tablet paired')).toBeVisible({ timeout: 20_000 });
+    await tablet.context().close();
+    await api.dispose();
+});
+
+test('the docs: an old link lands on the new page, and search finds a section', async ({ page }) => {
+    await page.goto('/docs#webhooks');
+    await expect(page).toHaveURL(/\/docs\/webhooks#webhooks$/);
+    await expect(page.locator('#webhooks')).toBeInViewport();
+    await page.getByRole('searchbox', { name: 'Search the docs' }).fill('idempotency');
+    await page.getByRole('link', { name: /Safe retries/ }).first().click();
+    await expect(page).toHaveURL(/\/docs\/payments#retries$/);
+    await expect(page.locator('#retries')).toBeInViewport();
 });

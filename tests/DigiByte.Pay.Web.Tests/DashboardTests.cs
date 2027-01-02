@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigiByte.Pay.Web.Components.Pages;
+using DigiByte.Pay.Web.Components.Pages.Merchant;
 using DigiByte.Pay.Web.Components.Shared.Ui;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,16 +83,16 @@ public class DashboardTests : BunitContext
     public void A_fiat_link_is_charged_in_dgb_at_the_live_price()
     {
         api.Price = 0.0123m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("1 DGB = $0.0123 USD", cut.Markup));
         Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=usd"));
 
-        cut.Find("#link-amount-fiat").Input("12.50");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("12.50");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         var body = api.CreatedSession!;
@@ -106,33 +107,33 @@ public class DashboardTests : BunitContext
     public void A_link_can_be_priced_in_any_wallet_currency_from_the_picker()
     {
         api.Price = 1.52m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency")));
 
-        cut.Find("#link-currency").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency-picker")));
-        cut.Find("#link-currency-picker input[type=search]").Input("kenya");
-        cut.WaitForAssertion(() => Assert.Contains("Kenyan Shilling", cut.Find("#link-currency-picker").TextContent));
-        cut.FindAll("#link-currency-picker .ui-picker-row").Single(b => b.TextContent.Contains("KES")).Click();
+        cut.Find("#np-currency").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency-picker")));
+        cut.Find("#np-currency-picker input[type=search]").Input("kenya");
+        cut.WaitForAssertion(() => Assert.Contains("Kenyan Shilling", cut.Find("#np-currency-picker").TextContent));
+        cut.FindAll("#np-currency-picker .ui-picker-row").Single(b => b.TextContent.Contains("KES")).Click();
 
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=kes")));
-        Assert.Contains("KES", cut.Find("#link-currency").TextContent);
+        Assert.Contains("KES", cut.Find("#np-currency").TextContent);
     }
 
     [Fact]
     public void Without_a_live_price_a_fiat_link_cant_be_created_and_says_why()
     {
         api.Price = null; // price feed down
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("live DGB price isn't available", cut.Markup));
-        cut.Find("#link-amount-fiat").Input("10");
+        cut.Find("#np-amount").Input("10");
 
-        Assert.True(Buttons(cut, "Create payment link").Single().HasAttribute("disabled"));
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
         Assert.Null(api.CreatedSession);
     }
 
@@ -181,25 +182,25 @@ public class DashboardTests : BunitContext
     {
         api.DefaultCurrency = "EUR";
         api.Price = 0.02m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.Contains("EUR", cut.Find("#link-currency").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("EUR", cut.Find("#np-currency").TextContent));
         Assert.Equal("true", Buttons(cut, "Your currency").Single().GetAttribute("aria-pressed"));
         cut.WaitForAssertion(() => Assert.Contains(api.Requests, r => r.StartsWith("GET /v1/pay/public/price?currency=eur")));
 
         // The store default is the first suggestion in the link's currency picker.
-        cut.Find("#link-currency").Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency-picker")));
-        Assert.Contains("EUR", cut.FindAll("#link-currency-picker .ui-picker-row").First().TextContent);
+        cut.Find("#np-currency").Click();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency-picker")));
+        Assert.Contains("EUR", cut.FindAll("#np-currency-picker .ui-picker-row").First().TextContent);
     }
 
     [Fact]
     public void Payment_links_start_in_dgb_when_that_is_the_store_default()
     {
         api.DefaultCurrency = "DGB";
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-dgb")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
         Assert.Equal("true", Buttons(cut, "DGB").Single().GetAttribute("aria-pressed"));
         Assert.DoesNotContain(api.Requests, r => r.StartsWith("GET /v1/pay/public/price"));
     }
@@ -409,7 +410,13 @@ public class DashboardTests : BunitContext
         Assert.Equal(12.5m, body["fiatAmount"]!.GetValue<decimal>());
         Assert.Equal(0.02m, body["dgbPriceAtCreation"]!.GetValue<decimal>());
         Assert.True(body["buyerChoice"]!.GetValue<bool>());
-        cut.WaitForAssertion(() => Assert.Contains("625 DGB", cut.Find("[data-created-amount]").TextContent));
+        cut.WaitForAssertion(() => Assert.Contains("12.50", cut.Find("[data-created-amount]").TextContent));
+        Assert.Contains("625 DGB", cut.Find("[data-created]").TextContent);
+        // The code takes the form's place; another payment starts empty.
+        Assert.Empty(cut.FindAll("#np-amount"));
+        Assert.NotNull(cut.Find("img[alt='QR code for the payment page']"));
+        Buttons(cut, "Create another").Single().Click();
+        Assert.True(string.IsNullOrEmpty(cut.Find("#np-amount").GetAttribute("value")));
     }
 
     [Fact]
@@ -429,6 +436,76 @@ public class DashboardTests : BunitContext
         Buttons(cut, "Create payment").Single().Click();
         cut.WaitForAssertion(() => Assert.Equal(10m, api.CreatedSession?["amount"]?.GetValue<decimal>()));
         Assert.Null(api.CreatedSession!["fiatCurrency"]);
+    }
+
+    // ----- The currency is asked for once -----
+
+    [Fact]
+    public void A_store_without_a_currency_starts_in_a_likely_one_and_asks()
+    {
+        api.Price = 0.01m;
+        var cut = RenderSection("new");
+        // No browser zone in the test, so nothing to guess from: dollars.
+        cut.WaitForAssertion(() => Assert.Contains("US Dollar", cut.Find("[data-first-currency]").TextContent));
+        Assert.Equal("Amount (USD)", cut.Find("label[for=np-amount]").TextContent);
+        cut.Find("#np-amount").Input("12.5");
+
+        Buttons(cut, "Yes, use USD").Single().Click();
+
+        cut.WaitForAssertion(() => Assert.Equal("USD", api.LastPatch?["defaultCurrency"]?.GetValue<string>()));
+        cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("[data-first-currency]")));
+        Assert.Equal("12.5", cut.Find("#np-amount").GetAttribute("value")); // answering doesn't undo the typing
+    }
+
+    [Fact]
+    public void A_store_with_a_currency_isnt_asked()
+    {
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.Equal("Amount (DGB)", cut.Find("label[for=np-amount]").TextContent));
+        Assert.Empty(cut.FindAll("[data-first-currency]"));
+    }
+
+    [Theory]
+    [InlineData("Asia/Manila", "PHP")]
+    [InlineData("Europe/Amsterdam", "EUR")]
+    [InlineData("Asia/Calcutta", "INR")]
+    [InlineData("America/Argentina/Cordoba", "ARS")]
+    [InlineData("America/Indiana/Knox", "USD")]
+    [InlineData("UTC", null)]
+    [InlineData("Antarctica/Troll", null)]
+    [InlineData(null, null)]
+    public void The_first_currency_follows_the_time_zone(string? zone, string? code) =>
+        Assert.Equal(code, CurrencyGuess.FromTimeZone(zone));
+
+    [Fact]
+    public void Only_currencies_the_wallet_knows_are_suggested() =>
+        Assert.All(CurrencyGuess.Currencies, c => Assert.NotNull(DigiByte.Wallet.Models.FiatCurrencies.Find(c)));
+
+    [Fact]
+    public void Time_to_pay_is_picked_from_a_list()
+    {
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
+        cut.Find("#np-amount").Input("5");
+        Assert.Contains("As in Settings (30 minutes)", cut.Find("#np-expiry").TextContent);
+        cut.Find("#np-expiry").Change("1440");
+        Buttons(cut, "Create payment").Single().Click();
+        cut.WaitForAssertion(() => Assert.Equal(86400, api.CreatedSession?["expiresInSeconds"]?.GetValue<int>()));
+    }
+
+    [Fact]
+    public void Settings_are_in_groups_to_jump_to()
+    {
+        var cut = RenderSection("settings");
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll(".dash-jump a")));
+        foreach (var link in cut.FindAll(".dash-jump a"))
+        {
+            var href = link.GetAttribute("href")!;
+            Assert.StartsWith("/merchant/settings", href);
+            Assert.NotNull(cut.Find("section" + href[href.IndexOf('#')..]));
+        }
     }
 
     // ----- Settings are saved together -----
@@ -807,7 +884,7 @@ public class DashboardTests : BunitContext
     {
         api.DdSurfacesEnabled = surfaces;
         api.DigiDollarEnabled = ddOn;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
 
         Assert.Equal(offered, Buttons(cut, "DigiDollar").Any());
@@ -817,13 +894,14 @@ public class DashboardTests : BunitContext
     public void A_DigiDollar_link_posts_the_dollars_in_cents_with_no_price_lookup()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        api.DefaultCurrency = "DGB";
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
 
-        cut.Find("#link-amount-dd").Input("40");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("40");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         var body = api.CreatedSession!;
@@ -837,32 +915,32 @@ public class DashboardTests : BunitContext
     public void A_DigiDollar_link_outside_the_limits_cannot_be_created()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
 
-        cut.Find("#link-amount-dd").Input("0.50");
+        cut.Find("#np-amount").Input("0.50");
 
-        Assert.True(Buttons(cut, "Create payment link").Single().HasAttribute("disabled"));
+        Assert.True(Buttons(cut, "Create payment").Single().HasAttribute("disabled"));
     }
 
     [Fact]
     public void Switching_a_link_to_DigiDollar_keeps_a_USD_amount_and_clears_any_other()
     {
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-fiat")));
-        cut.Find("#link-amount-fiat").Input("12.5");
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
+        cut.Find("#np-amount").Input("12.5");
 
         Buttons(cut, "DigiDollar").Single().Click();
-        Assert.Equal("12.5", cut.Find("#link-amount-dd").GetAttribute("value"));
+        Assert.Equal("12.5", cut.Find("#np-amount").GetAttribute("value"));
 
         Buttons(cut, "DGB").First().Click();
-        cut.Find("#link-amount-dgb").Change("300");
+        cut.Find("#np-amount").Input("300");
         Buttons(cut, "DigiDollar").Single().Click();
-        Assert.Equal("0", cut.Find("#link-amount-dd").GetAttribute("value"));
+        Assert.True(string.IsNullOrEmpty(cut.Find("#np-amount").GetAttribute("value")));
     }
 
     [Fact]
@@ -871,11 +949,11 @@ public class DashboardTests : BunitContext
         AllowDd();
         // specs/035: making a DD payment needs no outside service, so it fails only when DD can't be taken (turned off).
         api.CreateError = (HttpStatusCode.BadRequest, """{"error":"digidollar_not_enabled_for_store"}""");
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "DigiDollar")));
         Buttons(cut, "DigiDollar").Single().Click();
-        cut.Find("#link-amount-dd").Input("40");
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("40");
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.Contains("DigiDollar isn't turned on for this store", cut.Markup));
         api.CreateError = null;
@@ -912,10 +990,10 @@ public class DashboardTests : BunitContext
         api.DefaultCurrency = "DD";
         api.DdSurfacesEnabled = true;
         api.DigiDollarEnabled = false;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-currency")));
-        Assert.Contains("USD", cut.Find("#link-currency").TextContent);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-currency")));
+        Assert.Contains("USD", cut.Find("#np-currency").TextContent);
         Assert.Empty(Buttons(cut, "DigiDollar"));
     }
 
@@ -924,9 +1002,9 @@ public class DashboardTests : BunitContext
     {
         api.DefaultCurrency = "DD";
         AllowDd();
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
 
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#link-amount-dd")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#np-amount")));
     }
 
     // ----- Buyer choice (specs/033 US3) -----
@@ -987,13 +1065,13 @@ public class DashboardTests : BunitContext
     {
         AllowDd();
         api.Price = 0.0123m;
-        var cut = RenderSection("links");
+        var cut = RenderSection("new");
         cut.WaitForAssertion(() => Assert.NotEmpty(Buttons(cut, "Your currency")));
         Buttons(cut, "Your currency").First().Click();
         cut.WaitForAssertion(() => Assert.Contains("1 DGB = $0.0123 USD", cut.Markup));
-        cut.Find("#link-amount-fiat").Input("12.50");
-        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment link").Single().HasAttribute("disabled")));
-        Buttons(cut, "Create payment link").Single().Click();
+        cut.Find("#np-amount").Input("12.50");
+        cut.WaitForAssertion(() => Assert.False(Buttons(cut, "Create payment").Single().HasAttribute("disabled")));
+        Buttons(cut, "Create payment").Single().Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(api.CreatedSession));
         Assert.True(api.CreatedSession!["buyerChoice"]!.GetValue<bool>());

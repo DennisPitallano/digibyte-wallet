@@ -26,21 +26,21 @@
                     Digi<span class="text-dgb-500">Pay</span>
                 </h1>
                 <p class="text-base text-slate-600 dark:text-slate-400 max-w-md leading-relaxed">
-                    A non-custodial DigiByte payment gateway. Drop it on any site and accept DGB in under a minute — DigiPay never holds your keys or funds.
+                    Take DigiByte payments in your shop, on your website or with a link. The money goes straight to your own wallet.
                 </p>
-                <div class="flex flex-wrap justify-center gap-2 mt-1">
-                    <a href="@ProductStatus.RoadmapHref" class="text-[10px] font-bold text-dgb-500 bg-dgb-500/10 border border-dgb-500/20 px-2 py-1 rounded-full no-underline">@ProductStatus.Stage</a>
-                    <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200/60 dark:border-emerald-700/40 px-2 py-1 rounded-full">MIT License</span>
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-dgb-800 border border-slate-200/60 dark:border-dgb-700/40 px-2 py-1 rounded-full">.NET 10 + Blazor SSR</span>
-                    <span class="text-[10px] font-bold text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-dgb-800 border border-slate-200/60 dark:border-dgb-700/40 px-2 py-1 rounded-full">Non-custodial</span>
-                </div>
+                <a href="/merchant" class="btn-primary mt-2">Start taking payments</a>
             </div>
 
-            @* Pitch — what DigiPay is, in one paragraph *@
             <section class="card p-5 sm:p-6">
-                <h2 class="text-base font-bold mb-2">What DigiPay is</h2>
-                <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed m-0">
-                    DigiPay is the payment gateway half of the <a href="https://dgbwallet.app" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">dgbwallet.app</a> project. The wallet is for users; DigiPay is for merchants — the same stack, the same team, the same chain. Paste an xpub or a receive address, sign in with Digi-ID, get a REST API + hosted checkout + signed webhooks. No custody, no KYC, no middleman.
+                <h2 class="text-base font-bold mb-3">What that means for you</h2>
+                <ul class="list-none p-0 m-0 flex flex-col gap-3 text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                    <li><strong class="text-slate-900 dark:text-white">Your money is yours.</strong> Customers pay your wallet directly. DigiPay never holds your money and can't spend it.</li>
+                    <li><strong class="text-slate-900 dark:text-white">Price in your own currency.</strong> Customers pay the same in DigiByte, at the live price.</li>
+                    <li><strong class="text-slate-900 dark:text-white">No password to lose.</strong> You sign in by approving it in your DigiByte wallet.</li>
+                    <li><strong class="text-slate-900 dark:text-white">Open to everyone.</strong> The code is public, so anyone can check how it works or run their own.</li>
+                </ul>
+                <p class="text-sm text-slate-600 dark:text-slate-400 leading-relaxed m-0 mt-4">
+                    DigiPay is for shops; its sister app, the <a href="https://dgbwallet.app" target="_blank" rel="noopener" class="text-dgb-500 hover:underline">DigiByte Wallet</a>, is for everyone who pays. The same people make both.
                 </p>
             </section>
 
@@ -56,7 +56,7 @@
                     </div>
                     <div class="flex-1 min-w-0">
                         <p class="text-sm font-semibold text-slate-900 dark:text-white m-0">DigiByte Wallet</p>
-                        <p class="text-xs text-slate-500 dark:text-slate-400 m-0">dgbwallet.app — companion PWA for buyers and merchants</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 m-0">dgbwallet.app — the wallet to pay and get paid with</p>
                     </div>
                     <Icon Name="external-link" Class="w-4 h-4 text-slate-400 shrink-0" />
                 </a>
@@ -162,6 +162,10 @@
             @* Tech stack chips *@
             <section>
                 <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-3">Built with</h2>
+                <div class="flex flex-wrap gap-2 mb-3">
+                    <a href="@ProductStatus.RoadmapHref" class="text-[10px] font-bold text-dgb-500 bg-dgb-500/10 border border-dgb-500/20 px-2 py-1 rounded-full no-underline">@ProductStatus.Stage</a>
+                    <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-900/20 border border-emerald-200/60 dark:border-emerald-700/40 px-2 py-1 rounded-full">MIT License</span>
+                </div>
                 <div class="flex flex-wrap gap-1.5">
                     @foreach (var tech in techStack)
                     {

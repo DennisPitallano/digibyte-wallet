@@ -1,4 +1,4 @@
-@* Frame shared by the developer docs pages (/docs, /docs/api, /docs/woocommerce, /docs/pos).
+@* Frame shared by the developer docs pages (/docs and everything under it).
    Wide screens: a sticky left menu listing every docs page, with this page's sections nested under it.
    Phones and tablets: the menu folds into one "On this page" disclosure above the content, so the page
    starts with its own text instead of a long list of links. Styles live in css/digipay-docs.css. *@
@@ -29,6 +29,7 @@
     </aside>
 
     <div class="dp-docs-main">
+        <DocsSearch />
         <details class="dp-docs-mobile">
             <summary>
                 <Icon Name="list" Class="w-4 h-4 shrink-0" />
@@ -67,7 +68,10 @@
     /// <summary>Every page in the developer docs, in reading order. Shared by the site menu and footer.</summary>
     public static readonly (string Href, string Label)[] Pages =
     [
-        ("/docs", "Quickstart & guide"),
+        ("/docs", "Quickstart"),
+        ("/docs/payments", "Payments and checkout"),
+        ("/docs/webhooks", "Webhooks"),
+        ("/docs/tools", "Signs, map and tips"),
         ("/docs/api", "API reference"),
         ("/sdks", "SDKs"),
         ("/docs/woocommerce", "WooCommerce plugin"),

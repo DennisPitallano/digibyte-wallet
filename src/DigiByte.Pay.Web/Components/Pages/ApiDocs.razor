@@ -36,7 +36,7 @@
 }
 
 <main id="main" class="flex-1 page-enter">
-    <DocsLayout Current="/docs/api" Toc="toc">
+    <DocsLayout Current="/docs/api" Toc="Toc">
         <article class="dp-docs-article">
             <p class="dp-docs-eyebrow">Developer docs</p>
             <h1 class="dp-docs-title slide-up">API reference</h1>
@@ -106,7 +106,7 @@
 
             @* ===================== Sessions ===================== *@
             <DocsHeading Id="sessions">Sessions</DocsHeading>
-            <p class="@P">A session is one invoice: an amount, an address to pay, and a status that moves from <InlineCode>pending</InlineCode> to <InlineCode>confirmed</InlineCode> (or <InlineCode>expired</InlineCode>, <InlineCode>underpaid</InlineCode>, <InlineCode>refunded</InlineCode>, <InlineCode>voided</InlineCode>). See <a href="/docs#lifecycle" class="text-dgb-500 hover:underline">how a payment flows</a>.</p>
+            <p class="@P">A session is one invoice: an amount, an address to pay, and a status that moves from <InlineCode>pending</InlineCode> to <InlineCode>confirmed</InlineCode> (or <InlineCode>expired</InlineCode>, <InlineCode>underpaid</InlineCode>, <InlineCode>refunded</InlineCode>, <InlineCode>voided</InlineCode>). See <a href="/docs/payments#lifecycle" class="text-dgb-500 hover:underline">how a payment flows</a>.</p>
 
             <Endpoint Method="POST" Path="/v1/pay/sessions" Auth="API key" Id="create-session">
                 <p class="@Small">Create a payment session.</p>
@@ -251,7 +251,7 @@
             </Endpoint>
 
             <Endpoint Method="GET" Path="/v1/pay/stores/{id}/donation-address" Auth="API key" Id="donation-address">
-                <p class="@Small m-0">A stable address for <a href="/docs#donation-button" class="text-dgb-500 hover:underline">donation buttons</a>, as <InlineCode>{ address, mode }</InlineCode>. In xpub mode it's derivation index 0, which is then reserved (invoices start at 1). In address mode it's the configured address. <InlineCode>400</InlineCode> if the store has no receive address.</p>
+                <p class="@Small m-0">A stable address for <a href="/docs/tools#donation-button" class="text-dgb-500 hover:underline">donation buttons</a>, as <InlineCode>{ address, mode }</InlineCode>. In xpub mode it's derivation index 0, which is then reserved (invoices start at 1). In address mode it's the configured address. <InlineCode>400</InlineCode> if the store has no receive address.</p>
                 <p class="@Small m-0">With <InlineCode>?currency=DD</InlineCode> it returns the store's DigiDollar donation address (<InlineCode>mode: "dd"</InlineCode>): the next address from the store's DigiDollar key, taken on the first call and kept until the key changes. Needs DigiDollar on for the store and offered by DigiPay beyond the API, otherwise <InlineCode>400 digidollar_not_enabled_for_store</InlineCode>. DD tips go straight to the merchant's wallet.</p>
             </Endpoint>
 
@@ -578,7 +578,7 @@
 </main>
 
 @code {
-    private static readonly DocsTocItem[] toc =
+    internal static readonly DocsTocItem[] Toc =
     [
         new("authentication", "Authentication"),
         new("register", "Register (headless)"),

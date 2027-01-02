@@ -189,6 +189,28 @@ public class PosRenderTests : BunitContext
         Assert.Equal("true", cut.FindAll("button.dp-pos-tip").First(b => b.TextContent.Trim() == "10%").GetAttribute("aria-pressed"));
     }
 
+    [Theory]
+    [InlineData("/pos#pair=ab2c9d", "AB2C9D")]
+    [InlineData("/pos#pair=<script>", "")]
+    [InlineData("/pos", "")]
+    public void A_scanned_code_is_filled_in_but_waits_for_a_tap(string address, string code)
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        Services.AddLogging();
+        Services.AddSingleton(new PayApiUrl("http://127.0.0.1:1"));
+        Services.AddSingleton<IHttpClientFactory>(api);
+        Services.AddScoped<ToastService>();
+        Services.AddScoped<LiveAnnouncer>();
+        var nav = Services.GetRequiredService<Microsoft.AspNetCore.Components.NavigationManager>();
+        nav.NavigateTo(address);
+        var cut = Render<Pos>();
+
+        cut.WaitForAssertion(() => Assert.Equal(code, cut.Find("#pos-pair-code").GetAttribute("value") ?? ""));
+        var connect = cut.FindAll("button").Single(b => b.TextContent.Trim() == "Connect this device"); // nothing was claimed
+        Assert.Equal(code == "", connect.HasAttribute("disabled"));
+        if (code != "") Assert.EndsWith("/pos", nav.Uri);
+    }
+
     [Fact]
     public void Pairing_fields_have_real_labels()
     {

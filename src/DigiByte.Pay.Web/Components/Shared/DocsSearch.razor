@@ -1,0 +1,45 @@
+@inject NavigationManager Nav
+@* Finds a docs section by name. It searches headings and the other names people use for them (DocsIndex), here on the
+   server: nothing is loaded for it and no search service is asked. *@
+<search class="dp-docs-search">
+    <form @onsubmit="OpenFirst" @onsubmit:preventDefault>
+        <label class="sr-only" for="docs-search">Search the docs</label>
+        <Icon Name="search" Class="w-4 h-4" />
+        <input id="docs-search" type="search" class="input" placeholder="Search the docs" maxlength="60" autocomplete="off" spellcheck="false"
+               @bind="query" @bind:event="oninput" @onkeydown="ClearOnEscape" />
+    </form>
+    @if (!string.IsNullOrWhiteSpace(query))
+    {
+        var found = DocsIndex.Find(query);
+        <p class="sr-only" role="status">@(found.Count == 0 ? "Nothing found" : found.Count == 1 ? "1 result" : $"{found.Count} results")</p>
+        @if (found.Count == 0)
+        {
+            <p class="dp-docs-search-none">Nothing found for “@query.Trim()”. Try one word, like “webhook” or “refund”.</p>
+        }
+        else
+        {
+            <ul aria-label="Search results">
+                @foreach (var e in found)
+                {
+                    <li><a href="@e.Href" @onclick="() => query = null"><strong>@e.Label</strong><span>@(e.Href.Contains('#') ? e.Page : "Whole page")</span></a></li>
+                }
+            </ul>
+        }
+    }
+</search>
+
+@code {
+    private string? query;
+
+    private void OpenFirst()
+    {
+        if (DocsIndex.Find(query, 1) is not [var first]) return;
+        query = null;
+        Nav.NavigateTo(first.Href);
+    }
+
+    private void ClearOnEscape(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape") query = null;
+    }
+}

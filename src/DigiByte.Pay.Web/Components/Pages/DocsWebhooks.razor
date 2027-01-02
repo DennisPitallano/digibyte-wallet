@@ -1,0 +1,52 @@
+@page "/docs/webhooks"
+@layout SiteLayout
+
+<PageTitle>Webhooks: developer docs — DigiPay</PageTitle>
+<HeadContent><SocialTags Title="Webhooks" Description="How your server hears that a payment was seen, paid or confirmed, and how to check that the message is real." /></HeadContent>
+
+@{
+    const string P = "leading-relaxed text-slate-700 dark:text-slate-300 mb-3";
+    const string Ul = "space-y-2 leading-relaxed text-slate-700 dark:text-slate-300 list-disc pl-5 mb-3";
+}
+
+<main id="main" class="flex-1 page-enter">
+    <DocsLayout Current="/docs/webhooks" Toc="Toc">
+        <article class="dp-docs-article">
+            <p class="dp-docs-eyebrow">Developer docs</p>
+            <h1 class="dp-docs-title slide-up">Webhooks</h1>
+            <p class="dp-docs-lead slide-up-delay-1">How your server hears that a payment was seen, paid or confirmed, and how to check that the message is real.</p>
+
+            <DocsHeading Id="webhooks">How webhooks work</DocsHeading>
+            <p class="@P">
+                Every state change sends a signed <InlineCode>POST</InlineCode> to the store's webhook URL. Events:
+                <InlineCode>session.seen</InlineCode>, <InlineCode>session.paid</InlineCode>, <InlineCode>session.confirmed</InlineCode>,
+                <InlineCode>session.underpaid</InlineCode>, <InlineCode>session.expired</InlineCode>, <InlineCode>session.refunded</InlineCode>,
+                <InlineCode>session.voided</InlineCode>, and <InlineCode>webhook.test</InlineCode> when you ask for one.
+                The <a href="/docs/api#webhook-events" class="text-dgb-500 hover:underline">events table</a> says exactly when each fires.
+            </p>
+            <ul class="@Ul">
+                <li><InlineCode>X-DigiPay-Event</InlineCode>: the event name (also in the body as <InlineCode>event</InlineCode>).</li>
+                <li><InlineCode>X-DigiPay-Signature</InlineCode>: <InlineCode>sha256=</InlineCode> followed by the hex HMAC-SHA256 of the raw body, keyed with the store's webhook secret.</li>
+                <li><InlineCode>X-DigiPay-Delivery</InlineCode>: the id of this delivery attempt (<InlineCode>wdel_…</InlineCode>). Each retry or replay gets a new one, so use it for logging, not for de-duplication.</li>
+            </ul>
+            <p class="@P">
+                <strong>Retries.</strong> If your server can't be reached, times out, or answers <InlineCode>5xx</InlineCode>, <InlineCode>408</InlineCode> or
+                <InlineCode>429</InlineCode>, DigiPay tries again after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, then stops. Other
+                <InlineCode>4xx</InlineCode> answers aren't retried. Every attempt appears in the dashboard's delivery log, where <em>Replay</em> sends it again.
+            </p>
+            <p class="@P">
+                <strong>De-duplicate on the session.</strong> Retries and replays mean you can receive the same event more than once, and each one is rebuilt from
+                the session's current state. Treat <InlineCode>session.id</InlineCode> plus <InlineCode>event</InlineCode> as the key, and let
+                <InlineCode>session.status</InlineCode> decide what your order should look like. Answer <InlineCode>200</InlineCode> to events you don't use.
+            </p>
+            <p class="@P">The API reference lists every <a href="/docs/api#webhook-events" class="text-dgb-500 hover:underline">event</a>, the <a href="/docs/api#webhook-body" class="text-dgb-500 hover:underline">body</a> and the <a href="/docs/api#webhook-retries" class="text-dgb-500 hover:underline">retries</a>, with code to <a href="/docs/api#verify-signature" class="text-dgb-500 hover:underline">verify the signature</a>.</p>
+        </article>
+    </DocsLayout>
+</main>
+
+@code {
+    internal static readonly DocsTocItem[] Toc =
+    [
+        new("webhooks", "How webhooks work"),
+    ];
+}

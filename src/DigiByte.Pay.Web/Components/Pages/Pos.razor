@@ -4,6 +4,7 @@
 @inject IHttpClientFactory HttpFactory
 @inject PayApiUrl PayApi
 @inject IJSRuntime JS
+@inject NavigationManager Nav
 @inject IServiceProvider Services
 @inject LiveAnnouncer Announcer
 @inject ILogger<Pos> Log
@@ -33,19 +34,16 @@
                     <img src="/digipay-logo.svg" alt="" class="w-10 h-10" />
                     <div>
                         <div class="text-lg font-extrabold tracking-tight">Digi<span class="text-dgb-500">Pay</span> POS</div>
-                        <div class="dp-pos-muted dp-pos-small">Pair this device to start taking payments</div>
+                        <div class="dp-pos-muted dp-pos-small">Connect this device to start taking payments</div>
                     </div>
                 </header>
 
-                <div class="segmented">
-                    <button type="button" class="segmented-item" aria-pressed="@(pairMode == "code" ? "true" : "false")"
-                            @onclick="@(() => pairMode = "code")">Pairing code</button>
-                    <button type="button" class="segmented-item" aria-pressed="@(pairMode == "key" ? "true" : "false")"
-                            @onclick="@(() => pairMode = "key")">API key</button>
-                </div>
-
                 @if (pairMode == "code")
                 {
+                    @if (codeScanned)
+                    {
+                        <p class="m-0 text-center" role="status">The code from your dashboard is filled in. Connect this device?</p>
+                    }
                     <label for="pos-pair-code" class="section-label block">
                         Enter the 6-character code from your dashboard
                     </label>
@@ -55,7 +53,7 @@
                            class="input dp-pos-pair-code" />
                     <button class="btn-primary w-full" aria-busy="@(busy ? "true" : null)"
                             @onclick="ClaimPairingAsync" disabled="@(busy || string.IsNullOrWhiteSpace(pairCode))">
-                        @(busy ? "Pairing…" : "Pair this device")
+                        @(busy ? "Connecting…" : "Connect this device")
                     </button>
                 }
                 else
@@ -81,6 +79,11 @@
                 {
                     <p class="dp-pos-error text-center" role="alert">@pairError</p>
                 }
+
+                @* Few shops need a key: it is for setting up tablets without a dashboard. *@
+                <button type="button" class="btn-ghost btn-sm self-center" @onclick="@(() => { pairMode = pairMode == "code" ? "key" : "code"; pairError = null; })">
+                    @(pairMode == "code" ? "Use an API key instead" : "Use a code from the dashboard")
+                </button>
 
                 <p class="dp-pos-muted dp-pos-small text-center mt-2">
                     Tip: add this page to your home screen for a full-screen experience.
@@ -561,6 +564,20 @@
     </div>
 }
 
+@* A new code was scanned on a tablet that is already connected *@
+@if (scannedWhilePaired)
+{
+    <div class="dp-pos-overlay" @onclick="() => scannedWhilePaired = false">
+        <div id="pos-scanned-dialog" class="dp-pos-dialog dp-pos-panel-dialog is-narrow" role="dialog" aria-modal="true" aria-labelledby="pos-scanned-title" @onclick:stopPropagation>
+            <h2 id="pos-scanned-title" class="block-title">Already connected</h2>
+            <p class="dp-pos-muted">This device takes payments for @device?.StoreName. To use the new code, unpair it first in the menu, then scan the code again.</p>
+            <div class="dp-pos-dialog-actions">
+                <button type="button" class="btn-primary" data-autofocus @onclick="() => scannedWhilePaired = false">OK</button>
+            </div>
+        </div>
+    </div>
+}
+
 @* Unpair confirmation *@
 @if (showUnpair)
 {
@@ -731,6 +748,8 @@
     private Screen screen = Screen.Pair;
     private string pairMode = "code";
     private string pairCode = "";
+    private bool codeScanned;
+    private bool scannedWhilePaired;
 
     /// <summary>Nothing in progress: the keypad with no amount, no dialog, nothing being created. pos-store.js only
     /// reloads the till for a new version while this is true (the data-idle attribute on the root).</summary>
@@ -1066,6 +1085,7 @@
             device = stored;
             screen = Screen.Keypad;
         }
+        ReadScannedCode();
         hasPin = await JS.InvokeAsync<bool>("digipayPos.hasPin");
         // The till currency, checked against the wallet's list (an old or edited value falls back to DGB).
         var savedCurrency = PosEntry.NormalizeCurrency(await JS.InvokeAsync<string?>("digipayPos.loadCurrency"));
@@ -1106,6 +1126,7 @@
                 : showSettings ? "pos-settings-dialog"
                 : showCurrencyPicker ? "pos-currency-dialog"
                 : showShiftReport ? "pos-shift-dialog"
+                : scannedWhilePaired ? "pos-scanned-dialog"
                 : showUnpair ? "pos-unpair-dialog"
                 : showMenu ? "pos-menu-dialog"
                 : null;
@@ -1129,13 +1150,14 @@
         else if (showSettings) CloseSettings();
         else if (showCurrencyPicker) CloseCurrencyPicker();
         else if (showShiftReport) showShiftReport = false;
+        else if (scannedWhilePaired) scannedWhilePaired = false;
         else if (showUnpair) showUnpair = false;
         else if (showMenu) showMenu = false;
         StateHasChanged();
     });
 
     private bool AnyDialogOpen =>
-        showPinChallenge || showSettings || showCurrencyPicker || showShiftReport || showUnpair || showMenu
+        showPinChallenge || showSettings || showCurrencyPicker || showShiftReport || showUnpair || scannedWhilePaired || showMenu
         || confirmCancelSeen || pendingCurrency is not null;
 
     /// <summary>
@@ -1385,6 +1407,24 @@
     }
 
     // ----- Pairing ------------------------------------------------------------------------
+
+    /// <summary>
+    /// A code scanned from the dashboard arrives as /pos#pair=CODE. It is only filled in: someone at the device has to
+    /// press the button, so a link that somebody sent can't connect this device to another store.
+    /// </summary>
+    private void ReadScannedCode()
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(new Uri(Nav.Uri).Fragment, "^#pair=([A-Za-z0-9]{4,8})$");
+        if (!match.Success) return;
+        if (screen == Screen.Pair)
+        {
+            pairCode = match.Groups[1].Value.ToUpperInvariant();
+            codeScanned = true;
+        }
+        else scannedWhilePaired = true;
+        // Out of the address, so a reload or a bookmark doesn't bring an old code back.
+        Nav.NavigateTo("/pos", replace: true);
+    }
 
     private async Task ClaimPairingAsync()
     {
