@@ -2,7 +2,7 @@
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
 import { addCallouts, countries } from './callouts.js';
-import { buildCard, countryName, CATEGORIES } from './card.js';
+import { buildCard, countryName, flag, CATEGORIES } from './card.js';
 import { zoomFor } from './earth.js';
 import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
@@ -25,6 +25,8 @@ const SIZES = ['peek', 'half', 'full'];
 const PEEK = 176;
 /** Where the globe opens. */
 const OPENING = { lat: 25, lon: 10 };
+/** How long the map takes to fade when the view changes, in milliseconds, as in digipay-map.css. */
+const FADE = 180;
 /** How long "Surprise me" flies, in milliseconds. */
 const FLIGHT = 3500;
 
@@ -61,11 +63,13 @@ export async function mount(root) {
     // While the view is the one "Near me" chose, streets would tell another company where the visitor is.
     let aroundMe = false;
     const WHY_NO_STREETS = 'Move the map to see streets. Until then your position stays in this browser.';
-    const rest = stillness(window, signal);
+    const play = part('play');
+    let rest = stillness(window, signal, { except: play, onStop: () => showPlay() });
+    let turning = false;
     let flat = false;      // the flat view of whole countries instead of the globe
     let surprised = null;  // the last one "Surprise me" went to
 
-    const phone = () => window.matchMedia('(max-width: 767px)').matches;
+    const narrow = window.matchMedia('(max-width: 767px)'), phone = () => narrow.matches;
     const json = (body, signal) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal });
     const towns = (q, abort) => read('/places', json({ q }, abort));
     const say = (text, quiet = false) => {
@@ -153,25 +157,94 @@ export async function mount(root) {
 
     const showPlaces = () => {
         pins?.set(shown);
-        if (!base) return;
         const found = countries(shown);
+        drawCountries(found);
+        if (!base) return;
         callouts?.set(found);
         base.countries.count(new Map(found.map(c => [c.cc, c.count])));
     };
+
+    /** Goes to the places of a country; without a map the list shows them. */
+    function showCountry(members) {
+        [moved, atMe, aroundMe] = [true, false, false];
+        picked = base ? null : members;
+        closeCard(false);
+        say('');
+        if (base) { holdStreets(); fit(members, 11); }
+        drawList();
+    }
+
+    /** The same countries as the cards on the map, for everyone: by keyboard, by screen reader and without a map. */
+    function drawCountries(found) {
+        const all = part('countries'), open = found.length > 1;
+        all.hidden = !open;
+        all.querySelector('summary').textContent = `Countries (${found.length})`;
+        const focused = all.contains(document.activeElement) ? document.activeElement.dataset.cc : null;
+        all.querySelector('ul').replaceChildren(...found.map(({ cc, count, members }) => {
+            const item = make('li'), go = button('map-country', undefined, () => { all.open = false; showCountry(members); part('title').focus(); });
+            go.dataset.cc = cc;
+            go.append(flag(cc), make('span', '', countryName(cc)), make('span', 'map-country-count', `${count.toLocaleString('en')} ${count === 1 ? 'place' : 'places'}`));
+            item.append(go);
+            return item;
+        }));
+        if (focused) (all.querySelector(`[data-cc="${focused}"]`) ?? part('title')).focus({ preventScroll: true });
+    }
+
+    /** The button that stops the globe and lets it turn again; only while there is a whole globe. */
+    function showPlay() {
+        turning &&= rest.still;
+        play.hidden = !base || flat || base.map.getZoom() >= WORLD_ZOOM;
+        const label = turning ? 'Stop the globe' : 'Turn the globe';
+        if (play.getAttribute('aria-label') === label) return;
+        play.setAttribute('aria-label', label);
+        play.title = label;
+        play.dataset.turning = turning;
+    }
+    /** @param asked whether the visitor pressed the button, which goes before the device's setting for less motion */
+    function startTurning(asked) {
+        turning = true;
+        if (asked) {
+            rest.stop();
+            turning = true;
+            rest = stillness(window, signal, { except: play, onStop: () => showPlay() });
+        }
+        turn(base.map, rest, asked ? { reduced: () => false } : {});
+        showPlay();
+    }
+    on(play, 'click', () => { if (turning) rest.stop(); else startTurning(true); });
 
     const views = part('views');
     /** Shows the globe or the flat view. From further out than one country, all of the world again. */
     function setFlat(value, whole = true) {
         flat = value;
-        for (const choice of views.children) choice.setAttribute('aria-pressed', String((choice.dataset.view === 'flat') === flat));
+        markView(flat);
+        showPlay();
         part('legend').hidden = !flat || !base;
         if (!base) return;
-        base.setFlat(flat);
-        const { map } = base;
+        const there = base.setFlat(flat), { map } = base;
         if (whole && map.getZoom() < WORLD_ZOOM) map.jumpTo({ center: flat ? [OPENING.lon, OPENING.lat] : map.getCenter(), zoom: flat ? wholeWorld() : wholeGlobe() });
         // So that what hangs on the map's moves follows, also when it didn't.
         map.fire('move');
         showLegend();
+        return there;
+    }
+    const markView = wanted => { for (const choice of views.children) choice.setAttribute('aria-pressed', String((choice.dataset.view === 'flat') === wanted)); };
+    const wait = time => new Promise(done => setTimeout(done, time));
+    let change = 0;
+    /** Changes the view behind a short fade, which also hides that the countries still have to arrive. */
+    async function fadeTo(value) {
+        const mine = ++change, canvas = part('canvas');
+        markView(value);
+        if (base && !reducedMotion()) {
+            canvas.classList.add('is-changing');
+            await wait(FADE);
+            // Pressed again meanwhile, or gone.
+            if (mine !== change || signal.aborted) return;
+        }
+        const there = value === flat ? null : setFlat(value);
+        keep();
+        await Promise.race([there, wait(800)]);
+        if (mine === change) canvas.classList.remove('is-changing');
     }
     /** The colours are only there while the whole world is. */
     const showLegend = () => { part('legend').hidden = !flat || base.map.getZoom() >= COUNTRIES_UNTIL; };
@@ -185,8 +258,7 @@ export async function mount(root) {
         if (!choice) return;
         rest.stop();
         say('');
-        setFlat(choice.dataset.view === 'flat');
-        keep();
+        fadeTo(choice.dataset.view === 'flat');
     });
 
     async function startMap() {
@@ -205,13 +277,13 @@ export async function mount(root) {
         makeRoom();
         callouts = addCallouts(map, {
             flat: () => flat,
-            // Clear of the buttons on the map. On a phone the cards would hide the globe.
-            room: () => phone() ? null : { top: 64, right: 16, bottom: flat ? 64 : 40, left: 16 },
+            // Clear of the buttons on the map. A phone has room for one card, and in the flat view for the legend only.
+            room: () => phone() ? flat ? null : { one: true, top: 64, right: 8, bottom: map.getPadding().bottom + 8, left: 8 } : { top: 64, right: 16, bottom: flat ? 64 : 40, left: 16 },
             onPoint: () => rest.stop(),
-            onChoose: goTogether,
+            onChoose: showCountry,
         });
         setFlat(flat, false);
-        map.on('zoom', showLegend);
+        map.on('zoom', () => { showLegend(); showPlay(); });
         showPlaces();
         on(window, 'resize', makeRoom);
         base.streets.hold(aroundMe);
@@ -227,7 +299,6 @@ export async function mount(root) {
             if (!picked && !opened) drawList();
         });
         // Zooming in on where "Near me" put the map would still give away where that is; moving away from it is a choice.
-        function goTogether(members) { away(); picked = null; closeCard(false); fit(members, 11); drawList(); }
         const away = () => { moved = true; atMe = aroundMe = false; holdStreets(); };
         map.on('dragstart', () => { away(); if (picked) { picked = null; drawList(); } });
         on(map.getCanvas(), 'keydown', e => { if (e.key.startsWith('Arrow')) away(); });
@@ -245,7 +316,7 @@ export async function mount(root) {
                 if (!cc) return;
                 say('');
                 const members = shown.filter(p => p.cc === cc);
-                if (members.length) goTogether(members);
+                if (members.length) showCountry(members);
                 else say(`No ${filters.size ? 'matching ' : ''}places in ${countryName(cc)} yet.`);
             }
         });
@@ -261,7 +332,8 @@ export async function mount(root) {
         });
         drawList();
         // Only the opening view turns, not one that a link or a reload asked for.
-        if (!moved && !opened && !flat) turn(map, rest);
+        if (!moved && !opened && !flat && rest.still && !reducedMotion()) startTurning(false);
+        else showPlay();
     }
     on(part('reload'), 'click', () => { part('partial').hidden = true; base?.load(); });
 

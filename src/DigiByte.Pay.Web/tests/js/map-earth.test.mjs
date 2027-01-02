@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { radiusOnScreen, sunFor, zoomFor } from '../../wwwroot/js/map/earth.js';
-import { cardBox, countries, overlap } from '../../wwwroot/js/map/callouts.js';
+import { cardBox, countries, overlap, single } from '../../wwwroot/js/map/callouts.js';
 
 test('the opening zoom gives the globe the size that was asked for', () => {
     for (const [pixels, lat, height] of [[270, 25, 730], [144, 25, 780], [400, -60, 1100]])
@@ -31,6 +31,16 @@ test('countries come with the most places first, at one of their places', () => 
     const fiji = countries([place('a', 'FJ', -17, 179), place('b', 'FJ', -17, -179), place('c', 'FJ', -17, 179.5)])[0];
     assert.ok(Math.abs(fiji.lon) > 178);
     assert.deepEqual(countries([]), []);
+});
+
+test('a phone shows one country, and keeps it while it is well in view', () => {
+    const at = (lat, lon) => countries([{ cc: 'XX', lat, lon }])[0].vector;
+    const all = countries([['DE', 52, 13, 5], ['NG', 7, 3, 2], ['PE', -12, -77, 9]].flatMap(([cc, lat, lon, n]) => Array.from({ length: n }, () => ({ cc, lat, lon }))));
+    assert.equal(single(all, at(25, 10)).cc, 'DE');
+    assert.equal(single(all, at(25, 10), 'NG').cc, 'NG');
+    assert.equal(single(all, at(-10, -75), 'DE').cc, 'PE');
+    assert.equal(single(all, at(0, 180), 'PE'), null);
+    assert.equal(single([], at(0, 0)), null);
 });
 
 test('a card stands on the outer side of its country and stays on the stage', () => {

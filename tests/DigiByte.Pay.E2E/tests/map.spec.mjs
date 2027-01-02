@@ -879,6 +879,8 @@ test('a merchant shows "Recently paid", confirms an old listing and puts a lapse
     await page.goto('/merchant');
     await page.locator('[data-map-notice="lapsed"] a').click();
     await expect(page.locator('[data-map-lapsed]')).toContainText('This listing left the map');
+    // Grey until the small map is there; halfway to its own colour it has too little contrast.
+    await expect(page.locator('[data-pin-middle]')).toBeEnabled();
     await expectNoSeriousA11yViolations(page);
     if (shots) await page.screenshot({ path: `${shots}/map-lapsed.png` });
     await page.locator('[data-put-back]').click();
@@ -1158,6 +1160,78 @@ test('the globe is a photo of Earth with cards for countries, and goes on withou
     expect(seen.errors).toEqual([]);
 });
 
+test('the globe stops and turns by its button, countries are listed, and a phone shows one of them', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    page.setDefaultTimeout(15_000);
+    const seen = watch(page);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await showWorld(page);
+    await page.goto('/map');
+    await ready(page);
+    await drawn(page);
+    const stop = page.getByRole('button', { name: 'Stop the globe' }), go = page.getByRole('button', { name: 'Turn the globe' });
+    await expect(stop).toBeVisible();
+    await stop.click();
+    await expect(go).toBeVisible();
+    await expect(async () => expect(await still(page)).toBe(true)).toPass();
+    await go.click();
+    await expect(stop).toBeVisible();
+    expect(await still(page)).toBe(false);
+    // Anything else still stops it too.
+    await page.keyboard.press('Shift');
+    await expect(go).toBeVisible();
+    // Pressed twice before the map has faded: the last one counts.
+    const choice = (name) => page.getByRole('group', { name: 'View of the world' }).getByRole('button', { name });
+    await choice('Flat').click();
+    await choice('Globe').click();
+    await expect(choice('Globe')).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('[data-map-canvas]')).toHaveCSS('opacity', '1');
+    await expect(page).toHaveURL(/\/map$/);
+    await choice('Flat').click();
+    await expect(page.getByRole('list', { name: 'Colours: places per country' })).toBeVisible();
+    await expect(go).toBeHidden();
+    await choice('Globe').click();
+    await expect(go).toBeVisible();
+
+    // The countries by keyboard.
+    const summary = page.locator('[data-map-countries] summary');
+    await expect(summary).toHaveText('Countries (4)');
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    const peru = page.getByRole('button', { name: /^Peru\s*1 place$/ });
+    await expect(peru).toBeVisible();
+    await expect.poll(() => peru.locator('img').evaluate((i) => i.naturalWidth)).toBe(80);
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.screenshot({ path: `${shots}/map-countries.png` });
+    await peru.focus();
+    await page.keyboard.press('Enter');
+    await expect(rows(page)).toHaveText(['Lima Lunch']);
+    await expect(page.locator('[data-map-title]')).toBeFocused();
+    expect([seen.outside, seen.errors]).toEqual([[], []]);
+
+    // Pressing the button asks for it, also on a device set to less motion. Without a flag there are letters.
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', hasTouch: true, isMobile: true });
+    const phone = await context.newPage();
+    phone.setDefaultTimeout(15_000);
+    await showWorld(phone);
+    await phone.route('**/flags/de.webp', (r) => r.abort());
+    await phone.goto('/map');
+    await ready(phone);
+    await drawn(phone);
+    const card = phone.locator('.map-callout');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('Germany');
+    await expect(card.locator('.map-flag')).toHaveText('DE');
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expectNoSeriousA11yViolations(phone);
+    await phone.getByRole('button', { name: 'Turn the globe' }).tap();
+    await expect(phone.getByRole('button', { name: 'Stop the globe' })).toBeVisible();
+    expect(await stillPhone(phone)).toBe(false);
+    await card.tap();
+    await expect(rows(phone)).toHaveText(['Berlin Bikes']);
+    await context.close();
+});
+
 for (const theme of ['light', 'dark']) test(`the flat view colours countries, and a link opens it (${theme})`, async ({ page }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(15_000);
@@ -1170,7 +1244,7 @@ for (const theme of ['light', 'dark']) test(`the flat view colours countries, an
     await ready(page);
     await drawn(page);
     const choice = (name) => page.getByRole('group', { name: 'View of the world' }).getByRole('button', { name });
-    const legend = page.getByRole('list', { name: 'Colours: places in a country' });
+    const legend = page.getByRole('list', { name: 'Colours: places per country' });
     await expect(choice('Globe')).toHaveAttribute('aria-pressed', 'true');
     await expect(legend).toBeHidden();
     // Only for those who want it.

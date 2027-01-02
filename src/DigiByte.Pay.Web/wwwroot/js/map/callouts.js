@@ -1,6 +1,6 @@
 // Cards beside the globe that say how many places a country has (specs/048 US6), each with a line to where they are. Only a shortcut for
 // the mouse and for touch, and hidden from screen readers: the search finds every country too.
-import { countryName } from './card.js';
+import { countryName, flag } from './card.js';
 import { PHOTO_UNTIL, radiusOnScreen } from './earth.js';
 
 const RADIANS = Math.PI / 180;
@@ -10,6 +10,8 @@ const GONE_FROM = PHOTO_UNTIL - 0.4;
 /** How far from the middle of the globe a country must be for a card beside it, as a share of the radius. One that has a card keeps it longer. */
 const NEW = [0.35, 0.88], KEEP = [0.22, 0.95];
 const GAP = 10;
+/** A dash and the space after it, as in digipay-map.css. */
+const DASH = 6;
 /** The line stops short of the place, or its dot would hide the number of the group there. */
 const SHORT = 24;
 
@@ -58,8 +60,21 @@ export function flatBox(point, { width, height }, stage) {
 }
 
 /**
+ * The one country for a phone, which has room for a single card: the one it had while that is well in view, otherwise the one with the
+ * most places near the middle of the globe, or the closest to it. Null when none is in view.
+ * @param towards the middle of the globe as a vector @param had its country code before
+ */
+export function single(all, towards, had) {
+    const near = country => dot(country.vector, towards);
+    const before = all.find(c => c.cc === had);
+    if (before && near(before) > 0.6) return before;
+    return all.find(c => near(c) > 0.8) ?? all.reduce((best, c) => near(c) > (best ? near(best) : 0.5) ? c : best, null);
+}
+
+/**
  * @param options.flat tells whether the flat view is on
- * @param options.room how much of the map to keep free at each side, in pixels: { top, right, bottom, left }, or null for no cards
+ * @param options.room how much of the map to keep free at each side, in pixels: { top, right, bottom, left }, or null for no cards; with `one`
+ * there is a single card at the bottom of the globe
  * @param options.onChoose called with the places of the country
  * @param options.onPoint called when someone points at a card
  */
@@ -67,11 +82,10 @@ export function addCallouts(map, { flat, room, onChoose, onPoint }) {
     const layer = document.createElement('div');
     layer.className = 'map-callouts';
     layer.setAttribute('aria-hidden', 'true');
-    const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     const hint = document.createElement('p');
     hint.className = 'map-callouts-hint';
     hint.textContent = 'Drag to spin · Pick a country';
-    layer.append(lines, hint);
+    layer.append(hint);
     map.getContainer().append(layer);
     let all = [];
     const shown = new Map();  // country code -> { card, line, spot }
@@ -82,17 +96,16 @@ export function addCallouts(map, { flat, room, onChoose, onPoint }) {
         card.type = 'button';
         card.tabIndex = -1;
         card.className = 'map-callout';
-        const code = document.createElement('span'), name = document.createElement('span'), count = document.createElement('strong');
-        code.className = 'map-callout-code';
-        [code.textContent, name.textContent] = [country.cc, countryName(country.cc)];
+        const name = document.createElement('span'), count = document.createElement('strong');
+        name.className = 'map-callout-name';
+        name.textContent = countryName(country.cc);
         count.textContent = `${country.count.toLocaleString('en')} ${country.count === 1 ? 'place' : 'places'}`;
-        card.append(code, name, count);
+        card.append(flag(country.cc), name, count);
         card.addEventListener('click', () => onChoose(country.members));
         card.addEventListener('pointerenter', () => onPoint());
-        const [line, spot] = ['line', 'circle'].map(tag => document.createElementNS('http://www.w3.org/2000/svg', tag));
-        spot.setAttribute('r', 4);
-        lines.append(line, spot);
-        layer.append(card);
+        // Plain boxes that are only moved and turned: drawing lines again in every frame halves the speed of a phone.
+        const [line, spot] = ['line', 'spot'].map(name => Object.assign(document.createElement('i'), { className: `map-callout-${name}` }));
+        layer.append(line, spot, card);
         shown.set(country.cc, { card, line, spot });
         return { width: card.offsetWidth, height: card.offsetHeight };
     }
@@ -108,16 +121,23 @@ export function addCallouts(map, { flat, room, onChoose, onPoint }) {
         const end = { x: Math.min(box.x + box.width, Math.max(box.x, point.x)), y: Math.min(box.y + box.height, Math.max(box.y, point.y)) };
         const away = Math.hypot(end.x - point.x, end.y - point.y), share = Math.min(1, SHORT / (away || 1));
         const start = { x: point.x + (end.x - point.x) * share, y: point.y + (end.y - point.y) * share };
-        for (const [name, value] of Object.entries({ x1: start.x, y1: start.y, x2: end.x, y2: end.y })) line.setAttribute(name, value);
-        spot.setAttribute('cx', start.x);
-        spot.setAttribute('cy', start.y);
+        // In whole dashes, so that its size seldom changes.
+        const length = `${Math.ceil(Math.hypot(end.x - start.x, end.y - start.y) / DASH) * DASH}px`;
+        if (line.style.width !== length) line.style.width = length;
+        line.style.transform = `translate(${start.x}px, ${start.y}px) rotate(${Math.atan2(end.y - start.y, end.x - start.x)}rad)`;
+        spot.style.transform = `translate(${start.x}px, ${start.y}px)`;
     }
 
+    // Measured once: asking in every frame makes the browser lay out the page again.
+    let stageSize;
+    const measure = () => { const { clientWidth: width, clientHeight: height } = map.getContainer(); stageSize = { width, height }; };
+    measure();
+
     function place() {
-        const zoom = map.getZoom(), { clientWidth: width, clientHeight: height } = map.getContainer();
+        const zoom = map.getZoom(), { width, height } = stageSize;
         const free = zoom < GONE_FROM && all.length ? room() : null;
         layer.hidden = !free;
-        hint.hidden = flat();
+        hint.hidden = flat() || free?.one;
         layer.classList.toggle('is-flat', flat());
         if (layer.hidden) { for (const cc of [...shown.keys()]) drop(cc); return; }
         const centre = map.getCenter(), middle = map.project(centre), radius = radiusOnScreen(centre.lat, zoom, height);
@@ -132,6 +152,14 @@ export function addCallouts(map, { flat, room, onChoose, onPoint }) {
             if (!sizes.has(country.cc)) sizes.set(country.cc, make(country));
             return sizes.get(country.cc);
         };
+        if (free.one) {
+            const country = single(all, towards, [...shown.keys()][0]);
+            for (const cc of [...shown.keys()]) if (cc !== country?.cc) drop(cc);
+            if (!country) return;
+            const { width: w, height: h } = sizeOf(country);
+            put(country, map.project([country.lon, country.lat]), { x: (width - w) / 2, y: height - free.bottom - h, width: w, height: h });
+            return;
+        }
         if (flat()) {
             for (const country of all) {
                 // The world repeats itself sideways: the one closest to the middle.
@@ -159,8 +187,10 @@ export function addCallouts(map, { flat, room, onChoose, onPoint }) {
             if (shown.has(country.cc)) drop(country.cc);
         }
     }
-    map.on('move', place);
-    map.on('resize', place);
+    // The globe turns by itself so slowly that following it in every fourth frame looks the same, and saves a phone a third of its work.
+    let frames = 0;
+    map.on('move', e => { if (!e.turning || frames++ % 4 === 0) place(); });
+    map.on('resize', () => { measure(); place(); });
     return {
         /** @param found what `countries` made of the places */
         set(found) {

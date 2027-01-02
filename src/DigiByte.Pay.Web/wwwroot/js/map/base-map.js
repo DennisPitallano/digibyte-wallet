@@ -21,7 +21,8 @@ const COLOURS = {
 const ON_PHOTO = { line: 'rgba(255, 255, 255, 0.38)', text: '#ffffff', halo: 'rgba(0, 21, 41, 0.75)' };
 
 const isDark = () => document.documentElement.classList.contains('dark');
-export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lessMotion;
+export const reducedMotion = () => (lessMotion ??= window.matchMedia('(prefers-reduced-motion: reduce)')).matches;
 
 /** The current theme's colours, for layers a page adds itself. */
 export const colours = () => COLOURS[isDark() ? 'dark' : 'light'];
@@ -136,11 +137,12 @@ export async function createMap(container, { center = [10, 25], zoom = 1.2, labe
     };
     /** Changes between the globe and the flat view of whole countries. Close up both are the same map. */
     const setFlat = value => {
-        if (flat === value) return;
+        if (flat === value) return Promise.resolve();
         flat = value;
         map.setProjection({ type: flat ? 'mercator' : 'globe' });
-        countries?.show(flat);
+        const there = countries?.show(flat);
         paint();
+        return there;
     };
     if (photo) addEarth(map, 'lines', {
         still: reducedMotion(), hidden: () => flat,

@@ -26,12 +26,11 @@ export function shading(counts, { none, steps }) {
 
 /** @param load reads one of the map's files; @param shades gives the current theme's colours */
 export function addCountries(map, above, { load, shades, onFail }) {
-    let counts = new Map(), on = false, asked = false;
+    let counts = new Map(), on = false, asked = null;
     const colour = () => { if (map.getLayer('countries')) map.setPaintProperty('countries', 'fill-color', shading(counts, shades())); };
     const visible = () => { if (map.getLayer('countries')) map.setLayoutProperty('countries', 'visibility', on ? 'visible' : 'none'); };
-    async function fetchThem() {
-        if (asked) return;
-        asked = true;
+    const fetchThem = () => asked ??= fetchNow();
+    async function fetchNow() {
         try {
             const data = readCountries(await load('countries.json'));
             if (!map.style) return;  // gone meanwhile
@@ -42,10 +41,11 @@ export function addCountries(map, above, { load, shades, onFail }) {
             }, above);
             colour();
             visible();
-        } catch { asked = false; onFail(); }
+        } catch { asked = null; onFail(); }
     }
     return {
-        show(value) { on = value; visible(); if (on) fetchThem(); },
+        /** Settles when the countries are there, or can't be. */
+        async show(value) { on = value; visible(); if (on) await fetchThem(); },
         count(value) { counts = value; colour(); },
         recolour: colour,
         retry() { if (on) fetchThem(); },

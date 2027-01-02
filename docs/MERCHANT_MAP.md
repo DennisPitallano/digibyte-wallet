@@ -179,6 +179,7 @@ R1 has the details; look at the prices again first.
 |---|---|---|
 | Borders | Natural Earth, public domain | `scripts/map/build-map-data.mjs` |
 | Countries in the flat view | Natural Earth, public domain; country codes from GeoNames | `scripts/map/build-countries.mjs` |
+| Flags | flag-icons, MIT (`images/flags/LICENSE.txt`) | `scripts/map/build-flags.mjs` |
 | Photos of Earth on the globe, by day and by night | NASA Earth Observatory (Blue Marble, Black Marble 2016), free to use; the clouds are made by the script | `scripts/map/build-earth.py`, only to change how it looks |
 | Town names on the map | GeoNames, CC BY 4.0 | `scripts/map/build-map-data.mjs` |
 | Town search and time zones | GeoNames, CC BY 4.0 | `scripts/map/build-places.mjs` |

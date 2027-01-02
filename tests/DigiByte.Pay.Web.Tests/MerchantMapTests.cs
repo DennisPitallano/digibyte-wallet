@@ -143,9 +143,9 @@ public class MerchantMapTests : BunitContext
         Assert.Contains("property=\"og:title\"", html);
         Assert.Contains("name=\"twitter:card\" content=\"summary_large_image\"", html);
         // Other sites need the whole address of the picture, and it must exist.
-        Assert.Contains($"property=\"og:image\" content=\"http://localhost/images/{picture}.png\"", html);
-        var image = await client.GetAsync($"/images/{picture}.png");
-        Assert.Equal("image/png", image.Content.Headers.ContentType?.MediaType);
+        Assert.Contains($"property=\"og:image\" content=\"http://localhost/images/{picture}.jpg\"", html);
+        var image = await client.GetAsync($"/images/{picture}.jpg");
+        Assert.Equal("image/jpeg", image.Content.Headers.ContentType?.MediaType);
         // It would replace the shared address, and with it the view after "#".
         Assert.DoesNotContain("og:url", html);
     }

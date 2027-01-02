@@ -202,16 +202,20 @@ function surround(map, hidden) {
     const glow = document.createElement('div');
     glow.className = 'map-glow';
     map.getContainer().prepend(glow, ring);
+    let height;
+    const measure = () => { height = map.getContainer().clientHeight; };
     const place = () => {
-        const { clientHeight: height } = map.getContainer(), zoom = map.getZoom(), centre = map.getCenter();
+        const zoom = map.getZoom(), centre = map.getCenter();
         const r = radiusOnScreen(centre.lat, zoom, height), { x, y } = map.project(centre);
         for (const element of [glow, ring]) {
             element.style.transform = `translate(${x}px, ${y}px) scale(${r / 100})`;
             element.style.opacity = hidden() ? 0 : Math.min(1, Math.max(0, PHOTO_UNTIL - zoom));
         }
     };
-    map.on('move', place);
-    map.on('resize', place);
+    // Turning by itself changes neither its size nor its place.
+    map.on('move', e => { if (!e.turning) place(); });
+    map.on('resize', () => { measure(); place(); });
+    measure();
     place();
 }
 
