@@ -50,6 +50,7 @@
                             <div class="map-options" id="map-options" role="listbox" aria-label="Search results" data-map-options hidden></div>
                         </div>
                         <p class="map-message" role="status" data-map-message></p>
+                        <div data-map-offer hidden></div>
                     </div>
                     <div class="map-panel-body" data-map-body>
                         <div data-map-list>
@@ -65,7 +66,12 @@
                                 <ul></ul>
                             </details>
                             <ul class="map-list" data-map-rows></ul>
-                            <p class="map-suggest-line">Missing a place? <button type="button" class="btn-ghost btn-sm" data-map-suggest-open>Suggest it</button> <a href="/add-your-business" class="btn-ghost btn-sm">Add your own business</a></p>
+                            <div class="map-invite" data-map-invite>
+                                <p class="map-invite-title">Missing a place?</p>
+                                <p class="map-invite-text">Put it on the map for others. It's free, and you don't need an account.</p>
+                                <button type="button" class="btn-ghost btn-sm" data-map-suggest-open>Suggest it</button>
+                                <a href="/add-your-business" class="btn-ghost btn-sm">Add your own business</a>
+                            </div>
                         </div>
                         <div data-map-card hidden></div>
                         <p class="map-credits">
@@ -122,7 +128,7 @@
             </dialog>
             <dialog class="card-raised map-report" data-map-suggest aria-labelledby="map-suggest-title">
                 <form novalidate>
-                    <h2 class="block-title" id="map-suggest-title">Suggest a place that takes DigiByte</h2>
+                    <h2 class="block-title" id="map-suggest-title">Suggest a place<span data-suggest-where></span> that takes DigiByte</h2>
                     <p class="text-sm">Only businesses open to the public, never a private home. DigiPay checks every suggestion before it appears on the map.</p>
                     <MapSuggestFields />
                     <div class="ui-dialog-actions">

@@ -28,6 +28,15 @@ export function mount(root) {
         done: () => sent(true),
         show: id => location.assign(`/map${writeLink({ id })}`),
     });
+    // Only there while the map is open.
+    part('share')?.addEventListener('click', async () => {
+        const url = `${location.origin}/map`, note = part('shared');
+        note.textContent = '';
+        if (navigator.share && window.matchMedia('(pointer: coarse)').matches) {
+            try { await window.digipayShareLink({ title: 'Places that take DigiByte', url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+        }
+        note.textContent = await window.digipayClipboard.copy(url) ? 'Link copied.' : `Copy this link: ${url}`;
+    }, { signal });
     part('again').addEventListener('click', () => sent(false), { signal });
     part('ready').disabled = false;
     return { dispose: () => life.abort() };

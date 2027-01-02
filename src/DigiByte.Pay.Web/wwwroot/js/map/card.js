@@ -19,6 +19,10 @@ export function countryName(code) {
     try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code; } catch { return code ?? ''; }
 }
 
+const WITH_THE = new Set(['AE', 'BS', 'CD', 'CF', 'CG', 'CK', 'DO', 'FK', 'FO', 'GB', 'GM', 'KM', 'KY', 'MH', 'MP', 'MV', 'NL', 'PH', 'SB', 'TC', 'US', 'VG', 'VI']);
+/** As it reads in a sentence: "in Brazil", "in the Philippines". */
+export const inCountry = code => `in ${WITH_THE.has(code) ? 'the ' : ''}${countryName(code)}`;
+
 /** A country's flag, or its two letters when there is no picture. Only decoration: its name always stands next to it. */
 export function flag(code) {
     const box = make('span', 'map-flag'), picture = document.createElement('img');

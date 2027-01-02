@@ -87,6 +87,10 @@ else
         <div class="ui-banner ui-banner-info mb-4" role="status" data-map-live>
             <p>This store is on the map. <a class="underline" href="/map#id=@state.Listing.Id" data-view-on-map>View on the map</a></p>
         </div>
+        @if (state.Listing.Id is { } listingId)
+        {
+            <MapWindowSign ListingId="@listingId" StoreName="@(state.Listing.Name ?? StoreName)" />
+        }
     }
 
     @if (state.SamePlaces is { Count: > 0 } samePlaces)

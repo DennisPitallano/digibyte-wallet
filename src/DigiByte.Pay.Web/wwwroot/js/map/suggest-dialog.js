@@ -1,6 +1,6 @@
 // "Suggest it" on the merchant map, and the page "Add your business" (specs/048 contracts/ui.md, FR-030, FR-031, FR-034, FR-041). The
 // fields are in MapSuggestFields.razor. What is typed stays until it was sent, also when the dialog is closed. Nothing about the visitor is asked or added.
-import { countryName } from './card.js';
+import { countryName, inCountry } from './card.js';
 import { locate } from './here.js';
 import { mount as mountPicker } from './pin-picker.js';
 import { searchBox } from './search.js';
@@ -47,6 +47,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
     const field = name => part(`field-${name}`);
     const [error, submit, same, townNote] = ['error', 'send', 'same', 'town-note'].map(part);
     let town = null, sending = null, match = null;
+    let country = null;    // the country it was opened for
 
     const value = name => field(name).value.trim();
     const read = () => ({
@@ -155,7 +156,7 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
 
     searchBox(field('town'), part('towns'), {
         signal, prefix: 'map-suggest-option', names: () => [],
-        towns: async (q, abort) => (await towns(q, abort)).filter(t => t.tz),
+        towns: async (q, abort) => (await towns(q, abort)).filter(t => t.tz).sort((a, b) => (b.cc === country) - (a.cc === country)),
         failed: "Searching for towns isn't possible right now. Try again later. What you typed is still here.",
         say: (text, quiet = false) => { townNote.textContent = text; townNote.classList.toggle('sr-only', quiet); },
         cleared: () => {},
@@ -225,9 +226,17 @@ export function suggestDialog(dialog, { signal, towns, send, done, show, closed 
     }, { signal });
 
     return {
-        open() {
+        /** @param cc a country code: its towns then come first */
+        open(cc = null) {
             fail('');
             ask(null);
+            country = cc;
+            const where = part('where');
+            if (where) where.textContent = cc ? ` ${inCountry(cc)}` : '';
+            if (!town) {
+                townNote.classList.remove('sr-only');
+                townNote.textContent = cc ? `Search for a town ${inCountry(cc)}.` : '';
+            }
             dialog.showModal();
         },
     };

@@ -227,8 +227,11 @@ test('find a place by town, by zooming and at a shared address', async ({ page }
     }).toPass();
     await page.getByRole('button', { name: /Upstairs Books/ }).click();
     await expect(card.locator('.map-card-name')).toHaveText('Upstairs Books');
+    // The way there comes first, in the maps this device has; the others are further down.
+    const way = card.locator('.map-card-main').getByRole('link', { name: /^Directions/ });
+    await expect(way).toHaveAttribute('href', /(google|apple)\.com.*52\.52437(,|%2C)13\.41053/);
     const maps = card.locator('.map-card-go a');
-    await expect(maps).toHaveCount(4);
+    await expect(maps).toHaveCount(3);
     await expect(maps.last()).toHaveAttribute('href', /map_action=pano&viewpoint=52\.52437%2C13\.41053/);
     await expect(maps.first()).toHaveAttribute('href', /52\.52437,13\.41053/);
     await page.keyboard.press('Escape');
@@ -965,6 +968,16 @@ test('a merchant shows "Recently paid", confirms an old listing and puts a lapse
     await page.locator('[data-put-back]').click();
     await expect(page.locator('[data-map-live]')).toBeVisible();
     expect((await listing()).state).toBe('published');
+    // The sign for the window prints alone.
+    await page.locator('[data-sign-open]').click();
+    await expect(page.locator('.storefront-print [data-qr]')).toHaveAttribute('data-url', new RegExp(`/map#id=${id}$`));
+    await expectNoSeriousA11yViolations(page);
+    if (shots) await page.locator('[data-map-tell]').screenshot({ path: `${shots}/map-window-sign.png` });
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('.storefront-print')).toBeVisible();
+    await expect(page.locator('#map-tell')).toBeHidden();
+    await expect(page.locator('#map-name')).toBeHidden();
+    await page.emulateMedia({ media: 'screen' });
     await context.close();
 });
 
@@ -1038,6 +1051,7 @@ test('suggest a place, approve it, see its own pin, report it and take it off ag
     await send.click();
     await expect(dialog).toBeHidden();
     await expect(page.locator('[data-map-message]')).toHaveText('Thanks for your suggestion. DigiPay checks it before it appears on the map.');
+    await expect(page.getByRole('button', { name: 'Share the map' })).toBeVisible();
     expect((await (await page.request.get('/map/data/listings')).text()).includes('Blue Note')).toBe(false);
     expect(seen.outside).toEqual([]);
 
@@ -1265,6 +1279,11 @@ test('the globe opens facing the only places there are, also when they arrive af
         await drawn(page);
         const card = page.locator('.map-callout');
         await expect(card).toContainText('Philippines');
+        // Hardly anything there yet: it asks for more, and one place is no surprise.
+        await expect(page.locator('[data-map-invite]')).toContainText('Know a place that takes DigiByte?');
+        await expect(page.getByRole('button', { name: 'Suggest it' })).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Surprise me' })).toBeHidden();
+        await expectNoSeriousA11yViolations(page);
         // It isn't a view someone chose, so a reload doesn't keep it.
         expect(await page.evaluate(() => history.state?.digipayMapAt ?? null)).toBeNull();
         // There and back again.
@@ -1394,6 +1413,12 @@ for (const theme of ['light', 'dark']) test(`the flat view colours countries, an
         await page.mouse.click(brazil.x, brazil.y);
         await expect(page.locator('[data-map-message]')).toHaveText('No places in Brazil yet.', { timeout: 1000 });
     }).toPass({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Be the first to add one' }).click();
+    await expect(page.getByRole('dialog')).toHaveAccessibleName('Suggest a place in Brazil that takes DigiByte');
+    await expect(page.getByRole('dialog')).toContainText('Search for a town in Brazil.');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.locator('[data-map-offer]')).toBeHidden();
     // Arequipa: below Lima's pin, which opens its card and covers most of a country this far out.
     const peru = at(-16.4, -71.5);
     await page.mouse.click(peru.x, peru.y);

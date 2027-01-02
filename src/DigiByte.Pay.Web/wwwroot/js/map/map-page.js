@@ -2,7 +2,7 @@
 // does here stays in the browser, except the text of a town search and the place whose card they open.
 import { createMap, goTo, addArea, recolourArea, reducedMotion } from './base-map.js';
 import { addCallouts, countries, facing } from './callouts.js';
-import { buildCard, countryName, flag, CATEGORIES } from './card.js';
+import { buildCard, countryName, flag, inCountry, CATEGORIES } from './card.js';
 import { zoomFor } from './earth.js';
 import { stillness, surprise, turn } from './discover.js';
 import { FILTERS, idOf, isView, matching, offered, readAt, readLink, writeAt, writeLink } from './filters.js';
@@ -20,6 +20,8 @@ const DATA = '/map/data';
 const PAGE_OF_ROWS = 50;
 /** With more places than this, the list of the whole world opens with a few of them and the countries. */
 const SHORT_LIST = 12;
+/** With fewer places "Surprise me" is no surprise. */
+const SURPRISE_FROM = 4;
 /** Further out than this the whole world counts as in view. */
 const WORLD_ZOOM = 3;
 const SIZES = ['peek', 'half', 'full'];
@@ -82,7 +84,14 @@ export async function mount(root) {
         const message = part('message');
         message.textContent = text;
         message.classList.toggle('sr-only', quiet);
+        part('offer').hidden = true;
     };
+    /** Something to do about the message above it. */
+    function offer(text, go) {
+        part('offer').replaceChildren(button('btn-secondary btn-sm', text, go));
+        part('offer').hidden = false;
+        if (phone() && size() === 'peek') resize('half');
+    }
 
     async function read(path, options = {}) {
         const headers = { ...options.headers, ...(token && { Authorization: `Bearer ${token}` }) };
@@ -338,7 +347,10 @@ export async function mount(root) {
                 say('');
                 const members = shown.filter(p => p.cc === cc);
                 if (members.length) showCountry(members);
-                else say(`No ${filters.size ? 'matching ' : ''}places in ${countryName(cc)} yet.`);
+                else {
+                    say(`No ${filters.size ? 'matching ' : ''}places ${inCountry(cc)} yet.`);
+                    if (!filters.size) offer('Be the first to add one', () => { say(''); suggest.open(cc); });
+                }
             }
         });
         const preview = pinPreview(map, base.library, signal);
@@ -477,6 +489,15 @@ export async function mount(root) {
         if (focused) (rowOf(focused) ?? title).focus({ preventScroll: true });
     }
 
+    /** While the map is nearly empty, adding a place is what it needs most. Without any place the list itself asks for the first. */
+    function drawInvite() {
+        const big = places.length > 0 && places.length <= SHORT_LIST, box = part('invite');
+        box.classList.toggle('is-big', big);
+        box.querySelector('.map-invite-title').textContent = big ? 'Know a place that takes DigiByte?' : 'Missing a place?';
+        part('suggest-open').className = big ? 'btn-primary' : 'btn-ghost btn-sm';
+        box.querySelector('a').className = big ? 'btn-secondary' : 'btn-ghost btn-sm';
+    }
+
     // ----- Filters -----
 
     const chips = part('filters');
@@ -600,26 +621,35 @@ export async function mount(root) {
 
     function drawCard(place, note) {
         const card = buildCard(place);
-        const go = make('section', 'map-card-go');
-        go.append(make('h4', '', place.approx ? 'Directions' : 'Directions and street photos'));
-        const links = make('ul');
-        // Street View shows one spot, so never for an area.
-        const outside = place.approx ? directions(place) : [...directions(place), { name: 'Street View', href: streetView(place) }];
-        for (const { name, href } of outside) {
-            const link = make('a', 'btn-secondary btn-sm', name);
+        const outside = (className, text, more, href) => {
+            const link = make('a', className, text);
             Object.assign(link, { href, target: '_blank', rel: 'noopener noreferrer' });
-            link.append(make('span', 'sr-only', ' (opens in a new tab)'));
-            const item = make('li');
-            item.append(link);
-            links.append(item);
-        }
-        go.append(links);
-        if (place.approx) go.append(make('p', 'map-card-muted', 'Goes to the area, not the exact address.'));
+            link.append(make('span', 'sr-only', ` (${more}opens in a new tab)`));
+            return link;
+        };
+        // What people come for, first and in reach: paying and getting there, with the maps their device most likely has.
+        const main = make('div', 'map-card-main'), maps = directions(place);
+        const [own] = maps.splice(maps.findIndex(m => m.name === (/Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Apple Maps' : 'Google Maps')), 1);
         if (place.payUrl) {
             const pay = make('a', 'btn-primary', 'Pay this store');
             pay.href = place.payUrl;
-            go.append(pay);
+            main.append(pay);
         }
+        main.append(outside(place.payUrl ? 'btn-secondary' : 'btn-primary', 'Directions', `${own.name}, `, own.href));
+        (card.querySelector('.map-card-marks') ?? card.querySelector('.map-card-address')).after(main);
+        if (place.approx) main.after(make('p', 'map-card-muted', 'Goes to the area, not the exact address.'));
+
+        const go = make('section', 'map-card-go');
+        go.append(make('h4', '', place.approx ? 'Other maps' : 'Other maps and street photos'));
+        const links = make('ul');
+        // Street View shows one spot, so never for an area.
+        if (!place.approx) maps.push({ name: 'Street View', href: streetView(place) });
+        for (const { name, href } of maps) {
+            const item = make('li');
+            item.append(outside('btn-secondary btn-sm', name, '', href));
+            links.append(item);
+        }
+        go.append(links);
         const send = button('btn-ghost btn-sm', 'Share', () => share(writeLink({ id: place.id }), place.name));
         send.append(make('span', 'sr-only', ` ${place.name}`));
         const wrong = button('btn-ghost btn-sm', 'Report', () => { say(''); report.open(place); });
@@ -691,7 +721,14 @@ export async function mount(root) {
     const suggest = suggestDialog(part('suggest'), {
         signal, towns,
         send: (body, abort) => read('/suggestions', json(body, abort)),
-        done: () => say('Thanks for your suggestion. DigiPay checks it before it appears on the map.'),
+        done: () => {
+            say('Thanks for your suggestion. DigiPay checks it before it appears on the map.');
+            offer('Share the map', () => {
+                // The button goes as soon as there is something else to say.
+                part('title').focus({ preventScroll: true });
+                share('', 'Places that take DigiByte');
+            });
+        },
         // It may have been added since this list was loaded.
         show: id => { if (byId.has(id)) openCard(id); else location.assign(`/map${writeLink({ id })}`); },
         closed: () => part('suggest-open').focus({ preventScroll: true }),
@@ -780,7 +817,9 @@ export async function mount(root) {
         showPlaces();
         if (me) pins?.me(me);
         state('ready');
-        part('share').hidden = part('surprise').hidden = !places.length;
+        part('share').hidden = !places.length;
+        part('surprise').hidden = places.length < SURPRISE_FROM;
+        drawInvite();
         drawFilters();
         drawList();
         if (view) { showView(view); view = null; }

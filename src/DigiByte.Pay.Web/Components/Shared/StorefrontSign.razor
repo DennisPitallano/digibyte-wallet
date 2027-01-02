@@ -1,10 +1,12 @@
 @* One printable sheet of storefront signs (specs/045). The drawing itself is StorefrontSheet. *@
-<div class="storefront-sheet @Class">@((MarkupString)StorefrontSheet.Render(Design, StoreName, Url, IsTest))</div>
+<div class="storefront-sheet @Class">@((MarkupString)StorefrontSheet.Render(Design, StoreName, Url, IsTest, Steps))</div>
 
 @code {
     [Parameter, EditorRequired] public StorefrontDesign Design { get; set; } = new();
     [Parameter, EditorRequired] public string StoreName { get; set; } = "";
     [Parameter, EditorRequired] public string Url { get; set; } = "";
     [Parameter] public bool IsTest { get; set; }
+    /// <summary>What the code is for, when it isn't to pay.</summary>
+    [Parameter] public string? Steps { get; set; }
     [Parameter] public string Class { get; set; } = "";
 }

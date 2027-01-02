@@ -6,8 +6,8 @@ import { readCountries } from './map-data.js';
 /** From how many places on each colour counts; the first is for none. */
 export const STEPS = [0, 1, 5, 20, 100];
 export const SHADES = {
-    light: { none: '#d3dbe6', sea: '#eaf2fb', line: '#ffffff', steps: ['#a9cdf2', '#63a3e3', '#2673c4', '#0b458a'] },
-    dark: { none: '#1d3656', sea: '#001529', line: '#001529', steps: ['#1f5a96', '#2f7fcc', '#5ba6ee', '#a9d4ff'] },
+    light: { none: '#d3dbe6', sea: '#eaf2fb', line: '#ffffff', steps: ['#8ec2f7', '#4f97e0', '#1f69ba', '#0b458a'] },
+    dark: { none: '#1d3656', sea: '#001529', line: '#001529', steps: ['#2a6fb5', '#4391dc', '#74b6f4', '#b5daff'] },
 };
 /** From here on a click means the map, not a country. */
 export const COUNTRIES_UNTIL = (PHOTO_UNTIL + DRAWN_FROM) / 2;

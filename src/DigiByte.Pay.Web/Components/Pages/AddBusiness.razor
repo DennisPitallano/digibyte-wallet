@@ -36,7 +36,18 @@
             <h1 class="block-title" tabindex="-1" data-add-thanks>Thank you. We have your details.</h1>
             <p>DigiPay checks it before it appears on the map. We don't ask who you are, so we can't write to you: look for it on the map@(open ? "" : " once it opens").</p>
             <p>To change or remove it later, choose "Report" on its card.</p>
-            <button type="button" class="btn-secondary" data-add-again>Add another business</button>
+            @if (open)
+            {
+                <p>Once it is there, open its card and choose "Share" for a link to your business. Until then, the more people know the map, the more customers find you.</p>
+            }
+            <div class="flex gap-2 flex-wrap">
+                @if (open)
+                {
+                    <button type="button" class="btn-primary" data-add-share>Share the map</button>
+                }
+                <button type="button" class="btn-secondary" data-add-again>Add another business</button>
+            </div>
+            <p class="text-sm" role="status" data-add-shared></p>
         </div>
     </div>
 </main>

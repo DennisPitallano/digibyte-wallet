@@ -55,6 +55,7 @@ export function readTowns({ scale, names, lon, lat, size }) {
         type: 'FeatureCollection',
         features: names.map((name, i) => ({
             type: 'Feature',
+            id: i,
             properties: { name, size: +size[i], order: i },
             geometry: { type: 'Point', coordinates: [lon[i] / scale, lat[i] / scale] },
         })),

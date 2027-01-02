@@ -22,6 +22,8 @@ three heights (peek, half, full); the map stays visible at peek and half.
 | List of the whole world | With more than 12 places in more than one country, and no filter, search or "Near me": up to three new and three recently paid places, drawn by lot, then the countries and "Show all N places". Close up, the places in view. A country too wide to zoom in on lists its own places |
 | List and map together | Pointing at a row, or focusing it by keyboard, shows its pin on the map, also where a group stands for it. Pointing at a pin marks its row and scrolls to it |
 | New | On the card and in the list: a store published, or a place suggested, in the last 30 days |
+| Few places | Up to 12: a card below the list asks for more, "Know a place that takes DigiByte?". "Surprise me" shows from 4 places. In the flat view a country without places offers "Be the first to add one", which opens the form with towns in that country first |
+| After a suggestion | "Share the map" below the thanks, also after "Add your business" while the map is open |
 | Suggest a place | "Missing a place? Suggest it" below the list opens a form in a dialog: name, category, address, town (picked from search), currencies, proof link, website, and if they like a pin: "Place a pin" opens a map at the town, "Use my location" puts it where they are. What is typed stays until it was sent. "Is it this one?" offers to show the place or to send anyway |
 | Add your business | A page of its own, `/add-your-business`, linked in the footer, on the home page and next to "Suggest it". The same form worded for owners; it also works while the map is closed. Afterwards it says that DigiPay checks the business and can't reply |
 

@@ -29,16 +29,17 @@ public static class StorefrontSheet
     /// <summary>How much a sign's contents shrink to leave room for a border.</summary>
     private const double Framed = 0.92;
 
-    public static string Render(StorefrontDesign design, string storeName, string url, bool isTest)
+    /// <param name="steps">What the code is for, when it isn't to pay.</param>
+    public static string Render(StorefrontDesign design, string storeName, string url, bool isTest, string? steps = null)
     {
         var layout = LayoutFor(design.Format);
         var svg = new StringBuilder(16_000);
         svg.Append($"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{N(Width)}mm\" height=\"{N(Height)}mm\" viewBox=\"0 0 {N(Width)} {N(Height)}\" ")
            .Append("font-family=\"Inter, system-ui, sans-serif\" text-anchor=\"middle\" role=\"img\" ")
-           .Append($"aria-label=\"{X($"Sign for {storeName} with a QR code to pay")}\" data-format=\"{design.Format}\" data-style=\"{design.Style}\">")
+           .Append($"aria-label=\"{X(steps is null ? $"Sign for {storeName} with a QR code to pay" : $"Sign for {storeName} with a QR code. {steps}")}\" data-format=\"{design.Format}\" data-style=\"{design.Style}\">")
            .Append($"<rect width=\"{N(Width)}\" height=\"{N(Height)}\" fill=\"#ffffff\"/>");
 
-        var tile = Tile(design, layout, storeName, url, isTest);
+        var tile = Tile(design, layout, storeName, url, isTest, steps);
         switch (design.Format)
         {
             case "card":
@@ -82,7 +83,7 @@ public static class StorefrontSheet
     private static void Place(StringBuilder svg, string tile, double x, double y) =>
         svg.Append($"<g data-sign=\"\" transform=\"translate({N(x)} {N(y)})\">").Append(tile).Append("</g>");
 
-    private static string Tile(StorefrontDesign design, Layout l, string storeName, string url, bool isTest)
+    private static string Tile(StorefrontDesign design, Layout l, string storeName, string url, bool isTest, string? steps)
     {
         var svg = new StringBuilder(8_000);
         var sticker = design.Format == "stickers";
@@ -132,11 +133,11 @@ public static class StorefrontSheet
         var width = l.W - 2 * pad;
         if (sticker)
         {
-            svg.Append(Text(l.W / 2, footer + room * 0.62, "Scan to pay with DigiByte", l.Small, width, 600, "#000000"));
+            svg.Append(Text(l.W / 2, footer + room * 0.62, steps ?? "Scan to pay with DigiByte", l.Small, width, 600, "#000000"));
         }
         else
         {
-            svg.Append(Text(l.W / 2, footer + room * 0.27, "Scan  →  Enter the amount  →  Pay", l.Small * 1.05, width, 700, "#000000"));
+            svg.Append(Text(l.W / 2, footer + room * 0.27, steps ?? "Scan  →  Enter the amount  →  Pay", l.Small * 1.05, width, 700, "#000000"));
             var lines = Wrap(design.Message, width, l.Small);
             for (var i = 0; i < lines.Count; i++)
                 svg.Append(Text(l.W / 2, footer + room * 0.27 + l.Small * 1.35 * (i + 1), lines[i], l.Small, width, 400, "#000000"));
