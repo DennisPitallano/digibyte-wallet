@@ -237,6 +237,48 @@ public class CheckoutRenderTests : BunitContext
         public HttpClient CreateClient(string name) => new(new JsonHandler(json)) { BaseAddress = new Uri("http://pay-api.test") };
     }
 
+    [Fact]
+    public async Task An_answer_from_before_a_live_update_does_not_undo_it()
+    {
+        UseSession("paid", "tx1", confirmations: 3);
+        var api = new SlowHandler(Json("paid", "tx1", null, 3, null));
+        Services.AddSingleton<IHttpClientFactory>(new SlowFactory(api));
+        var cut = Render<Checkout>(p => p.Add(x => x.SessionId, "ses_abc"));
+        cut.WaitForAssertion(() => Assert.Contains("3 of 6", cut.Markup));
+
+        // The page reads the payment; before the answer is in, the last confirmation arrives live.
+        var gate = api.Hold();
+        var reading = (Task)Private("RefreshSessionAsync").Invoke(cut.Instance, null)!;
+        await cut.InvokeAsync(() => (Task)Private("OnStatusChanged").Invoke(cut.Instance, [new Checkout.StatusUpdate("ses_abc", "confirmed", 1234500000000, 6, "tx1")])!);
+        api.Json = Json("confirmed", "tx1", null, 6, null);
+        gate.SetResult();
+        await reading;
+
+        Assert.Contains("Payment confirmed", cut.Markup);
+    }
+
+    private static System.Reflection.MethodInfo Private(string name) =>
+        typeof(Checkout).GetMethod(name, System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!;
+
+    private sealed class SlowFactory(HttpMessageHandler handler) : IHttpClientFactory
+    {
+        public HttpClient CreateClient(string name) => new(handler, disposeHandler: false) { BaseAddress = new Uri("http://api.test") };
+    }
+
+    /// <summary>Answers with what was true when it was asked, even when the answer is held back.</summary>
+    private sealed class SlowHandler(string json) : HttpMessageHandler
+    {
+        public string Json { get; set; } = json;
+        private TaskCompletionSource? held;
+        public TaskCompletionSource Hold() => held = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var then = Json;
+            if (Interlocked.Exchange(ref held, null) is { } gate) await gate.Task;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(then, Encoding.UTF8, "application/json") };
+        }
+    }
+
     private sealed class JsonHandler(string json) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>

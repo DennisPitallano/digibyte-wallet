@@ -497,7 +497,14 @@
         try
         {
             var http = HttpFactory.CreateClient("PayApi");
-            var response = await http.GetFromJsonAsync<GetSessionResponse>($"/v1/pay/sessions/{Uri.EscapeDataString(SessionId)}", lifetime.Token);
+            GetSessionResponse? response;
+            int before;
+            do
+            {
+                // An update that arrives meanwhile is newer than this answer, which would undo it: ask again.
+                before = liveUpdates;
+                response = await http.GetFromJsonAsync<GetSessionResponse>($"/v1/pay/sessions/{Uri.EscapeDataString(SessionId)}", lifetime.Token);
+            } while (before != liveUpdates);
             if (response?.Session is not { } fresh) return;
             if (actual is not null && (fresh.LockedAt != actual.LockedAt || fresh.Currency != actual.Currency
                 || (response.DdAvailable ?? false) != ddAvailable || (fresh.Options?.Count ?? 0) != (actual.Options?.Count ?? 0)))
@@ -510,8 +517,11 @@
         catch { /* still offline: keep the last known state */ }
     }
 
+    private int liveUpdates;
+
     private async Task OnStatusChanged(StatusUpdate update)
     {
+        Interlocked.Increment(ref liveUpdates);
         // A buyer-choice lock changes the currency in effect: re-read the payment so the page shows that currency.
         if (actual is not null && (update.LockedAt != actual.LockedAt || (update.Currency is { } c && c != actual.Currency)))
             await RefreshSessionAsync();

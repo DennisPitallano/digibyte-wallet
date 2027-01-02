@@ -68,8 +68,8 @@ test('pos: an item added in the dashboard is a button on the tablet, which can b
     const card = page.locator('[data-pos-items]');
     await card.getByRole('button', { name: /^Prices in/ }).click();
     await page.locator('.ui-picker-row').filter({ hasText: 'DGB' }).first().click();
-    await card.getByLabel('Name').fill('Coffee');
-    await card.getByLabel('Price').fill('3.5');
+    await card.getByLabel('Name', { exact: true }).fill('Coffee');
+    await card.getByLabel('Price', { exact: true }).fill('3.5');
     await card.getByRole('button', { name: 'Add' }).click();
     await expect(card.getByRole('listitem')).toContainText('3.5 DGB');
     await expectNoSeriousA11yViolations(page);

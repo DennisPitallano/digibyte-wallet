@@ -20,6 +20,7 @@ All notable changes to the DigiByte Wallet project.
 - **The till as an app** — Install it from its settings and it opens full screen from its own icon. The screen stays on while the till is open, unless you turn that off.
 - **Easier to read amounts** — DGB amounts are short where you only look at them, such as "≈ 1,222.83 DGB", and exact where somebody pays, refunds or exports. Prices no longer say "€11.25 EUR".
 - **Tidier till settings and payments on a phone** — Tablet settings are in three groups, the till says once that a payment is on its way, and the Payments page on a phone starts with your payments.
+- **Checkout no longer sticks before the end** — If the last confirmation arrived just as the page checked the payment, it could stay on "Confirming your payment" until reloaded.
 - **Refunds step by step** — DigiPay shows a code to send the money back from your own wallet, finds the transaction and records it. `GET /v1/pay/sessions/{id}/refund-transaction` does the looking.
 - **Hear it when you are paid** — Turn on **Alerts** for a sound, a count in the browser tab and a notification while the dashboard is open. Off by default.
 - **Connect a website shows how far you are** — Finished steps fold, the next one is named, and the page says so once your website has answered DigiPay's message.

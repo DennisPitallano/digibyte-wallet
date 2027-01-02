@@ -325,14 +325,14 @@ else
                             <Icon Name="refresh" Class="w-4 h-4" /><span>Refresh</span>
                         </button>
                         @* Phones: the same two behind one button, so the payments start higher up. *@
-                        <div class="dash-more" @onkeydown='e => { if (e.Key == "Escape") paymentsMenu = false; }'>
+                        <div class="dash-overflow" @onkeydown='e => { if (e.Key == "Escape") paymentsMenu = false; }'>
                             <button type="button" class="icon-btn" aria-label="More" aria-expanded="@(paymentsMenu ? "true" : "false")" aria-controls="payments-more" data-payments-more @onclick="() => paymentsMenu = !paymentsMenu">
                                 <Icon Name="more" Class="w-5 h-5" />
                             </button>
                             @if (paymentsMenu)
                             {
-                                <div class="dash-more-away" aria-hidden="true" @onclick="() => paymentsMenu = false"></div>
-                                <div id="payments-more" class="dash-more-list">
+                                <div class="dash-overflow-away" aria-hidden="true" @onclick="() => paymentsMenu = false"></div>
+                                <div id="payments-more" class="dash-overflow-list">
                                     <button type="button" @onclick="() => { paymentsMenu = false; return LoadSessionsAsync(); }" disabled="@loadingSessions"><Icon Name="refresh" Class="w-4 h-4" /><span>Refresh list</span></button>
                                     <button type="button" @onclick="() => { paymentsMenu = false; return ExportSessionsCsvAsync(); }" disabled="@exportingCsv"><Icon Name="download" Class="w-4 h-4" /><span>Download as CSV</span></button>
                                 </div>
